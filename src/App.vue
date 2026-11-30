@@ -74,7 +74,7 @@
               borderless
               clearable
               class="map-search"
-              placeholder="Try “show me where all the cash is”"
+              placeholder="Try “cash”, “items”, or “Spacecash”"
               aria-label="Search map objects"
               @keyup.enter="applyQuery"
             >
@@ -221,7 +221,7 @@ async function selectMap(map) {
   terrainLayerPresent.value = [];
   rasterLayers.value = null;
   matchingPlacements.value = [];
-  selectedLayer.value = map.defaultLayer;
+  selectedLayer.value = map.defaultLayer ?? 1;
   query.value = '';
   appliedQuery.value = '';
   queryKind.value = '';
@@ -597,6 +597,7 @@ h1 { margin:6px 0 4px; color:#f0f5f0; font-size:22px; font-weight:650; letter-sp
 .map-search :deep(.q-field__prepend) { color:#829086; }
 .map-search :deep(input) { color:#f0f5f0; font-size:11px; }
 .map-search :deep(input::placeholder) { color:#a4b2a7; opacity:1; }
+.map-search :deep(.q-field__focusable-action) { color:#fff; }
 .query-chip { color:#f3d796; background:#473a20; font-size:8px; }
 .search-button { height:32px; padding:0 15px; border-radius:6px; color:#162014; background:#95d887; font-size:10px; font-weight:700; }
 .viewer-row { display:flex; min-height:0; flex:1; gap:14px; margin-top:13px; }
