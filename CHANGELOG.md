@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Keep a single terrain stream on the map's default floor, default the viewer to that floor, and show search examples the map search can match.
+- Show game floors as 1–4 while mapping them to zero-based GMAP data, remove the unused all-floors control, and use working search examples.
 - Added project goals and scope documentation in `docs/project-goals.md`.
 - Replaced the generic map mockup with a local Quasar viewer for Ahwoo Gruntz's four current maps.
 - Read native map placement coordinates and named locations from the installed game data, with floor toggles, cash search, and PNG export.

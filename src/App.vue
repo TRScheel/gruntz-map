@@ -65,7 +65,6 @@
                 :class="{ selected: selectedLayer === layer }"
                 @click="selectedLayer = layer"
               >{{ layer }}</button>
-              <button type="button" class="floor-button all-floors" :class="{ selected: selectedLayer === null }" @click="selectedLayer = null">All</button>
             </div>
             <q-separator vertical dark />
             <q-input
@@ -87,7 +86,7 @@
           <div class="viewer-row">
             <section class="map-card">
               <div class="map-card-top">
-                <div class="map-card-title"><q-icon name="layers" /><span>{{ selectedLayer === null ? 'All floors' : `Floor ${selectedLayer}` }}</span><span class="map-card-muted">/ placement view</span></div>
+                <div class="map-card-title"><q-icon name="layers" /><span>Floor {{ selectedLayer }}</span><span class="map-card-muted">/ placement view</span></div>
                 <div class="coordinate-readout">{{ cursorPosition || 'HOVER MAP FOR COORDINATES' }}</div>
               </div>
               <div ref="stage" class="map-stage" @pointerdown="startPan" @pointermove="movePointer" @pointerup="endPan" @pointercancel="endPan" @wheel.prevent="wheelZoom" @pointerleave="leaveMap" @click="inspectTile">
@@ -124,7 +123,7 @@
                 <div class="section-title"><span>QUERY RESULTS</span><span class="section-count">{{ resultCount }}</span></div>
                 <div v-if="queryKind === 'cash' && selectedMap" class="result-summary">
                   <div class="result-icon"><q-icon name="paid" /></div>
-                  <div><strong>{{ resultCount }} cash placements</strong><small>{{ selectedMap.name }}<template v-if="selectedLayer !== null"> · floor {{ selectedLayer }}</template></small></div>
+                  <div><strong>{{ resultCount }} cash placements</strong><small>{{ selectedMap.name }}<template v-if="searchAllLayers"> · all floors</template><template v-else> · floor {{ selectedLayer }}</template></small></div>
                 </div>
                 <div v-else-if="queryKind && selectedMap" class="result-summary">
                   <div class="result-icon"><q-icon name="inventory_2" /></div>
@@ -177,12 +176,14 @@ const terrainCanvases = shallowRef([]);
 const terrainLayerPresent = shallowRef([]);
 const rasterLayers = shallowRef(null);
 const matchingPlacements = shallowRef([]);
+// The UI and map metadata use game floor numbers (1–4); GMAP layer arrays are zero-based.
 const selectedLayer = ref(1);
 const loadError = ref('');
 const sourceFolder = ref('');
 const query = ref('');
 const appliedQuery = ref('');
 const queryKind = ref('');
+const searchAllLayers = ref(false);
 const stage = ref(null);
 const canvas = ref(null);
 const cursorPosition = ref('');
@@ -196,17 +197,18 @@ let resizeObserver;
 const categories = ['structures', 'vegetation', 'details', 'items', 'cash', 'water'];
 const categoryColors = { structures: '#799986', vegetation: '#4e8363', details: '#687d70', items: '#cfb56c', cash: '#ffca66', water: '#347cff' };
 
-const layerOptions = computed(() => Array.from({ length: selectedMap.value?.layers || 4 }, (_, index) => index));
+const layerOptions = computed(() => Array.from({ length: selectedMap.value?.layers || 4 }, (_, index) => index + 1));
+const selectedLayerIndex = computed(() => selectedLayer.value - 1);
 const cashTypes = computed(() => (mapData.value?.cashTypes || []).map((type) => ({ ...type, name: type.name.replace('Obj.Item.', '').replaceAll('.', ' · ') })));
 const visiblePlacementCount = computed(() => {
   if (!selectedMap.value) return 0;
-  const layers = selectedLayer.value === null ? selectedMap.value.countsByLayer : [selectedMap.value.countsByLayer[selectedLayer.value] || {}];
-  return layers.reduce((sum, counts) => sum + categories.reduce((n, category) => n + (category === 'cash' ? (overlays.items ? counts.cash || 0 : 0) : (overlays[category] ? counts[category] || 0 : 0)), 0), 0);
+  const counts = selectedMap.value.countsByLayer[selectedLayerIndex.value] || {};
+  return categories.reduce((n, category) => n + (category === 'cash' ? (overlays.items ? counts.cash || 0 : 0) : (overlays[category] ? counts[category] || 0 : 0)), 0);
 });
 const resultCount = computed(() => matchingPlacements.value.length);
 const visibleLandmarks = computed(() => {
   if (!selectedMap.value || !overlays.landmarks) return [];
-  return (mapData.value?.landmarks || []).filter((landmark) => selectedLayer.value === null || landmark.layers.includes(selectedLayer.value));
+  return (mapData.value?.landmarks || []).filter((landmark) => landmark.layers.includes(selectedLayer.value));
 });
 const activeOverlayCount = computed(() => Object.values(overlays).filter(Boolean).length);
 const queryKindLabel = computed(() => ({ cash: 'CASH', items: 'ITEMS', name: 'FILTER' })[queryKind.value] || '');
@@ -225,6 +227,7 @@ async function selectMap(map) {
   query.value = '';
   appliedQuery.value = '';
   queryKind.value = '';
+  searchAllLayers.value = false;
   zoom.value = 1;
   pan.x = 0;
   pan.y = 0;
@@ -284,15 +287,16 @@ function buildTerrainCanvas() {
 function applyQuery() {
   appliedQuery.value = query.value.trim();
   const value = appliedQuery.value.toLowerCase();
-  if (!value) queryKind.value = '';
+  if (!value) { queryKind.value = ''; searchAllLayers.value = false; }
   else if (/cash|money|moneybag|spacecash|credit/.test(value)) {
     queryKind.value = 'cash';
     overlays.items = true;
-    if (!/this floor|current floor/.test(value)) selectedLayer.value = null;
+    searchAllLayers.value = !/this floor|current floor/.test(value);
   } else if (/item|weapon|medical|gear|supply/.test(value)) {
     queryKind.value = 'items';
     overlays.items = true;
-  } else queryKind.value = 'name';
+    searchAllLayers.value = false;
+  } else { queryKind.value = 'name'; searchAllLayers.value = false; }
   updateMatches();
 }
 
@@ -338,7 +342,7 @@ function updateMatches() {
   const matches = [];
   for (let i = 0; i < values.length; i += 4) {
     const layer = values[i + 2], entry = palette[values[i + 3]];
-    if (!entry || (selectedLayer.value !== null && layer !== selectedLayer.value)) continue;
+    if (!entry || (!searchAllLayers.value && layer !== selectedLayerIndex.value)) continue;
     const match = queryKind.value === 'cash' ? entry.category === 'cash'
       : queryKind.value === 'items' ? entry.category === 'items' || entry.category === 'cash'
         : `${entry.def} ${entry.category}`.toLowerCase().includes(needle);
@@ -370,11 +374,10 @@ function drawMap() {
   ctx.fillRect(left, top, map.width * tile, map.height * tile);
   if (overlays.terrain && terrainCanvases.value.length) {
     ctx.imageSmoothingEnabled = false;
-    const terrainFloors = selectedLayer.value === null
-      ? terrainCanvases.value.filter((_, floor) => terrainLayerPresent.value[floor])
-      : terrainLayerPresent.value[selectedLayer.value]
-        ? [terrainCanvases.value[selectedLayer.value]]
-        : terrainLayerPresent.value[0] ? [terrainCanvases.value[0]] : [];
+    const floorIndex = selectedLayerIndex.value;
+    const terrainFloors = terrainLayerPresent.value[floorIndex]
+      ? [terrainCanvases.value[floorIndex]]
+      : terrainLayerPresent.value[0] ? [terrainCanvases.value[0]] : [];
     for (const terrainLayer of terrainFloors) ctx.drawImage(terrainLayer, left, top, map.width * tile, map.height * tile);
   }
   ctx.strokeStyle = '#70836f';
@@ -383,7 +386,7 @@ function drawMap() {
 
   const categoriesToShow = queryKind.value ? categories : categories.filter((category) => category === 'cash' ? overlays.items : overlays[category]);
   ctx.imageSmoothingEnabled = false;
-  const floors = selectedLayer.value === null ? Array.from({ length: map.layers }, (_, i) => i) : [selectedLayer.value];
+  const floors = [selectedLayerIndex.value];
   for (const floor of floors) for (const category of categoriesToShow) {
     const layerCanvas = rasterLayers.value?.[floor]?.[category];
     if (layerCanvas) ctx.drawImage(layerCanvas, left, top, map.width * tile, map.height * tile);
@@ -458,7 +461,7 @@ function movePointer(event) {
     return;
   }
   const tile = coordinateAt(event);
-  cursorPosition.value = tile ? `X ${tile.x}  /  Y ${tile.y}  /  FLOOR ${selectedLayer.value ?? 'ALL'}` : '';
+  cursorPosition.value = tile ? `X ${tile.x}  /  Y ${tile.y}  /  FLOOR ${selectedLayer.value}` : '';
   if (tile) {
     const box = stage.value.getBoundingClientRect();
     const { tile: size, left, top } = mapLayout(box);
@@ -473,11 +476,11 @@ function inspectTile(event) {
   const found = [];
   const values = placements.value || [];
   const palette = mapData.value?.palette || [];
-  for (let i = 0; i < values.length; i += 4) if (values[i] === tile.x && values[i + 1] === tile.y && (selectedLayer.value === null || values[i + 2] === selectedLayer.value)) found.push(palette[values[i + 3]]?.def || 'Unknown');
-  const landmark = selectedMap.value.landmarks.find((item) => item.tiles.some((point) => point.x === tile.x && point.y === tile.y && (selectedLayer.value === null || point.layer === selectedLayer.value)));
+  for (let i = 0; i < values.length; i += 4) if (values[i] === tile.x && values[i + 1] === tile.y && values[i + 2] === selectedLayerIndex.value) found.push(palette[values[i + 3]]?.def || 'Unknown');
+  const landmark = selectedMap.value.landmarks.find((item) => item.tiles.some((point) => point.x === tile.x && point.y === tile.y && point.layer === selectedLayer.value));
   const lines = [`${selectedMap.value.id} · tile ${tile.x}, ${tile.y}`, `${found.length} placement${found.length === 1 ? '' : 's'} at this tile`, ...found.slice(0, 8).map((def) => def.replace('Obj.', '').replaceAll('.', ' · '))];
   if (landmark) lines.push(`Location: ${landmark.name}`);
-  window.navigator.clipboard?.writeText(`${selectedMap.value.id} ${tile.x},${tile.y},${selectedLayer.value ?? ''}`).catch(() => {});
+  window.navigator.clipboard?.writeText(`${selectedMap.value.id} ${tile.x},${tile.y},${selectedLayer.value}`).catch(() => {});
   Notify.create({ message: lines.join(' / '), timeout: 4000, position: 'bottom', color: 'dark' });
 }
 
@@ -502,7 +505,7 @@ function wheelZoom(event) { zoomBy(event.deltaY < 0 ? 1.12 : 0.9); }
 function fitMap() { zoom.value = 1; pan.x = 0; pan.y = 0; drawMap(); }
 function exportPng() {
   if (!canvas.value || !selectedMap.value) return;
-  const suffix = selectedLayer.value === null ? 'all-floors' : `floor-${selectedLayer.value}`;
+  const suffix = `floor-${selectedLayer.value}`;
   canvas.value.toBlob((blob) => {
     if (!blob) return;
     const url = URL.createObjectURL(blob);
@@ -514,7 +517,7 @@ function exportPng() {
   }, 'image/png');
 }
 function focusLandmark(landmark) {
-  if (selectedLayer.value !== null && !landmark.layers.includes(selectedLayer.value)) selectedLayer.value = landmark.layers[0];
+  if (!landmark.layers.includes(selectedLayer.value)) selectedLayer.value = landmark.layers[0];
   const box = stage.value?.getBoundingClientRect();
   if (!box || !selectedMap.value) return;
   const tile = Math.min((box.width - 76) / selectedMap.value.width, (box.height - 76) / selectedMap.value.height) * zoom.value;
@@ -592,7 +595,6 @@ h1 { margin:6px 0 4px; color:#f0f5f0; font-size:22px; font-weight:650; letter-sp
 .floor-button { min-width:27px; height:27px; border:1px solid transparent; border-radius:6px; color:#94a096; background:transparent; cursor:pointer; font-size:10px; }
 .floor-button:hover { color:#e3ece4; background:#202921; }
 .floor-button.selected { border-color:#4a6a4e; color:#c8f2bd; background:#2a3a2b; }
-.floor-button.all-floors { width:39px; }
 .map-search { flex:1; min-width:180px; color:#dce6de; }
 .map-search :deep(.q-field__prepend) { color:#829086; }
 .map-search :deep(input) { color:#f0f5f0; font-size:11px; }

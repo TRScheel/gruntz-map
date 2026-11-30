@@ -131,15 +131,8 @@ function decodeTerrain(bytes, map, placementStart) {
     }
     offset = end - 2;
   }
-  // Maps with a single terrain stream use it for their declared default floor.
-  // Keep it at that floor instead of treating the stream as floor 0 and later
-  // falling back to it when the default floor is selected.
-  const terrainFloors = found === 1 && map.defaultLayer > 0 && map.defaultLayer < map.layers
-    ? [map.defaultLayer]
-    : layers.map((_, layer) => layer).slice(0, found);
   const allCells = new Uint16Array(cellCount * map.layers);
-  allCells.fill(0xffff);
-  layers.slice(0, found).forEach((cells, index) => allCells.set(cells, terrainFloors[index] * cellCount));
+  layers.forEach((cells, layer) => allCells.set(cells, layer * cellCount));
   return Buffer.from(allCells.buffer);
 }
 
