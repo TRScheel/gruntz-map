@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Added project goals and scope documentation in `docs/project-goals.md`.
 - Replaced the generic map mockup with a local Quasar viewer for Ahwoo Gruntz's four current maps.
 - Read native map placement coordinates and named locations from the installed game data, with floor toggles, cash search, and PNG export.
 - Load only the selected map's compact placement data and cache floor/category rasters for faster redraws.
