@@ -1,0 +1,678 @@
+<template>
+  <q-layout view="hHh Lpr lFf" class="app-layout">
+    <q-header class="topbar">
+      <q-toolbar class="toolbar-inner">
+        <div class="brand-mark">G</div>
+        <div class="brand-word">gruntz<span>mapper</span></div>
+        <q-separator vertical dark class="toolbar-separator" />
+        <div class="crumb"><span>WORLD DATA</span><q-icon name="chevron_right" /><strong>Map viewer</strong></div>
+        <q-space />
+        <div class="source-pill" :class="{ 'source-offline': !!loadError }">
+          <span class="status-dot" /> {{ loadError ? 'DATA SOURCE OFFLINE' : 'LOCAL GAME DATA' }}
+        </div>
+      </q-toolbar>
+    </q-header>
+
+    <q-page-container>
+      <q-page class="workspace-page">
+        <aside class="rail">
+          <div class="rail-eyebrow">MAP SELECT</div>
+          <button
+            v-for="map in maps"
+            :key="map.id"
+            class="map-choice"
+            :class="{ active: selectedMap?.id === map.id }"
+            type="button"
+            @click="selectMap(map)"
+          >
+            <span class="map-code">{{ map.id }}</span>
+            <span class="map-name">{{ map.name }}</span>
+            <span class="map-size">{{ map.width }} × {{ map.height }}</span>
+          </button>
+          <div class="rail-bottom">
+            <div class="data-chip"><q-icon name="memory" /> GMAP v3</div>
+            <div class="source-path">{{ sourceFolder }}</div>
+          </div>
+        </aside>
+
+        <main class="main-column">
+          <section class="title-row">
+            <div>
+              <div class="eyebrow">AHWOO GRUNTZ / {{ selectedMap?.id || 'LOADING' }}</div>
+              <h1>{{ selectedMap?.name || 'Loading game maps…' }}</h1>
+              <p v-if="selectedMap" class="subtitle">
+                {{ selectedMap.width }} × {{ selectedMap.height }} tiles
+                <span class="sub-dot">·</span> {{ selectedMap.itemCount.toLocaleString() }} placed records
+                <span class="sub-dot">·</span> default floor {{ selectedMap.defaultLayer }}
+              </p>
+            </div>
+            <div class="title-actions">
+              <q-btn outline no-caps icon="image" label="Export PNG" class="fit-button" @click="exportPng" />
+              <q-btn outline no-caps icon="center_focus_strong" label="Fit map" class="fit-button" @click="fitMap" />
+              <q-btn flat round dense icon="remove" aria-label="Zoom out" @click="zoomBy(0.8)" />
+              <q-btn flat round dense icon="add" aria-label="Zoom in" @click="zoomBy(1.25)" />
+            </div>
+          </section>
+
+          <section class="layer-toolbar" aria-label="Map layer controls">
+            <div class="floor-selector">
+              <span class="toolbar-label">FLOOR</span>
+              <button
+                v-for="layer in layerOptions"
+                :key="layer"
+                type="button"
+                class="floor-button"
+                :class="{ selected: selectedLayer === layer }"
+                @click="selectedLayer = layer"
+              >{{ layer }}</button>
+              <button type="button" class="floor-button all-floors" :class="{ selected: selectedLayer === null }" @click="selectedLayer = null">All</button>
+            </div>
+            <q-separator vertical dark />
+            <q-input
+              v-model="query"
+              dense
+              borderless
+              clearable
+              class="map-search"
+              placeholder="Try “show me where all the cash is”"
+              aria-label="Search map objects"
+              @keyup.enter="applyQuery"
+            >
+              <template #prepend><q-icon name="search" /></template>
+              <template #append><q-chip v-if="queryKind" dense class="query-chip">{{ queryKindLabel }}</q-chip></template>
+            </q-input>
+            <q-btn unelevated no-caps label="Search" class="search-button" @click="applyQuery" />
+          </section>
+
+          <div class="viewer-row">
+            <section class="map-card">
+              <div class="map-card-top">
+                <div class="map-card-title"><q-icon name="layers" /><span>{{ selectedLayer === null ? 'All floors' : `Floor ${selectedLayer}` }}</span><span class="map-card-muted">/ placement view</span></div>
+                <div class="coordinate-readout">{{ cursorPosition || 'HOVER MAP FOR COORDINATES' }}</div>
+              </div>
+              <div ref="stage" class="map-stage" @pointerdown="startPan" @pointermove="movePointer" @pointerup="endPan" @pointercancel="endPan" @wheel.prevent="wheelZoom" @pointerleave="leaveMap" @click="inspectTile">
+                <canvas ref="canvas" aria-label="Map placement canvas" />
+                <div v-if="hoverTile" class="tile-highlight" :style="hoverTile" />
+                <div class="north-mark"><span>N</span><q-icon name="north" /></div>
+                <div v-if="loadError" class="map-error"><q-icon name="error_outline" /> {{ loadError }}</div>
+                <div v-if="selectedMap && !visiblePlacementCount" class="empty-map">No matching placements on this floor.</div>
+                <div class="map-scale"><span />{{ scaleLabel }}</div>
+              </div>
+              <div class="map-card-bottom">
+                <span><i class="legend-dot terrain-dot" />Map terrain</span>
+                <span><i class="legend-dot structures-dot" />Placed objects</span>
+                <span><i class="legend-dot water-dot" />Water</span>
+                <span><i class="legend-dot landmark-dot" />Named locations</span>
+              </div>
+            </section>
+
+            <aside class="inspector">
+              <section class="inspector-section">
+                <div class="section-title"><span>OVERLAYS</span><span class="section-count">{{ activeOverlayCount }} ON</span></div>
+                <q-toggle v-model="overlays.terrain" dense color="positive" label="Map terrain" class="overlay-toggle" />
+                <q-toggle v-model="overlays.structures" dense color="positive" label="Structures & props" class="overlay-toggle" />
+                <q-toggle v-model="overlays.vegetation" dense color="positive" label="Vegetation & terrain props" class="overlay-toggle" />
+                <q-toggle v-model="overlays.details" dense color="positive" label="Decals & small details" class="overlay-toggle" />
+                <q-toggle v-model="overlays.items" dense color="warning" label="Items" class="overlay-toggle" />
+                <q-toggle v-model="overlays.water" dense color="info" label="Water" class="overlay-toggle" />
+                <q-toggle v-model="overlays.landmarks" dense color="info" label="Named locations" class="overlay-toggle" />
+              </section>
+
+              <q-separator dark />
+
+              <section class="inspector-section results-section">
+                <div class="section-title"><span>QUERY RESULTS</span><span class="section-count">{{ resultCount }}</span></div>
+                <div v-if="queryKind === 'cash' && selectedMap" class="result-summary">
+                  <div class="result-icon"><q-icon name="paid" /></div>
+                  <div><strong>{{ resultCount }} cash placements</strong><small>{{ selectedMap.name }}<template v-if="selectedLayer !== null"> · floor {{ selectedLayer }}</template></small></div>
+                </div>
+                <div v-else-if="queryKind && selectedMap" class="result-summary">
+                  <div class="result-icon"><q-icon name="inventory_2" /></div>
+                  <div><strong>{{ resultCount }} matching placements</strong><small>{{ selectedMap.name }}</small></div>
+                </div>
+                <div v-else class="empty-results">Search for cash, items, or an object name to pin matching placements.</div>
+                <div v-if="queryKind === 'cash' && cashTypes.length" class="type-list">
+                  <div v-for="type in cashTypes" :key="type.name" class="type-row"><span>{{ type.name }}</span><b>{{ type.count }}</b></div>
+                </div>
+              </section>
+
+              <q-separator dark />
+
+              <section class="inspector-section landmark-section">
+                <div class="section-title"><span>LOCATIONS</span><span class="section-count">{{ visibleLandmarks.length }}</span></div>
+                <button v-for="landmark in visibleLandmarks.slice(0, 8)" :key="landmark.id" class="landmark-row" type="button" @click="focusLandmark(landmark)">
+                  <span class="landmark-pin"><q-icon name="place" /></span>
+                  <span class="landmark-name">{{ landmark.name }}</span>
+                  <span class="landmark-coord">{{ Math.round(landmark.x) }}, {{ Math.round(landmark.y) }}</span>
+                </button>
+                <div v-if="visibleLandmarks.length > 8" class="more-locations">+ {{ visibleLandmarks.length - 8 }} more named locations</div>
+                <div v-if="!visibleLandmarks.length" class="empty-results">No named location anchors on this floor.</div>
+              </section>
+
+            </aside>
+          </div>
+
+          <footer class="statusbar">
+            <span><i class="status-dot" /> DATA LOADED FROM LOCAL INSTALL</span>
+            <span>{{ visiblePlacementCount.toLocaleString() }} visible placements</span>
+            <span>Source: Content/Core/Maps + Defs/Spawns.*.xml</span>
+          </footer>
+        </main>
+      </q-page>
+    </q-page-container>
+
+  </q-layout>
+</template>
+
+<script setup>
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, shallowRef, watch } from 'vue';
+import { Notify } from 'quasar';
+
+const maps = shallowRef([]);
+const selectedMap = shallowRef(null);
+const mapData = shallowRef(null);
+const placements = shallowRef(null);
+const terrain = shallowRef(null);
+const terrainCanvases = shallowRef([]);
+const terrainLayerPresent = shallowRef([]);
+const rasterLayers = shallowRef(null);
+const matchingPlacements = shallowRef([]);
+const selectedLayer = ref(1);
+const loadError = ref('');
+const sourceFolder = ref('');
+const query = ref('');
+const appliedQuery = ref('');
+const queryKind = ref('');
+const stage = ref(null);
+const canvas = ref(null);
+const cursorPosition = ref('');
+const hoverTile = ref(null);
+const suppressInspect = ref(false);
+const zoom = ref(1);
+const pan = reactive({ x: 0, y: 0 });
+const drag = reactive({ active: false, moved: false, x: 0, y: 0, originX: 0, originY: 0 });
+const overlays = reactive({ terrain: true, structures: false, vegetation: false, details: false, items: true, water: true, landmarks: true });
+let resizeObserver;
+const categories = ['structures', 'vegetation', 'details', 'items', 'cash', 'water'];
+const categoryColors = { structures: '#799986', vegetation: '#4e8363', details: '#687d70', items: '#cfb56c', cash: '#ffca66', water: '#347cff' };
+
+const layerOptions = computed(() => Array.from({ length: selectedMap.value?.layers || 4 }, (_, index) => index));
+const cashTypes = computed(() => (mapData.value?.cashTypes || []).map((type) => ({ ...type, name: type.name.replace('Obj.Item.', '').replaceAll('.', ' · ') })));
+const visiblePlacementCount = computed(() => {
+  if (!selectedMap.value) return 0;
+  const layers = selectedLayer.value === null ? selectedMap.value.countsByLayer : [selectedMap.value.countsByLayer[selectedLayer.value] || {}];
+  return layers.reduce((sum, counts) => sum + categories.reduce((n, category) => n + (category === 'cash' ? (overlays.items ? counts.cash || 0 : 0) : (overlays[category] ? counts[category] || 0 : 0)), 0), 0);
+});
+const resultCount = computed(() => matchingPlacements.value.length);
+const visibleLandmarks = computed(() => {
+  if (!selectedMap.value || !overlays.landmarks) return [];
+  return (mapData.value?.landmarks || []).filter((landmark) => selectedLayer.value === null || landmark.layers.includes(selectedLayer.value));
+});
+const activeOverlayCount = computed(() => Object.values(overlays).filter(Boolean).length);
+const queryKindLabel = computed(() => ({ cash: 'CASH', items: 'ITEMS', name: 'FILTER' })[queryKind.value] || '');
+const scaleLabel = computed(() => `${Math.max(1, Math.round(zoom.value * 100))}%`);
+
+async function selectMap(map) {
+  selectedMap.value = map;
+  mapData.value = null;
+  placements.value = null;
+  terrain.value = null;
+  terrainCanvases.value = [];
+  terrainLayerPresent.value = [];
+  rasterLayers.value = null;
+  matchingPlacements.value = [];
+  selectedLayer.value = map.defaultLayer;
+  query.value = '';
+  appliedQuery.value = '';
+  queryKind.value = '';
+  zoom.value = 1;
+  pan.x = 0;
+  pan.y = 0;
+  try {
+    const [detailsResponse, placementResponse, terrainResponse] = await Promise.all([
+      fetch(`/api/maps/${map.id}`), fetch(`/api/maps/${map.id}/placements.bin`), fetch(`/api/maps/${map.id}/terrain.bin`),
+    ]);
+    if (!detailsResponse.ok || !placementResponse.ok || !terrainResponse.ok) throw new Error('Could not load map data');
+    mapData.value = await detailsResponse.json();
+    placements.value = new Uint16Array(await placementResponse.arrayBuffer());
+    terrain.value = new Uint16Array(await terrainResponse.arrayBuffer());
+    buildTerrainCanvas();
+    buildRasterLayers();
+    await nextTick(drawMap);
+  } catch (error) { loadError.value = error.message; }
+}
+
+function terrainColor(def) {
+  if (/\.HotLava(?:\.|$)/i.test(def)) return '#ef3828';
+  if (/Water|River|Creek/i.test(def)) return '#347cff';
+  if (/OpenSpace|Space/i.test(def)) return '#071610';
+  if (/Turf\.Closed\.Wall/i.test(def)) return '#a8e9b8';
+  if (/Turf\.Closed\./i.test(def)) return '#84c99a';
+  if (/Turf\.Open\.Floor/i.test(def)) return '#173b2c';
+  if (/Turf\.Open\.FireColony/i.test(def)) return '#315f43';
+  if (/Turf\.Open\./i.test(def)) return '#244b36';
+  return '#102a20';
+}
+
+function buildTerrainCanvas() {
+  const map = selectedMap.value, defs = mapData.value?.terrainPalette, cells = terrain.value;
+  if (!map || !defs || !cells) return;
+  const colors = defs.map(({ def }) => {
+    const color = terrainColor(def);
+    return [parseInt(color.slice(1, 3), 16), parseInt(color.slice(3, 5), 16), parseInt(color.slice(5, 7), 16)];
+  });
+  const cellCount = map.width * map.height;
+  terrainLayerPresent.value = Array.from({ length: map.layers }, (_, floor) => {
+    for (let i = floor * cellCount; i < (floor + 1) * cellCount; i++) if (cells[i] !== 0xffff) return true;
+    return false;
+  });
+  terrainCanvases.value = Array.from({ length: map.layers }, (_, floor) => {
+    const layer = document.createElement('canvas');
+    layer.width = map.width; layer.height = map.height;
+    const context = layer.getContext('2d');
+    const image = context.createImageData(map.width, map.height);
+    const floorOffset = floor * cellCount;
+    for (let i = 0; i < cellCount; i++) {
+      const color = colors[cells[floorOffset + i]] || [7, 22, 16], offset = i * 4;
+      image.data[offset] = color[0]; image.data[offset + 1] = color[1]; image.data[offset + 2] = color[2]; image.data[offset + 3] = 255;
+    }
+    context.putImageData(image, 0, 0);
+    return layer;
+  });
+}
+
+function applyQuery() {
+  appliedQuery.value = query.value.trim();
+  const value = appliedQuery.value.toLowerCase();
+  if (!value) queryKind.value = '';
+  else if (/cash|money|moneybag|spacecash|credit/.test(value)) {
+    queryKind.value = 'cash';
+    overlays.items = true;
+    if (!/this floor|current floor/.test(value)) selectedLayer.value = null;
+  } else if (/item|weapon|medical|gear|supply/.test(value)) {
+    queryKind.value = 'items';
+    overlays.items = true;
+  } else queryKind.value = 'name';
+  updateMatches();
+}
+
+function buildRasterLayers() {
+  const map = selectedMap.value;
+  const data = mapData.value;
+  const values = placements.value;
+  if (!map || !data || !values) return;
+  const layers = Array.from({ length: map.layers }, () => Object.fromEntries(categories.map((category) => [category, new Uint8ClampedArray(map.width * map.height * 4)])));
+  const palette = data.palette;
+  for (let i = 0; i < values.length; i += 4) {
+    const x = values[i], y = values[i + 1], layer = values[i + 2];
+    const entry = palette[values[i + 3]];
+    if (!entry || !layers[layer]) continue;
+    const pixels = layers[layer][entry.category];
+    const color = categoryColors[entry.category] || categoryColors.structures;
+    const radius = entry.category === 'water' ? 2 : 0;
+    for (let yy = Math.max(0, y - radius); yy <= Math.min(map.height - 1, y + radius); yy++) {
+      for (let xx = Math.max(0, x - radius); xx <= Math.min(map.width - 1, x + radius); xx++) {
+        const offset = (yy * map.width + xx) * 4;
+        pixels[offset] = parseInt(color.slice(1, 3), 16); pixels[offset + 1] = parseInt(color.slice(3, 5), 16);
+        pixels[offset + 2] = parseInt(color.slice(5, 7), 16); pixels[offset + 3] = 255;
+      }
+    }
+  }
+  const canvases = layers.map((layer) => Object.fromEntries(categories.map((category) => {
+    const canvasLayer = document.createElement('canvas');
+    canvasLayer.width = map.width; canvasLayer.height = map.height;
+    const context = canvasLayer.getContext('2d');
+    const image = context.createImageData(map.width, map.height);
+    image.data.set(layer[category]); context.putImageData(image, 0, 0);
+    return [category, canvasLayer];
+  })));
+  rasterLayers.value = canvases;
+  updateMatches();
+}
+
+function updateMatches() {
+  const values = placements.value;
+  if (!values || !mapData.value || !queryKind.value) { matchingPlacements.value = []; return; }
+  const needle = appliedQuery.value.toLowerCase();
+  const palette = mapData.value.palette;
+  const matches = [];
+  for (let i = 0; i < values.length; i += 4) {
+    const layer = values[i + 2], entry = palette[values[i + 3]];
+    if (!entry || (selectedLayer.value !== null && layer !== selectedLayer.value)) continue;
+    const match = queryKind.value === 'cash' ? entry.category === 'cash'
+      : queryKind.value === 'items' ? entry.category === 'items' || entry.category === 'cash'
+        : `${entry.def} ${entry.category}`.toLowerCase().includes(needle);
+    if (match) matches.push({ x: values[i], y: values[i + 1], layer, paletteIndex: values[i + 3] });
+  }
+  matchingPlacements.value = matches;
+}
+
+function drawMap() {
+  const el = canvas.value;
+  const box = stage.value?.getBoundingClientRect();
+  if (!el || !box || box.width < 10 || box.height < 10) return;
+  const dpr = window.devicePixelRatio || 1;
+  el.width = Math.round(box.width * dpr);
+  el.height = Math.round(box.height * dpr);
+  el.style.width = `${box.width}px`;
+  el.style.height = `${box.height}px`;
+  const ctx = el.getContext('2d');
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.fillStyle = '#101811';
+  ctx.fillRect(0, 0, box.width, box.height);
+  if (!selectedMap.value) return;
+
+  const map = selectedMap.value;
+  const tile = Math.min((box.width - 76) / map.width, (box.height - 76) / map.height) * zoom.value;
+  const left = (box.width - map.width * tile) / 2 + pan.x;
+  const top = (box.height - map.height * tile) / 2 + pan.y;
+  ctx.fillStyle = '#19271d';
+  ctx.fillRect(left, top, map.width * tile, map.height * tile);
+  if (overlays.terrain && terrainCanvases.value.length) {
+    ctx.imageSmoothingEnabled = false;
+    const terrainFloors = selectedLayer.value === null
+      ? terrainCanvases.value.filter((_, floor) => terrainLayerPresent.value[floor])
+      : terrainLayerPresent.value[selectedLayer.value]
+        ? [terrainCanvases.value[selectedLayer.value]]
+        : terrainLayerPresent.value[0] ? [terrainCanvases.value[0]] : [];
+    for (const terrainLayer of terrainFloors) ctx.drawImage(terrainLayer, left, top, map.width * tile, map.height * tile);
+  }
+  ctx.strokeStyle = '#70836f';
+  ctx.lineWidth = 1;
+  ctx.strokeRect(left, top, map.width * tile, map.height * tile);
+
+  const categoriesToShow = queryKind.value ? categories : categories.filter((category) => category === 'cash' ? overlays.items : overlays[category]);
+  ctx.imageSmoothingEnabled = false;
+  const floors = selectedLayer.value === null ? Array.from({ length: map.layers }, (_, i) => i) : [selectedLayer.value];
+  for (const floor of floors) for (const category of categoriesToShow) {
+    const layerCanvas = rasterLayers.value?.[floor]?.[category];
+    if (layerCanvas) ctx.drawImage(layerCanvas, left, top, map.width * tile, map.height * tile);
+  }
+  if (queryKind.value) for (const item of matchingPlacements.value) {
+    const x = left + (item.x + 0.5) * tile, y = top + (item.y + 0.5) * tile;
+    ctx.fillStyle = '#ff4d5e';
+    ctx.beginPath(); ctx.arc(x, y, Math.max(2.2, tile * 0.7), 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#5b1420'; ctx.lineWidth = 1; ctx.stroke();
+  }
+
+  if (overlays.landmarks) {
+    for (const landmark of visibleLandmarks.value) {
+      const x = left + (landmark.x + 0.5) * tile;
+      const y = top + (landmark.y + 0.5) * tile;
+      ctx.strokeStyle = '#80d5ed';
+      ctx.lineWidth = Math.max(1, tile * 0.12);
+      ctx.fillStyle = '#132a32';
+      ctx.beginPath();
+      ctx.arc(x, y, Math.max(2.2, tile * 1.05), 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      if (tile >= 3.4) {
+        ctx.font = `600 ${Math.max(10, Math.min(13, tile * 2.1))}px Inter, sans-serif`;
+        ctx.fillStyle = '#d8f8ff';
+        ctx.fillText(landmark.name, x + tile * 1.5, y - tile * 1.1);
+      }
+    }
+  }
+
+  if (tile > 10) {
+    ctx.strokeStyle = 'rgba(187, 211, 185, .08)';
+    ctx.lineWidth = 1;
+    for (let x = 0; x <= map.width; x++) {
+      const sx = left + x * tile;
+      ctx.beginPath(); ctx.moveTo(sx, top); ctx.lineTo(sx, top + map.height * tile); ctx.stroke();
+    }
+    for (let y = 0; y <= map.height; y++) {
+      const sy = top + y * tile;
+      ctx.beginPath(); ctx.moveTo(left, sy); ctx.lineTo(left + map.width * tile, sy); ctx.stroke();
+    }
+  }
+}
+
+function mapLayout(box) {
+  const map = selectedMap.value;
+  if (!map) return null;
+  const tile = Math.min((box.width - 76) / map.width, (box.height - 76) / map.height) * zoom.value;
+  const left = (box.width - map.width * tile) / 2 + pan.x;
+  const top = (box.height - map.height * tile) / 2 + pan.y;
+  return { tile, left, top };
+}
+
+function coordinateAt(event) {
+  const box = stage.value.getBoundingClientRect();
+  const layout = mapLayout(box);
+  if (!layout) return null;
+  const map = selectedMap.value;
+  const { tile, left, top } = layout;
+  const x = Math.floor((event.clientX - box.left - left) / tile);
+  const y = Math.floor((event.clientY - box.top - top) / tile);
+  return x >= 0 && y >= 0 && x < map.width && y < map.height ? { x, y } : null;
+}
+
+function movePointer(event) {
+  if (drag.active) {
+    if (Math.abs(event.clientX - drag.x) + Math.abs(event.clientY - drag.y) > 3) drag.moved = true;
+    pan.x = drag.originX + event.clientX - drag.x;
+    pan.y = drag.originY + event.clientY - drag.y;
+    hoverTile.value = null;
+    drawMap();
+    return;
+  }
+  const tile = coordinateAt(event);
+  cursorPosition.value = tile ? `X ${tile.x}  /  Y ${tile.y}  /  FLOOR ${selectedLayer.value ?? 'ALL'}` : '';
+  if (tile) {
+    const box = stage.value.getBoundingClientRect();
+    const { tile: size, left, top } = mapLayout(box);
+    hoverTile.value = { left: `${left + tile.x * size}px`, top: `${top + tile.y * size}px`, width: `${size}px`, height: `${size}px` };
+  } else hoverTile.value = null;
+}
+
+function inspectTile(event) {
+  if (suppressInspect.value) { suppressInspect.value = false; return; }
+  const tile = coordinateAt(event);
+  if (!tile || !selectedMap.value) return;
+  const found = [];
+  const values = placements.value || [];
+  const palette = mapData.value?.palette || [];
+  for (let i = 0; i < values.length; i += 4) if (values[i] === tile.x && values[i + 1] === tile.y && (selectedLayer.value === null || values[i + 2] === selectedLayer.value)) found.push(palette[values[i + 3]]?.def || 'Unknown');
+  const landmark = selectedMap.value.landmarks.find((item) => item.tiles.some((point) => point.x === tile.x && point.y === tile.y && (selectedLayer.value === null || point.layer === selectedLayer.value)));
+  const lines = [`${selectedMap.value.id} · tile ${tile.x}, ${tile.y}`, `${found.length} placement${found.length === 1 ? '' : 's'} at this tile`, ...found.slice(0, 8).map((def) => def.replace('Obj.', '').replaceAll('.', ' · '))];
+  if (landmark) lines.push(`Location: ${landmark.name}`);
+  window.navigator.clipboard?.writeText(`${selectedMap.value.id} ${tile.x},${tile.y},${selectedLayer.value ?? ''}`).catch(() => {});
+  Notify.create({ message: lines.join(' / '), timeout: 4000, position: 'bottom', color: 'dark' });
+}
+
+function startPan(event) {
+  if (event.button !== 0) return;
+  drag.active = true;
+  drag.moved = false;
+  drag.x = event.clientX;
+  drag.y = event.clientY;
+  drag.originX = pan.x;
+  drag.originY = pan.y;
+  stage.value?.setPointerCapture?.(event.pointerId);
+}
+
+function endPan() {
+  if (drag.active && drag.moved) suppressInspect.value = true;
+  drag.active = false;
+}
+function leaveMap() { cursorPosition.value = ''; hoverTile.value = null; }
+function zoomBy(factor) { zoom.value = Math.max(0.55, Math.min(8, zoom.value * factor)); drawMap(); }
+function wheelZoom(event) { zoomBy(event.deltaY < 0 ? 1.12 : 0.9); }
+function fitMap() { zoom.value = 1; pan.x = 0; pan.y = 0; drawMap(); }
+function exportPng() {
+  if (!canvas.value || !selectedMap.value) return;
+  const suffix = selectedLayer.value === null ? 'all-floors' : `floor-${selectedLayer.value}`;
+  canvas.value.toBlob((blob) => {
+    if (!blob) return;
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `gruntz-${selectedMap.value.id.toLowerCase()}-${suffix}.png`;
+    link.click();
+    URL.revokeObjectURL(url);
+  }, 'image/png');
+}
+function focusLandmark(landmark) {
+  if (selectedLayer.value !== null && !landmark.layers.includes(selectedLayer.value)) selectedLayer.value = landmark.layers[0];
+  const box = stage.value?.getBoundingClientRect();
+  if (!box || !selectedMap.value) return;
+  const tile = Math.min((box.width - 76) / selectedMap.value.width, (box.height - 76) / selectedMap.value.height) * zoom.value;
+  pan.x = (selectedMap.value.width / 2 - landmark.x) * tile;
+  pan.y = (selectedMap.value.height / 2 - landmark.y) * tile;
+  drawMap();
+}
+
+async function loadData() {
+  try {
+    const response = await fetch('/api/maps');
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || 'Could not load game maps');
+    maps.value = data;
+    const initialMap = data.find((map) => map.id === 'LV759') || data[0] || null;
+    const health = await fetch('/api/health').then((result) => result.json());
+    sourceFolder.value = health.gameRoot;
+    if (initialMap) await selectMap(initialMap);
+  } catch (error) {
+    loadError.value = `${error.message}. Set AHWOO_GAME_DIR if the install is elsewhere.`;
+  }
+}
+
+watch([selectedLayer, visibleLandmarks, zoom, queryKind, rasterLayers, matchingPlacements], drawMap);
+watch(selectedLayer, updateMatches);
+watch(overlays, drawMap);
+onMounted(() => {
+  resizeObserver = new ResizeObserver(drawMap);
+  if (stage.value) resizeObserver.observe(stage.value);
+  loadData();
+});
+onBeforeUnmount(() => resizeObserver?.disconnect());
+</script>
+
+<style scoped>
+.app-layout { background: #101411; color: #e6eee8; }
+.topbar { background: #151b17; border-bottom: 1px solid #28332b; }
+.toolbar-inner { height: 58px; padding: 0 22px; }
+.brand-mark { display:grid; place-items:center; width:29px; height:29px; border-radius:8px; background:#78c76f; color:#112015; font-weight:900; font-size:16px; }
+.brand-word { margin-left:10px; color:#eef5ee; font-weight:800; letter-spacing:-.7px; font-size:15px; }
+.brand-word span { color:#7f8a81; font-weight:500; }
+.toolbar-separator { height:23px; margin:0 22px; opacity:.3; }
+.crumb { display:flex; align-items:center; gap:9px; color:#89968b; font-size:11px; }
+.crumb span { font-weight:700; font-size:9px; letter-spacing:1px; }
+.crumb strong { color:#d8e3d9; font-weight:600; }
+.source-pill { display:flex; align-items:center; gap:7px; color:#a9b8aa; font-size:9px; font-weight:700; letter-spacing:.8px; }
+.source-offline { color:#f39583; }
+.status-dot { display:inline-block; width:7px; height:7px; border-radius:50%; background:#8ed783; box-shadow:0 0 9px #8ed78355; }
+.source-offline .status-dot { background:#e98570; box-shadow:none; }
+.help-button { margin-left:15px; color:#9aa69c; }
+.workspace-page { display:flex; min-height:calc(100vh - 58px); }
+.rail { display:flex; flex:0 0 226px; flex-direction:column; padding:24px 12px 14px; border-right:1px solid #28332b; background:#131915; }
+.rail-eyebrow,.eyebrow,.toolbar-label,.section-title,.statusbar { color:#77847a; font-size:9px; font-weight:700; letter-spacing:1px; }
+.rail-eyebrow { padding:0 10px 12px; }
+.map-choice { display:flex; flex-direction:column; align-items:flex-start; gap:4px; margin-bottom:5px; padding:11px 10px; border:1px solid transparent; border-radius:8px; color:#c6d1c8; background:transparent; text-align:left; cursor:pointer; }
+.map-choice:hover { background:#1a231c; }
+.map-choice.active { border-color:#34503a; background:#1d2a20; }
+.map-code { color:#95d58a; font-size:10px; font-weight:800; letter-spacing:.7px; }
+.map-name { font-size:12px; font-weight:600; }
+.map-size { color:#7c897f; font-size:10px; }
+.rail-bottom { margin-top:auto; padding:12px 9px 0; border-top:1px solid #28332b; }
+.data-chip { display:flex; align-items:center; gap:6px; color:#8da08f; font-size:10px; }
+.source-path { margin-top:10px; overflow-wrap:anywhere; color:#536056; font-size:9px; line-height:1.45; }
+.main-column { display:flex; min-width:0; flex:1; flex-direction:column; padding:23px 24px 10px; }
+.title-row { display:flex; align-items:center; justify-content:space-between; margin-bottom:17px; }
+.eyebrow { color:#8aca7d; }
+h1 { margin:6px 0 4px; color:#f0f5f0; font-size:22px; font-weight:650; letter-spacing:-.5px; }
+.subtitle { margin:0; color:#869389; font-size:11px; }
+.sub-dot { padding:0 5px; color:#49564b; }
+.title-actions { display:flex; align-items:center; gap:4px; color:#9ba79d; }
+.fit-button { border-color:#364238; color:#c0ccc2; font-size:10px; }
+.layer-toolbar { display:flex; height:48px; align-items:center; gap:12px; padding:0 10px; border:1px solid #2b382d; border-radius:9px; background:#171e19; }
+.floor-selector { display:flex; align-items:center; gap:5px; }
+.toolbar-label { margin-right:5px; font-size:8px; }
+.floor-button { min-width:27px; height:27px; border:1px solid transparent; border-radius:6px; color:#94a096; background:transparent; cursor:pointer; font-size:10px; }
+.floor-button:hover { color:#e3ece4; background:#202921; }
+.floor-button.selected { border-color:#4a6a4e; color:#c8f2bd; background:#2a3a2b; }
+.floor-button.all-floors { width:39px; }
+.map-search { flex:1; min-width:180px; color:#dce6de; }
+.map-search :deep(.q-field__prepend) { color:#829086; }
+.map-search :deep(input) { color:#f0f5f0; font-size:11px; }
+.map-search :deep(input::placeholder) { color:#a4b2a7; opacity:1; }
+.query-chip { color:#f3d796; background:#473a20; font-size:8px; }
+.search-button { height:32px; padding:0 15px; border-radius:6px; color:#162014; background:#95d887; font-size:10px; font-weight:700; }
+.viewer-row { display:flex; min-height:0; flex:1; gap:14px; margin-top:13px; }
+.map-card { display:flex; min-width:0; flex:1; flex-direction:column; overflow:hidden; border:1px solid #2a372d; border-radius:9px; background:#111812; }
+.map-card-top,.map-card-bottom { display:flex; height:37px; flex:0 0 37px; align-items:center; justify-content:space-between; padding:0 12px; border-bottom:1px solid #263128; background:#171e19; }
+.map-card-title { display:flex; align-items:center; gap:7px; color:#c5d2c7; font-size:10px; font-weight:600; }
+.map-card-title .q-icon { color:#92c782; font-size:15px; }
+.map-card-muted { color:#78857b; font-weight:400; }
+.coordinate-readout { color:#8ed783; font:600 9px 'IBM Plex Mono',monospace; letter-spacing:.25px; }
+.map-stage { position:relative; min-height:310px; flex:1; overflow:hidden; touch-action:none; cursor:crosshair; background:#101811; }
+.map-stage:active { cursor:grabbing; }
+.map-stage canvas { position:absolute; inset:0; display:block; }
+.tile-highlight { position:absolute; z-index:2; border:1px solid #e8ffd7; background:#bbef9b35; box-shadow:0 0 0 1px #18251dcc inset, 0 0 6px #c4f29b55; pointer-events:none; }
+.north-mark { position:absolute; top:12px; right:13px; display:flex; align-items:center; flex-direction:column; color:#bacabb; font-size:9px; font-weight:700; pointer-events:none; }
+.north-mark .q-icon { color:#87c47b; font-size:18px; }
+.map-error { position:absolute; top:15px; left:15px; display:flex; gap:6px; color:#ff9d89; font-size:11px; }
+.empty-map { position:absolute; top:50%; left:50%; transform:translate(-50%,-50%); color:#79877c; font-size:11px; pointer-events:none; }
+.map-scale { position:absolute; right:13px; bottom:13px; display:flex; align-items:center; gap:5px; color:#9cab9d; font:10px 'IBM Plex Mono',monospace; }
+.map-scale span { display:block; width:23px; height:1px; background:#a8b8aa; }
+.map-card-bottom { height:32px; flex-basis:32px; justify-content:flex-start; gap:13px; border-top:1px solid #263128; border-bottom:0; color:#98a59a; font-size:9px; }
+.map-card-bottom span { display:flex; align-items:center; gap:5px; white-space:nowrap; }
+.legend-dot { width:7px; height:7px; border-radius:50%; background:#799986; }
+.terrain-dot { background:#a8e9b8; }
+.water-dot { background:#347cff; }
+.landmark-dot { border:1px solid #80d5ed; background:#17323a; }
+.inspector { display:flex; width:263px; flex:0 0 263px; flex-direction:column; overflow:auto; border:1px solid #2a372d; border-radius:9px; background:#151c17; }
+.inspector-section { padding:13px 13px 12px; }
+.section-title { display:flex; align-items:center; justify-content:space-between; margin-bottom:10px; color:#89978d; font-size:8px; }
+.section-count { color:#849086; font:9px 'IBM Plex Mono',monospace; letter-spacing:0; }
+.overlay-toggle { min-height:28px; color:#c5d0c7; font-size:10px; }
+.overlay-toggle :deep(.q-toggle__label) { font-size:10px; }
+.results-section { min-height:112px; }
+.result-summary { display:flex; align-items:center; gap:10px; }
+.result-icon { display:grid; width:31px; height:31px; place-items:center; border:1px solid #66512a; border-radius:8px; color:#ffd278; background:#342b1b; }
+.result-summary strong,.result-summary small { display:block; }
+.result-summary strong { color:#e6eee8; font-size:10px; }
+.result-summary small { margin-top:3px; color:#7f8c82; font-size:9px; }
+.empty-results { color:#78857b; font-size:10px; line-height:1.55; }
+.type-list { max-height:120px; margin-top:9px; overflow:auto; border-top:1px solid #2a342c; }
+.type-row { display:flex; justify-content:space-between; gap:8px; padding:5px 0; border-bottom:1px solid #242e26; color:#9aa79c; font-size:9px; }
+.type-row b { color:#e3c579; font:10px 'IBM Plex Mono',monospace; }
+.landmark-section { flex:1; }
+.landmark-row { display:flex; width:100%; align-items:center; gap:7px; padding:5px 0; border:0; color:#b7c3b9; background:transparent; cursor:pointer; text-align:left; }
+.landmark-row:hover .landmark-name { color:#b8f3ff; }
+.landmark-pin { color:#71c5dc; font-size:14px; }
+.landmark-name { flex:1; font-size:9px; }
+.landmark-coord { color:#76847a; font:9px 'IBM Plex Mono',monospace; }
+.more-locations { padding:5px 0 0 21px; color:#6f7e73; font-size:9px; }
+.statusbar { display:flex; height:28px; flex:0 0 28px; align-items:center; justify-content:space-between; color:#68766c; font-size:8px; letter-spacing:.5px; }
+.statusbar > span:first-child { display:flex; align-items:center; gap:6px; }
+.statusbar .status-dot { width:6px; height:6px; }
+
+@media (max-width: 1050px) {
+  .rail { flex-basis:185px; }
+  .inspector { width:230px; flex-basis:230px; }
+  .main-column { padding-right:14px; padding-left:14px; }
+}
+@media (max-width: 760px) {
+  .workspace-page { flex-direction:column; }
+  .rail { flex:0 0 auto; flex-direction:row; gap:5px; overflow-x:auto; padding:8px; border-right:0; border-bottom:1px solid #28332b; }
+  .rail-eyebrow,.rail-bottom { display:none; }
+  .map-choice { min-width:130px; margin:0; padding:7px 9px; }
+  .map-name { font-size:10px; }
+  .map-size { font-size:9px; }
+  .main-column { min-height:calc(100vh - 135px); padding:14px 10px 8px; }
+  .viewer-row { flex-direction:column; }
+  .map-card { min-height:55vh; }
+  .inspector { width:100%; flex-basis:auto; }
+  .layer-toolbar { gap:6px; padding:0 6px; }
+  .toolbar-label { display:none; }
+  .map-search { min-width:100px; }
+  .search-button { padding:0 9px; }
+  .title-actions { gap:0; }
+  .fit-button { display:none; }
+  .statusbar { gap:5px; font-size:7px; }
+  .toolbar-inner { padding:0 12px; }
+  .crumb,.toolbar-separator { display:none; }
+}
+</style>

@@ -1,0 +1,8 @@
+@import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Inter:wght@400;500;600;700;800&display=swap');
+
+* { box-sizing: border-box; }
+body { margin: 0; min-width: 360px; background: #101411; font-family: Inter, sans-serif; }
+button, input { font: inherit; }
+.q-separator--dark { background: #2b372e; }
+.q-toggle__inner { color: #47544a; }
+.q-toggle__inner--truthy { color: #8ed783; }
