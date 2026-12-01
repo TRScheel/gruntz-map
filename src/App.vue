@@ -287,6 +287,15 @@ function terrainColor(def) {
   return '#102a20';
 }
 
+function kheTerrainColor(def, floor) {
+  if (floor === 0) return '#c3f9e1';
+  if (/Water|River|Creek/i.test(def)) return '#347cff';
+  if (/Turf\.Closed\.Wall/i.test(def)) return '#c3f9e1';
+  if (/OpenSpace|Space/i.test(def)) return '#071610';
+  if (/Turf\.Open\./i.test(def)) return '#0b1e13';
+  return '#102a20';
+}
+
 function tintSpriteLayer(canvas, color) {
   const context = canvas.getContext('2d');
   context.globalCompositeOperation = 'source-in';
@@ -314,10 +323,11 @@ function buildTerrainCanvas() {
       const index = cells[floorOffset + i];
       if (index === 0xffff) continue;
       const x = i % map.width, y = Math.floor(i / map.width), entry = defs[index];
-      // Khe Suong's map view uses the cave boundary as its terrain mark.
-      // Keep both turf classes on the same ground color, then draw their
-      // shared cell edges below so the result follows the native tile grid.
-      context.fillStyle = map.id === 'BR135' ? '#cdfff3' : terrainColor(entry?.def || '');
+      // Floor 1 is shown as a continuous cave map; floor 2 uses its own turf
+      // colors for the jungle and rivers. Both keep cell-aligned wall edges.
+      context.fillStyle = map.id === 'BR135'
+        ? kheTerrainColor(entry?.def || '', floor)
+        : terrainColor(entry?.def || '');
       context.fillRect(x * tileRasterScale, y * tileRasterScale, tileRasterScale, tileRasterScale);
     }
     if (map.id === 'BR135') {
@@ -332,7 +342,7 @@ function buildTerrainCanvas() {
           [x - 1, y, 0, 0, 1, tileRasterScale],
           [x + 1, y, tileRasterScale - 1, 0, 1, tileRasterScale],
         ];
-        context.fillStyle = '#203c29';
+        context.fillStyle = floor === 0 ? '#153724' : '#10281a';
         for (const [nx, ny, dx, dy, width, height] of edges) {
           if (nx < 0 || nx >= map.width || ny < 0 || ny >= map.height) continue;
           if (isCave(cells[floorOffset + ny * map.width + nx])) {
@@ -375,68 +385,18 @@ function buildRasterLayers() {
     layer.width = map.width * tileRasterScale; layer.height = map.height * tileRasterScale;
     return [category, layer];
   })));
-  const kheLandCover = map.id === 'BR135'
-    ? Array.from({ length: map.layers }, () => new Uint8Array(map.width * map.height))
-    : null;
-  const kheWater = map.id === 'BR135'
-    ? Array.from({ length: map.layers }, () => new Uint8Array(map.width * map.height))
-    : null;
   const palette = data.palette;
   for (let i = 0; i < values.length; i += 4) {
     const x = values[i], y = values[i + 1], layer = values[i + 2];
     const entry = palette[values[i + 3]];
     if (!entry || !layers[layer]) continue;
-    if (kheLandCover && entry.category === 'vegetation') {
-      kheLandCover[layer][y * map.width + x] = 1;
-    }
     const context = layers[layer][entry.category].getContext('2d');
-    if (entry.category === 'water' && map.id === 'BR135') {
-      kheWater[layer][y * map.width + x] = 1;
-      continue;
-    }
     if (drawAtlasSprite(context, entry, x, y)) continue;
     context.fillStyle = categoryColors[entry.category] || categoryColors.structures;
     context.fillRect(x * tileRasterScale, y * tileRasterScale, tileRasterScale, tileRasterScale);
   }
-  if (map.id === 'BR135') {
-    for (let floor = 0; floor < map.layers; floor++) {
-      const landCover = document.createElement('canvas');
-      landCover.width = map.width * tileRasterScale; landCover.height = map.height * tileRasterScale;
-      const landContext = landCover.getContext('2d');
-      landContext.fillStyle = '#071b12';
-      const waterContext = layers[floor].water.getContext('2d');
-      waterContext.fillStyle = categoryColors.water;
-      for (let y = 0; y < map.height; y++) for (let x = 0; x < map.width; x++) {
-        const index = y * map.width + x;
-        let neighbors = 0;
-        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
-          const xx = x + dx, yy = y + dy;
-          if (xx >= 0 && xx < map.width && yy >= 0 && yy < map.height && kheLandCover[floor][yy * map.width + xx]) neighbors++;
-        }
-        if (neighbors >= 2) {
-          // Flora is spread over adjacent cells in the game map view; keep the
-          // footprint square and aligned to the native tile grid.
-          for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
-            const xx = x + dx, yy = y + dy;
-            if (xx >= 0 && xx < map.width && yy >= 0 && yy < map.height) {
-              landContext.fillRect(xx * tileRasterScale, yy * tileRasterScale, tileRasterScale, tileRasterScale);
-            }
-          }
-        }
-        if (kheWater[floor][index]) {
-          for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
-            const xx = x + dx, yy = y + dy;
-            if (xx >= 0 && xx < map.width && yy >= 0 && yy < map.height) {
-              waterContext.fillRect(xx * tileRasterScale, yy * tileRasterScale, tileRasterScale, tileRasterScale);
-            }
-          }
-        }
-      }
-      layers[floor].landCover = landCover;
-    }
-  }
   for (const floor of layers) {
-    if (map.id !== 'BR135') tintSpriteLayer(floor.water, categoryColors.water);
+    tintSpriteLayer(floor.water, categoryColors.water);
   }
   rasterLayers.value = layers;
   updateMatches();
@@ -479,7 +439,7 @@ function drawMap() {
   const left = (box.width - map.width * tile) / 2 + pan.x;
   const top = (box.height - map.height * tile) / 2 + pan.y;
   const floorIndex = selectedLayerIndex.value;
-  ctx.fillStyle = map.id === 'BR135' && !terrainLayerPresent.value[floorIndex] ? '#cdfff3' : '#19271d';
+  ctx.fillStyle = '#19271d';
   ctx.fillRect(left, top, map.width * tile, map.height * tile);
   if (overlays.terrain && terrainCanvases.value.length) {
     ctx.imageSmoothingEnabled = true;
@@ -497,9 +457,6 @@ function drawMap() {
   const floors = [selectedLayerIndex.value];
   for (const floor of floors) for (const category of categoriesToShow) {
     const layerCanvas = rasterLayers.value?.[floor]?.[category];
-    if (category === 'vegetation' && rasterLayers.value?.[floor]?.landCover) {
-      ctx.drawImage(rasterLayers.value[floor].landCover, left, top, map.width * tile, map.height * tile);
-    }
     if (layerCanvas) ctx.drawImage(layerCanvas, left, top, map.width * tile, map.height * tile);
   }
   if (queryKind.value) for (const item of matchingPlacements.value) {

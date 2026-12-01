@@ -186,73 +186,81 @@ async function parseLandmarks(id) {
   return landmarks;
 }
 
-function decodeGrid(bytes, map, palette) {
+function decodeGrid(bytes, map, palette, terrainPalette) {
   if (bytes.toString('ascii', 0, 4) !== 'GMAP' || bytes.readUInt32LE(4) !== 3) {
     throw new Error(`${map.id} uses an unsupported grid format`);
   }
 
-  // GMAP v3 stores placed palette entries as <x, y, floor, palette index>
-  // uint16 tuples at EOF, followed by a six-byte trailer.
-  let offset = bytes.length - 14;
-  while (offset >= 12) {
-    const x = bytes.readUInt16LE(offset);
-    const y = bytes.readUInt16LE(offset + 2);
-    const layer = bytes.readUInt16LE(offset + 4);
-    const paletteIndex = bytes.readUInt16LE(offset + 6);
-    if (x >= map.width || y >= map.height || layer >= map.layers || paletteIndex >= palette.length) break;
-    offset -= 8;
-  }
-  const start = offset + 8;
-  if (start >= bytes.length - 6 || (bytes.length - 6 - start) % 8 !== 0) {
-    throw new Error(`Could not find the GMAP v3 placement block for ${map.id}`);
-  }
-  return bytes.subarray(start, bytes.length - 6);
-}
-
-function decodeTerrain(bytes, map, placementStart) {
   const cellCount = map.width * map.height;
-  const layers = Array.from({ length: map.layers }, () => {
-    const cells = new Uint16Array(cellCount);
-    cells.fill(0xffff);
-    return cells;
-  });
-  let found = 0;
+  let offset = 8;
+  const terrain = new Uint16Array(cellCount * map.layers);
+  const environments = new Uint8Array(cellCount * map.layers);
+  const areas = new Uint16Array(cellCount * map.layers);
 
-  // GMAP v3 stores each present floor as a run count followed by
-  // <run length, turf palette index> uint16 pairs. Other map sections sit
-  // between these streams, so locate each complete width-by-height stream.
-  for (let offset = 8; offset + 8 < placementStart && found < map.layers; offset += 2) {
+  // Each floor is stored as turf runs, environment runs, then area runs.
+  // Each stream starts with a uint32 run count; turf and area values are
+  // uint16, while environment values are a single byte.
+  const decodeRuns = (floor, values, validValue, valueBytes) => {
+    if (offset + 4 > bytes.length) throw new Error(`Truncated GMAP v3 grid for ${map.id}`);
     const runCount = bytes.readUInt32LE(offset);
-    const end = offset + 4 + runCount * 4;
-    if (!runCount || runCount > cellCount || end > placementStart) continue;
-    const firstLength = bytes.readUInt16LE(offset + 4);
-    const firstTurf = bytes.readUInt16LE(offset + 6);
-    const lastLength = bytes.readUInt16LE(end - 4);
-    const lastTurf = bytes.readUInt16LE(end - 2);
-    if (!firstLength || !lastLength || firstTurf >= map.terrainPalette.length || lastTurf >= map.terrainPalette.length) continue;
-
-    let total = 0;
-    let valid = true;
-    for (let run = 0, cursor = offset + 4; run < runCount; run++, cursor += 4) {
-      const length = bytes.readUInt16LE(cursor);
-      const turf = bytes.readUInt16LE(cursor + 2);
-      total += length;
-      if (!length || turf >= map.terrainPalette.length || total > cellCount) { valid = false; break; }
-    }
-    if (!valid || total !== cellCount) continue;
-
-    const cells = layers[found++];
+    offset += 4;
     let cursor = 0;
-    for (let run = 0, source = offset + 4; run < runCount; run++, source += 4) {
-      const length = bytes.readUInt16LE(source);
-      cells.fill(bytes.readUInt16LE(source + 2), cursor, cursor + length);
+    for (let run = 0; run < runCount; run++) {
+      if (offset + 2 + valueBytes > bytes.length) throw new Error(`Truncated GMAP v3 grid for ${map.id}`);
+      const length = bytes.readUInt16LE(offset);
+      offset += 2;
+      const value = valueBytes === 1 ? bytes[offset] : bytes.readUInt16LE(offset);
+      offset += valueBytes;
       cursor += length;
+      if (!length || cursor > cellCount || !validValue(value)) {
+        throw new Error(`Invalid GMAP v3 ${floor} grid run for ${map.id}`);
+      }
+      values.fill(value, floor * cellCount + cursor - length, floor * cellCount + cursor);
     }
-    offset = end - 2;
+    if (cursor !== cellCount) throw new Error(`GMAP v3 ${floor} grid for ${map.id} has ${cursor} of ${cellCount} cells`);
+    return cursor;
+  };
+
+  for (let floor = 0; floor < map.layers; floor++) {
+    decodeRuns(floor, terrain, (value) => value < terrainPalette.length, 2);
+
+    if (offset + 4 > bytes.length) throw new Error(`Truncated GMAP v3 grid for ${map.id}`);
+    const environmentRunCount = bytes.readUInt32LE(offset);
+    offset += 4;
+    let environmentCursor = 0;
+    for (let run = 0; run < environmentRunCount; run++) {
+      if (offset + 3 > bytes.length) throw new Error(`Truncated GMAP v3 grid for ${map.id}`);
+      const length = bytes.readUInt16LE(offset);
+      const value = bytes[offset + 2];
+      offset += 3;
+      environmentCursor += length;
+      if (!length || value > 22 && value !== 0xff || environmentCursor > cellCount) {
+        throw new Error(`Invalid GMAP v3 environment run for ${map.id}`);
+      }
+      environments.fill(value, floor * cellCount + environmentCursor - length, floor * cellCount + environmentCursor);
+    }
+    if (environmentCursor !== cellCount) throw new Error(`GMAP v3 environment grid for ${map.id} has ${environmentCursor} of ${cellCount} cells`);
+
+    decodeRuns(floor, areas, (value) => value === 0xffff || value < map.areaPalette.length, 2);
   }
-  const allCells = new Uint16Array(cellCount * map.layers);
-  layers.forEach((cells, layer) => allCells.set(cells, layer * cellCount));
-  return Buffer.from(allCells.buffer);
+
+  if (offset + 4 > bytes.length) throw new Error(`Truncated GMAP v3 spawn block for ${map.id}`);
+  const spawnCount = bytes.readUInt32LE(offset);
+  offset += 4;
+  const placements = new Uint16Array(spawnCount * 4);
+  for (let i = 0; i < spawnCount; i++) {
+    if (offset + 8 > bytes.length) throw new Error(`Truncated GMAP v3 spawn block for ${map.id}`);
+    const paletteIndex = bytes.readUInt16LE(offset);
+    const x = bytes.readUInt16LE(offset + 2);
+    const y = bytes.readUInt16LE(offset + 4);
+    const layer = bytes[offset + 6];
+    offset += 8;
+    if (paletteIndex >= palette.length || x >= map.width || y >= map.height || layer >= map.layers) {
+      throw new Error(`Invalid GMAP v3 spawn record ${i} for ${map.id}`);
+    }
+    placements.set([x, y, layer, paletteIndex], i * 4);
+  }
+  return { placements: Buffer.from(placements.buffer), terrain: Buffer.from(terrain.buffer), environments, areas };
 }
 
 async function loadMap(id) {
@@ -274,9 +282,10 @@ async function loadMap(id) {
       pixelY: Number(entry.PixelY || 0),
       color: entry.Color || '',
     }));
+    const areaPalette = xmlElements(xml, 'AreaPalette', 'A');
     const grid = await readFile(path.join(mapRoot, metadata.grid));
-    const placements = decodeGrid(grid, metadata, palette);
-    const terrain = decodeTerrain(grid, { ...metadata, terrainPalette }, grid.length - 6 - placements.length);
+    const decoded = decodeGrid(grid, { ...metadata, areaPalette }, palette, terrainPalette);
+    const { placements, terrain } = decoded;
     const countsByLayer = Array.from({ length: metadata.layers }, () => ({
       structures: 0, vegetation: 0, details: 0, items: 0, cash: 0, water: 0,
     }));
@@ -292,6 +301,7 @@ async function loadMap(id) {
     return {
       metadata,
       terrainPalette,
+      areaPalette,
       terrain,
       palette,
       placements,
