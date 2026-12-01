@@ -316,14 +316,11 @@ export async function getMaps() {
 
 export async function getMapDetails(id) {
   const map = await loadMap(id);
-  const [terrainPalette, palette] = await Promise.all([
-    Promise.all(map.terrainPalette.map(attachSprite)),
-    Promise.all(map.palette.map(attachSprite)),
-  ]);
+  const palette = await Promise.all(map.palette.map(attachSprite));
   return {
     ...summary(map),
     palette,
-    terrainPalette,
+    terrainPalette: map.terrainPalette,
     cashTypes: map.cashTypes,
   };
 }

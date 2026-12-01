@@ -217,7 +217,7 @@ const queryKindLabel = computed(() => ({ cash: 'CASH', items: 'ITEMS', name: 'FI
 const scaleLabel = computed(() => `${Math.max(1, Math.round(zoom.value * 100))}%`);
 
 async function loadAtlasPages(data) {
-  const pages = [...new Set([...data.terrainPalette, ...data.palette].map((entry) => entry.sprite?.page).filter(Number.isInteger))];
+  const pages = [...new Set(data.palette.map((entry) => entry.sprite?.page).filter(Number.isInteger))];
   const loaded = await Promise.all(pages.map(async (page) => {
     const image = new Image();
     image.src = `/api/atlas/${page}.png`;
@@ -306,7 +306,6 @@ function buildTerrainCanvas() {
       const index = cells[floorOffset + i];
       if (index === 0xffff) continue;
       const x = i % map.width, y = Math.floor(i / map.width), entry = defs[index];
-      if (entry && drawAtlasSprite(context, entry, x, y)) continue;
       context.fillStyle = terrainColor(entry?.def || '');
       context.fillRect(x * tileRasterScale, y * tileRasterScale, tileRasterScale, tileRasterScale);
     }
