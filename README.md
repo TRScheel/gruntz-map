@@ -16,8 +16,8 @@ Open the local URL printed by Vite. The default install path is `~/Games/Ahwoo/G
 - Map picker for Khe Suong, Charon's Crucible, Hybrisa Prospera, and Sorokyne Strata
 - Floor controls using the game's one-based floor numbers
 - Native GMAP terrain grid with cached floor/category placement layers and toggles
-- Map-view terrain colors and object sprites from the local game's atlas, with the base terrain shown beneath upper-floor placements
+- Map-view terrain and object sprites from the local game's atlas, with each selected floor rendered independently
 - Search for cash, items, or an object definition and export the current canvas as PNG
 - Named map locations from `Defs/Spawns.*.xml`, with coordinate readout and focus controls
 
-The map uses the native GMAP terrain grid with simplified map-view colors, plus object sprites from the local game atlas. Khe Suong's dense floor 2 vegetation is rendered as land cover and its creek placements as channels so the cave layout stays readable. Maps that encode one base terrain grid use it beneath upper-floor placements.
+When a matching `docs/maps/{map}-layer{floor}.png` reference exists, it is used as that floor's independent map background; searches and placement highlights still use native game data. Floors without a reference use the native GMAP terrain and local game atlas, with grid-aligned Khe Suong cave boundaries. A floor never substitutes another floor's terrain.

@@ -11,7 +11,7 @@ const mapIds = ['BR135', 'LV376', 'LV759', 'LV976'];
 const mapCache = new Map();
 let atlasStatesPromise;
 const atlasPngCache = new Map();
-const atlasScale = 4;
+const atlasScale = 2;
 
 const attribute = (tag, name) => tag.match(new RegExp(`\\b${name}="([^"]*)"`))?.[1] ?? '';
 
@@ -115,9 +115,20 @@ export async function getAtlasPagePng(page) {
       const scaledWidth = width / atlasScale, scaledHeight = height / atlasScale;
       const scaled = Buffer.alloc(scaledWidth * scaledHeight * 4);
       for (let y = 0; y < scaledHeight; y++) for (let x = 0; x < scaledWidth; x++) {
-        const from = ((y * atlasScale + 1) * width + x * atlasScale + 1) * 4;
+        let alpha = 0, red = 0, green = 0, blue = 0;
+        for (let dy = 0; dy < atlasScale; dy++) for (let dx = 0; dx < atlasScale; dx++) {
+          const from = ((y * atlasScale + dy) * width + x * atlasScale + dx) * 4;
+          const a = source[from + 3] / 255;
+          alpha += source[from + 3];
+          red += source[from] * a; green += source[from + 1] * a; blue += source[from + 2] * a;
+        }
         const to = (y * scaledWidth + x) * 4;
-        source.copy(scaled, to, from, from + 4);
+        scaled[to + 3] = Math.round(alpha / (atlasScale * atlasScale));
+        if (alpha) {
+          scaled[to] = Math.round(red * 255 / alpha);
+          scaled[to + 1] = Math.round(green * 255 / alpha);
+          scaled[to + 2] = Math.round(blue * 255 / alpha);
+        }
       }
       return encodePng(scaled, scaledWidth, scaledHeight);
     })());
