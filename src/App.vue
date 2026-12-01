@@ -94,7 +94,7 @@
                 <div v-if="hoverTile" class="tile-highlight" :style="hoverTile" />
                 <div class="north-mark"><span>N</span><q-icon name="north" /></div>
                 <div v-if="loadError" class="map-error"><q-icon name="error_outline" /> {{ loadError }}</div>
-                <div v-if="selectedMap && !showingReferenceLayer && !visiblePlacementCount" class="empty-map">No matching placements on this floor.</div>
+                <div v-if="selectedMap && !visiblePlacementCount" class="empty-map">No matching placements on this floor.</div>
                 <div class="map-scale"><span />{{ scaleLabel }}</div>
               </div>
               <div class="map-card-bottom">
@@ -110,11 +110,11 @@
                 <div class="section-title"><span>OVERLAYS</span><span class="section-count">{{ activeOverlayCount }} ON</span></div>
                 <q-toggle v-model="overlays.terrain" dense color="positive" label="Map terrain" class="overlay-toggle" />
                 <q-toggle v-model="overlays.structures" dense color="positive" label="Structures & props" class="overlay-toggle" />
-                <q-toggle v-model="overlays.vegetation" dense color="positive" label="Vegetation & terrain props" class="overlay-toggle" :disable="showingReferenceLayer" />
+                <q-toggle v-model="overlays.vegetation" dense color="positive" label="Vegetation & terrain props" class="overlay-toggle" />
                 <q-toggle v-model="overlays.details" dense color="positive" label="Decals & small details" class="overlay-toggle" />
                 <q-toggle v-model="overlays.items" dense color="warning" label="Items" class="overlay-toggle" />
-                <q-toggle v-model="overlays.water" dense color="info" label="Water" class="overlay-toggle" :disable="showingReferenceLayer" />
-                <q-toggle v-model="overlays.landmarks" dense color="info" label="Named locations" class="overlay-toggle" :disable="showingReferenceLayer" />
+                <q-toggle v-model="overlays.water" dense color="info" label="Water" class="overlay-toggle" />
+                <q-toggle v-model="overlays.landmarks" dense color="info" label="Named locations" class="overlay-toggle" />
               </section>
 
               <q-separator dark />
@@ -174,7 +174,6 @@ const placements = shallowRef(null);
 const terrain = shallowRef(null);
 const terrainCanvases = shallowRef([]);
 const terrainLayerPresent = shallowRef([]);
-const referenceLayers = shallowRef([]);
 const atlasPages = shallowRef(new Map());
 const rasterLayers = shallowRef(null);
 const matchingPlacements = shallowRef([]);
@@ -202,8 +201,6 @@ const tileRasterScale = 4;
 
 const layerOptions = computed(() => Array.from({ length: selectedMap.value?.layers || 4 }, (_, index) => index + 1));
 const selectedLayerIndex = computed(() => selectedLayer.value - 1);
-const hasReferenceLayer = computed(() => Boolean(referenceLayers.value[selectedLayerIndex.value]));
-const showingReferenceLayer = computed(() => overlays.terrain && hasReferenceLayer.value);
 const cashTypes = computed(() => (mapData.value?.cashTypes || []).map((type) => ({ ...type, name: type.name.replace('Obj.Item.', '').replaceAll('.', ' · ') })));
 const visiblePlacementCount = computed(() => {
   if (!selectedMap.value) return 0;
@@ -252,7 +249,6 @@ async function selectMap(map) {
   terrain.value = null;
   terrainCanvases.value = [];
   terrainLayerPresent.value = [];
-  referenceLayers.value = [];
   atlasPages.value = new Map();
   rasterLayers.value = null;
   matchingPlacements.value = [];
@@ -265,11 +261,6 @@ async function selectMap(map) {
   pan.x = 0;
   pan.y = 0;
   try {
-    referenceLayers.value = await Promise.all(Array.from({ length: map.layers }, async (_, floor) => {
-      const image = new Image();
-      image.src = `/${map.id.toLowerCase()}-layer${floor + 1}.png`;
-      try { await image.decode(); return image; } catch { return null; }
-    }));
     const [detailsResponse, placementResponse, terrainResponse] = await Promise.all([
       fetch(`/api/maps/${map.id}`), fetch(`/api/maps/${map.id}/placements.bin`), fetch(`/api/maps/${map.id}/terrain.bin`),
     ]);
@@ -345,7 +336,11 @@ function buildTerrainCanvas() {
         for (const [nx, ny, dx, dy, width, height] of edges) {
           if (nx < 0 || nx >= map.width || ny < 0 || ny >= map.height) continue;
           if (isCave(cells[floorOffset + ny * map.width + nx])) {
-            context.fillRect(x * tileRasterScale + dx, y * tileRasterScale + dy, width, height);
+            const lineWidth = width === 1 ? 2 : width;
+            const lineHeight = height === 1 ? 2 : height;
+            const insetX = dx === tileRasterScale - 1 ? tileRasterScale - lineWidth : dx;
+            const insetY = dy === tileRasterScale - 1 ? tileRasterScale - lineHeight : dy;
+            context.fillRect(x * tileRasterScale + insetX, y * tileRasterScale + insetY, lineWidth, lineHeight);
           }
         }
       }
@@ -380,19 +375,68 @@ function buildRasterLayers() {
     layer.width = map.width * tileRasterScale; layer.height = map.height * tileRasterScale;
     return [category, layer];
   })));
+  const kheLandCover = map.id === 'BR135'
+    ? Array.from({ length: map.layers }, () => new Uint8Array(map.width * map.height))
+    : null;
+  const kheWater = map.id === 'BR135'
+    ? Array.from({ length: map.layers }, () => new Uint8Array(map.width * map.height))
+    : null;
   const palette = data.palette;
   for (let i = 0; i < values.length; i += 4) {
     const x = values[i], y = values[i + 1], layer = values[i + 2];
     const entry = palette[values[i + 3]];
     if (!entry || !layers[layer]) continue;
+    if (kheLandCover && entry.category === 'vegetation') {
+      kheLandCover[layer][y * map.width + x] = 1;
+    }
     const context = layers[layer][entry.category].getContext('2d');
+    if (entry.category === 'water' && map.id === 'BR135') {
+      kheWater[layer][y * map.width + x] = 1;
+      continue;
+    }
     if (drawAtlasSprite(context, entry, x, y)) continue;
     context.fillStyle = categoryColors[entry.category] || categoryColors.structures;
     context.fillRect(x * tileRasterScale, y * tileRasterScale, tileRasterScale, tileRasterScale);
   }
+  if (map.id === 'BR135') {
+    for (let floor = 0; floor < map.layers; floor++) {
+      const landCover = document.createElement('canvas');
+      landCover.width = map.width * tileRasterScale; landCover.height = map.height * tileRasterScale;
+      const landContext = landCover.getContext('2d');
+      landContext.fillStyle = '#071b12';
+      const waterContext = layers[floor].water.getContext('2d');
+      waterContext.fillStyle = categoryColors.water;
+      for (let y = 0; y < map.height; y++) for (let x = 0; x < map.width; x++) {
+        const index = y * map.width + x;
+        let neighbors = 0;
+        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+          const xx = x + dx, yy = y + dy;
+          if (xx >= 0 && xx < map.width && yy >= 0 && yy < map.height && kheLandCover[floor][yy * map.width + xx]) neighbors++;
+        }
+        if (neighbors >= 2) {
+          // Flora is spread over adjacent cells in the game map view; keep the
+          // footprint square and aligned to the native tile grid.
+          for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+            const xx = x + dx, yy = y + dy;
+            if (xx >= 0 && xx < map.width && yy >= 0 && yy < map.height) {
+              landContext.fillRect(xx * tileRasterScale, yy * tileRasterScale, tileRasterScale, tileRasterScale);
+            }
+          }
+        }
+        if (kheWater[floor][index]) {
+          for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+            const xx = x + dx, yy = y + dy;
+            if (xx >= 0 && xx < map.width && yy >= 0 && yy < map.height) {
+              waterContext.fillRect(xx * tileRasterScale, yy * tileRasterScale, tileRasterScale, tileRasterScale);
+            }
+          }
+        }
+      }
+      layers[floor].landCover = landCover;
+    }
+  }
   for (const floor of layers) {
-    tintSpriteLayer(floor.water, categoryColors.water);
-    if (map.id === 'BR135') tintSpriteLayer(floor.vegetation, '#0a2315');
+    if (map.id !== 'BR135') tintSpriteLayer(floor.water, categoryColors.water);
   }
   rasterLayers.value = layers;
   updateMatches();
@@ -434,16 +478,12 @@ function drawMap() {
   const tile = Math.min((box.width - 76) / map.width, (box.height - 76) / map.height) * zoom.value;
   const left = (box.width - map.width * tile) / 2 + pan.x;
   const top = (box.height - map.height * tile) / 2 + pan.y;
-  ctx.fillStyle = '#19271d';
+  const floorIndex = selectedLayerIndex.value;
+  ctx.fillStyle = map.id === 'BR135' && !terrainLayerPresent.value[floorIndex] ? '#cdfff3' : '#19271d';
   ctx.fillRect(left, top, map.width * tile, map.height * tile);
   if (overlays.terrain && terrainCanvases.value.length) {
     ctx.imageSmoothingEnabled = true;
-    const floorIndex = selectedLayerIndex.value;
-    const referenceLayer = referenceLayers.value[floorIndex];
-    if (referenceLayer) {
-      // Each supplied in-game reference is a complete, independent floor view.
-      ctx.drawImage(referenceLayer, left, top, map.width * tile, map.height * tile);
-    } else if (terrainLayerPresent.value[floorIndex]) {
+    if (terrainLayerPresent.value[floorIndex]) {
       // Never substitute another floor's terrain when this floor has none.
       ctx.drawImage(terrainCanvases.value[floorIndex], left, top, map.width * tile, map.height * tile);
     }
@@ -452,12 +492,14 @@ function drawMap() {
   ctx.lineWidth = 1;
   ctx.strokeRect(left, top, map.width * tile, map.height * tile);
 
-  const categoriesToShow = (queryKind.value ? categories : categories.filter((category) => category === 'cash' ? overlays.items : overlays[category]))
-    .filter((category) => !showingReferenceLayer.value || !['vegetation', 'water'].includes(category));
+  const categoriesToShow = queryKind.value ? categories : categories.filter((category) => category === 'cash' ? overlays.items : overlays[category]);
   ctx.imageSmoothingEnabled = true;
   const floors = [selectedLayerIndex.value];
   for (const floor of floors) for (const category of categoriesToShow) {
     const layerCanvas = rasterLayers.value?.[floor]?.[category];
+    if (category === 'vegetation' && rasterLayers.value?.[floor]?.landCover) {
+      ctx.drawImage(rasterLayers.value[floor].landCover, left, top, map.width * tile, map.height * tile);
+    }
     if (layerCanvas) ctx.drawImage(layerCanvas, left, top, map.width * tile, map.height * tile);
   }
   if (queryKind.value) for (const item of matchingPlacements.value) {
@@ -467,7 +509,7 @@ function drawMap() {
     ctx.strokeStyle = '#5b1420'; ctx.lineWidth = 1; ctx.stroke();
   }
 
-  if (overlays.landmarks && !showingReferenceLayer.value) {
+  if (overlays.landmarks) {
     for (const landmark of visibleLandmarks.value) {
       const x = left + (landmark.x + 0.5) * tile;
       const y = top + (landmark.y + 0.5) * tile;

@@ -20,4 +20,4 @@ Open the local URL printed by Vite. The default install path is `~/Games/Ahwoo/G
 - Search for cash, items, or an object definition and export the current canvas as PNG
 - Named map locations from `Defs/Spawns.*.xml`, with coordinate readout and focus controls
 
-When a matching `docs/maps/{map}-layer{floor}.png` reference exists, it is used as that floor's independent map background; searches and placement highlights still use native game data. Floors without a reference use the native GMAP terrain and local game atlas, with grid-aligned Khe Suong cave boundaries. A floor never substitutes another floor's terrain.
+The viewer renders the native GMAP terrain and local game atlas. Khe Suong cave boundaries follow the map's tile grid, and a floor never substitutes another floor's terrain. Images in `docs/maps/` are comparison references only.

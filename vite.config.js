@@ -6,7 +6,6 @@ import { fileURLToPath } from 'node:url';
 const quasarVariables = fileURLToPath(new URL('./src/css/quasar.variables.scss', import.meta.url));
 
 export default defineConfig({
-  publicDir: 'docs/maps',
   plugins: [
     vue({ template: { transformAssetUrls } }),
     quasar({ sassVariables: quasarVariables }),

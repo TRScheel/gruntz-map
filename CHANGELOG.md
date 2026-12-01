@@ -2,8 +2,7 @@
 
 ## Unreleased
 
-- Use each available in-game map reference as its own floor background; fall back to native terrain rendering where no reference is available.
-- Keep native placement searches and highlights active over reference backgrounds, without drawing another floor's terrain underneath.
+- Keep selected floors independent and compare native rendering against the supplied in-game references.
 - Show game floors as 1–4 while mapping them to zero-based GMAP data, remove the unused all-floors control, and use working search examples.
 - Added project goals and scope documentation in `docs/project-goals.md`.
 - Replaced the generic map mockup with a local Quasar viewer for Ahwoo Gruntz's four current maps.

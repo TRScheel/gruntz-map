@@ -19,8 +19,8 @@ Gruntz Mapper is a tool for viewing Ahwoo Gruntz maps outside the game. It shoul
 
 - Prefer the game's data as the source of truth for map dimensions, terrain, placements, and named locations.
 - Keep the map readable and responsive when exploring large maps or multiple floors.
-- Use supplied in-game floor references as map backgrounds when available; retain native placement data for searches and highlights.
-- Otherwise use native terrain and sprite atlas data, rendering each selected floor independently.
+- Use native terrain and sprite atlas data, rendering each selected floor independently.
+- Use the in-game images in `docs/maps/` only to compare rendering accuracy.
 - Keep local setup straightforward, with `AHWOO_GAME_DIR` available for installations outside the default path.
 
 ## Current Scope
