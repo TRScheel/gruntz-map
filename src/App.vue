@@ -174,6 +174,7 @@ const placements = shallowRef(null);
 const terrain = shallowRef(null);
 const terrainCanvases = shallowRef([]);
 const terrainLayerPresent = shallowRef([]);
+const atlasPages = shallowRef(new Map());
 const rasterLayers = shallowRef(null);
 const matchingPlacements = shallowRef([]);
 // The UI and map metadata use game floor numbers (1–4); GMAP layer arrays are zero-based.
@@ -192,10 +193,11 @@ const suppressInspect = ref(false);
 const zoom = ref(1);
 const pan = reactive({ x: 0, y: 0 });
 const drag = reactive({ active: false, moved: false, x: 0, y: 0, originX: 0, originY: 0 });
-const overlays = reactive({ terrain: true, structures: false, vegetation: false, details: false, items: true, water: true, landmarks: true });
+const overlays = reactive({ terrain: true, structures: true, vegetation: true, details: false, items: true, water: true, landmarks: true });
 let resizeObserver;
 const categories = ['structures', 'vegetation', 'details', 'items', 'cash', 'water'];
-const categoryColors = { structures: '#799986', vegetation: '#4e8363', details: '#687d70', items: '#cfb56c', cash: '#ffca66', water: '#347cff' };
+const categoryColors = { structures: '#799986', vegetation: '#164d30', details: '#687d70', items: '#cfb56c', cash: '#ffca66', water: '#347cff' };
+const tileRasterScale = 4;
 
 const layerOptions = computed(() => Array.from({ length: selectedMap.value?.layers || 4 }, (_, index) => index + 1));
 const selectedLayerIndex = computed(() => selectedLayer.value - 1);
@@ -214,6 +216,32 @@ const activeOverlayCount = computed(() => Object.values(overlays).filter(Boolean
 const queryKindLabel = computed(() => ({ cash: 'CASH', items: 'ITEMS', name: 'FILTER' })[queryKind.value] || '');
 const scaleLabel = computed(() => `${Math.max(1, Math.round(zoom.value * 100))}%`);
 
+async function loadAtlasPages(data) {
+  const pages = [...new Set([...data.terrainPalette, ...data.palette].map((entry) => entry.sprite?.page).filter(Number.isInteger))];
+  const loaded = await Promise.all(pages.map(async (page) => {
+    const image = new Image();
+    image.src = `/api/atlas/${page}.png`;
+    try { await image.decode(); return [page, image]; }
+    catch { return null; }
+  }));
+  return new Map(loaded.filter(Boolean));
+}
+
+function drawAtlasSprite(context, entry, x, y) {
+  const sprite = entry.sprite;
+  const page = sprite && atlasPages.value.get(sprite.page);
+  if (!page) return false;
+  const sourceScale = 4;
+  const scale = tileRasterScale / 32;
+  const sourceX = sprite.x / sourceScale, sourceY = sprite.y / sourceScale;
+  const sourceWidth = sprite.width / sourceScale, sourceHeight = sprite.height / sourceScale;
+  const destX = x * tileRasterScale + ((entry.pixelX || 0) + sprite.offsetX) * scale;
+  const destY = y * tileRasterScale + ((entry.pixelY || 0) + sprite.offsetY) * scale;
+  const destinationScale = tileRasterScale / (32 / sourceScale);
+  context.drawImage(page, sourceX, sourceY, sourceWidth, sourceHeight, destX, destY, sourceWidth * destinationScale, sourceHeight * destinationScale);
+  return true;
+}
+
 async function selectMap(map) {
   selectedMap.value = map;
   mapData.value = null;
@@ -221,6 +249,7 @@ async function selectMap(map) {
   terrain.value = null;
   terrainCanvases.value = [];
   terrainLayerPresent.value = [];
+  atlasPages.value = new Map();
   rasterLayers.value = null;
   matchingPlacements.value = [];
   selectedLayer.value = map.defaultLayer ?? 1;
@@ -237,6 +266,7 @@ async function selectMap(map) {
     ]);
     if (!detailsResponse.ok || !placementResponse.ok || !terrainResponse.ok) throw new Error('Could not load map data');
     mapData.value = await detailsResponse.json();
+    atlasPages.value = await loadAtlasPages(mapData.value);
     placements.value = new Uint16Array(await placementResponse.arrayBuffer());
     terrain.value = new Uint16Array(await terrainResponse.arrayBuffer());
     buildTerrainCanvas();
@@ -260,10 +290,6 @@ function terrainColor(def) {
 function buildTerrainCanvas() {
   const map = selectedMap.value, defs = mapData.value?.terrainPalette, cells = terrain.value;
   if (!map || !defs || !cells) return;
-  const colors = defs.map(({ def }) => {
-    const color = terrainColor(def);
-    return [parseInt(color.slice(1, 3), 16), parseInt(color.slice(3, 5), 16), parseInt(color.slice(5, 7), 16)];
-  });
   const cellCount = map.width * map.height;
   terrainLayerPresent.value = Array.from({ length: map.layers }, (_, floor) => {
     for (let i = floor * cellCount; i < (floor + 1) * cellCount; i++) if (cells[i] !== 0xffff) return true;
@@ -271,15 +297,19 @@ function buildTerrainCanvas() {
   });
   terrainCanvases.value = Array.from({ length: map.layers }, (_, floor) => {
     const layer = document.createElement('canvas');
-    layer.width = map.width; layer.height = map.height;
+    layer.width = map.width * tileRasterScale; layer.height = map.height * tileRasterScale;
     const context = layer.getContext('2d');
-    const image = context.createImageData(map.width, map.height);
+    context.fillStyle = '#071610';
+    context.fillRect(0, 0, layer.width, layer.height);
     const floorOffset = floor * cellCount;
     for (let i = 0; i < cellCount; i++) {
-      const color = colors[cells[floorOffset + i]] || [7, 22, 16], offset = i * 4;
-      image.data[offset] = color[0]; image.data[offset + 1] = color[1]; image.data[offset + 2] = color[2]; image.data[offset + 3] = 255;
+      const index = cells[floorOffset + i];
+      if (index === 0xffff) continue;
+      const x = i % map.width, y = Math.floor(i / map.width), entry = defs[index];
+      if (entry && drawAtlasSprite(context, entry, x, y)) continue;
+      context.fillStyle = terrainColor(entry?.def || '');
+      context.fillRect(x * tileRasterScale, y * tileRasterScale, tileRasterScale, tileRasterScale);
     }
-    context.putImageData(image, 0, 0);
     return layer;
   });
 }
@@ -305,32 +335,31 @@ function buildRasterLayers() {
   const data = mapData.value;
   const values = placements.value;
   if (!map || !data || !values) return;
-  const layers = Array.from({ length: map.layers }, () => Object.fromEntries(categories.map((category) => [category, new Uint8ClampedArray(map.width * map.height * 4)])));
+  const layers = Array.from({ length: map.layers }, () => Object.fromEntries(categories.map((category) => {
+    const layer = document.createElement('canvas');
+    layer.width = map.width * tileRasterScale; layer.height = map.height * tileRasterScale;
+    return [category, layer];
+  })));
   const palette = data.palette;
   for (let i = 0; i < values.length; i += 4) {
     const x = values[i], y = values[i + 1], layer = values[i + 2];
     const entry = palette[values[i + 3]];
     if (!entry || !layers[layer]) continue;
-    const pixels = layers[layer][entry.category];
-    const color = categoryColors[entry.category] || categoryColors.structures;
-    const radius = entry.category === 'water' ? 2 : 0;
-    for (let yy = Math.max(0, y - radius); yy <= Math.min(map.height - 1, y + radius); yy++) {
-      for (let xx = Math.max(0, x - radius); xx <= Math.min(map.width - 1, x + radius); xx++) {
-        const offset = (yy * map.width + xx) * 4;
-        pixels[offset] = parseInt(color.slice(1, 3), 16); pixels[offset + 1] = parseInt(color.slice(3, 5), 16);
-        pixels[offset + 2] = parseInt(color.slice(5, 7), 16); pixels[offset + 3] = 255;
-      }
+    const context = layers[layer][entry.category].getContext('2d');
+    if (entry.category === 'water') {
+      // The game map view renders creeks as a distinct blue channel. Keep that
+      // readable at the mapper's overview scale, where the creek atlas sprite
+      // alone becomes too faint to distinguish from the terrain.
+      context.fillStyle = categoryColors.water;
+      const channelWidth = tileRasterScale * 5;
+      context.fillRect(x * tileRasterScale - tileRasterScale * 2, y * tileRasterScale - tileRasterScale * 2, channelWidth, channelWidth);
+      continue;
     }
+    if (drawAtlasSprite(context, entry, x, y)) continue;
+    context.fillStyle = categoryColors[entry.category] || categoryColors.structures;
+    context.fillRect(x * tileRasterScale, y * tileRasterScale, tileRasterScale, tileRasterScale);
   }
-  const canvases = layers.map((layer) => Object.fromEntries(categories.map((category) => {
-    const canvasLayer = document.createElement('canvas');
-    canvasLayer.width = map.width; canvasLayer.height = map.height;
-    const context = canvasLayer.getContext('2d');
-    const image = context.createImageData(map.width, map.height);
-    image.data.set(layer[category]); context.putImageData(image, 0, 0);
-    return [category, canvasLayer];
-  })));
-  rasterLayers.value = canvases;
+  rasterLayers.value = layers;
   updateMatches();
 }
 
@@ -375,9 +404,11 @@ function drawMap() {
   if (overlays.terrain && terrainCanvases.value.length) {
     ctx.imageSmoothingEnabled = false;
     const floorIndex = selectedLayerIndex.value;
-    const terrainFloors = terrainLayerPresent.value[floorIndex]
-      ? [terrainCanvases.value[floorIndex]]
-      : terrainLayerPresent.value[0] ? [terrainCanvases.value[0]] : [];
+    // Some maps store one shared base turf grid and build upper floors with
+    // floor-specific placements. Keep that base visible beneath those floors.
+    const baseFloor = terrainLayerPresent.value[floorIndex] ? floorIndex
+      : terrainLayerPresent.value.findIndex(Boolean);
+    const terrainFloors = baseFloor >= 0 ? [terrainCanvases.value[baseFloor]] : [];
     for (const terrainLayer of terrainFloors) ctx.drawImage(terrainLayer, left, top, map.width * tile, map.height * tile);
   }
   ctx.strokeStyle = '#70836f';

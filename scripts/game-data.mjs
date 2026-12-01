@@ -1,12 +1,17 @@
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
+import { deflateSync, zstdDecompressSync } from 'node:zlib';
 
 export const gameRoot = process.env.AHWOO_GAME_DIR || path.join(os.homedir(), 'Games/Ahwoo/Gruntz');
 const mapRoot = path.join(gameRoot, 'Content/Core/Maps');
 const defsRoot = path.join(gameRoot, 'Content/Core/Defs');
+const atlasRoot = path.join(gameRoot, 'Content/Core/Atlas');
 const mapIds = ['BR135', 'LV376', 'LV759', 'LV976'];
 const mapCache = new Map();
+let atlasStatesPromise;
+const atlasPngCache = new Map();
+const atlasScale = 4;
 
 const attribute = (tag, name) => tag.match(new RegExp(`\\b${name}="([^"]*)"`))?.[1] ?? '';
 
@@ -15,6 +20,109 @@ function xmlElements(xml, section, itemTag) {
   if (!body) return [];
   return [...body.matchAll(new RegExp(`<${itemTag}\\b[^>]*\\/?\\s*>`, 'g'))]
     .map(([tag]) => Object.fromEntries([...tag.matchAll(/([\w]+)="([^"]*)"/g)].map(([, key, value]) => [key, value])));
+}
+
+function parseAttributes(tag) {
+  return Object.fromEntries([...tag.matchAll(/([\w]+)="([^"]*)"/g)].map(([, key, value]) => [key, value]));
+}
+
+async function getAtlasStates() {
+  if (!atlasStatesPromise) {
+    atlasStatesPromise = readFile(path.join(atlasRoot, 'atlas.xml'), 'utf8').then((xml) => {
+      const states = new Map();
+      for (const [, attributes, body] of xml.matchAll(/<State\b([^>]*)>([\s\S]*?)<\/State>/g)) {
+        const state = parseAttributes(attributes);
+        const frames = [...body.matchAll(/<F\b([^>]*)\/>/g)].map(([, frame]) => {
+          const values = parseAttributes(frame);
+          return Object.fromEntries(Object.entries(values).map(([key, value]) => [key.toLowerCase(), Number(value)]));
+        });
+        if (state.Key && frames.length) states.set(state.Key, {
+          frameWidth: Number(state.FrameW || 32),
+          frameHeight: Number(state.FrameH || 32),
+          frameCount: Number(state.Frames || 1),
+          directions: Number(state.Dirs || 1),
+          frames,
+        });
+      }
+      return states;
+    });
+  }
+  return atlasStatesPromise;
+}
+
+async function attachSprite(entry) {
+  if (!entry.icon || !entry.state) return { ...entry, sprite: null };
+  const state = (await getAtlasStates()).get(`${entry.icon}:${entry.state}`);
+  if (!state) return { ...entry, sprite: null };
+  const direction = ((Number(entry.dir) || 0) % 8 + 8) % 8;
+  const directionIndex = state.directions === 1 ? 0 : Math.round(direction * state.directions / 8) % state.directions;
+  const frame = state.frames[directionIndex * state.frameCount];
+  if (!frame) return { ...entry, sprite: null };
+  return {
+    ...entry,
+    sprite: {
+      page: frame.page,
+      x: frame.x, y: frame.y, width: frame.w, height: frame.h,
+      offsetX: frame.ox || 0, offsetY: frame.oy || 0,
+      frameWidth: state.frameWidth, frameHeight: state.frameHeight,
+    },
+  };
+}
+
+const crcTable = Uint32Array.from({ length: 256 }, (_, value) => {
+  let crc = value;
+  for (let bit = 0; bit < 8; bit++) crc = crc & 1 ? 0xedb88320 ^ (crc >>> 1) : crc >>> 1;
+  return crc >>> 0;
+});
+
+function pngChunk(type, data) {
+  const name = Buffer.from(type);
+  const length = Buffer.alloc(4);
+  length.writeUInt32BE(data.length);
+  const crcInput = Buffer.concat([name, data]);
+  let crc = 0xffffffff;
+  for (const byte of crcInput) crc = crcTable[(crc ^ byte) & 0xff] ^ (crc >>> 8);
+  const checksum = Buffer.alloc(4);
+  checksum.writeUInt32BE((crc ^ 0xffffffff) >>> 0);
+  return Buffer.concat([length, name, data, checksum]);
+}
+
+function encodePng(pixels, width, height) {
+  const rowBytes = width * 4;
+  const scanlines = Buffer.alloc((rowBytes + 1) * height);
+  for (let row = 0; row < height; row++) pixels.copy(scanlines, row * (rowBytes + 1) + 1, row * rowBytes, (row + 1) * rowBytes);
+  const header = Buffer.alloc(13);
+  header.writeUInt32BE(width, 0); header.writeUInt32BE(height, 4);
+  header[8] = 8; header[9] = 6;
+  return Buffer.concat([
+    Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
+    pngChunk('IHDR', header),
+    pngChunk('IDAT', deflateSync(scanlines)),
+    pngChunk('IEND', Buffer.alloc(0)),
+  ]);
+}
+
+export async function getAtlasPagePng(page) {
+  if (!Number.isInteger(page) || page < 0 || page > 4) throw new Error(`Unknown atlas page: ${page}`);
+  if (!atlasPngCache.has(page)) {
+    atlasPngCache.set(page, (async () => {
+      const bytes = await readFile(path.join(atlasRoot, `page${page}.ktx2`));
+      const width = bytes.readUInt32LE(20), height = bytes.readUInt32LE(24);
+      const compression = bytes.readUInt32LE(44);
+      if (bytes.readUInt32LE(12) !== 37 || compression !== 2) throw new Error(`Unsupported atlas texture format on page ${page}`);
+      const offset = Number(bytes.readBigUInt64LE(80)), length = Number(bytes.readBigUInt64LE(88));
+      const source = zstdDecompressSync(bytes.subarray(offset, offset + length));
+      const scaledWidth = width / atlasScale, scaledHeight = height / atlasScale;
+      const scaled = Buffer.alloc(scaledWidth * scaledHeight * 4);
+      for (let y = 0; y < scaledHeight; y++) for (let x = 0; x < scaledWidth; x++) {
+        const from = ((y * atlasScale + 1) * width + x * atlasScale + 1) * 4;
+        const to = (y * scaledWidth + x) * 4;
+        source.copy(scaled, to, from, from + 4);
+      }
+      return encodePng(scaled, scaledWidth, scaledHeight);
+    })());
+  }
+  return atlasPngCache.get(page);
 }
 
 function parseMapHeader(xml) {
@@ -142,10 +250,18 @@ async function loadMap(id) {
   const promise = (async () => {
     const xml = await readFile(path.join(mapRoot, `${id}.xml`), 'utf8');
     const metadata = parseMapHeader(xml);
-    const terrainPalette = xmlElements(xml, 'TurfPalette', 'T').map((entry) => ({ def: entry.Def || 'Unknown' }));
+    const terrainPalette = xmlElements(xml, 'TurfPalette', 'T').map((entry) => ({
+      def: entry.Def || 'Unknown', icon: entry.Icon || '', state: entry.State || '', dir: Number(entry.Dir || 0),
+    }));
     const palette = xmlElements(xml, 'SpawnPalette', 'S').map((entry) => ({
       def: entry.Def || 'Unknown',
       category: classify(entry.Def || ''),
+      icon: entry.Icon || '',
+      state: entry.State || '',
+      dir: Number(entry.Dir || 0),
+      pixelX: Number(entry.PixelX || 0),
+      pixelY: Number(entry.PixelY || 0),
+      color: entry.Color || '',
     }));
     const grid = await readFile(path.join(mapRoot, metadata.grid));
     const placements = decodeGrid(grid, metadata, palette);
@@ -200,10 +316,14 @@ export async function getMaps() {
 
 export async function getMapDetails(id) {
   const map = await loadMap(id);
+  const [terrainPalette, palette] = await Promise.all([
+    Promise.all(map.terrainPalette.map(attachSprite)),
+    Promise.all(map.palette.map(attachSprite)),
+  ]);
   return {
     ...summary(map),
-    palette: map.palette,
-    terrainPalette: map.terrainPalette,
+    palette,
+    terrainPalette,
     cashTypes: map.cashTypes,
   };
 }
