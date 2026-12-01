@@ -20,4 +20,4 @@ Open the local URL printed by Vite. The default install path is `~/Games/Ahwoo/G
 - Search for cash, items, or an object definition and export the current canvas as PNG
 - Named map locations from `Defs/Spawns.*.xml`, with coordinate readout and focus controls
 
-The map uses the native GMAP terrain grid with the game's simplified map-view colors, plus object sprites from the local game atlas. Maps that encode one base terrain grid use it beneath upper-floor placements; each selected floor still draws its own placements and waterways.
+The map uses the native GMAP terrain grid with simplified map-view colors, plus object sprites from the local game atlas. Khe Suong's dense floor 2 vegetation is rendered as land cover and its creek placements as channels so the cave layout stays readable. Maps that encode one base terrain grid use it beneath upper-floor placements.

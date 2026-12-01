@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Render base terrain in the game's simplified map-view colors, with atlas sprites for placed objects and shared terrain beneath upper floors.
+- Render base terrain in map-view colors, simplify Khe Suong's dense flora to land cover, and draw its creeks as rounded channels over the shared cave grid.
 - Show game floors as 1–4 while mapping them to zero-based GMAP data, remove the unused all-floors control, and use working search examples.
 - Added project goals and scope documentation in `docs/project-goals.md`.
 - Replaced the generic map mockup with a local Quasar viewer for Ahwoo Gruntz's four current maps.

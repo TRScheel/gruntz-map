@@ -193,7 +193,7 @@ const suppressInspect = ref(false);
 const zoom = ref(1);
 const pan = reactive({ x: 0, y: 0 });
 const drag = reactive({ active: false, moved: false, x: 0, y: 0, originX: 0, originY: 0 });
-const overlays = reactive({ terrain: true, structures: true, vegetation: true, details: false, items: true, water: true, landmarks: true });
+const overlays = reactive({ terrain: true, structures: false, vegetation: true, details: false, items: true, water: true, landmarks: true });
 let resizeObserver;
 const categories = ['structures', 'vegetation', 'details', 'items', 'cash', 'water'];
 const categoryColors = { structures: '#799986', vegetation: '#164d30', details: '#687d70', items: '#cfb56c', cash: '#ffca66', water: '#347cff' };
@@ -287,6 +287,30 @@ function terrainColor(def) {
   return '#102a20';
 }
 
+function drawKheLandCover(context, occupancy, width, height) {
+  const stride = width + 1;
+  const sums = new Uint32Array(stride * (height + 1));
+  for (let y = 1; y <= height; y++) {
+    let rowTotal = 0;
+    for (let x = 1; x <= width; x++) {
+      rowTotal += occupancy[(y - 1) * width + x - 1] > 0 ? 1 : 0;
+      sums[y * stride + x] = sums[(y - 1) * stride + x] + rowTotal;
+    }
+  }
+
+  const radius = 3;
+  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+    const left = Math.max(0, x - radius), right = Math.min(width, x + radius + 1);
+    const top = Math.max(0, y - radius), bottom = Math.min(height, y + radius + 1);
+    const count = sums[bottom * stride + right] - sums[top * stride + right] - sums[bottom * stride + left] + sums[top * stride + left];
+    const area = (right - left) * (bottom - top);
+    const density = count / area;
+    if (density < 0.4) continue;
+    context.fillStyle = density > 0.72 ? '#071c12' : '#0b2818';
+    context.fillRect(x * tileRasterScale, y * tileRasterScale, tileRasterScale, tileRasterScale);
+  }
+}
+
 function buildTerrainCanvas() {
   const map = selectedMap.value, defs = mapData.value?.terrainPalette, cells = terrain.value;
   if (!map || !defs || !cells) return;
@@ -339,24 +363,41 @@ function buildRasterLayers() {
     layer.width = map.width * tileRasterScale; layer.height = map.height * tileRasterScale;
     return [category, layer];
   })));
+  const kheVegetation = map.id === 'BR135'
+    ? Array.from({ length: map.layers }, () => new Uint8Array(map.width * map.height))
+    : null;
   const palette = data.palette;
   for (let i = 0; i < values.length; i += 4) {
     const x = values[i], y = values[i + 1], layer = values[i + 2];
     const entry = palette[values[i + 3]];
     if (!entry || !layers[layer]) continue;
     const context = layers[layer][entry.category].getContext('2d');
+    if (entry.category === 'vegetation' && kheVegetation) {
+      const index = y * map.width + x;
+      if (kheVegetation[layer][index] < 255) kheVegetation[layer][index]++;
+      continue;
+    }
     if (entry.category === 'water') {
-      // The game map view renders creeks as a distinct blue channel. Keep that
-      // readable at the mapper's overview scale, where the creek atlas sprite
-      // alone becomes too faint to distinguish from the terrain.
+      // Render creek placements as connected, soft-edged channels at overview scale.
       context.fillStyle = categoryColors.water;
-      const channelWidth = tileRasterScale * 5;
-      context.fillRect(x * tileRasterScale - tileRasterScale * 2, y * tileRasterScale - tileRasterScale * 2, channelWidth, channelWidth);
+      context.beginPath();
+      context.arc((x + 0.5) * tileRasterScale, (y + 0.5) * tileRasterScale, tileRasterScale * 2.2, 0, Math.PI * 2);
+      context.fill();
+      continue;
+    }
+    if (entry.category === 'vegetation') {
+      // The game map view depicts dense flora as a land-cover region rather
+      // than thousands of individual plant sprites.
+      context.fillStyle = vegetationColor(entry.def);
+      context.fillRect(x * tileRasterScale, y * tileRasterScale, tileRasterScale, tileRasterScale);
       continue;
     }
     if (drawAtlasSprite(context, entry, x, y)) continue;
     context.fillStyle = categoryColors[entry.category] || categoryColors.structures;
     context.fillRect(x * tileRasterScale, y * tileRasterScale, tileRasterScale, tileRasterScale);
+  }
+  if (kheVegetation) for (let floor = 0; floor < map.layers; floor++) {
+    drawKheLandCover(layers[floor].vegetation.getContext('2d'), kheVegetation[floor], map.width, map.height);
   }
   rasterLayers.value = layers;
   updateMatches();
