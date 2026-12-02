@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Add a planning explosive stamp with a 9×9 danger boundary, crossed 3×5 blast zones, and a 3×3 likely-break area.
+- Render mostly opaque fill annotations beneath all other planning annotations, regardless of draw order.
+- Raise the shared maximum map zoom so regular viewing and planning mode can zoom in to 32×.
+- Attribute GRUNTZ and its game content to RocketWerkz, link the official game page, and clarify the mapper is an independent fan project.
+- Add browser-local plan folders with named subplans and JSON import/export for individual plans or complete folders.
+
+- Add a planning overlay that highlights open terrain on the floor below while excluding underground walls.
+
 - Expand planning mode with panning, freehand and fill drawing, direction-based, color-aware tile-edge drawing, a structure palette, named flags, persistent annotations, and drawing controls; remove the redundant default-floor note from map information.
 - Anchor named flag markers to their exact tile and improve flag-name input contrast.
 
