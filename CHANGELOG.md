@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Scale PNG exports so the smallest planning labels render at a minimum of 10 pixels.
 - Center emplaced-gun labels inside their directional triangle markers.
 - Tint the structure and explosive dropdown markers with the selected planning color, and use aiming-direction triangle markers for emplaced guns so they remain distinct from circular explosives.
 - Move the planning color swatches below the plan layers and apply the selected color to new structures and explosives, including their toolbar icons. Dragging a structure or explosive now moves its preview with the cursor until release places it.

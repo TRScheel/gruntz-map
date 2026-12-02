@@ -2224,12 +2224,16 @@ function exportPng() {
   const planName = hasCurrentMapPlan.value ? activePlanName.value : map.name;
   const floor = selectedLayer.value;
   const range = visibleTileRange();
+  const screenScale = canvas.value.width / Math.max(1, stage.value?.clientWidth || canvas.value.width);
+  const smallestCellLabelCssPx = 5;
+  const minimumExportTextPx = 10;
+  const exportScale = Math.max(1, minimumExportTextPx / (smallestCellLabelCssPx * screenScale));
   const exportCanvas = document.createElement('canvas');
-  exportCanvas.width = canvas.value.width;
-  exportCanvas.height = canvas.value.height;
+  exportCanvas.width = Math.ceil(canvas.value.width * exportScale);
+  exportCanvas.height = Math.ceil(canvas.value.height * exportScale);
   const context = exportCanvas.getContext('2d');
   if (!context) return;
-  context.drawImage(canvas.value, 0, 0);
+  context.drawImage(canvas.value, 0, 0, exportCanvas.width, exportCanvas.height);
   drawExportTitle(context, exportCanvas, planName, map, floor, range);
   exportCanvas.toBlob((blob) => {
     if (!blob) return;
