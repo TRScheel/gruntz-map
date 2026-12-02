@@ -847,17 +847,16 @@ function updateMatches() {
   matchingPlacements.value = matches;
 }
 
-function drawMap() {
-  const el = canvas.value;
+function drawMap(targetCanvas = canvas.value, renderScale = window.devicePixelRatio || 1) {
+  const el = targetCanvas;
   const box = stage.value?.getBoundingClientRect();
   if (!el || !box || box.width < 10 || box.height < 10) return;
-  const dpr = window.devicePixelRatio || 1;
-  el.width = Math.round(box.width * dpr);
-  el.height = Math.round(box.height * dpr);
+  el.width = Math.round(box.width * renderScale);
+  el.height = Math.round(box.height * renderScale);
   el.style.width = `${box.width}px`;
   el.style.height = `${box.height}px`;
   const ctx = el.getContext('2d');
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.setTransform(renderScale, 0, 0, renderScale, 0, 0);
   ctx.fillStyle = '#101811';
   ctx.fillRect(0, 0, box.width, box.height);
   if (!selectedMap.value) return;
@@ -1213,7 +1212,7 @@ function drawPlanningAnnotation(ctx, annotation, left, top, tile, map = selected
       ctx.lineWidth = Math.max(1.5, Math.min(2.5, tile * 0.1));
       ctx.beginPath(); ctx.moveTo(tile * 0.46, 0); ctx.lineTo(-tile * 0.34, tile * 0.43); ctx.lineTo(-tile * 0.34, -tile * 0.43); ctx.closePath(); ctx.fill(); ctx.stroke();
       ctx.restore();
-      const labelSize = Math.max(5, Math.min(9, tile * 0.18));
+      const labelSize = tile * 0.32;
       ctx.font = `900 ${labelSize}px Inter, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       const labelX = centerX - Math.cos(heading) * tile * 0.073;
       const labelY = centerY - Math.sin(heading) * tile * 0.073;
@@ -2224,16 +2223,17 @@ function exportPng() {
   const planName = hasCurrentMapPlan.value ? activePlanName.value : map.name;
   const floor = selectedLayer.value;
   const range = visibleTileRange();
-  const screenScale = canvas.value.width / Math.max(1, stage.value?.clientWidth || canvas.value.width);
-  const smallestCellLabelCssPx = 5;
-  const minimumExportTextPx = 10;
-  const exportScale = Math.max(1, minimumExportTextPx / (smallestCellLabelCssPx * screenScale));
+  const box = stage.value?.getBoundingClientRect();
+  const layout = box && mapLayout(box);
+  if (!box || !layout || layout.tile <= 0) return;
+  const screenScale = canvas.value.width / Math.max(1, box.width);
+  // Re-render the canvas so tile-sized labels stay crisp at the export resolution.
+  const minimumExportTilePx = 32;
+  const exportScale = Math.max(screenScale, minimumExportTilePx / layout.tile);
   const exportCanvas = document.createElement('canvas');
-  exportCanvas.width = Math.ceil(canvas.value.width * exportScale);
-  exportCanvas.height = Math.ceil(canvas.value.height * exportScale);
+  drawMap(exportCanvas, exportScale);
   const context = exportCanvas.getContext('2d');
   if (!context) return;
-  context.drawImage(canvas.value, 0, 0, exportCanvas.width, exportCanvas.height);
   drawExportTitle(context, exportCanvas, planName, map, floor, range);
   exportCanvas.toBlob((blob) => {
     if (!blob) return;
@@ -2368,7 +2368,7 @@ h1 { margin:6px 0 4px; color:#f0f5f0; font-size:22px; font-weight:650; letter-sp
 .plan-layer-visibility.layer-hidden { color:#606d62; }
 .plan-layer-visibility:not(.layer-hidden) { color:#fff; background:#397c43; }
 .plan-layer-others { min-width:112px; margin-left:0; }
-.planning-colors { display:flex; flex:0 0 auto; align-items:center; gap:6px; margin:0 4px; }
+.planning-colors { display:flex; flex:0 0 auto; align-items:center; gap:9px; margin:0 4px; }
 .planning-color { display:grid; width:22px; height:22px; place-items:center; padding:0; border:2px solid #172019; border-radius:50%; outline:2px solid #526255; background:var(--swatch); cursor:pointer; }
 .planning-color.selected { outline:3px solid #fff; box-shadow:0 0 0 5px #ffffff44; transform:scale(1.08); }
 .custom-color { position:relative; }

@@ -2,7 +2,8 @@
 
 ## Unreleased
 
-- Scale PNG exports so the smallest planning labels render at a minimum of 10 pixels.
+- Rerender PNG exports at high resolution with at least 32 output pixels per map tile, and scale emplacement labels with their tiles so they stay readable when zoomed out and grow when zoomed in.
+- Add more space between planning color swatches.
 - Center emplaced-gun labels inside their directional triangle markers.
 - Tint the structure and explosive dropdown markers with the selected planning color, and use aiming-direction triangle markers for emplaced guns so they remain distinct from circular explosives.
 - Move the planning color swatches below the plan layers and apply the selected color to new structures and explosives, including their toolbar icons. Dragging a structure or explosive now moves its preview with the cursor until release places it.
