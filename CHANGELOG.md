@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Turn the planning overlay toggle into a multi-select menu with persistent choices for open spaces below and current-floor wall outlines.
 - Allow middle-button dragging to pan the map both in and out of planning mode while preserving left-button drawing and panning.
 - Add placeable M2, M60, flamethrower, and sentry emplacements with directional firing arcs using the ranges and angles from the game definitions.
 - Add 6×6 helipads and long helipads in both 4×11 and 12×4 orientations to planning structures.

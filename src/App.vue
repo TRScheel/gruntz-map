@@ -62,9 +62,18 @@
 
           <div v-if="planningMode" class="planning-tools" aria-label="Planning drawing tools">
             <q-btn dense no-caps :unelevated="drawingTool === 'pan'" :aria-pressed="drawingTool === 'pan'" icon="pan_tool" label="Pan" class="planning-tool" :class="{ 'tool-selected': drawingTool === 'pan' }" @click="drawingTool = 'pan'" />
-            <q-btn dense no-caps :unelevated="showUndergroundOpenings" :aria-pressed="showUndergroundOpenings" icon="layers" label="Open space below" class="planning-tool" :class="{ 'tool-selected': showUndergroundOpenings }" :disable="selectedLayerIndex < 1 || !terrain" @click="showUndergroundOpenings = !showUndergroundOpenings">
-              <q-tooltip>Highlight open terrain on the floor below</q-tooltip>
-            </q-btn>
+            <q-btn-dropdown dense no-caps :unelevated="activePlanningOverlayCount > 0" :aria-pressed="activePlanningOverlayCount > 0" icon="layers" :label="`Overlays · ${activePlanningOverlayCount}`" class="planning-tool overlay-picker" :class="{ 'tool-selected': activePlanningOverlayCount > 0 }">
+              <q-list dense>
+                <q-item clickable :disable="selectedLayerIndex < 1 || !terrain" :active="planningOverlays.openSpaceBelow" @click="togglePlanningOverlay('openSpaceBelow')">
+                  <q-item-section avatar><q-icon :name="planningOverlays.openSpaceBelow ? 'check_box' : 'check_box_outline_blank'" /></q-item-section>
+                  <q-item-section><q-item-label>Open space below</q-item-label><q-item-label caption>Highlight open terrain on the floor below</q-item-label></q-item-section>
+                </q-item>
+                <q-item clickable :disable="!terrain" :active="planningOverlays.wallOutlines" @click="togglePlanningOverlay('wallOutlines')">
+                  <q-item-section avatar><q-icon :name="planningOverlays.wallOutlines ? 'check_box' : 'check_box_outline_blank'" /></q-item-section>
+                  <q-item-section><q-item-label>Outline walls</q-item-label><q-item-label caption>Mark wall tiles on this floor</q-item-label></q-item-section>
+                </q-item>
+              </q-list>
+            </q-btn-dropdown>
             <q-btn dense no-caps icon="folder_open" label="Plans" class="planning-tool" @click="openPlanLibrary" />
             <q-btn dense no-caps :unelevated="drawingTool === 'draw'" :aria-pressed="drawingTool === 'draw'" icon="edit" label="Freehand" class="planning-tool" :class="{ 'tool-selected': drawingTool === 'draw' }" @click="drawingTool = 'draw'" />
             <q-btn dense no-caps :unelevated="drawingTool === 'edge'" :aria-pressed="drawingTool === 'edge'" icon="border_outer" label="Edge" class="planning-tool" :class="{ 'tool-selected': drawingTool === 'edge' }" @click="drawingTool = 'edge'" />
@@ -336,7 +345,20 @@ const appliedQuery = ref('');
 const queryKind = ref('');
 const searchAllLayers = ref(false);
 const planningMode = ref(false);
-const showUndergroundOpenings = ref(false);
+const planningOverlayStorageKey = 'gruntz-mapper-planning-overlays';
+const planningOverlayDefaults = { openSpaceBelow: false, wallOutlines: false };
+function readPlanningOverlayPreferences() {
+  try {
+    const saved = JSON.parse(window.localStorage.getItem(planningOverlayStorageKey) || 'null');
+    return Object.fromEntries(Object.entries(planningOverlayDefaults).map(([name, fallback]) => [
+      name, typeof saved?.[name] === 'boolean' ? saved[name] : fallback,
+    ]));
+  } catch {
+    return { ...planningOverlayDefaults };
+  }
+}
+const planningOverlays = reactive(readPlanningOverlayPreferences());
+const activePlanningOverlayCount = computed(() => Object.values(planningOverlays).filter(Boolean).length);
 const drawingTool = ref('draw');
 const drawingColor = ref('#ff6b6b');
 const customDrawingColor = ref('#ffffff');
@@ -729,7 +751,7 @@ function drawMap() {
       ctx.drawImage(terrainCanvases.value[floorIndex], left, top, map.width * tile, map.height * tile);
     }
   }
-  drawUndergroundOpenings(ctx, map, floorIndex, left, top, tile);
+  drawPlanningOverlays(ctx, map, floorIndex, left, top, tile);
   ctx.strokeStyle = '#70836f';
   ctx.lineWidth = 1;
   ctx.strokeRect(left, top, map.width * tile, map.height * tile);
@@ -802,21 +824,43 @@ function drawMap() {
   }
 }
 
-function drawUndergroundOpenings(ctx, map, floorIndex, left, top, tile) {
-  if (!planningMode.value || !showUndergroundOpenings.value || floorIndex < 1 || !terrain.value) return;
+function drawPlanningOverlays(ctx, map, floorIndex, left, top, tile) {
+  if (!planningMode.value || !terrain.value) return;
   const definitions = mapData.value?.terrainPalette || [];
   const cellCount = map.width * map.height;
-  const floorOffset = (floorIndex - 1) * cellCount;
   ctx.save();
-  ctx.globalAlpha = 0.38;
-  ctx.fillStyle = '#ff5368';
-  for (let i = 0; i < cellCount; i++) {
-    const terrainIndex = terrain.value[floorOffset + i];
-    if (terrainIndex === 0xffff || !/^Turf\.Open\./i.test(definitions[terrainIndex]?.def || '')) continue;
-    const x = i % map.width, y = Math.floor(i / map.width);
-    ctx.fillRect(left + x * tile, top + y * tile, tile, tile);
+  if (planningOverlays.openSpaceBelow && floorIndex >= 1) {
+    const floorOffset = (floorIndex - 1) * cellCount;
+    ctx.globalAlpha = 0.38;
+    ctx.fillStyle = '#ff5368';
+    for (let i = 0; i < cellCount; i++) {
+      const terrainIndex = terrain.value[floorOffset + i];
+      if (terrainIndex === 0xffff || !/^Turf\.Open\./i.test(definitions[terrainIndex]?.def || '')) continue;
+      const x = i % map.width, y = Math.floor(i / map.width);
+      ctx.fillRect(left + x * tile, top + y * tile, tile, tile);
+    }
+  }
+  if (planningOverlays.wallOutlines) {
+    const floorOffset = floorIndex * cellCount;
+    const lineWidth = Math.max(1, Math.min(2.5, tile * 0.1));
+    ctx.globalAlpha = 0.92;
+    ctx.strokeStyle = '#eaffb0';
+    ctx.lineWidth = lineWidth;
+    ctx.setLineDash([]);
+    for (let i = 0; i < cellCount; i++) {
+      const terrainIndex = terrain.value[floorOffset + i];
+      if (terrainIndex === 0xffff || !/^Turf\.Closed\.Wall\./i.test(definitions[terrainIndex]?.def || '')) continue;
+      const x = left + (i % map.width) * tile;
+      const y = top + Math.floor(i / map.width) * tile;
+      ctx.strokeRect(x + lineWidth / 2, y + lineWidth / 2, Math.max(0, tile - lineWidth), Math.max(0, tile - lineWidth));
+    }
   }
   ctx.restore();
+}
+
+function togglePlanningOverlay(name) {
+  planningOverlays[name] = !planningOverlays[name];
+  drawMap();
 }
 
 function drawPlanningAnnotation(ctx, annotation, left, top, tile, map = selectedMap.value) {
@@ -1731,8 +1775,12 @@ watch(planningMode, async () => {
   restoreMapCameraAnchor(anchor);
   drawMap();
 });
-watch(showUndergroundOpenings, drawMap);
 watch(selectedLayer, updateMatches);
+watch(planningOverlays, (preferences) => {
+  drawMap();
+  try { window.localStorage.setItem(planningOverlayStorageKey, JSON.stringify(preferences)); }
+  catch { /* Keep planning overlays usable when browser storage is unavailable. */ }
+}, { deep: true });
 watch(overlays, (preferences) => {
   drawMap();
   try { window.localStorage.setItem(overlayStorageKey, JSON.stringify(preferences)); }
