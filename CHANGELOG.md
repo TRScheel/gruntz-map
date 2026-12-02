@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Show the plan name as the heading and the map name alone as its subheading; use that plan name for saves and share links, and annotate PNG exports with the plan, map, floor, and visible tile coordinates.
+- Keep planning controls a consistent size when they wrap across display widths, and preserve the map center when entering or leaving planning mode.
+- Add compressed, copyable plan links that load shared plans directly, with an 8,000-character limit and JSON fallback for larger plans.
 - Add a planning explosive stamp with a 9×9 danger boundary, crossed 3×5 blast zones, and a 3×3 likely-break area.
 - Render mostly opaque fill annotations beneath all other planning annotations, regardless of draw order.
 - Raise the shared maximum map zoom so regular viewing and planning mode can zoom in to 32×.

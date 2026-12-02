@@ -39,41 +39,16 @@
           <section class="title-row">
             <div>
               <div class="eyebrow">GRUNTZ / {{ selectedMap?.id || 'LOADING' }}</div>
-              <h1>{{ selectedMap?.name || 'Loading game maps…' }}</h1>
-              <div v-if="planningMode" class="planning-tools" aria-label="Planning drawing tools">
-                <q-btn dense no-caps :unelevated="drawingTool === 'pan'" :aria-pressed="drawingTool === 'pan'" icon="pan_tool" label="Pan" class="planning-tool" :class="{ 'tool-selected': drawingTool === 'pan' }" @click="drawingTool = 'pan'" />
-                <q-btn dense no-caps :unelevated="showUndergroundOpenings" :aria-pressed="showUndergroundOpenings" icon="layers" label="Open space below" class="planning-tool" :class="{ 'tool-selected': showUndergroundOpenings }" :disable="selectedLayerIndex < 1 || !terrain" @click="showUndergroundOpenings = !showUndergroundOpenings">
-                  <q-tooltip>Highlight open terrain on the floor below</q-tooltip>
-                </q-btn>
-                <q-btn dense no-caps icon="folder_open" label="Plans" class="planning-tool" @click="openPlanLibrary" />
-                <q-btn dense no-caps :unelevated="drawingTool === 'draw'" :aria-pressed="drawingTool === 'draw'" icon="edit" label="Freehand" class="planning-tool" :class="{ 'tool-selected': drawingTool === 'draw' }" @click="drawingTool = 'draw'" />
-                <q-btn dense no-caps :unelevated="drawingTool === 'edge'" :aria-pressed="drawingTool === 'edge'" icon="border_outer" label="Edge" class="planning-tool" :class="{ 'tool-selected': drawingTool === 'edge' }" @click="drawingTool = 'edge'" />
-                <q-btn dense no-caps :unelevated="drawingTool === 'fill'" :aria-pressed="drawingTool === 'fill'" icon="format_color_fill" label="Fill" class="planning-tool" :class="{ 'tool-selected': drawingTool === 'fill' }" @click="drawingTool = 'fill'" />
-                <q-btn dense no-caps text-color="white" :unelevated="drawingTool === 'erase'" :aria-pressed="drawingTool === 'erase'" icon="backspace" label="Erase" class="planning-tool erase-tool" :class="{ 'tool-selected': drawingTool === 'erase' }" @click="drawingTool = 'erase'" />
-                <span class="planning-colors" aria-label="Drawing color">
-                  <button v-for="color in drawingColors" :key="color" type="button" class="planning-color" :class="{ selected: drawingColor === color }" :style="{ '--swatch': color }" :aria-label="`Use ${color} ink`" :aria-pressed="drawingColor === color" @click="drawingColor = color" />
-                  <button type="button" class="planning-color custom-color" :class="{ selected: drawingColor === customDrawingColor }" :style="{ '--swatch': customDrawingColor }" aria-label="Choose custom drawing color" :aria-pressed="drawingColor === customDrawingColor" @click="openCustomColorPicker">＋</button>
-                  <input ref="customColorPicker" class="color-picker-input" type="color" :value="customDrawingColor" aria-label="Custom drawing color" @input="setCustomDrawingColor" />
-                </span>
-                <q-btn-dropdown dense no-caps :unelevated="drawingTool === 'structure'" icon="foundation" :label="selectedStructure.label" class="planning-tool structure-picker" :class="{ 'tool-selected': drawingTool === 'structure' }">
-                  <q-list dense>
-                    <q-item v-for="structure in structures" :key="structure.id" v-close-popup clickable :active="selectedStructure.id === structure.id" @click="selectStructure(structure)">
-                      <q-item-section avatar><span class="structure-symbol" :style="{ '--structure-color': structure.color }">{{ structure.symbol }}</span></q-item-section>
-                      <q-item-section><q-item-label>{{ structure.label }}</q-item-label><q-item-label caption>{{ structure.width }} × {{ structure.height }} tiles</q-item-label></q-item-section>
-                    </q-item>
-                  </q-list>
-                </q-btn-dropdown>
-                <q-btn dense no-caps :unelevated="drawingTool === 'structure'" :aria-pressed="drawingTool === 'structure'" icon="add_home" label="Place" class="planning-tool" :class="{ 'tool-selected': drawingTool === 'structure' }" @click="drawingTool = 'structure'" />
-                <q-btn dense no-caps :unelevated="drawingTool === 'explosive'" :aria-pressed="drawingTool === 'explosive'" icon="crisis_alert" label="Explosive" class="planning-tool" :class="{ 'tool-selected': drawingTool === 'explosive' }" @click="drawingTool = 'explosive'">
-                  <q-tooltip>Stamp C4: 9×9 danger, crossed 3×5 blast zones, and the 3×3 definitely-broken area</q-tooltip>
-                </q-btn>
-                <q-btn dense no-caps :unelevated="drawingTool === 'flag'" :aria-pressed="drawingTool === 'flag'" icon="flag" label="Flag" class="planning-tool" :class="{ 'tool-selected': drawingTool === 'flag' }" @click="drawingTool = 'flag'" />
-                <q-btn dense flat no-caps icon="undo" label="Undo" class="planning-tool" :disable="!activeStrokes.length" @click="undoStroke" />
-                <q-btn dense flat no-caps icon="delete_outline" label="Clear" class="planning-tool" :disable="!activeStrokes.length" @click="clearStrokes" />
-              </div>
+              <h1 class="title-heading">
+                <span>{{ hasCurrentMapPlan ? activePlanName : (selectedMap?.name || 'Loading game maps…') }}</span>
+                <q-btn v-if="hasCurrentMapPlan" flat round dense size="sm" icon="edit" aria-label="Edit plan name" class="plan-title-edit" @click="openPlanNameEditor" />
+              </h1>
               <p v-if="selectedMap" class="subtitle">
-                {{ selectedMap.width }} × {{ selectedMap.height }} tiles
-                <span class="sub-dot">·</span> {{ selectedMap.itemCount.toLocaleString() }} placed records
+                <template v-if="hasCurrentMapPlan">{{ selectedMap.name }}</template>
+                <template v-else>
+                  {{ selectedMap.width }} × {{ selectedMap.height }} tiles
+                  <span class="sub-dot">·</span> {{ selectedMap.itemCount.toLocaleString() }} placed records
+                </template>
               </p>
             </div>
             <div class="title-actions">
@@ -84,6 +59,38 @@
               <q-btn flat round dense icon="add" aria-label="Zoom in" @click="zoomBy(1.25)" />
             </div>
           </section>
+
+          <div v-if="planningMode" class="planning-tools" aria-label="Planning drawing tools">
+            <q-btn dense no-caps :unelevated="drawingTool === 'pan'" :aria-pressed="drawingTool === 'pan'" icon="pan_tool" label="Pan" class="planning-tool" :class="{ 'tool-selected': drawingTool === 'pan' }" @click="drawingTool = 'pan'" />
+            <q-btn dense no-caps :unelevated="showUndergroundOpenings" :aria-pressed="showUndergroundOpenings" icon="layers" label="Open space below" class="planning-tool" :class="{ 'tool-selected': showUndergroundOpenings }" :disable="selectedLayerIndex < 1 || !terrain" @click="showUndergroundOpenings = !showUndergroundOpenings">
+              <q-tooltip>Highlight open terrain on the floor below</q-tooltip>
+            </q-btn>
+            <q-btn dense no-caps icon="folder_open" label="Plans" class="planning-tool" @click="openPlanLibrary" />
+            <q-btn dense no-caps :unelevated="drawingTool === 'draw'" :aria-pressed="drawingTool === 'draw'" icon="edit" label="Freehand" class="planning-tool" :class="{ 'tool-selected': drawingTool === 'draw' }" @click="drawingTool = 'draw'" />
+            <q-btn dense no-caps :unelevated="drawingTool === 'edge'" :aria-pressed="drawingTool === 'edge'" icon="border_outer" label="Edge" class="planning-tool" :class="{ 'tool-selected': drawingTool === 'edge' }" @click="drawingTool = 'edge'" />
+            <q-btn dense no-caps :unelevated="drawingTool === 'fill'" :aria-pressed="drawingTool === 'fill'" icon="format_color_fill" label="Fill" class="planning-tool" :class="{ 'tool-selected': drawingTool === 'fill' }" @click="drawingTool = 'fill'" />
+            <q-btn dense no-caps text-color="white" :unelevated="drawingTool === 'erase'" :aria-pressed="drawingTool === 'erase'" icon="backspace" label="Erase" class="planning-tool erase-tool" :class="{ 'tool-selected': drawingTool === 'erase' }" @click="drawingTool = 'erase'" />
+            <span class="planning-colors" aria-label="Drawing color">
+              <button v-for="color in drawingColors" :key="color" type="button" class="planning-color" :class="{ selected: drawingColor === color }" :style="{ '--swatch': color }" :aria-label="`Use ${color} ink`" :aria-pressed="drawingColor === color" @click="drawingColor = color" />
+              <button type="button" class="planning-color custom-color" :class="{ selected: drawingColor === customDrawingColor }" :style="{ '--swatch': customDrawingColor }" aria-label="Choose custom drawing color" :aria-pressed="drawingColor === customDrawingColor" @click="openCustomColorPicker">＋</button>
+              <input ref="customColorPicker" class="color-picker-input" type="color" :value="customDrawingColor" aria-label="Custom drawing color" @input="setCustomDrawingColor" />
+            </span>
+            <q-btn-dropdown dense no-caps :unelevated="drawingTool === 'structure'" icon="foundation" :label="selectedStructure.label" class="planning-tool structure-picker" :class="{ 'tool-selected': drawingTool === 'structure' }">
+              <q-list dense>
+                <q-item v-for="structure in structures" :key="structure.id" v-close-popup clickable :active="selectedStructure.id === structure.id" @click="selectStructure(structure)">
+                  <q-item-section avatar><span class="structure-symbol" :style="{ '--structure-color': structure.color }">{{ structure.symbol }}</span></q-item-section>
+                  <q-item-section><q-item-label>{{ structure.label }}</q-item-label><q-item-label caption>{{ structure.width }} × {{ structure.height }} tiles</q-item-label></q-item-section>
+                </q-item>
+              </q-list>
+            </q-btn-dropdown>
+            <q-btn dense no-caps :unelevated="drawingTool === 'structure'" :aria-pressed="drawingTool === 'structure'" icon="add_home" label="Place" class="planning-tool" :class="{ 'tool-selected': drawingTool === 'structure' }" @click="drawingTool = 'structure'" />
+            <q-btn dense no-caps :unelevated="drawingTool === 'explosive'" :aria-pressed="drawingTool === 'explosive'" icon="crisis_alert" label="Explosive" class="planning-tool" :class="{ 'tool-selected': drawingTool === 'explosive' }" @click="drawingTool = 'explosive'">
+              <q-tooltip>Stamp C4: 9×9 danger, crossed 3×5 blast zones, and the 3×3 definitely-broken area</q-tooltip>
+            </q-btn>
+            <q-btn dense no-caps :unelevated="drawingTool === 'flag'" :aria-pressed="drawingTool === 'flag'" icon="flag" label="Flag" class="planning-tool" :class="{ 'tool-selected': drawingTool === 'flag' }" @click="drawingTool = 'flag'" />
+            <q-btn dense flat no-caps icon="undo" label="Undo" class="planning-tool" :disable="!activeStrokes.length" @click="undoStroke" />
+            <q-btn dense flat no-caps icon="delete_outline" label="Clear" class="planning-tool" :disable="!activeStrokes.length" @click="clearStrokes" />
+          </div>
 
           <section class="layer-toolbar" aria-label="Map layer controls">
             <div class="floor-selector">
@@ -209,6 +216,22 @@
       </q-card>
     </q-dialog>
 
+    <q-dialog v-model="planNameDialogOpen">
+      <q-card class="plan-name-dialog">
+        <q-card-section>
+          <div class="text-h6">Rename plan</div>
+          <div class="text-caption text-grey-5">This name appears in the title, shared links, and exported PNGs.</div>
+        </q-card-section>
+        <q-card-section class="q-pt-none">
+          <q-input v-model="planNameDraft" autofocus dense dark outlined maxlength="120" label="Plan name" @keyup.enter="savePlanName" />
+        </q-card-section>
+        <q-card-actions align="right">
+          <q-btn flat label="Cancel" color="grey-5" v-close-popup />
+          <q-btn unelevated label="Save name" color="positive" :disable="!planNameDraft.trim()" @click="savePlanName" />
+        </q-card-actions>
+      </q-card>
+    </q-dialog>
+
     <q-dialog v-model="planLibraryOpen">
       <q-card class="plan-library-card">
         <q-card-section class="plan-library-header">
@@ -238,6 +261,7 @@
               </div>
               <div class="plan-transfer-row">
                 <q-btn outline no-caps icon="download" label="Current plan JSON" :disable="!selectedMap" @click="downloadCurrentPlanJson" />
+                <q-btn outline no-caps icon="link" label="Share current plan" :disable="!selectedMap" @click="shareCurrentPlan" />
                 <q-btn outline no-caps icon="upload_file" label="Import plan JSON" :disable="!selectedPlanFolder" @click="openPlanFilePicker" />
                 <q-btn outline no-caps icon="drive_folder_upload" label="Import folder JSON" @click="openFolderFilePicker" />
                 <q-btn outline no-caps icon="folder_zip" label="Export folder JSON" :disable="!selectedPlanFolder.plans.length" @click="downloadPlanFolder(selectedPlanFolder)" />
@@ -246,6 +270,7 @@
                 <div v-for="plan in selectedPlanFolder.plans" :key="plan.id" class="plan-entry">
                   <div class="plan-entry-info"><strong>{{ plan.name }}</strong><small>{{ plan.document.mapId }} · {{ formatPlanDate(plan.savedAt) }}</small></div>
                   <q-btn flat dense no-caps label="Load" icon="file_open" @click="loadSavedPlan(plan)" />
+                  <q-btn flat dense round icon="link" :aria-label="`Share ${plan.name} link`" @click="shareSavedPlan(plan)" />
                   <q-btn flat dense round icon="download" :aria-label="`Download ${plan.name} JSON`" @click="downloadSavedPlan(plan)" />
                 </div>
               </div>
@@ -255,6 +280,22 @@
           </section>
         </q-card-section>
         <q-card-actions align="right"><q-btn flat label="Close" color="grey-4" v-close-popup /></q-card-actions>
+      </q-card>
+    </q-dialog>
+    <q-dialog v-model="shareUrlDialogOpen">
+      <q-card class="share-url-card">
+        <q-card-section>
+          <div class="text-h6">Share plan link</div>
+          <div class="text-caption text-grey-5">This link contains the plan data. Anyone with it can load the plan into the mapper.</div>
+        </q-card-section>
+        <q-card-section class="q-pt-none share-url-content">
+          <q-input v-model="shareUrl" readonly dense dark outlined label="Plan URL" input-class="share-url-text" @focus="$event.target.select()" />
+          <div class="share-url-meta">{{ shareUrl.length.toLocaleString() }} / {{ maxShareUrlLength.toLocaleString() }} characters</div>
+        </q-card-section>
+        <q-card-actions align="right">
+          <q-btn flat label="Close" color="grey-4" v-close-popup />
+          <q-btn unelevated no-caps color="positive" icon="content_copy" label="Copy link" @click="copyShareUrl" />
+        </q-card-actions>
       </q-card>
     </q-dialog>
     <input ref="planFileInput" class="plan-file-input" type="file" accept="application/json,.json" @change="importPlanFile" />
@@ -300,6 +341,12 @@ const edgePreview = ref(null);
 const drawingStorageKey = 'gruntz-mapper-planning-drawings';
 const planLibraryStorageKey = 'gruntz-mapper-plan-library';
 const planLibraryOpen = ref(false);
+const planNameDialogOpen = ref(false);
+const planNameDraft = ref('');
+const planNameStorageKey = 'gruntz-mapper-plan-names';
+const shareUrlDialogOpen = ref(false);
+const shareUrl = ref('');
+const maxShareUrlLength = 8000;
 const planFolders = ref(readPlanFolders());
 const selectedPlanFolderId = ref(planFolders.value[0]?.id || '');
 const newPlanFolderName = ref('');
@@ -341,7 +388,14 @@ function readPlanFolders() {
     return Array.isArray(saved) ? saved.filter((folder) => folder && typeof folder.id === 'string' && typeof folder.name === 'string' && Array.isArray(folder.plans)) : [];
   } catch { return []; }
 }
+function readPlanNames() {
+  try {
+    const saved = JSON.parse(window.localStorage.getItem(planNameStorageKey) || '{}');
+    return saved && typeof saved === 'object' && !Array.isArray(saved) ? saved : {};
+  } catch { return {}; }
+}
 const planDrawings = reactive(readPlanDrawings());
+const planNames = reactive(readPlanNames());
 const stage = ref(null);
 const canvas = ref(null);
 const cursorPosition = ref('');
@@ -374,6 +428,13 @@ const layerOptions = computed(() => Array.from({ length: selectedMap.value?.laye
 const selectedLayerIndex = computed(() => selectedLayer.value - 1);
 const activeDrawingKey = computed(() => selectedMap.value ? `${selectedMap.value.id}:${selectedLayer.value}` : '');
 const activeStrokes = computed(() => planDrawings[activeDrawingKey.value] || []);
+const activePlanName = computed(() => selectedMap.value ? planNames[selectedMap.value.id] || `${selectedMap.value.name} plan` : '');
+const hasCurrentMapPlan = computed(() => {
+  if (!selectedMap.value) return false;
+  if (planNames[selectedMap.value.id]) return true;
+  const prefix = `${selectedMap.value.id}:`;
+  return Object.entries(planDrawings).some(([key, annotations]) => key.startsWith(prefix) && annotations?.length);
+});
 const selectedPlanFolder = computed(() => planFolders.value.find((folder) => folder.id === selectedPlanFolderId.value) || null);
 const cashTypes = computed(() => (mapData.value?.cashTypes || []).map((type) => ({ ...type, name: type.name.replace('Obj.Item.', '').replaceAll('.', ' · ') })));
 const visiblePlacementCount = computed(() => {
@@ -881,6 +942,31 @@ function mapLayout(box) {
   return { tile, left, top };
 }
 
+function captureMapCameraAnchor() {
+  const box = stage.value?.getBoundingClientRect();
+  const layout = box && mapLayout(box);
+  if (!box || !layout || !selectedMap.value || layout.tile <= 0) return null;
+  return {
+    x: (box.width / 2 - layout.left) / layout.tile,
+    y: (box.height / 2 - layout.top) / layout.tile,
+    tileSize: layout.tile,
+  };
+}
+
+function restoreMapCameraAnchor(anchor) {
+  const box = stage.value?.getBoundingClientRect();
+  const map = selectedMap.value;
+  if (!anchor || !box || !map || box.width < 10 || box.height < 10) return;
+  const fitTile = Math.min((box.width - 76) / map.width, (box.height - 76) / map.height);
+  if (fitTile <= 0) return;
+  zoom.value = Math.max(0.55, Math.min(maxZoom, anchor.tileSize / fitTile));
+  const tile = fitTile * zoom.value;
+  const baseLeft = (box.width - map.width * tile) / 2;
+  const baseTop = (box.height - map.height * tile) / 2;
+  pan.x = box.width / 2 - baseLeft - anchor.x * tile;
+  pan.y = box.height / 2 - baseTop - anchor.y * tile;
+}
+
 function mapPositionAt(event) {
   const box = stage.value?.getBoundingClientRect();
   const layout = box && mapLayout(box);
@@ -943,7 +1029,11 @@ function savePlanFolders() {
   try { window.localStorage.setItem(planLibraryStorageKey, JSON.stringify(planFolders.value)); }
   catch { Notify.create({ message: 'Could not save the plan library in this browser.', color: 'warning', position: 'bottom' }); }
 }
-function makePlanDocument(name) {
+function savePlanNames() {
+  try { window.localStorage.setItem(planNameStorageKey, JSON.stringify(planNames)); }
+  catch { Notify.create({ message: 'Could not save plan names in this browser.', color: 'warning', position: 'bottom' }); }
+}
+function makePlanDocument(name = activePlanName.value) {
   const map = selectedMap.value;
   const floors = {};
   for (let floor = 1; floor <= map.layers; floor++) {
@@ -963,7 +1053,7 @@ function makePlanDocument(name) {
 function makeLibraryId() { return `${Date.now()}-${Math.random().toString(36).slice(2, 9)}`; }
 function openPlanLibrary() {
   if (!selectedPlanFolderId.value && planFolders.value.length) selectedPlanFolderId.value = planFolders.value[0].id;
-  if (!newPlanName.value && selectedMap.value) newPlanName.value = `${selectedMap.value.name} plan`;
+  if (selectedMap.value) newPlanName.value = activePlanName.value;
   planLibraryOpen.value = true;
 }
 function createPlanFolder() {
@@ -976,18 +1066,33 @@ function createPlanFolder() {
   planFolders.value.push(folder);
   selectedPlanFolderId.value = folder.id;
   newPlanFolderName.value = '';
-  newPlanName.value = selectedMap.value ? `${selectedMap.value.name} plan` : '';
+  newPlanName.value = selectedMap.value ? activePlanName.value : '';
   savePlanFolders();
 }
 function saveCurrentPlanToFolder() {
   const folder = selectedPlanFolder.value;
-  const name = newPlanName.value.trim();
+  const name = newPlanName.value.trim() || activePlanName.value;
   if (!folder || !selectedMap.value || !name) return;
   const document = makePlanDocument(name);
+  planNames[selectedMap.value.id] = name;
+  savePlanNames();
   folder.plans.unshift({ id: makeLibraryId(), name, savedAt: document.savedAt, document });
   savePlanFolders();
   newPlanName.value = '';
   Notify.create({ message: `Saved “${name}” in ${folder.name}.`, color: 'positive', position: 'bottom' });
+}
+function openPlanNameEditor() {
+  if (!selectedMap.value) return;
+  planNameDraft.value = activePlanName.value;
+  planNameDialogOpen.value = true;
+}
+function savePlanName() {
+  const name = planNameDraft.value.trim().slice(0, 120);
+  if (!selectedMap.value || !name) return;
+  planNames[selectedMap.value.id] = name;
+  savePlanNames();
+  newPlanName.value = name;
+  planNameDialogOpen.value = false;
 }
 function formatPlanDate(value) {
   const date = new Date(value);
@@ -1007,12 +1112,91 @@ function downloadJson(value, filename) {
 }
 function downloadCurrentPlanJson() {
   if (!selectedMap.value) return;
-  const name = newPlanName.value.trim() || `${selectedMap.value.name} plan`;
+  const name = activePlanName.value;
   const document = makePlanDocument(name);
   downloadJson(document, `${safeFilename(selectedMap.value.id)}-${safeFilename(name)}.json`);
 }
 function downloadSavedPlan(plan) {
   downloadJson(plan.document, `${safeFilename(plan.document.mapId)}-${safeFilename(plan.name)}.json`);
+}
+async function shareCurrentPlan() {
+  if (!selectedMap.value) return;
+  await showPlanShareUrl(makePlanDocument(activePlanName.value));
+}
+async function shareSavedPlan(plan) { await showPlanShareUrl(plan.document); }
+async function showPlanShareUrl(plan) {
+  try {
+    const document = validatePlanDocument(plan);
+    if (typeof CompressionStream === 'undefined') throw new Error('Compressed plan links are not supported by this browser. Download the plan JSON instead.');
+    const compressed = await readStreamBytes(
+      new Blob([JSON.stringify(document)]).stream().pipeThrough(new CompressionStream('gzip')),
+      48000,
+      'This plan is too large to encode into a share link. Download the plan JSON to share it instead.',
+    );
+    const payload = bytesToBase64Url(compressed);
+    const url = new URL(window.location.href);
+    url.hash = `plan=${payload}`;
+    if (url.href.length > maxShareUrlLength) {
+      throw new Error(`This plan would make a ${url.href.length.toLocaleString()}-character link, over the ${maxShareUrlLength.toLocaleString()}-character limit. Download the plan JSON to share it instead.`);
+    }
+    shareUrl.value = url.href;
+    shareUrlDialogOpen.value = true;
+  } catch (error) {
+    Notify.create({ message: error.message || 'Could not create a share link for this plan.', color: 'negative', position: 'bottom', timeout: 6000 });
+  }
+}
+function bytesToBase64Url(bytes) {
+  let binary = '';
+  for (let offset = 0; offset < bytes.length; offset += 0x8000) binary += String.fromCharCode(...bytes.subarray(offset, offset + 0x8000));
+  return btoa(binary).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/g, '');
+}
+function base64UrlToBytes(value) {
+  if (!/^[\da-z_-]+$/i.test(value)) throw new Error('The shared plan link contains invalid data.');
+  const binary = atob(value.replaceAll('-', '+').replaceAll('_', '/') + '='.repeat((4 - value.length % 4) % 4));
+  return Uint8Array.from(binary, (character) => character.charCodeAt(0));
+}
+async function readStreamBytes(stream, maxBytes, limitMessage = 'Plan data exceeds the allowed size.') {
+  const reader = stream.getReader();
+  const chunks = [];
+  let size = 0;
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > maxBytes) {
+      await reader.cancel();
+      throw new Error(limitMessage);
+    }
+    chunks.push(value);
+  }
+  const bytes = new Uint8Array(size);
+  let offset = 0;
+  for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
+  return bytes;
+}
+async function copyShareUrl() {
+  try {
+    await navigator.clipboard.writeText(shareUrl.value);
+    Notify.create({ message: 'Plan link copied.', color: 'positive', position: 'bottom' });
+  } catch {
+    Notify.create({ message: 'Copy was blocked. Focus the URL field, select its text, and copy it manually.', color: 'warning', position: 'bottom', timeout: 6000 });
+  }
+}
+async function loadSharedPlanFromUrl() {
+  const hash = window.location.hash;
+  if (!hash.startsWith('#plan=')) return;
+  try {
+    if (window.location.href.length > maxShareUrlLength) throw new Error(`This plan link is longer than the ${maxShareUrlLength.toLocaleString()}-character limit.`);
+    if (typeof DecompressionStream === 'undefined') throw new Error('Compressed plan links are not supported by this browser.');
+    const compressed = base64UrlToBytes(hash.slice('#plan='.length));
+    const jsonBytes = await readStreamBytes(new Blob([compressed]).stream().pipeThrough(new DecompressionStream('gzip')), 2 * 1024 * 1024, 'The shared plan expands beyond the safe 2 MB limit.');
+    const document = validatePlanDocument(JSON.parse(new TextDecoder().decode(jsonBytes)));
+    await loadPlanDocument(document);
+    planningMode.value = true;
+    Notify.create({ message: `Loaded shared plan “${document.name}”.`, color: 'positive', position: 'bottom', timeout: 5000 });
+  } catch (error) {
+    Notify.create({ message: error.message || 'Could not load the plan from this link.', color: 'negative', position: 'bottom', timeout: 7000 });
+  }
 }
 function downloadPlanFolder(folder) {
   const document = {
@@ -1095,6 +1279,9 @@ async function loadPlanDocument(value) {
   if (selectedMap.value?.id !== map.id) await selectMap(map);
   if (!mapData.value) throw new Error(loadError.value || 'Could not load the plan’s map.');
   persistPlanDocument(document);
+  planNames[map.id] = document.name;
+  savePlanNames();
+  newPlanName.value = document.name;
   drawMap();
 }
 async function loadSavedPlan(plan) {
@@ -1317,21 +1504,104 @@ function saveFlag() {
   addAnnotation({ type: 'flag', x: flagDraft.value.x, y: flagDraft.value.y, name: flagName.value.trim() });
   flagDialogOpen.value = false;
 }
-function leaveMap() { cursorPosition.value = ''; hoverTile.value = null; cursorTile.value = null; edgePreview.value = null; if (planningMode.value && ['structure', 'edge'].includes(drawingTool.value)) drawMap(); }
+function leaveMap() { cursorPosition.value = ''; hoverTile.value = null; cursorTile.value = null; edgePreview.value = null; if (planningMode.value && ['structure', 'edge', 'explosive'].includes(drawingTool.value)) drawMap(); }
 function zoomBy(factor) { zoom.value = Math.max(0.55, Math.min(maxZoom, zoom.value * factor)); drawMap(); }
 function wheelZoom(event) { zoomBy(event.deltaY < 0 ? 1.12 : 0.9); }
 function fitMap() { zoom.value = 1; pan.x = 0; pan.y = 0; drawMap(); }
+function visibleTileRange() {
+  const map = selectedMap.value;
+  const box = stage.value?.getBoundingClientRect();
+  const layout = box && mapLayout(box);
+  if (!map || !box || !layout || layout.tile <= 0) return { minX: 0, minY: 0, maxX: map?.width - 1 || 0, maxY: map?.height - 1 || 0 };
+  const clampX = (value) => Math.max(0, Math.min(map.width - 1, value));
+  const clampY = (value) => Math.max(0, Math.min(map.height - 1, value));
+  const minX = clampX(Math.floor(-layout.left / layout.tile));
+  const minY = clampY(Math.floor(-layout.top / layout.tile));
+  const maxX = clampX(Math.ceil((box.width - layout.left) / layout.tile) - 1);
+  const maxY = clampY(Math.ceil((box.height - layout.top) / layout.tile) - 1);
+  return { minX: Math.min(minX, maxX), minY: Math.min(minY, maxY), maxX: Math.max(minX, maxX), maxY: Math.max(minY, maxY) };
+}
+function wrapExportText(context, value, maxWidth) {
+  const lines = [];
+  let line = '';
+  for (const word of String(value).split(/\s+/)) {
+    const candidate = line ? `${line} ${word}` : word;
+    if (context.measureText(candidate).width <= maxWidth) { line = candidate; continue; }
+    if (line) lines.push(line);
+    line = '';
+    let chunk = '';
+    for (const character of word) {
+      if (chunk && context.measureText(`${chunk}${character}`).width > maxWidth) {
+        lines.push(chunk);
+        chunk = character;
+      } else chunk += character;
+    }
+    line = chunk;
+  }
+  if (line) lines.push(line);
+  return lines.length ? lines : [''];
+}
+function drawExportTitle(context, exportCanvas, planName, map, floor, range) {
+  const scale = exportCanvas.width / Math.max(1, stage.value?.clientWidth || exportCanvas.width);
+  const padding = 9 * scale;
+  const lineHeight = 19 * scale;
+  const maxTextWidth = Math.max(1, Math.min(exportCanvas.width - padding * 4, exportCanvas.width * 0.62));
+  context.font = `700 ${15 * scale}px Inter, sans-serif`;
+  const titleLines = wrapExportText(context, `Plan: ${planName}`, maxTextWidth);
+  context.font = `500 ${11 * scale}px Inter, sans-serif`;
+  const detailLines = wrapExportText(context, `${map.name} · Floor ${floor}`, maxTextWidth);
+  const detailWidth = Math.max(...detailLines.map((line) => context.measureText(line).width));
+  context.font = `700 ${15 * scale}px Inter, sans-serif`;
+  const titleWidth = Math.max(...titleLines.map((line) => context.measureText(line).width));
+  const panelWidth = Math.min(exportCanvas.width - padding * 2, Math.max(titleWidth, detailWidth) + padding * 2);
+  const panelHeight = padding * 2 + titleLines.length * lineHeight + detailLines.length * lineHeight;
+  context.fillStyle = 'rgba(12, 18, 13, .88)';
+  context.strokeStyle = 'rgba(215, 233, 216, .55)';
+  context.lineWidth = Math.max(1, scale);
+  context.beginPath(); context.roundRect(padding, padding, panelWidth, panelHeight, 6 * scale); context.fill(); context.stroke();
+  let y = padding * 2;
+  context.textAlign = 'left'; context.textBaseline = 'top';
+  context.fillStyle = '#f2f7ef';
+  context.font = `700 ${15 * scale}px Inter, sans-serif`;
+  for (const line of titleLines) { context.fillText(line, padding * 2, y); y += lineHeight; }
+  context.fillStyle = '#c9d6ca';
+  context.font = `500 ${11 * scale}px Inter, sans-serif`;
+  for (const line of detailLines) { context.fillText(line, padding * 2, y); y += lineHeight; }
+
+  const rangeText = `Tiles ${range.minX},${range.minY} to ${range.maxX},${range.maxY}`;
+  context.font = `600 ${11 * scale}px Inter, sans-serif`;
+  const rangeWidth = context.measureText(rangeText).width + padding * 2;
+  const rangeHeight = lineHeight + padding;
+  const rangeX = exportCanvas.width - rangeWidth - padding;
+  const rangeY = exportCanvas.height - rangeHeight - padding;
+  context.fillStyle = 'rgba(12, 18, 13, .88)';
+  context.strokeStyle = 'rgba(215, 233, 216, .55)';
+  context.beginPath(); context.roundRect(rangeX, rangeY, rangeWidth, rangeHeight, 5 * scale); context.fill(); context.stroke();
+  context.fillStyle = '#f2f7ef';
+  context.textAlign = 'left'; context.textBaseline = 'middle';
+  context.fillText(rangeText, rangeX + padding, rangeY + rangeHeight / 2);
+}
 function exportPng() {
   if (!canvas.value || !selectedMap.value) return;
-  const suffix = `floor-${selectedLayer.value}`;
-  canvas.value.toBlob((blob) => {
+  const map = selectedMap.value;
+  const planName = hasCurrentMapPlan.value ? activePlanName.value : map.name;
+  const floor = selectedLayer.value;
+  const range = visibleTileRange();
+  const exportCanvas = document.createElement('canvas');
+  exportCanvas.width = canvas.value.width;
+  exportCanvas.height = canvas.value.height;
+  const context = exportCanvas.getContext('2d');
+  if (!context) return;
+  context.drawImage(canvas.value, 0, 0);
+  drawExportTitle(context, exportCanvas, planName, map, floor, range);
+  exportCanvas.toBlob((blob) => {
     if (!blob) return;
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `gruntz-${selectedMap.value.id.toLowerCase()}-${suffix}.png`;
+    link.download = `gruntz-${map.id.toLowerCase()}-${safeFilename(planName)}-floor-${floor}-range-x${range.minX}-y${range.minY}-to-x${range.maxX}-y${range.maxY}.png`;
     link.click();
-    URL.revokeObjectURL(url);
+    setTimeout(() => URL.revokeObjectURL(url), 0);
   }, 'image/png');
 }
 function focusLandmark(landmark) {
@@ -1355,13 +1625,20 @@ async function loadData() {
     sourceFolder.value = health.gameRoot || 'Static map bundle';
     sourceLabel.value = health.sourceLabel || 'LOCAL INSTALL';
     if (initialMap) await selectMap(initialMap);
+    await loadSharedPlanFromUrl();
   } catch (error) {
     loadError.value = `${error.message}. Set AHWOO_GAME_DIR if the install is elsewhere.`;
   }
 }
 
 watch([selectedLayer, visibleLandmarks, zoom, queryKind, rasterLayers, matchingPlacements], drawMap);
-watch([planningMode, showUndergroundOpenings], drawMap);
+watch(planningMode, async () => {
+  const anchor = captureMapCameraAnchor();
+  await nextTick();
+  restoreMapCameraAnchor(anchor);
+  drawMap();
+});
+watch(showUndergroundOpenings, drawMap);
 watch(selectedLayer, updateMatches);
 watch(overlays, (preferences) => {
   drawMap();
@@ -1410,25 +1687,32 @@ onBeforeUnmount(() => resizeObserver?.disconnect());
 .title-row > div:first-child { min-width:0; }
 .eyebrow { color:#8aca7d; }
 h1 { margin:6px 0 4px; color:#f0f5f0; font-size:22px; font-weight:650; letter-spacing:-.5px; }
+.title-heading { display:flex; min-width:0; align-items:center; gap:4px; }
+.title-heading > span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.plan-title-edit { color:#9ba99d; }
+.plan-title-edit:hover { color:#e4f1e5; background:#28362b; }
 .subtitle { margin:0; color:#869389; font-size:11px; }
 .sub-dot { padding:0 5px; color:#49564b; }
 .title-actions { display:flex; align-items:center; gap:4px; color:#9ba79d; }
 .fit-button { border-color:#364238; color:#c0ccc2; font-size:10px; }
 .planning-active { border-color:#89ce78; color:#c4f2b7; background:#263a29; }
-.planning-tools { display:flex; flex-wrap:wrap; align-items:center; gap:7px; margin:8px 0 9px; }
-.planning-tool { min-width:68px; min-height:34px; padding:0 9px; border:1px solid #3b4b3f; border-radius:6px; color:#d4ded6; background:#202a22; font-size:10px; }
+.planning-tools { display:flex; min-width:0; flex:0 0 auto; flex-wrap:wrap; align-content:flex-start; align-items:center; gap:7px; margin:0 0 9px; }
+.planning-tool { box-sizing:border-box; width:auto; min-width:72px; height:36px; min-height:36px; flex:0 0 auto; padding:0 10px; border:1px solid #3b4b3f; border-radius:6px; color:#d4ded6; background:#202a22; font-size:10px; white-space:nowrap; }
+.planning-tool :deep(.q-btn__content) { flex-wrap:nowrap; white-space:nowrap; }
 .planning-tool :deep(.q-icon) { font-size:14px; }
 .planning-tool.tool-selected { border-color:#c2f3b7; color:#fff; background:#397c43; box-shadow:0 0 0 2px #a4e79255; font-weight:800; }
 .planning-tool.erase-tool :deep(.q-icon) { color:#fff !important; }
-.planning-colors { display:flex; align-items:center; gap:6px; margin:0 4px; }
+.planning-colors { display:flex; flex:0 0 auto; align-items:center; gap:6px; margin:0 4px; }
 .planning-color { display:grid; width:22px; height:22px; place-items:center; padding:0; border:2px solid #172019; border-radius:50%; outline:2px solid #526255; background:var(--swatch); cursor:pointer; }
 .planning-color.selected { outline:3px solid #fff; box-shadow:0 0 0 5px #ffffff44; transform:scale(1.08); }
 .custom-color { color:#111; font-size:15px; font-weight:900; text-shadow:0 1px #fff; }
 .color-picker-input { position:absolute; width:1px; height:1px; overflow:hidden; opacity:0; pointer-events:none; }
-.structure-picker { min-width:155px; max-width:210px; }
-.structure-picker :deep(.q-btn__content) { justify-content:flex-start; white-space:normal; line-height:1.15; }
+.structure-picker { width:190px; min-width:190px; max-width:190px; }
+.structure-picker :deep(.q-btn__content) { justify-content:flex-start; overflow:hidden; white-space:nowrap; line-height:1.15; }
+.structure-picker :deep(.block) { overflow:hidden; text-overflow:ellipsis; }
 .structure-symbol { display:grid; width:24px; height:24px; place-items:center; border:1px solid var(--structure-color); border-radius:6px; color:var(--structure-color); background:#172019; font-size:9px; font-weight:800; }
 .flag-dialog { min-width:320px; color:#e6eee8; background:#1a231d; }
+.plan-name-dialog { min-width:min(380px,90vw); color:#e6eee8; background:#1a231d; }
 .flag-name-input :deep(input),.flag-name-input :deep(.q-field__native) { color:#fff !important; -webkit-text-fill-color:#fff; caret-color:#fff; }
 .flag-name-input :deep(.q-field__label) { color:#bdc9bf !important; }
 .plan-library-card { display:flex; width:min(920px,94vw); max-height:88vh; flex-direction:column; overflow:hidden; color:#e6eee8; background:#151c17; }
@@ -1455,6 +1739,10 @@ h1 { margin:6px 0 4px; color:#f0f5f0; font-size:22px; font-weight:650; letter-sp
 .plan-entry-info small { color:#849187; font-size:9px; }
 .plan-entry .q-btn { color:#c6d4c9; font-size:10px; }
 .plan-no-folder { align-self:center; max-width:420px; margin:auto; }
+.share-url-card { width:min(650px,92vw); color:#e6eee8; background:#151c17; }
+.share-url-content { display:flex; flex-direction:column; gap:6px; }
+.share-url-text { color:#fff !important; font-family:'IBM Plex Mono',monospace; font-size:10px; }
+.share-url-meta { color:#87958a; font:10px 'IBM Plex Mono',monospace; text-align:right; }
 .plan-file-input { display:none; }
 .layer-toolbar { display:flex; height:48px; align-items:center; gap:12px; padding:0 10px; border:1px solid #2b382d; border-radius:9px; background:#171e19; }
 .floor-selector { display:flex; align-items:center; gap:5px; }
