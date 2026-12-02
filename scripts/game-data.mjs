@@ -203,7 +203,8 @@ async function parseLandmarks(id) {
     const tiles = [...body.matchAll(/<Tile\b([^>]*)\/>/g)].map(([, tile]) => ({
       x: Number(attribute(tile, 'X')),
       y: Number(attribute(tile, 'Y')),
-      layer: Number(attribute(tile, 'Layer')),
+      // Spawn definition layers are zero-based; the viewer uses game floor numbers.
+      layer: Number(attribute(tile, 'Layer')) + 1,
     }));
     if (!tiles.length) continue;
     landmarks.push({

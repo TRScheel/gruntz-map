@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Show named locations on the correct one-based game floor by converting their zero-based spawn layers.
 - Render varied atlas smoothing textures across wall and terrain families instead of repeating one variant across large areas.
 - Render available atlas sprites on closed wall terrain cells, including Sorokyne Strata's rock walls.
 - Add a matching SVG favicon and social preview metadata for shared links.
