@@ -42,6 +42,9 @@
               <h1>{{ selectedMap?.name || 'Loading game maps…' }}</h1>
               <div v-if="planningMode" class="planning-tools" aria-label="Planning drawing tools">
                 <q-btn dense no-caps :unelevated="drawingTool === 'pan'" :aria-pressed="drawingTool === 'pan'" icon="pan_tool" label="Pan" class="planning-tool" :class="{ 'tool-selected': drawingTool === 'pan' }" @click="drawingTool = 'pan'" />
+                <q-btn dense no-caps :unelevated="showUndergroundOpenings" :aria-pressed="showUndergroundOpenings" icon="layers" label="Open space below" class="planning-tool" :class="{ 'tool-selected': showUndergroundOpenings }" :disable="selectedLayerIndex < 1 || !terrain" @click="showUndergroundOpenings = !showUndergroundOpenings">
+                  <q-tooltip>Highlight open terrain on the floor below</q-tooltip>
+                </q-btn>
                 <q-btn dense no-caps :unelevated="drawingTool === 'draw'" :aria-pressed="drawingTool === 'draw'" icon="edit" label="Freehand" class="planning-tool" :class="{ 'tool-selected': drawingTool === 'draw' }" @click="drawingTool = 'draw'" />
                 <q-btn dense no-caps :unelevated="drawingTool === 'edge'" :aria-pressed="drawingTool === 'edge'" icon="border_outer" label="Edge" class="planning-tool" :class="{ 'tool-selected': drawingTool === 'edge' }" @click="drawingTool = 'edge'" />
                 <q-btn dense no-caps :unelevated="drawingTool === 'fill'" :aria-pressed="drawingTool === 'fill'" icon="format_color_fill" label="Fill" class="planning-tool" :class="{ 'tool-selected': drawingTool === 'fill' }" @click="drawingTool = 'fill'" />
@@ -225,6 +228,7 @@ const appliedQuery = ref('');
 const queryKind = ref('');
 const searchAllLayers = ref(false);
 const planningMode = ref(false);
+const showUndergroundOpenings = ref(false);
 const drawingTool = ref('draw');
 const drawingColor = ref('#ff6b6b');
 const customDrawingColor = ref('#ffffff');
@@ -566,6 +570,7 @@ function drawMap() {
       ctx.drawImage(terrainCanvases.value[floorIndex], left, top, map.width * tile, map.height * tile);
     }
   }
+  drawUndergroundOpenings(ctx, map, floorIndex, left, top, tile);
   ctx.strokeStyle = '#70836f';
   ctx.lineWidth = 1;
   ctx.strokeRect(left, top, map.width * tile, map.height * tile);
@@ -627,6 +632,23 @@ function drawMap() {
     const bounds = structureBounds(cursorTile.value, selectedStructure.value);
     drawPlanningAnnotation(ctx, { type: 'structure', ...bounds, structureId: selectedStructure.value.id, preview: true }, left, top, tile);
   }
+}
+
+function drawUndergroundOpenings(ctx, map, floorIndex, left, top, tile) {
+  if (!planningMode.value || !showUndergroundOpenings.value || floorIndex < 1 || !terrain.value) return;
+  const definitions = mapData.value?.terrainPalette || [];
+  const cellCount = map.width * map.height;
+  const floorOffset = (floorIndex - 1) * cellCount;
+  ctx.save();
+  ctx.globalAlpha = 0.38;
+  ctx.fillStyle = '#ff5368';
+  for (let i = 0; i < cellCount; i++) {
+    const terrainIndex = terrain.value[floorOffset + i];
+    if (terrainIndex === 0xffff || !/^Turf\.Open\./i.test(definitions[terrainIndex]?.def || '')) continue;
+    const x = i % map.width, y = Math.floor(i / map.width);
+    ctx.fillRect(left + x * tile, top + y * tile, tile, tile);
+  }
+  ctx.restore();
 }
 
 function drawPlanningAnnotation(ctx, annotation, left, top, tile) {
@@ -1005,6 +1027,7 @@ async function loadData() {
 }
 
 watch([selectedLayer, visibleLandmarks, zoom, queryKind, rasterLayers, matchingPlacements], drawMap);
+watch([planningMode, showUndergroundOpenings], drawMap);
 watch(selectedLayer, updateMatches);
 watch(overlays, (preferences) => {
   drawMap();

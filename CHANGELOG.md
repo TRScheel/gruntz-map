@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add a planning overlay that highlights open terrain on the floor below while excluding underground walls.
+
 - Expand planning mode with panning, freehand and fill drawing, direction-based, color-aware tile-edge drawing, a structure palette, named flags, persistent annotations, and drawing controls; remove the redundant default-floor note from map information.
 - Anchor named flag markers to their exact tile and improve flag-name input contrast.
 
