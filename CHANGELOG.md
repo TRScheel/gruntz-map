@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Render the game's neighbor-based corner smoothing for wall and terrain families across maps, including Sorokyne Strata.
 - Render available atlas sprites on closed wall terrain cells, including Sorokyne Strata's rock walls.
 - Add a matching SVG favicon and social preview metadata for shared links.
 - Build map data into a static deploy bundle and add Cloudflare Workers Static Assets configuration.

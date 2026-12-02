@@ -6,10 +6,12 @@ import { deflateSync, zstdDecompressSync } from 'node:zlib';
 export const gameRoot = process.env.AHWOO_GAME_DIR || path.join(os.homedir(), 'Games/Ahwoo/Gruntz');
 const mapRoot = path.join(gameRoot, 'Content/Core/Maps');
 const defsRoot = path.join(gameRoot, 'Content/Core/Defs');
+const convertedDefsRoot = path.join(gameRoot, 'Content/Core/Converted/Defs');
 const atlasRoot = path.join(gameRoot, 'Content/Core/Atlas');
 const mapIds = ['BR135', 'LV376', 'LV759', 'LV976'];
 const mapCache = new Map();
 let atlasStatesPromise;
+let turfSmoothingPromise;
 const atlasPngCache = new Map();
 const atlasScale = 2;
 
@@ -50,10 +52,39 @@ async function getAtlasStates() {
   return atlasStatesPromise;
 }
 
+async function getTurfSmoothing() {
+  if (!turfSmoothingPromise) {
+    turfSmoothingPromise = readFile(path.join(convertedDefsRoot, 'ConvertedTurfs.xml'), 'utf8').then((xml) => {
+      const definitions = new Map();
+      for (const [, attributes, body] of xml.matchAll(/<Turf\b([^>]*)>([\s\S]*?)<\/Turf>/g)) {
+        const id = parseAttributes(attributes).Id;
+        const smoothing = body.match(/<Smoothing\b([^>]*)\/?\s*>/)?.[1];
+        if (!id || !smoothing) continue;
+        const values = parseAttributes(smoothing);
+        definitions.set(id, { family: values.Family || '', group: values.Group || '', bleed: Number(values.Bleed || 0) });
+      }
+      return definitions;
+    });
+  }
+  return turfSmoothingPromise;
+}
+
 async function attachSprite(entry) {
-  if (!entry.icon || !entry.state) return { ...entry, sprite: null };
-  const state = (await getAtlasStates()).get(`${entry.icon}:${entry.state}`);
-  if (!state) return { ...entry, sprite: null };
+  const atlasStates = await getAtlasStates();
+  const smoothing = entry.smoothing;
+  const variants = smoothing?.family ? Array.from({ length: 8 }, (_, index) => {
+    const state = atlasStates.get(`${entry.icon}:${smoothing.family}${index}`);
+    if (!state) return null;
+    return state.frames.slice(0, state.directions).map((frame) => ({
+      page: frame.page,
+      x: frame.x, y: frame.y, width: frame.w, height: frame.h,
+      offsetX: frame.ox || 0, offsetY: frame.oy || 0,
+      frameWidth: state.frameWidth, frameHeight: state.frameHeight,
+    }));
+  }) : null;
+  if (!entry.icon || !entry.state) return { ...entry, sprite: null, smoothingSprites: variants };
+  const state = atlasStates.get(`${entry.icon}:${entry.state}`);
+  if (!state) return { ...entry, sprite: null, smoothingSprites: variants };
   const direction = ((Number(entry.dir) || 0) % 8 + 8) % 8;
   const directionIndex = state.directions === 1 ? 0 : Math.round(direction * state.directions / 8) % state.directions;
   const frame = state.frames[directionIndex * state.frameCount];
@@ -66,6 +97,7 @@ async function attachSprite(entry) {
       offsetX: frame.ox || 0, offsetY: frame.oy || 0,
       frameWidth: state.frameWidth, frameHeight: state.frameHeight,
     },
+    smoothingSprites: variants,
   };
 }
 
@@ -269,8 +301,10 @@ async function loadMap(id) {
   const promise = (async () => {
     const xml = await readFile(path.join(mapRoot, `${id}.xml`), 'utf8');
     const metadata = parseMapHeader(xml);
+    const turfSmoothing = await getTurfSmoothing();
     const terrainPalette = xmlElements(xml, 'TurfPalette', 'T').map((entry) => ({
       def: entry.Def || 'Unknown', icon: entry.Icon || '', state: entry.State || '', dir: Number(entry.Dir || 0),
+      smoothing: turfSmoothing.get(entry.Def) || null,
     }));
     const palette = xmlElements(xml, 'SpawnPalette', 'S').map((entry) => ({
       def: entry.Def || 'Unknown',

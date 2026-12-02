@@ -218,7 +218,11 @@ const queryKindLabel = computed(() => ({ cash: 'CASH', items: 'ITEMS', name: 'FI
 const scaleLabel = computed(() => `${Math.max(1, Math.round(zoom.value * 100))}%`);
 
 async function loadAtlasPages(data) {
-  const pages = [...new Set([...data.palette, ...data.terrainPalette].map((entry) => entry.sprite?.page).filter(Number.isInteger))];
+  const entries = [...data.palette, ...data.terrainPalette];
+  const pages = [...new Set(entries.flatMap((entry) => [
+    entry.sprite?.page,
+    ...(entry.smoothingSprites || []).flatMap((variant) => (variant || []).map((sprite) => sprite.page)),
+  ]).filter(Number.isInteger))];
   const loaded = await Promise.all(pages.map(async (page) => {
     const image = new Image();
     image.src = `/api/atlas/${page}.png`;
@@ -228,8 +232,7 @@ async function loadAtlasPages(data) {
   return new Map(loaded.filter(Boolean));
 }
 
-function drawAtlasSprite(context, entry, x, y) {
-  const sprite = entry.sprite;
+function drawAtlasSprite(context, entry, x, y, sprite = entry.sprite) {
   const page = sprite && atlasPages.value.get(sprite.page);
   if (!page) return false;
   const sourceScale = 2;
@@ -332,6 +335,36 @@ function buildTerrainCanvas() {
       context.fillRect(x * tileRasterScale, y * tileRasterScale, tileRasterScale, tileRasterScale);
       if (/^Turf\.Closed\.Wall\./i.test(entry?.def || '') && entry?.sprite) {
         drawAtlasSprite(context, entry, x, y);
+      }
+    }
+    // Wall smoothing sprites are split into four corner pieces. Their state
+    // number is the 3-bit mask of matching wall neighbors around that corner;
+    // direction order follows the engine's NW, SE, NE, SW smoothing order.
+    const cornerNeighbors = [
+      [[0, -1], [-1, 0], [-1, -1]],
+      [[0, 1], [1, 0], [1, 1]],
+      [[0, -1], [1, 0], [1, -1]],
+      [[0, 1], [-1, 0], [-1, 1]],
+    ];
+    const matchesSmoothingGroup = (x, y, group) => {
+      if (x < 0 || x >= map.width || y < 0 || y >= map.height) return false;
+      const neighborIndex = cells[floorOffset + y * map.width + x];
+      if (neighborIndex === 0xffff) return false;
+      return defs[neighborIndex]?.smoothing?.group === group;
+    };
+    for (let i = 0; i < cellCount; i++) {
+      const index = cells[floorOffset + i];
+      if (index === 0xffff) continue;
+      const x = i % map.width, y = Math.floor(i / map.width), entry = defs[index];
+      const variants = entry?.smoothingSprites;
+      const group = entry?.smoothing?.group;
+      if (!group || !variants?.some(Boolean)) continue;
+      for (let corner = 0; corner < cornerNeighbors.length; corner++) {
+        const mask = cornerNeighbors[corner].reduce(([value, bit], [dx, dy]) => [
+          value | (matchesSmoothingGroup(x + dx, y + dy, group) ? bit : 0), bit << 1,
+        ], [0, 1])[0];
+        const sprite = variants[mask]?.[corner];
+        if (sprite) drawAtlasSprite(context, entry, x, y, sprite);
       }
     }
     if (map.id === 'BR135') {
