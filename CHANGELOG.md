@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Keep scheduled map redraw callbacks bound to the visible canvas while rendering high-resolution export canvases separately.
 - Rerender PNG exports at high resolution with at least 32 output pixels per map tile, and scale emplacement labels with their tiles so they stay readable when zoomed out and grow when zoomed in.
 - Add more space between planning color swatches.
 - Center emplaced-gun labels inside their directional triangle markers.

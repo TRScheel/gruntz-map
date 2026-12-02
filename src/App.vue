@@ -847,7 +847,11 @@ function updateMatches() {
   matchingPlacements.value = matches;
 }
 
-function drawMap(targetCanvas = canvas.value, renderScale = window.devicePixelRatio || 1) {
+function drawMap() {
+  renderMap(canvas.value, window.devicePixelRatio || 1);
+}
+
+function renderMap(targetCanvas, renderScale) {
   const el = targetCanvas;
   const box = stage.value?.getBoundingClientRect();
   if (!el || !box || box.width < 10 || box.height < 10) return;
@@ -2231,7 +2235,7 @@ function exportPng() {
   const minimumExportTilePx = 32;
   const exportScale = Math.max(screenScale, minimumExportTilePx / layout.tile);
   const exportCanvas = document.createElement('canvas');
-  drawMap(exportCanvas, exportScale);
+  renderMap(exportCanvas, exportScale);
   const context = exportCanvas.getContext('2d');
   if (!context) return;
   drawExportTitle(context, exportCanvas, planName, map, floor, range);
