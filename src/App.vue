@@ -101,11 +101,17 @@
               </q-list>
             </q-btn-dropdown>
             <q-btn dense no-caps :unelevated="drawingTool === 'structure'" :aria-pressed="drawingTool === 'structure'" icon="add_home" label="Place" class="planning-tool" :class="{ 'tool-selected': drawingTool === 'structure' }" @click="drawingTool = 'structure'" />
-            <q-btn dense no-caps :unelevated="drawingTool === 'explosive'" :aria-pressed="drawingTool === 'explosive'" icon="crisis_alert" label="Explosive" class="planning-tool" :class="{ 'tool-selected': drawingTool === 'explosive' }" @click="drawingTool = 'explosive'">
-              <q-tooltip>Stamp C4: 9×9 danger, crossed 3×5 blast zones, and the 3×3 definitely-broken area</q-tooltip>
-            </q-btn>
+            <q-btn-dropdown split dense no-caps :unelevated="drawingTool === 'explosive'" :aria-pressed="drawingTool === 'explosive'" icon="crisis_alert" :label="`Explosive · ${selectedExplosive.label}`" title="Place the selected explosive with the planning zones" class="planning-tool explosive-picker" :class="{ 'tool-selected': drawingTool === 'explosive' }" @click="drawingTool = 'explosive'">
+              <q-list dense>
+                <q-item v-for="item in explosiveTypes" :key="item.id" v-close-popup clickable :active="selectedExplosive.id === item.id" @click="selectExplosive(item)">
+                  <q-item-section avatar><span class="explosive-symbol" :style="{ '--explosive-color': item.color }">{{ item.symbol }}</span></q-item-section>
+                  <q-item-section>{{ item.label }}</q-item-section>
+                </q-item>
+              </q-list>
+            </q-btn-dropdown>
             <q-btn dense no-caps :unelevated="drawingTool === 'flag'" :aria-pressed="drawingTool === 'flag'" icon="flag" label="Flag" class="planning-tool" :class="{ 'tool-selected': drawingTool === 'flag' }" @click="drawingTool = 'flag'" />
-            <q-btn dense flat no-caps icon="undo" label="Undo" class="planning-tool" :disable="!activeStrokes.length" @click="undoStroke" />
+            <q-btn dense flat no-caps icon="undo" label="Undo" class="planning-tool" :disable="!canUndoPlanning" @click="undoStroke" />
+            <q-btn dense flat no-caps icon="redo" label="Redo" class="planning-tool" :disable="!canRedoPlanning" @click="redoStroke" />
             <q-btn dense flat no-caps icon="delete_outline" label="Clear" class="planning-tool" :disable="!activeStrokes.length" @click="clearStrokes" />
           </div>
 
@@ -389,6 +395,14 @@ const flagName = ref('');
 const flagDraft = ref(null);
 const drawDraft = ref(null);
 const cursorTile = ref(null);
+const planningUndoHistory = reactive({});
+const planningRedoHistory = reactive({});
+const explosiveTypes = [
+  { id: 'c4', label: 'C4', symbol: 'C4', color: '#ff6b45' },
+  { id: 'fuel-cell', label: 'Fuel cell', symbol: 'FC', color: '#56d4ed' },
+  { id: 'landmine', label: 'Landmine', symbol: 'M', color: '#c38aff' },
+];
+const selectedExplosive = ref(explosiveTypes[0]);
 const structures = [
   { id: 'bunker', label: 'Hardened bunker', symbol: 'B', width: 3, height: 4, kind: 'bunker', color: '#f28c5b' },
   { id: 'bunker-large', label: 'Large hardened bunker', symbol: 'B+', width: 5, height: 4, kind: 'bunker', color: '#f28c5b' },
@@ -449,7 +463,7 @@ const hoverTile = ref(null);
 const suppressInspect = ref(false);
 const zoom = ref(1);
 const pan = reactive({ x: 0, y: 0 });
-const drag = reactive({ active: false, moved: false, kind: 'pan', button: 0, x: 0, y: 0, originX: 0, originY: 0 });
+const drag = reactive({ active: false, moved: false, historyRecorded: false, kind: 'pan', button: 0, x: 0, y: 0, originX: 0, originY: 0 });
 const overlayStorageKey = 'gruntz-mapper-overlays';
 const overlayDefaults = { terrain: true, structures: true, vegetation: false, details: false, items: false, landmarks: true };
 function readOverlayPreferences() {
@@ -474,6 +488,8 @@ const layerOptions = computed(() => Array.from({ length: selectedMap.value?.laye
 const selectedLayerIndex = computed(() => selectedLayer.value - 1);
 const activeDrawingKey = computed(() => selectedMap.value ? `${selectedMap.value.id}:${selectedLayer.value}` : '');
 const activeStrokes = computed(() => planDrawings[activeDrawingKey.value] || []);
+const canUndoPlanning = computed(() => Boolean(planningUndoHistory[activeDrawingKey.value]?.length || activeStrokes.value.length));
+const canRedoPlanning = computed(() => Boolean(planningRedoHistory[activeDrawingKey.value]?.length));
 const activePlanName = computed(() => selectedMap.value ? planNames[selectedMap.value.id] || `${selectedMap.value.name} plan` : '');
 const hasCurrentMapPlan = computed(() => {
   if (!selectedMap.value) return false;
@@ -838,15 +854,13 @@ function drawMap() {
   }
 
   const annotations = activeStrokes.value;
+  const fillDraft = drawDraft.value?.type === 'rect' && drawDraft.value.tool === 'fill' ? drawDraft.value : null;
+  for (const region of getActiveFillRegions(map, fillDraft)) drawPlanningAnnotation(ctx, region, left, top, tile);
   for (const annotation of annotations) {
-    if (annotation.type === 'rect' && annotation.tool === 'fill') drawPlanningAnnotation(ctx, annotation, left, top, tile);
-  }
-  if (drawDraft.value?.type === 'rect' && drawDraft.value.tool === 'fill') drawPlanningAnnotation(ctx, drawDraft.value, left, top, tile);
-  for (const annotation of annotations) {
-    if (annotation.type === 'rect' && annotation.tool === 'fill') continue;
+    if (isFillAnnotation(annotation)) continue;
     drawPlanningAnnotation(ctx, annotation, left, top, tile);
   }
-  if (drawDraft.value && !(drawDraft.value.type === 'rect' && drawDraft.value.tool === 'fill')) drawPlanningAnnotation(ctx, drawDraft.value, left, top, tile);
+  if (drawDraft.value && !fillDraft) drawPlanningAnnotation(ctx, drawDraft.value, left, top, tile);
   if (planningMode.value && drawingTool.value === 'edge' && edgePreview.value) {
     drawPlanningAnnotation(ctx, { type: 'edge', ...edgePreview.value, color: drawingColor.value, preview: true }, left, top, tile);
   }
@@ -855,7 +869,7 @@ function drawMap() {
     drawPlanningAnnotation(ctx, { type: 'structure', ...bounds, structureId: selectedStructure.value.id, direction: emplacementFacing.value, preview: true }, left, top, tile);
   }
   if (planningMode.value && drawingTool.value === 'explosive' && cursorTile.value) {
-    drawPlanningAnnotation(ctx, { type: 'explosive', ...cursorTile.value, preview: true }, left, top, tile, map);
+    drawPlanningAnnotation(ctx, { type: 'explosive', ...cursorTile.value, explosiveType: selectedExplosive.value.id, preview: true }, left, top, tile, map);
   }
 }
 
@@ -875,6 +889,89 @@ function drawPlanningOverlays(ctx, map, floorIndex, left, top, tile) {
 function togglePlanningOverlay(name) {
   planningOverlays[name] = !planningOverlays[name];
   drawMap();
+}
+
+function isFillAnnotation(annotation) {
+  return annotation?.type === 'fill-region' || (annotation?.type === 'rect' && annotation.tool === 'fill');
+}
+
+function fillRectangles(annotation) {
+  if (annotation.type === 'fill-region') return annotation.rectangles || [];
+  return [{ x: annotation.x, y: annotation.y, width: annotation.width, height: annotation.height }];
+}
+
+function rectanglesTouch(a, b) {
+  return a.x <= b.x + b.width && b.x <= a.x + a.width
+    && a.y <= b.y + b.height && b.y <= a.y + a.height;
+}
+
+function buildFillBoundary(rectangles) {
+  const edges = new Map();
+  const addEdge = (x1, y1, x2, y2) => edges.set(`${x1},${y1},${x2},${y2}`, [x1, y1, x2, y2]);
+  const contains = (x, y) => rectangles.some((rect) => x >= rect.x && x < rect.x + rect.width && y >= rect.y && y < rect.y + rect.height);
+  for (const rect of rectangles) {
+    const right = rect.x + rect.width, bottom = rect.y + rect.height;
+    for (let x = rect.x; x < right; x++) {
+      if (!contains(x, rect.y - 1)) addEdge(x, rect.y, x + 1, rect.y);
+      if (!contains(x, bottom)) addEdge(x, bottom, x + 1, bottom);
+    }
+    for (let y = rect.y; y < bottom; y++) {
+      if (!contains(rect.x - 1, y)) addEdge(rect.x, y + 1, rect.x, y);
+      if (!contains(right, y)) addEdge(right, y, right, y + 1);
+    }
+  }
+  return [...edges.values()];
+}
+
+function mergeFillAnnotations(annotations, mapWidth) {
+  const others = annotations.filter((annotation) => !isFillAnnotation(annotation));
+  const fillsByColor = new Map();
+  for (const annotation of annotations) {
+    if (!isFillAnnotation(annotation)) continue;
+    const rectangles = fillRectangles(annotation);
+    if (!fillsByColor.has(annotation.color)) fillsByColor.set(annotation.color, []);
+    fillsByColor.get(annotation.color).push(...rectangles.map((rect) => ({ ...rect, preview: annotation.preview })));
+  }
+  const regions = [];
+  for (const [color, rectangles] of fillsByColor) {
+    const components = [];
+    for (const candidate of rectangles) {
+      const component = [candidate];
+      let changed = true;
+      while (changed) {
+        changed = false;
+        for (let index = components.length - 1; index >= 0; index--) {
+          if (!components[index].some((rect) => component.some((member) => rectanglesTouch(rect, member)))) continue;
+          component.push(...components.splice(index, 1)[0]);
+          changed = true;
+        }
+      }
+      components.push(component);
+    }
+    for (const component of components) {
+      const mergedRectangles = component.map(({ x, y, width, height }) => ({ x, y, width, height }));
+      regions.push({
+        type: 'fill-region',
+        tool: 'fill',
+        color,
+        rectangles: mergedRectangles,
+        edges: buildFillBoundary(mergedRectangles),
+      });
+    }
+  }
+  return [...others, ...regions];
+}
+
+function getActiveFillRegions(map, fillDraft) {
+  const annotations = activeStrokes.value;
+  if (annotations.some((annotation) => (annotation.type === 'rect' && annotation.tool === 'fill')
+    || (annotation.type === 'fill-region' && !Array.isArray(annotation.edges)))) {
+    const normalized = mergeFillAnnotations(annotations, map.width);
+    annotations.splice(0, annotations.length, ...normalized);
+  }
+  const committed = annotations.filter((annotation) => annotation.type === 'fill-region');
+  if (!fillDraft) return committed;
+  return mergeFillAnnotations([...committed, fillDraft], map.width).filter((annotation) => annotation.type === 'fill-region');
 }
 
 function drawPlanningAnnotation(ctx, annotation, left, top, tile, map = selectedMap.value) {
@@ -910,6 +1007,23 @@ function drawPlanningAnnotation(ctx, annotation, left, top, tile, map = selected
     ctx.strokeStyle = '#342e23';
     ctx.lineWidth = Math.max(1, Math.min(2, tile * 0.08));
     ctx.beginPath(); ctx.roundRect(band.x, band.y, band.width, band.height, Math.min(2, thickness / 3)); ctx.fill(); ctx.stroke();
+  } else if (type === 'fill-region') {
+    ctx.beginPath();
+    for (const rectangle of annotation.rectangles) {
+      ctx.rect(left + rectangle.x * tile, top + rectangle.y * tile, rectangle.width * tile, rectangle.height * tile);
+    }
+    ctx.fillStyle = annotation.color;
+    ctx.globalAlpha = annotation.preview ? 0.48 : 0.8;
+    ctx.fill();
+    ctx.globalAlpha = annotation.preview ? 0.7 : 1;
+    ctx.strokeStyle = annotation.color;
+    ctx.lineWidth = Math.max(2, Math.min(4, tile * 0.2));
+    ctx.beginPath();
+    for (const [x1, y1, x2, y2] of annotation.edges) {
+      ctx.moveTo(left + x1 * tile, top + y1 * tile);
+      ctx.lineTo(left + x2 * tile, top + y2 * tile);
+    }
+    ctx.stroke();
   } else if (type === 'rect') {
     const x = left + annotation.x * tile, y = top + annotation.y * tile;
     const width = annotation.width * tile, height = annotation.height * tile;
@@ -924,6 +1038,7 @@ function drawPlanningAnnotation(ctx, annotation, left, top, tile, map = selected
     ctx.setLineDash(annotation.preview ? [5, 4] : []);
     ctx.strokeRect(x + ctx.lineWidth / 2, y + ctx.lineWidth / 2, Math.max(0, width - ctx.lineWidth), Math.max(0, height - ctx.lineWidth));
   } else if (type === 'explosive') {
+    const explosive = explosiveTypes.find((item) => item.id === annotation.explosiveType) || explosiveTypes[0];
     const centerX = left + (annotation.x + 0.5) * tile;
     const centerY = top + (annotation.y + 0.5) * tile;
     const bounds = [
@@ -951,14 +1066,14 @@ function drawPlanningAnnotation(ctx, annotation, left, top, tile, map = selected
     ctx.setLineDash([]);
     ctx.globalAlpha = annotation.preview ? 0.7 : 1;
     const radius = Math.max(4, Math.min(tile * 0.34, 13));
-    ctx.fillStyle = '#171b17';
+    ctx.fillStyle = explosive.color;
     ctx.strokeStyle = '#fff1d0';
     ctx.lineWidth = Math.max(1.5, Math.min(2.5, tile * 0.1));
     ctx.beginPath(); ctx.arc(centerX, centerY, radius, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = '#ff6b45';
-    ctx.font = `900 ${Math.max(6, radius * 0.8)}px Inter, sans-serif`;
+    ctx.fillStyle = '#171b17';
+    ctx.font = `900 ${Math.max(6, radius * (explosive.symbol.length > 1 ? 0.64 : 0.8))}px Inter, sans-serif`;
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillText('C4', centerX, centerY + 0.5);
+    ctx.fillText(explosive.symbol, centerX, centerY + 0.5);
   } else if (type === 'structure') {
     const structure = structures.find((entry) => entry.id === annotation.structureId);
     if (!structure) { ctx.restore(); return; }
@@ -1139,6 +1254,11 @@ function selectStructure(structure) {
   drawingTool.value = 'structure';
   drawMap();
 }
+function selectExplosive(explosive) {
+  selectedExplosive.value = explosive;
+  drawingTool.value = 'explosive';
+  drawMap();
+}
 function openCustomColorPicker() { customColorPicker.value?.click(); }
 function setCustomDrawingColor(event) {
   customDrawingColor.value = event.target.value;
@@ -1149,6 +1269,10 @@ function addEdgeAt(edge) {
   if (!planDrawings[activeDrawingKey.value]) planDrawings[activeDrawingKey.value] = [];
   const current = planDrawings[activeDrawingKey.value];
   if (current.some((annotation) => annotation.type === 'edge' && annotation.x === edge.x && annotation.y === edge.y && annotation.side === edge.side)) return;
+  if (!drag.historyRecorded) {
+    recordPlanningUndo();
+    drag.historyRecorded = true;
+  }
   current.push({ type: 'edge', x: edge.x, y: edge.y, side: edge.side, color: drawingColor.value });
   drawMap();
 }
@@ -1355,7 +1479,7 @@ function validPlanColor(color) {
 }
 function validatePlanAnnotations(annotations, map) {
   if (!Array.isArray(annotations) || annotations.length > 20000) throw new Error('A plan has an invalid or oversized annotation list.');
-  return annotations.map((annotation) => {
+  const validated = annotations.map((annotation) => {
     if (!annotation || typeof annotation !== 'object') throw new Error('A plan contains an invalid annotation.');
     const type = annotation.type || (Array.isArray(annotation.points) ? 'stroke' : '');
     if (type === 'stroke') {
@@ -1372,6 +1496,16 @@ function validatePlanAnnotations(annotations, map) {
         || annotation.x + annotation.width > map.width || annotation.y + annotation.height > map.height) throw new Error('A filled area annotation is invalid.');
       return { type, tool: 'fill', color: annotation.color, x: annotation.x, y: annotation.y, width: annotation.width, height: annotation.height };
     }
+    if (type === 'fill-region') {
+      if (annotation.tool !== 'fill' || !validPlanColor(annotation.color) || !Array.isArray(annotation.rectangles) || !annotation.rectangles.length || annotation.rectangles.length > 20000) throw new Error('A merged fill annotation is invalid.');
+      const rectangles = annotation.rectangles.map((rectangle) => {
+        if (!isPlanCoordinate(rectangle.x, rectangle.y, map)
+          || !Number.isInteger(rectangle.width) || !Number.isInteger(rectangle.height) || rectangle.width < 1 || rectangle.height < 1
+          || rectangle.x + rectangle.width > map.width || rectangle.y + rectangle.height > map.height) throw new Error('A merged fill contains an invalid area.');
+        return { x: rectangle.x, y: rectangle.y, width: rectangle.width, height: rectangle.height };
+      });
+      return { type, tool: 'fill', color: annotation.color, rectangles };
+    }
     if (type === 'edge') {
       if (!['north', 'east', 'south', 'west'].includes(annotation.side) || !validPlanColor(annotation.color) || !isPlanCoordinate(annotation.x, annotation.y, map)) throw new Error('A tile edge annotation is invalid.');
       return { type, x: annotation.x, y: annotation.y, side: annotation.side, color: annotation.color };
@@ -1387,7 +1521,8 @@ function validatePlanAnnotations(annotations, map) {
     }
     if (type === 'explosive') {
       if (!isPlanCoordinate(annotation.x, annotation.y, map)) throw new Error('An explosive annotation is invalid.');
-      return { type, x: annotation.x, y: annotation.y };
+      const explosiveType = explosiveTypes.some((item) => item.id === annotation.explosiveType) ? annotation.explosiveType : 'c4';
+      return { type, x: annotation.x, y: annotation.y, explosiveType };
     }
     if (type === 'flag') {
       if (!isPlanCoordinate(annotation.x, annotation.y, map) || typeof annotation.name !== 'string' || !annotation.name.trim() || annotation.name.length > 200) throw new Error('A named flag annotation is invalid.');
@@ -1395,6 +1530,7 @@ function validatePlanAnnotations(annotations, map) {
     }
     throw new Error('This JSON contains an unsupported planning annotation.');
   });
+  return mergeFillAnnotations(validated, map.width);
 }
 function validatePlanDocument(value) {
   if (!value || value.format !== 'gruntz-mapper-plan' || value.version !== 1 || typeof value.mapId !== 'string') throw new Error('This is not a supported Gruntz Mapper plan JSON.');
@@ -1410,7 +1546,12 @@ function validatePlanDocument(value) {
   return { format: 'gruntz-mapper-plan', version: 1, name: typeof value.name === 'string' ? value.name.slice(0, 120) : `${map.name} plan`, mapId: map.id, floors };
 }
 function persistPlanDocument(document) {
-  for (const key of Object.keys(planDrawings)) if (key.startsWith(`${document.mapId}:`)) delete planDrawings[key];
+  for (const key of Object.keys(planDrawings)) {
+    if (!key.startsWith(`${document.mapId}:`)) continue;
+    delete planDrawings[key];
+    delete planningUndoHistory[key];
+    delete planningRedoHistory[key];
+  }
   for (const [floor, annotations] of Object.entries(document.floors)) planDrawings[`${document.mapId}:${floor}`] = annotations;
   savePlanDrawings();
 }
@@ -1474,9 +1615,29 @@ async function importFolderFile(event) {
 }
 function addAnnotation(annotation) {
   if (!planDrawings[activeDrawingKey.value]) planDrawings[activeDrawingKey.value] = [];
+  recordPlanningUndo();
   planDrawings[activeDrawingKey.value].push(annotation);
   savePlanDrawings();
   drawMap();
+}
+
+function cloneAnnotations(annotations) {
+  return JSON.parse(JSON.stringify(annotations));
+}
+
+function recordPlanningUndo() {
+  const key = activeDrawingKey.value;
+  if (!key) return;
+  if (!planningUndoHistory[key]) planningUndoHistory[key] = [];
+  planningUndoHistory[key].push(cloneAnnotations(activeStrokes.value));
+  if (planningUndoHistory[key].length > 100) planningUndoHistory[key].shift();
+  planningRedoHistory[key] = [];
+}
+
+function replaceActiveAnnotations(annotations) {
+  const key = activeDrawingKey.value;
+  if (!planDrawings[key]) planDrawings[key] = [];
+  planDrawings[key].splice(0, planDrawings[key].length, ...annotations);
 }
 
 function movePointer(event) {
@@ -1556,7 +1717,7 @@ function startPan(event) {
       return;
     }
     if (drawingTool.value === 'explosive') {
-      addAnnotation({ type: 'explosive', ...point });
+      addAnnotation({ type: 'explosive', ...point, explosiveType: selectedExplosive.value.id });
       return;
     }
     if (drawingTool.value === 'structure') {
@@ -1567,6 +1728,7 @@ function startPan(event) {
       drag.active = true;
       drag.kind = 'draw';
       drag.button = event.button;
+      drag.historyRecorded = false;
       drag.x = event.clientX;
       drag.y = event.clientY;
       edgeAxis.value = null;
@@ -1582,10 +1744,14 @@ function startPan(event) {
     drag.button = event.button;
     if (drawingTool.value === 'draw') {
       if (!planDrawings[activeDrawingKey.value]) planDrawings[activeDrawingKey.value] = [];
+      recordPlanningUndo();
       planDrawings[activeDrawingKey.value].push({ type: 'stroke', color: drawingColor.value, points: [point] });
     } else if (drawingTool.value === 'fill') {
       drawDraft.value = { type: 'rect', tool: drawingTool.value, color: drawingColor.value, start: point, end: point, x: point.x, y: point.y, width: 1, height: 1, preview: true };
-    } else if (drawingTool.value === 'erase') eraseAt(point);
+    } else if (drawingTool.value === 'erase') {
+      drag.historyRecorded = false;
+      eraseAt(point);
+    }
     stage.value?.setPointerCapture?.(event.pointerId);
     drawMap();
     return;
@@ -1616,7 +1782,9 @@ function endPan(event) {
     if (drawDraft.value) {
       const { preview, start, end, ...rectangle } = drawDraft.value;
       if (!planDrawings[activeDrawingKey.value]) planDrawings[activeDrawingKey.value] = [];
-      planDrawings[activeDrawingKey.value].push(rectangle);
+      recordPlanningUndo();
+      const merged = mergeFillAnnotations([...activeStrokes.value, rectangle], selectedMap.value.width);
+      replaceActiveAnnotations(merged);
       drawDraft.value = null;
       savePlanDrawings();
       drawMap();
@@ -1644,12 +1812,59 @@ function eraseAt(point) {
           : type === 'explosive' ? Math.abs(item.x - point.x) <= 4 && Math.abs(item.y - point.y) <= 4
             : point.x >= item.x && point.x < item.x + (type === 'structure' ? structures.find((entry) => entry.id === item.structureId)?.width || 1 : item.width)
               && point.y >= item.y && point.y < item.y + (type === 'structure' ? structures.find((entry) => entry.id === item.structureId)?.height || 1 : item.height);
-    if (hit) { index = candidate; break; }
+    if (type === 'fill-region') {
+      if (fillRectangles(item).some((rect) => point.x >= rect.x && point.x < rect.x + rect.width && point.y >= rect.y && point.y < rect.y + rect.height)) { index = candidate; break; }
+    } else if (hit) { index = candidate; break; }
   }
-  if (index >= 0) { strokes.splice(index, 1); drawMap(); }
+  if (index >= 0) {
+    if (!drag.historyRecorded) {
+      recordPlanningUndo();
+      drag.historyRecorded = true;
+    }
+    strokes.splice(index, 1);
+    drawMap();
+  }
 }
-function undoStroke() { activeStrokes.value.pop(); savePlanDrawings(); drawMap(); }
-function clearStrokes() { activeStrokes.value.splice(0); savePlanDrawings(); drawMap(); }
+function undoStroke() {
+  const key = activeDrawingKey.value;
+  if (!key || (!activeStrokes.value.length && !planningUndoHistory[key]?.length)) return;
+  const current = cloneAnnotations(activeStrokes.value);
+  const previous = planningUndoHistory[key]?.pop() || current.slice(0, -1);
+  if (!planningRedoHistory[key]) planningRedoHistory[key] = [];
+  planningRedoHistory[key].push(current);
+  replaceActiveAnnotations(previous);
+  savePlanDrawings();
+  drawMap();
+}
+function redoStroke() {
+  const key = activeDrawingKey.value;
+  const next = planningRedoHistory[key]?.pop();
+  if (!key || !next) return;
+  if (!planningUndoHistory[key]) planningUndoHistory[key] = [];
+  planningUndoHistory[key].push(cloneAnnotations(activeStrokes.value));
+  replaceActiveAnnotations(next);
+  savePlanDrawings();
+  drawMap();
+}
+function clearStrokes() {
+  if (!activeStrokes.value.length) return;
+  recordPlanningUndo();
+  activeStrokes.value.splice(0);
+  savePlanDrawings();
+  drawMap();
+}
+function handlePlanningHistoryKeydown(event) {
+  if (!planningMode.value || !(event.ctrlKey || event.metaKey) || event.altKey) return;
+  if (event.target instanceof HTMLElement && event.target.closest('input, textarea, select, [contenteditable="true"], .q-field')) return;
+  const key = event.key.toLowerCase();
+  if (key === 'z') {
+    event.preventDefault();
+    undoStroke();
+  } else if (key === 'y') {
+    event.preventDefault();
+    redoStroke();
+  }
+}
 function saveFlag() {
   if (!flagDraft.value || !flagName.value.trim()) return;
   addAnnotation({ type: 'flag', x: flagDraft.value.x, y: flagDraft.value.y, name: flagName.value.trim() });
@@ -1801,11 +2016,15 @@ watch(overlays, (preferences) => {
   catch { /* Keep overlay controls usable when browser storage is unavailable. */ }
 }, { deep: true });
 onMounted(() => {
+  window.addEventListener('keydown', handlePlanningHistoryKeydown);
   resizeObserver = new ResizeObserver(drawMap);
   if (stage.value) resizeObserver.observe(stage.value);
   loadData();
 });
-onBeforeUnmount(() => resizeObserver?.disconnect());
+onBeforeUnmount(() => {
+  resizeObserver?.disconnect();
+  window.removeEventListener('keydown', handlePlanningHistoryKeydown);
+});
 </script>
 
 <style scoped>
@@ -1869,6 +2088,7 @@ h1 { margin:6px 0 4px; color:#f0f5f0; font-size:22px; font-weight:650; letter-sp
 .structure-picker :deep(.q-btn__content) { justify-content:flex-start; overflow:hidden; white-space:nowrap; line-height:1.15; }
 .structure-picker :deep(.block) { overflow:hidden; text-overflow:ellipsis; }
 .structure-symbol { display:grid; width:24px; height:24px; place-items:center; border:1px solid var(--structure-color); border-radius:6px; color:var(--structure-color); background:#172019; font-size:9px; font-weight:800; }
+.explosive-symbol { display:grid; width:24px; height:24px; place-items:center; border:1px solid var(--explosive-color); border-radius:50%; color:var(--explosive-color); background:#172019; font-size:8px; font-weight:900; }
 .flag-dialog { min-width:320px; color:#e6eee8; background:#1a231d; }
 .plan-name-dialog { min-width:min(380px,90vw); color:#e6eee8; background:#1a231d; }
 .flag-name-input :deep(input),.flag-name-input :deep(.q-field__native) { color:#fff !important; -webkit-text-fill-color:#fff; caret-color:#fff; }

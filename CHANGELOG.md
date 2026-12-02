@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Merge overlapping and touching same-color planning fills into shared regions, and add undo/redo buttons plus Ctrl+Z/Ctrl+Y shortcuts.
+- Let the explosive planner place C4, fuel-cell, or landmine markers with distinct center colors and the same planning zones.
 - Turn the planning overlay toggle into a multi-select menu with persistent choices for open spaces below and current-floor wall outlines; pre-render terrain overlays for smooth redraws.
 - Move Plans to the first position in the planning toolbar and center the custom color picker symbol.
 - Allow middle-button dragging to pan the map both in and out of planning mode while preserving left-button drawing and panning.
