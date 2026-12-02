@@ -79,7 +79,15 @@
               <q-list dense>
                 <q-item v-for="structure in structures" :key="structure.id" v-close-popup clickable :active="selectedStructure.id === structure.id" @click="selectStructure(structure)">
                   <q-item-section avatar><span class="structure-symbol" :style="{ '--structure-color': structure.color }">{{ structure.symbol }}</span></q-item-section>
-                  <q-item-section><q-item-label>{{ structure.label }}</q-item-label><q-item-label caption>{{ structure.width }} × {{ structure.height }} tiles</q-item-label></q-item-section>
+                  <q-item-section><q-item-label>{{ structure.label }}</q-item-label><q-item-label caption>{{ structure.kind === 'emplacement' ? `${structure.range}-tile range · ${structure.arc}° arc` : `${structure.width} × ${structure.height} tiles` }}</q-item-label></q-item-section>
+                </q-item>
+              </q-list>
+            </q-btn-dropdown>
+            <q-btn-dropdown v-if="selectedStructure.kind === 'emplacement'" dense no-caps :unelevated="drawingTool === 'structure'" icon="navigation" :label="`Facing · ${emplacementFacingLabel}`" class="planning-tool facing-picker" :class="{ 'tool-selected': drawingTool === 'structure' }">
+              <q-list dense>
+                <q-item v-for="direction in facingDirections" :key="direction.value" v-close-popup clickable :active="emplacementFacing === direction.value" @click="emplacementFacing = direction.value; drawMap()">
+                  <q-item-section avatar><q-icon :name="direction.icon" /></q-item-section>
+                  <q-item-section>{{ direction.label }}</q-item-section>
                 </q-item>
               </q-list>
             </q-btn-dropdown>
@@ -377,8 +385,20 @@ const structures = [
   { id: 'tent-mess', label: 'Mess tent', symbol: 'MS', width: 4, height: 4, kind: 'tent', color: '#d0c17a' },
   { id: 'tent-engineering-large', label: 'Large engineering tent', symbol: 'LE', width: 4, height: 4, kind: 'tent', color: '#87c9f1' },
   { id: 'tent-medical-large', label: 'Large medical tent', symbol: 'LM', width: 4, height: 4, kind: 'tent', color: '#63d6db' },
+  { id: 'emplacement-m2', label: 'M2 Browning', symbol: 'M2', width: 1, height: 1, kind: 'emplacement', range: 12, arc: 140, color: '#f0c96d' },
+  { id: 'emplacement-m60', label: 'M60', symbol: 'M60', width: 1, height: 1, kind: 'emplacement', range: 12, arc: 140, color: '#a9c88c' },
+  { id: 'emplacement-flamer', label: 'Flamethrower turret', symbol: 'FL', width: 1, height: 1, kind: 'emplacement', range: 10, arc: 140, color: '#f28c5b' },
+  { id: 'emplacement-sentry', label: 'Sentry', symbol: 'S', width: 1, height: 1, kind: 'emplacement', range: 8, arc: 90, color: '#7fcbd0' },
 ];
 const selectedStructure = ref(structures[0]);
+const facingDirections = [
+  { value: 'north', label: 'North', icon: 'north' },
+  { value: 'east', label: 'East', icon: 'east' },
+  { value: 'south', label: 'South', icon: 'south' },
+  { value: 'west', label: 'West', icon: 'west' },
+];
+const emplacementFacing = ref('north');
+const emplacementFacingLabel = computed(() => facingDirections.find((direction) => direction.value === emplacementFacing.value)?.label || 'North');
 function readPlanDrawings() {
   try {
     const saved = JSON.parse(window.localStorage.getItem(drawingStorageKey) || '{}');
@@ -775,7 +795,7 @@ function drawMap() {
   }
   if (planningMode.value && drawingTool.value === 'structure' && cursorTile.value) {
     const bounds = structureBounds(cursorTile.value, selectedStructure.value);
-    drawPlanningAnnotation(ctx, { type: 'structure', ...bounds, structureId: selectedStructure.value.id, preview: true }, left, top, tile);
+    drawPlanningAnnotation(ctx, { type: 'structure', ...bounds, structureId: selectedStructure.value.id, direction: emplacementFacing.value, preview: true }, left, top, tile);
   }
   if (planningMode.value && drawingTool.value === 'explosive' && cursorTile.value) {
     drawPlanningAnnotation(ctx, { type: 'explosive', ...cursorTile.value, preview: true }, left, top, tile, map);
@@ -886,6 +906,39 @@ function drawPlanningAnnotation(ctx, annotation, left, top, tile, map = selected
     if (!structure) { ctx.restore(); return; }
     const x = left + annotation.x * tile, y = top + annotation.y * tile;
     const width = structure.width * tile, height = structure.height * tile;
+    if (structure.kind === 'emplacement') {
+      const centerX = x + tile / 2, centerY = y + tile / 2;
+      const directions = { east: 0, south: Math.PI / 2, west: Math.PI, north: -Math.PI / 2 };
+      const heading = directions[annotation.direction] ?? directions.north;
+      const halfArc = (structure.arc * Math.PI) / 360;
+      const start = heading - halfArc, end = heading + halfArc;
+      const mapLeft = left, mapTop = top, mapRight = left + map.width * tile, mapBottom = top + map.height * tile;
+      ctx.beginPath(); ctx.rect(mapLeft, mapTop, mapRight - mapLeft, mapBottom - mapTop); ctx.clip();
+      ctx.globalAlpha = annotation.preview ? 0.2 : 0.3;
+      ctx.fillStyle = structure.color;
+      ctx.beginPath(); ctx.moveTo(centerX, centerY); ctx.arc(centerX, centerY, structure.range * tile, start, end); ctx.closePath(); ctx.fill();
+      ctx.globalAlpha = annotation.preview ? 0.55 : 0.82;
+      ctx.strokeStyle = structure.color;
+      ctx.lineWidth = Math.max(1.5, Math.min(3, tile * 0.1));
+      ctx.setLineDash([Math.max(3, tile * 0.25), Math.max(2, tile * 0.16)]);
+      ctx.beginPath(); ctx.arc(centerX, centerY, structure.range * tile, start, end); ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.beginPath(); ctx.moveTo(centerX, centerY); ctx.lineTo(centerX + Math.cos(start) * structure.range * tile, centerY + Math.sin(start) * structure.range * tile);
+      ctx.moveTo(centerX, centerY); ctx.lineTo(centerX + Math.cos(end) * structure.range * tile, centerY + Math.sin(end) * structure.range * tile); ctx.stroke();
+      ctx.globalAlpha = annotation.preview ? 0.72 : 1;
+      ctx.fillStyle = '#111812'; ctx.strokeStyle = structure.color;
+      ctx.lineWidth = Math.max(2, Math.min(3, tile * 0.14));
+      ctx.beginPath(); ctx.arc(centerX, centerY, Math.max(3, tile * 0.35), 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.save(); ctx.translate(centerX, centerY); ctx.rotate(heading);
+      ctx.fillStyle = structure.color;
+      ctx.beginPath(); ctx.moveTo(0, -tile * 0.12); ctx.lineTo(tile * 0.42, 0); ctx.lineTo(0, tile * 0.12); ctx.closePath(); ctx.fill();
+      ctx.restore();
+      const labelSize = Math.max(7, Math.min(10, tile * 0.34));
+      ctx.font = `900 ${labelSize}px Inter, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#fff'; ctx.fillText(structure.symbol, centerX, centerY + tile * 0.48);
+      ctx.restore();
+      return;
+    }
     ctx.globalAlpha = annotation.preview ? 0.45 : 0.88;
     ctx.fillStyle = `${structure.color}38`;
     ctx.strokeStyle = structure.color;
@@ -1268,6 +1321,10 @@ function validatePlanAnnotations(annotations, map) {
     if (type === 'structure') {
       const structure = structures.find((entry) => entry.id === annotation.structureId);
       if (!structure || !isPlanCoordinate(annotation.x, annotation.y, map) || annotation.x + structure.width > map.width || annotation.y + structure.height > map.height) throw new Error('A structure annotation is invalid.');
+      if (structure.kind === 'emplacement') {
+        const direction = typeof annotation.direction === 'string' && facingDirections.some((entry) => entry.value === annotation.direction) ? annotation.direction : 'north';
+        return { type, x: annotation.x, y: annotation.y, structureId: structure.id, direction };
+      }
       return { type, x: annotation.x, y: annotation.y, structureId: structure.id };
     }
     if (type === 'explosive') {
@@ -1444,7 +1501,7 @@ function startPan(event) {
       return;
     }
     if (drawingTool.value === 'structure') {
-      addAnnotation({ type: 'structure', ...structureBounds(point, selectedStructure.value), structureId: selectedStructure.value.id });
+      addAnnotation({ type: 'structure', ...structureBounds(point, selectedStructure.value), structureId: selectedStructure.value.id, ...(selectedStructure.value.kind === 'emplacement' ? { direction: emplacementFacing.value } : {}) });
       return;
     }
     if (drawingTool.value === 'edge') {

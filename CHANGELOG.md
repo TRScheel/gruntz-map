@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Add placeable M2, M60, flamethrower, and sentry emplacements with directional firing arcs using the ranges and angles from the game definitions.
 - Add 6×6 helipads and long helipads in both 4×11 and 12×4 orientations to planning structures.
 - Show the plan name as the heading and the map name alone as its subheading; use that plan name for saves and share links, and annotate PNG exports with the plan, map, floor, and visible tile coordinates.
 - Keep planning controls a consistent size when they wrap across display widths, and preserve the map center when entering or leaving planning mode.
