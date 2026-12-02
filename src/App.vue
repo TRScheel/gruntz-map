@@ -64,6 +64,9 @@
                   </q-list>
                 </q-btn-dropdown>
                 <q-btn dense no-caps :unelevated="drawingTool === 'structure'" :aria-pressed="drawingTool === 'structure'" icon="add_home" label="Place" class="planning-tool" :class="{ 'tool-selected': drawingTool === 'structure' }" @click="drawingTool = 'structure'" />
+                <q-btn dense no-caps :unelevated="drawingTool === 'explosive'" :aria-pressed="drawingTool === 'explosive'" icon="crisis_alert" label="Explosive" class="planning-tool" :class="{ 'tool-selected': drawingTool === 'explosive' }" @click="drawingTool = 'explosive'">
+                  <q-tooltip>Stamp C4: 9×9 danger, crossed 3×5 blast zones, and the 3×3 definitely-broken area</q-tooltip>
+                </q-btn>
                 <q-btn dense no-caps :unelevated="drawingTool === 'flag'" :aria-pressed="drawingTool === 'flag'" icon="flag" label="Flag" class="planning-tool" :class="{ 'tool-selected': drawingTool === 'flag' }" @click="drawingTool = 'flag'" />
                 <q-btn dense flat no-caps icon="undo" label="Undo" class="planning-tool" :disable="!activeStrokes.length" @click="undoStroke" />
                 <q-btn dense flat no-caps icon="delete_outline" label="Clear" class="planning-tool" :disable="!activeStrokes.length" @click="clearStrokes" />
@@ -710,6 +713,9 @@ function drawMap() {
     const bounds = structureBounds(cursorTile.value, selectedStructure.value);
     drawPlanningAnnotation(ctx, { type: 'structure', ...bounds, structureId: selectedStructure.value.id, preview: true }, left, top, tile);
   }
+  if (planningMode.value && drawingTool.value === 'explosive' && cursorTile.value) {
+    drawPlanningAnnotation(ctx, { type: 'explosive', ...cursorTile.value, preview: true }, left, top, tile, map);
+  }
 }
 
 function drawUndergroundOpenings(ctx, map, floorIndex, left, top, tile) {
@@ -729,7 +735,7 @@ function drawUndergroundOpenings(ctx, map, floorIndex, left, top, tile) {
   ctx.restore();
 }
 
-function drawPlanningAnnotation(ctx, annotation, left, top, tile) {
+function drawPlanningAnnotation(ctx, annotation, left, top, tile, map = selectedMap.value) {
   const type = annotation.type || 'stroke';
   ctx.save();
   if (type === 'stroke') {
@@ -775,6 +781,42 @@ function drawPlanningAnnotation(ctx, annotation, left, top, tile) {
     }
     ctx.setLineDash(annotation.preview ? [5, 4] : []);
     ctx.strokeRect(x + ctx.lineWidth / 2, y + ctx.lineWidth / 2, Math.max(0, width - ctx.lineWidth), Math.max(0, height - ctx.lineWidth));
+  } else if (type === 'explosive') {
+    const centerX = left + (annotation.x + 0.5) * tile;
+    const centerY = top + (annotation.y + 0.5) * tile;
+    const bounds = [
+      { size: 9, fill: '#f4c95d', stroke: '#f4c95d', alpha: 0.055, dash: [Math.max(3, tile * 0.28), Math.max(2, tile * 0.18)] },
+      { width: 5, height: 3, fill: '#ff9f43', stroke: '#ff9f43', alpha: 0.12, dash: [Math.max(3, tile * 0.2), Math.max(2, tile * 0.14)] },
+      { width: 3, height: 5, fill: '#ff9f43', stroke: '#ff9f43', alpha: 0.12, dash: [Math.max(3, tile * 0.2), Math.max(2, tile * 0.14)] },
+      { size: 3, fill: '#ff5c55', stroke: '#ff5c55', alpha: 0.18, dash: [] },
+    ];
+    const gridLeft = left, gridTop = top, gridRight = left + map.width * tile, gridBottom = top + map.height * tile;
+    ctx.beginPath(); ctx.rect(gridLeft, gridTop, gridRight - gridLeft, gridBottom - gridTop); ctx.clip();
+    ctx.globalAlpha = annotation.preview ? 0.55 : 1;
+    for (const area of bounds) {
+      const width = (area.width || area.size) * tile;
+      const height = (area.height || area.size) * tile;
+      const x = centerX - width / 2, y = centerY - height / 2;
+      ctx.globalAlpha = (annotation.preview ? 0.55 : 1) * area.alpha;
+      ctx.fillStyle = area.fill;
+      ctx.fillRect(x, y, width, height);
+      ctx.globalAlpha = annotation.preview ? 0.75 : 0.95;
+      ctx.strokeStyle = area.stroke;
+      ctx.lineWidth = Math.max(1.5, Math.min(3, tile * 0.09));
+      ctx.setLineDash(area.dash);
+      ctx.strokeRect(x + ctx.lineWidth / 2, y + ctx.lineWidth / 2, Math.max(0, width - ctx.lineWidth), Math.max(0, height - ctx.lineWidth));
+    }
+    ctx.setLineDash([]);
+    ctx.globalAlpha = annotation.preview ? 0.7 : 1;
+    const radius = Math.max(4, Math.min(tile * 0.34, 13));
+    ctx.fillStyle = '#171b17';
+    ctx.strokeStyle = '#fff1d0';
+    ctx.lineWidth = Math.max(1.5, Math.min(2.5, tile * 0.1));
+    ctx.beginPath(); ctx.arc(centerX, centerY, radius, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#ff6b45';
+    ctx.font = `900 ${Math.max(6, radius * 0.8)}px Inter, sans-serif`;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('C4', centerX, centerY + 0.5);
   } else if (type === 'structure') {
     const structure = structures.find((entry) => entry.id === annotation.structureId);
     if (!structure) { ctx.restore(); return; }
@@ -1018,6 +1060,10 @@ function validatePlanAnnotations(annotations, map) {
       if (!structure || !isPlanCoordinate(annotation.x, annotation.y, map) || annotation.x + structure.width > map.width || annotation.y + structure.height > map.height) throw new Error('A structure annotation is invalid.');
       return { type, x: annotation.x, y: annotation.y, structureId: structure.id };
     }
+    if (type === 'explosive') {
+      if (!isPlanCoordinate(annotation.x, annotation.y, map)) throw new Error('An explosive annotation is invalid.');
+      return { type, x: annotation.x, y: annotation.y };
+    }
     if (type === 'flag') {
       if (!isPlanCoordinate(annotation.x, annotation.y, map) || typeof annotation.name !== 'string' || !annotation.name.trim() || annotation.name.length > 200) throw new Error('A named flag annotation is invalid.');
       return { type, x: annotation.x, y: annotation.y, name: annotation.name.trim() };
@@ -1139,7 +1185,7 @@ function movePointer(event) {
   const position = mapPositionAt(event);
   cursorTile.value = tile;
   cursorPosition.value = tile ? `X ${tile.x}  /  Y ${tile.y}  /  FLOOR ${selectedLayer.value}` : '';
-  if (planningMode.value && drawingTool.value === 'structure') drawMap();
+  if (planningMode.value && ['structure', 'explosive'].includes(drawingTool.value)) drawMap();
   if (planningMode.value && drawingTool.value === 'edge') {
     edgePreview.value = position ? nearestEdge(position) : null;
     drawMap();
@@ -1178,6 +1224,10 @@ function startPan(event) {
       flagName.value = '';
       flagDraft.value = point;
       flagDialogOpen.value = true;
+      return;
+    }
+    if (drawingTool.value === 'explosive') {
+      addAnnotation({ type: 'explosive', ...point });
       return;
     }
     if (drawingTool.value === 'structure') {
@@ -1253,8 +1303,9 @@ function eraseAt(point) {
       ? item.points.some((sample) => Math.hypot(sample.x - point.x, sample.y - point.y) <= 1.5)
       : type === 'flag' ? Math.hypot(item.x - point.x, item.y - point.y) <= 2
         : type === 'edge' ? item.x === point.x && item.y === point.y
-          : point.x >= item.x && point.x < item.x + (type === 'structure' ? structures.find((entry) => entry.id === item.structureId)?.width || 1 : item.width)
-            && point.y >= item.y && point.y < item.y + (type === 'structure' ? structures.find((entry) => entry.id === item.structureId)?.height || 1 : item.height);
+          : type === 'explosive' ? Math.abs(item.x - point.x) <= 4 && Math.abs(item.y - point.y) <= 4
+            : point.x >= item.x && point.x < item.x + (type === 'structure' ? structures.find((entry) => entry.id === item.structureId)?.width || 1 : item.width)
+              && point.y >= item.y && point.y < item.y + (type === 'structure' ? structures.find((entry) => entry.id === item.structureId)?.height || 1 : item.height);
     if (hit) { index = candidate; break; }
   }
   if (index >= 0) { strokes.splice(index, 1); drawMap(); }
