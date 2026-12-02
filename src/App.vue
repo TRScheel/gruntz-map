@@ -82,7 +82,7 @@
             <q-btn-dropdown split dense no-caps :unelevated="drawingTool === 'structure'" :aria-pressed="drawingTool === 'structure'" icon="foundation" :label="selectedStructure.label" title="Place the selected structure; use the arrow to choose a structure" content-class="planning-dropdown-menu" class="planning-tool structure-picker ink-tool" :class="{ 'tool-selected': drawingTool === 'structure' }" :style="{ '--drawing-color': drawingColor }" @click="drawingTool = 'structure'">
               <q-list dense>
                 <q-item v-for="structure in structures" :key="structure.id" v-close-popup clickable :active="selectedStructure.id === structure.id" @click="selectStructure(structure)">
-                  <q-item-section avatar><span class="structure-symbol" :style="{ '--structure-color': structure.color }">{{ structure.symbol }}</span></q-item-section>
+                  <q-item-section avatar><span class="structure-symbol" :class="{ 'emplacement-symbol': structure.kind === 'emplacement' }" :style="{ '--structure-color': drawingColor }">{{ structure.symbol }}</span></q-item-section>
                   <q-item-section><q-item-label>{{ structure.label }}</q-item-label><q-item-label caption>{{ structure.kind === 'emplacement' ? `${structure.range}-tile range · ${structure.arc}° arc` : `${structure.width} × ${structure.height} tiles` }}</q-item-label></q-item-section>
                 </q-item>
               </q-list>
@@ -98,7 +98,7 @@
             <q-btn-dropdown split dense no-caps :unelevated="drawingTool === 'explosive'" :aria-pressed="drawingTool === 'explosive'" icon="crisis_alert" :label="`Explosive · ${selectedExplosive.label}`" title="Place the selected explosive with the planning zones" content-class="planning-dropdown-menu" class="planning-tool explosive-picker ink-tool" :class="{ 'tool-selected': drawingTool === 'explosive' }" :style="{ '--drawing-color': drawingColor }" @click="drawingTool = 'explosive'">
               <q-list dense>
                 <q-item v-for="item in explosiveTypes" :key="item.id" v-close-popup clickable :active="selectedExplosive.id === item.id" @click="selectExplosive(item)">
-                  <q-item-section avatar><span class="explosive-symbol" :style="{ '--explosive-color': item.color }">{{ item.symbol }}</span></q-item-section>
+                  <q-item-section avatar><span class="explosive-symbol" :style="{ '--explosive-color': drawingColor }">{{ item.symbol }}</span></q-item-section>
                   <q-item-section>{{ item.label }}</q-item-section>
                 </q-item>
                 <q-separator dark />
@@ -1207,22 +1207,15 @@ function drawPlanningAnnotation(ctx, annotation, left, top, tile, map = selected
       ctx.setLineDash([]);
       ctx.beginPath(); ctx.moveTo(centerX, centerY); ctx.lineTo(centerX + Math.cos(start) * structure.range * tile, centerY + Math.sin(start) * structure.range * tile);
       ctx.moveTo(centerX, centerY); ctx.lineTo(centerX + Math.cos(end) * structure.range * tile, centerY + Math.sin(end) * structure.range * tile); ctx.stroke();
-      ctx.globalAlpha = annotation.preview ? 0.72 : 1;
-      ctx.fillStyle = '#111812'; ctx.strokeStyle = structureColor;
-      ctx.lineWidth = Math.max(2, Math.min(3, tile * 0.14));
-      const badgeRadius = Math.max(3, tile * 0.44);
-      ctx.beginPath(); ctx.arc(centerX, centerY, badgeRadius, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.globalAlpha = annotation.preview ? 0.82 : 1;
       ctx.save(); ctx.translate(centerX, centerY); ctx.rotate(heading);
-      ctx.fillStyle = structureColor;
-      ctx.beginPath(); ctx.moveTo(0, -tile * 0.12); ctx.lineTo(tile * 0.42, 0); ctx.lineTo(0, tile * 0.12); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = structureColor; ctx.strokeStyle = '#111812';
+      ctx.lineWidth = Math.max(1.5, Math.min(2.5, tile * 0.1));
+      ctx.beginPath(); ctx.moveTo(0, -tile * 0.46); ctx.lineTo(tile * 0.43, tile * 0.34); ctx.lineTo(-tile * 0.43, tile * 0.34); ctx.closePath(); ctx.fill(); ctx.stroke();
       ctx.restore();
-      const labelSize = Math.max(6, Math.min(12, tile * 0.22));
+      const labelSize = Math.max(5, Math.min(9, tile * 0.18));
       ctx.font = `900 ${labelSize}px Inter, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      const labelWidth = Math.min(badgeRadius * 1.8, ctx.measureText(structure.symbol).width + 4);
-      const labelHeight = Math.min(badgeRadius * 1.4, labelSize + 2);
-      ctx.fillStyle = '#111812'; ctx.strokeStyle = structureColor; ctx.lineWidth = 1;
-      ctx.beginPath(); ctx.roundRect(centerX - labelWidth / 2, centerY - labelHeight / 2, labelWidth, labelHeight, Math.min(3, labelHeight / 3)); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = '#fff'; ctx.fillText(structure.symbol, centerX, centerY);
+      ctx.fillStyle = '#111812'; ctx.fillText(structure.symbol, centerX, centerY + tile * 0.08);
       ctx.restore();
       return;
     }
@@ -2383,6 +2376,7 @@ h1 { margin:6px 0 4px; color:#f0f5f0; font-size:22px; font-weight:650; letter-sp
 .structure-picker :deep(.block) { overflow:hidden; text-overflow:ellipsis; }
 .explosive-picker :deep(.q-btn:first-child .q-btn__content) { padding-right:6px; }
 .structure-symbol { display:grid; width:24px; height:24px; place-items:center; border:1px solid var(--structure-color); border-radius:6px; color:var(--structure-color); background:#172019; font-size:9px; font-weight:800; }
+.structure-symbol.emplacement-symbol { border:0; clip-path:polygon(50% 0,100% 90%,0 90%); color:#111812; background:var(--structure-color); }
 .explosive-symbol { display:grid; width:24px; height:24px; place-items:center; border:1px solid var(--explosive-color); border-radius:50%; color:var(--explosive-color); background:#172019; font-size:8px; font-weight:900; }
 .flag-dialog { min-width:320px; color:#e6eee8; background:#1a231d; }
 .clear-confirm-dialog { min-width:320px; color:#e6eee8; background:#1a231d; }
