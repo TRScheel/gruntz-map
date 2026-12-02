@@ -127,8 +127,8 @@
 
           <div v-if="planningMode" class="planning-color-row" aria-label="Drawing color">
             <span class="planning-colors">
-              <button v-for="profile in drawingColors" :key="profile.id" type="button" class="planning-color" :class="{ selected: drawingColor === profile.color }" :style="{ '--swatch': profile.color, '--swatch-text': drawingColorTextColor(profile.color) }" :aria-label="`${profile.category || profile.color} drawing color; click again to edit its legend labels`" :aria-pressed="drawingColor === profile.color" :title="profile.category || 'Unnamed color'" @click="selectOrEditDrawingColor(profile)">{{ profile.category }}</button>
-              <button type="button" class="planning-color" :class="[{ selected: drawingColor === customDrawingColor }, { 'custom-color': !customDrawingProfile.category }]" :style="{ '--swatch': customDrawingColor, '--swatch-text': drawingColorTextColor(customDrawingColor) }" :aria-label="`${customDrawingProfile.category || 'Custom'} drawing color; click again to edit its legend labels`" :aria-pressed="drawingColor === customDrawingColor" :title="customDrawingProfile.category || 'Choose custom color'" @click="selectCustomDrawingColor">{{ customDrawingProfile.category }}</button>
+              <button v-for="profile in drawingColors" :key="profile.id" type="button" class="planning-color" :class="{ selected: drawingColor === profile.color }" :style="{ '--swatch': profile.color }" :aria-label="`${profile.category || profile.color} drawing color; click again to edit its legend labels`" :aria-pressed="drawingColor === profile.color" :title="profile.category || 'Unnamed color'" @click="selectOrEditDrawingColor(profile)">{{ profile.category }}</button>
+              <button type="button" class="planning-color" :class="[{ selected: drawingColor === customDrawingColor }, { 'custom-color': !customDrawingProfile.category }]" :style="{ '--swatch': customDrawingColor }" :aria-label="`${customDrawingProfile.category || 'Custom'} drawing color; click again to edit its legend labels`" :aria-pressed="drawingColor === customDrawingColor" :title="customDrawingProfile.category || 'Choose custom color'" @click="selectCustomDrawingColor">{{ customDrawingProfile.category }}</button>
               <input ref="customColorPicker" class="color-picker-input" type="color" :value="customDrawingColor" aria-label="Custom drawing color" @input="setCustomDrawingColor" />
             </span>
             <q-btn dense no-caps class="planning-tool legend-toggle" :class="{ 'tool-selected': showPlanningLegend }" :unelevated="showPlanningLegend" :aria-pressed="showPlanningLegend" label="Show legend" :title="showPlanningLegend ? 'Hide the planning legend' : 'Show the planning legend in the map viewport'" @click="showPlanningLegend = !showPlanningLegend; drawMap()" />
@@ -430,10 +430,10 @@ const drawingTool = ref('draw');
 const drawingColor = ref('#ff6b6b');
 const drawingPaletteStorageKey = 'gruntz-mapper-drawing-color-labels';
 const drawingPaletteDefaults = [
-  { id: 'red', color: '#ff6b6b', category: 'Structure', labels: { freehand: 'barbed wire', edge: 'sandbags', fill: 'built wall' } },
-  { id: 'yellow', color: '#ffd166', category: 'Defense', labels: { freehand: 'tank trap', edge: 'wood barrier', fill: 'dirt trench' } },
-  { id: 'blue', color: '#48cae4', category: 'Reinforced', labels: { freehand: 'razor wire', edge: 'metal barrier', fill: 'concrete trench' } },
-  { id: 'purple', color: '#c77dff', category: 'Other', labels: { freehand: 'Path', edge: 'Metal Gate', fill: 'fence' } },
+  { id: 'red', color: '#ff6b6b', category: 'Structure', labels: { freehand: 'Barbed Wire', edge: 'Sandbags', fill: 'Built Wall' } },
+  { id: 'yellow', color: '#ffd166', category: 'Defense', labels: { freehand: 'Tank Trap', edge: 'Wood Barrier', fill: 'Dirt Trench' } },
+  { id: 'blue', color: '#48cae4', category: 'Reinforced', labels: { freehand: 'Razor Wire', edge: 'Metal Barrier', fill: 'Concrete Trench' } },
+  { id: 'purple', color: '#c77dff', category: 'Other', labels: { freehand: 'Path', edge: 'Metal Gate', fill: 'Fence' } },
   { id: 'custom', color: '#ffffff', category: '', labels: { freehand: '', edge: '', fill: '' } },
 ];
 function readDrawingPalette() {
@@ -451,13 +451,6 @@ function readDrawingPalette() {
       };
     });
   } catch { return drawingPaletteDefaults.map((profile) => ({ ...profile, labels: { ...profile.labels } })); }
-}
-function drawingColorTextColor(color) {
-  const hex = color.replace('#', '');
-  const channels = [0, 2, 4].map((offset) => parseInt(hex.slice(offset, offset + 2), 16) / 255);
-  const luminance = channels.map((channel) => channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4)
-    .reduce((total, channel, index) => total + channel * [0.2126, 0.7152, 0.0722][index], 0);
-  return luminance > 0.42 ? '#111812' : '#fff';
 }
 const drawingPalette = reactive(readDrawingPalette());
 const drawingColors = computed(() => drawingPalette.filter((profile) => profile.id !== 'custom'));
@@ -1020,17 +1013,17 @@ function drawPlanningLegend(ctx, viewportWidth, viewportHeight) {
   if (!planningMode.value || !showPlanningLegend.value) return;
   const entries = drawingPalette.filter((profile) => profile.category.trim()).map((profile) => ({
     ...profile,
-    labels: [profile.labels.freehand, profile.labels.edge, profile.labels.fill].map((label) => label.trim()).filter(Boolean),
+    tools: ['freehand', 'edge', 'fill'].map((tool) => ({ tool, label: profile.labels[tool].trim() })).filter((item) => item.label),
   }));
   if (!entries.length) return;
   const padding = 9;
   const panelWidth = Math.min(270, viewportWidth - 20);
-  const rowCount = entries.reduce((count, entry) => count + 1 + entry.labels.length, 0);
+  const rowCount = entries.reduce((count, entry) => count + 1 + entry.tools.length, 0);
   const fontSize = Math.min(10, Math.max(7, (viewportHeight - 20) / Math.max(1, rowCount * 1.35 + entries.length * 0.45)));
   const headingHeight = fontSize * 1.45;
   const labelHeight = fontSize * 1.3;
   const gap = fontSize * 0.45;
-  const panelHeight = padding * 2 + entries.reduce((height, entry) => height + headingHeight + entry.labels.length * labelHeight + gap, -gap);
+  const panelHeight = padding * 2 + entries.reduce((height, entry) => height + headingHeight + entry.tools.length * labelHeight + gap, -gap);
   const x = viewportWidth - panelWidth - 10;
   const y = viewportHeight - panelHeight - 10;
   ctx.save();
@@ -1045,17 +1038,34 @@ function drawPlanningLegend(ctx, viewportWidth, viewportHeight) {
     ctx.fillRect(x + padding, rowY - 4, 8, 8);
     ctx.font = `800 ${fontSize}px Inter, sans-serif`;
     ctx.textAlign = 'left';
-    ctx.fillText(entry.category, x + padding + 13, rowY, panelWidth - padding * 2 - 13);
+    ctx.fillText(titleCaseLegendName(entry.category), x + padding + 13, rowY, panelWidth - padding * 2 - 13);
     rowY += headingHeight;
     ctx.fillStyle = '#d8e1d9';
     ctx.font = `500 ${fontSize}px Inter, sans-serif`;
-    for (const label of entry.labels) {
-      ctx.fillText(label, x + padding + 20, rowY, panelWidth - padding * 2 - 20);
+    for (const item of entry.tools) {
+      const sampleX = x + padding + 20;
+      if (item.tool === 'freehand') {
+        ctx.strokeStyle = entry.color; ctx.lineWidth = Math.max(1.5, fontSize * 0.24); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+        ctx.beginPath(); ctx.moveTo(sampleX, rowY + 2); ctx.lineTo(sampleX + 5, rowY - 2); ctx.lineTo(sampleX + 11, rowY + 2); ctx.lineTo(sampleX + 17, rowY - 2); ctx.stroke();
+      } else if (item.tool === 'edge') {
+        ctx.strokeStyle = 'rgba(220, 232, 221, .45)'; ctx.lineWidth = 1; ctx.strokeRect(sampleX, rowY - 5, 16, 10);
+        ctx.strokeStyle = entry.color; ctx.lineWidth = Math.max(2, fontSize * 0.3);
+        ctx.beginPath(); ctx.moveTo(sampleX + 1, rowY + 4); ctx.lineTo(sampleX + 15, rowY + 4); ctx.stroke();
+      } else {
+        ctx.globalAlpha = 0.55; ctx.fillStyle = entry.color; ctx.fillRect(sampleX, rowY - 5, 16, 10); ctx.globalAlpha = 1;
+        ctx.strokeStyle = entry.color; ctx.lineWidth = 1; ctx.strokeRect(sampleX + 0.5, rowY - 4.5, 15, 9);
+      }
+      ctx.fillStyle = '#d8e1d9';
+      ctx.fillText(titleCaseLegendName(item.label), sampleX + 24, rowY, panelWidth - padding * 2 - 24);
       rowY += labelHeight;
     }
     rowY += gap;
   }
   ctx.restore();
+}
+
+function titleCaseLegendName(value) {
+  return value.trim().replace(/(^|[\s-])([a-z])/g, (_, separator, letter) => `${separator}${letter.toUpperCase()}`);
 }
 
 function drawPlanningOverlays(ctx, map, floorIndex, left, top, tile) {
@@ -2516,10 +2526,10 @@ h1 { margin:6px 0 4px; color:#f0f5f0; font-size:22px; font-weight:650; letter-sp
 .plan-layer-visibility:not(.layer-hidden) { color:#fff; background:#397c43; }
 .plan-layer-others { min-width:112px; margin-left:0; }
 .planning-colors { display:flex; min-width:0; flex:0 1 auto; flex-wrap:wrap; align-items:center; gap:10px; margin:0 4px; }
-.planning-color { display:grid; min-width:30px; height:30px; place-items:center; padding:0 8px; border:1px solid var(--swatch); border-radius:6px; color:var(--swatch-text); background:var(--swatch); font-size:10px; font-weight:800; white-space:nowrap; cursor:pointer; }
+.planning-color { display:grid; min-width:30px; height:30px; place-items:center; padding:0 8px; border:1px solid var(--swatch); border-radius:6px; color:#000; background:var(--swatch); font-size:10px; font-weight:800; white-space:nowrap; cursor:pointer; }
 .planning-color.selected { outline:2px solid #fff; outline-offset:2px; box-shadow:0 0 0 4px #ffffff35; }
 .custom-color { position:relative; }
-.custom-color::before,.custom-color::after { position:absolute; top:50%; left:50%; border-radius:1px; background:var(--swatch-text); content:""; transform:translate(-50%,-50%); }
+.custom-color::before,.custom-color::after { position:absolute; top:50%; left:50%; border-radius:1px; background:#000; content:""; transform:translate(-50%,-50%); }
 .custom-color::before { width:9px; height:2px; }
 .custom-color::after { width:2px; height:9px; }
 .color-picker-input { position:absolute; width:1px; height:1px; overflow:hidden; opacity:0; pointer-events:none; }

@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Show filled, named planning-color chips with contrasting text; let users edit category and freehand/edge/fill labels, persist them in the browser, and display named categories in a viewport legend and PNG export.
+- Show filled, named planning-color chips with black text; let users edit category and freehand/edge/fill labels, persist them in the browser, and display capitalized legend names with sample freehand, edge, and fill marks in the viewport and PNG export.
 - Keep scheduled map redraw callbacks bound to the visible canvas while rendering high-resolution export canvases separately.
 - Rerender PNG exports at high resolution with at least 32 output pixels per map tile, and scale emplacement labels with their tiles so they stay readable when zoomed out and grow when zoomed in.
 - Add more space between planning color swatches.
