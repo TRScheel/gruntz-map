@@ -79,12 +79,7 @@
             <q-btn dense no-caps :unelevated="drawingTool === 'edge'" :aria-pressed="drawingTool === 'edge'" icon="border_outer" label="Edge" class="planning-tool ink-tool" :class="{ 'tool-selected': drawingTool === 'edge' }" :style="{ '--drawing-color': drawingColor }" @click="drawingTool = 'edge'" />
             <q-btn dense no-caps :unelevated="drawingTool === 'fill'" :aria-pressed="drawingTool === 'fill'" icon="format_color_fill" label="Fill" class="planning-tool ink-tool" :class="{ 'tool-selected': drawingTool === 'fill' }" :style="{ '--drawing-color': drawingColor }" @click="drawingTool = 'fill'" />
             <q-btn dense no-caps :unelevated="drawingTool === 'flag'" :aria-pressed="drawingTool === 'flag'" icon="flag" label="Flag" class="planning-tool flag-tool" :class="{ 'tool-selected': drawingTool === 'flag' }" :style="{ '--drawing-color': drawingColor }" @click="drawingTool = 'flag'" />
-            <span class="planning-colors" aria-label="Drawing color">
-              <button v-for="color in drawingColors" :key="color" type="button" class="planning-color" :class="{ selected: drawingColor === color }" :style="{ '--swatch': color }" :aria-label="`Use ${color} ink`" :aria-pressed="drawingColor === color" @click="drawingColor = color" />
-              <button type="button" class="planning-color custom-color" :class="{ selected: drawingColor === customDrawingColor }" :style="{ '--swatch': customDrawingColor }" aria-label="Choose custom drawing color" :aria-pressed="drawingColor === customDrawingColor" @click="openCustomColorPicker"></button>
-              <input ref="customColorPicker" class="color-picker-input" type="color" :value="customDrawingColor" aria-label="Custom drawing color" @input="setCustomDrawingColor" />
-            </span>
-            <q-btn-dropdown split dense no-caps :unelevated="drawingTool === 'structure'" :aria-pressed="drawingTool === 'structure'" icon="foundation" :label="selectedStructure.label" title="Place the selected structure; use the arrow to choose a structure" content-class="planning-dropdown-menu" class="planning-tool structure-picker" :class="{ 'tool-selected': drawingTool === 'structure' }" @click="drawingTool = 'structure'">
+            <q-btn-dropdown split dense no-caps :unelevated="drawingTool === 'structure'" :aria-pressed="drawingTool === 'structure'" icon="foundation" :label="selectedStructure.label" title="Place the selected structure; use the arrow to choose a structure" content-class="planning-dropdown-menu" class="planning-tool structure-picker ink-tool" :class="{ 'tool-selected': drawingTool === 'structure' }" :style="{ '--drawing-color': drawingColor }" @click="drawingTool = 'structure'">
               <q-list dense>
                 <q-item v-for="structure in structures" :key="structure.id" v-close-popup clickable :active="selectedStructure.id === structure.id" @click="selectStructure(structure)">
                   <q-item-section avatar><span class="structure-symbol" :style="{ '--structure-color': structure.color }">{{ structure.symbol }}</span></q-item-section>
@@ -100,7 +95,7 @@
                 </q-item>
               </q-list>
             </q-btn-dropdown>
-            <q-btn-dropdown split dense no-caps :unelevated="drawingTool === 'explosive'" :aria-pressed="drawingTool === 'explosive'" icon="crisis_alert" :label="`Explosive · ${selectedExplosive.label}`" title="Place the selected explosive with the planning zones" content-class="planning-dropdown-menu" class="planning-tool explosive-picker" :class="{ 'tool-selected': drawingTool === 'explosive' }" @click="drawingTool = 'explosive'">
+            <q-btn-dropdown split dense no-caps :unelevated="drawingTool === 'explosive'" :aria-pressed="drawingTool === 'explosive'" icon="crisis_alert" :label="`Explosive · ${selectedExplosive.label}`" title="Place the selected explosive with the planning zones" content-class="planning-dropdown-menu" class="planning-tool explosive-picker ink-tool" :class="{ 'tool-selected': drawingTool === 'explosive' }" :style="{ '--drawing-color': drawingColor }" @click="drawingTool = 'explosive'">
               <q-list dense>
                 <q-item v-for="item in explosiveTypes" :key="item.id" v-close-popup clickable :active="selectedExplosive.id === item.id" @click="selectExplosive(item)">
                   <q-item-section avatar><span class="explosive-symbol" :style="{ '--explosive-color': item.color }">{{ item.symbol }}</span></q-item-section>
@@ -128,6 +123,14 @@
               </div>
             </div>
             <q-btn dense no-caps class="planning-tool plan-layer-others" :unelevated="planLayerButtonSelected" :aria-pressed="planLayerButtonSelected" :class="{ 'tool-selected': planLayerButtonSelected }" :label="hideOtherLayersMode ? 'Hide other layers' : 'Show other layers'" :title="hideOtherLayersMode ? 'Show every plan layer' : 'Hide every plan layer except the selected layer'" @click="toggleOtherPlanLayers" />
+          </div>
+
+          <div v-if="planningMode" class="planning-color-row" aria-label="Drawing color">
+            <span class="planning-colors">
+              <button v-for="color in drawingColors" :key="color" type="button" class="planning-color" :class="{ selected: drawingColor === color }" :style="{ '--swatch': color }" :aria-label="`Use ${color} ink`" :aria-pressed="drawingColor === color" @click="drawingColor = color" />
+              <button type="button" class="planning-color custom-color" :class="{ selected: drawingColor === customDrawingColor }" :style="{ '--swatch': customDrawingColor }" aria-label="Choose custom drawing color" :aria-pressed="drawingColor === customDrawingColor" @click="openCustomColorPicker"></button>
+              <input ref="customColorPicker" class="color-picker-input" type="color" :value="customDrawingColor" aria-label="Custom drawing color" @input="setCustomDrawingColor" />
+            </span>
           </div>
 
           <section class="layer-toolbar" aria-label="Map layer controls">
@@ -519,7 +522,7 @@ const hoverTile = ref(null);
 const suppressInspect = ref(false);
 const zoom = ref(1);
 const pan = reactive({ x: 0, y: 0 });
-const drag = reactive({ active: false, moved: false, historyRecorded: false, kind: 'pan', button: 0, x: 0, y: 0, originX: 0, originY: 0 });
+const drag = reactive({ active: false, moved: false, historyRecorded: false, kind: 'pan', button: 0, x: 0, y: 0, originX: 0, originY: 0, placeable: null });
 const overlayStorageKey = 'gruntz-mapper-overlays';
 const overlayDefaults = { terrain: true, structures: true, vegetation: false, details: false, items: false, landmarks: true, spawnLocations: true, extractionLocations: true };
 function readOverlayPreferences() {
@@ -943,10 +946,10 @@ function drawMap() {
   }
   if (planningMode.value && drawingTool.value === 'structure' && cursorTile.value) {
     const bounds = structureBounds(cursorTile.value, selectedStructure.value);
-    drawPlanningAnnotation(ctx, { type: 'structure', ...bounds, structureId: selectedStructure.value.id, direction: emplacementFacing.value, preview: true }, left, top, tile);
+    drawPlanningAnnotation(ctx, { type: 'structure', ...bounds, structureId: selectedStructure.value.id, direction: emplacementFacing.value, color: drawingColor.value, preview: true }, left, top, tile);
   }
   if (planningMode.value && drawingTool.value === 'explosive' && cursorTile.value) {
-    drawPlanningAnnotation(ctx, { type: 'explosive', ...cursorTile.value, explosiveType: selectedExplosive.value.id, showBlastRadius: showExplosiveBlastRadius.value, preview: true }, left, top, tile, map);
+    drawPlanningAnnotation(ctx, { type: 'explosive', ...cursorTile.value, explosiveType: selectedExplosive.value.id, color: drawingColor.value, showBlastRadius: showExplosiveBlastRadius.value, preview: true }, left, top, tile, map);
   }
 }
 
@@ -1137,6 +1140,7 @@ function drawPlanningAnnotation(ctx, annotation, left, top, tile, map = selected
     ctx.strokeRect(x + ctx.lineWidth / 2, y + ctx.lineWidth / 2, Math.max(0, width - ctx.lineWidth), Math.max(0, height - ctx.lineWidth));
   } else if (type === 'explosive') {
     const explosive = explosiveTypes.find((item) => item.id === annotation.explosiveType) || explosiveTypes[0];
+    const explosiveColor = annotation.color || explosive.color;
     const centerX = left + (annotation.x + 0.5) * tile;
     const centerY = top + (annotation.y + 0.5) * tile;
     const bounds = [
@@ -1169,7 +1173,7 @@ function drawPlanningAnnotation(ctx, annotation, left, top, tile, map = selected
     const cellX = left + annotation.x * tile, cellY = top + annotation.y * tile;
     ctx.save();
     ctx.beginPath(); ctx.rect(cellX, cellY, tile, tile); ctx.clip();
-    ctx.fillStyle = explosive.color;
+    ctx.fillStyle = explosiveColor;
     ctx.strokeStyle = '#fff1d0';
     ctx.lineWidth = Math.max(1.5, tile * 0.06);
     ctx.beginPath(); ctx.arc(centerX, centerY, radius, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
@@ -1181,6 +1185,7 @@ function drawPlanningAnnotation(ctx, annotation, left, top, tile, map = selected
   } else if (type === 'structure') {
     const structure = structures.find((entry) => entry.id === annotation.structureId);
     if (!structure) { ctx.restore(); return; }
+    const structureColor = annotation.color || structure.color;
     const x = left + annotation.x * tile, y = top + annotation.y * tile;
     const width = structure.width * tile, height = structure.height * tile;
     if (structure.kind === 'emplacement') {
@@ -1192,10 +1197,10 @@ function drawPlanningAnnotation(ctx, annotation, left, top, tile, map = selected
       const mapLeft = left, mapTop = top, mapRight = left + map.width * tile, mapBottom = top + map.height * tile;
       ctx.beginPath(); ctx.rect(mapLeft, mapTop, mapRight - mapLeft, mapBottom - mapTop); ctx.clip();
       ctx.globalAlpha = annotation.preview ? 0.2 : 0.3;
-      ctx.fillStyle = structure.color;
+      ctx.fillStyle = structureColor;
       ctx.beginPath(); ctx.moveTo(centerX, centerY); ctx.arc(centerX, centerY, structure.range * tile, start, end); ctx.closePath(); ctx.fill();
       ctx.globalAlpha = annotation.preview ? 0.55 : 0.82;
-      ctx.strokeStyle = structure.color;
+      ctx.strokeStyle = structureColor;
       ctx.lineWidth = Math.max(1.5, Math.min(3, tile * 0.1));
       ctx.setLineDash([Math.max(3, tile * 0.25), Math.max(2, tile * 0.16)]);
       ctx.beginPath(); ctx.arc(centerX, centerY, structure.range * tile, start, end); ctx.stroke();
@@ -1203,30 +1208,30 @@ function drawPlanningAnnotation(ctx, annotation, left, top, tile, map = selected
       ctx.beginPath(); ctx.moveTo(centerX, centerY); ctx.lineTo(centerX + Math.cos(start) * structure.range * tile, centerY + Math.sin(start) * structure.range * tile);
       ctx.moveTo(centerX, centerY); ctx.lineTo(centerX + Math.cos(end) * structure.range * tile, centerY + Math.sin(end) * structure.range * tile); ctx.stroke();
       ctx.globalAlpha = annotation.preview ? 0.72 : 1;
-      ctx.fillStyle = '#111812'; ctx.strokeStyle = structure.color;
+      ctx.fillStyle = '#111812'; ctx.strokeStyle = structureColor;
       ctx.lineWidth = Math.max(2, Math.min(3, tile * 0.14));
       const badgeRadius = Math.max(3, tile * 0.44);
       ctx.beginPath(); ctx.arc(centerX, centerY, badgeRadius, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
       ctx.save(); ctx.translate(centerX, centerY); ctx.rotate(heading);
-      ctx.fillStyle = structure.color;
+      ctx.fillStyle = structureColor;
       ctx.beginPath(); ctx.moveTo(0, -tile * 0.12); ctx.lineTo(tile * 0.42, 0); ctx.lineTo(0, tile * 0.12); ctx.closePath(); ctx.fill();
       ctx.restore();
       const labelSize = Math.max(6, Math.min(12, tile * 0.22));
       ctx.font = `900 ${labelSize}px Inter, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       const labelWidth = Math.min(badgeRadius * 1.8, ctx.measureText(structure.symbol).width + 4);
       const labelHeight = Math.min(badgeRadius * 1.4, labelSize + 2);
-      ctx.fillStyle = '#111812'; ctx.strokeStyle = structure.color; ctx.lineWidth = 1;
+      ctx.fillStyle = '#111812'; ctx.strokeStyle = structureColor; ctx.lineWidth = 1;
       ctx.beginPath(); ctx.roundRect(centerX - labelWidth / 2, centerY - labelHeight / 2, labelWidth, labelHeight, Math.min(3, labelHeight / 3)); ctx.fill(); ctx.stroke();
       ctx.fillStyle = '#fff'; ctx.fillText(structure.symbol, centerX, centerY);
       ctx.restore();
       return;
     }
     ctx.globalAlpha = annotation.preview ? 0.45 : 0.88;
-    ctx.fillStyle = `${structure.color}38`;
-    ctx.strokeStyle = structure.color;
+    ctx.fillStyle = `${structureColor}38`;
+    ctx.strokeStyle = structureColor;
     ctx.lineWidth = Math.max(2, Math.min(4, tile * 0.22));
     if (structure.kind === 'helipad') {
-      ctx.strokeStyle = structure.color;
+      ctx.strokeStyle = structureColor;
       ctx.lineWidth = Math.max(2, Math.min(4, tile * 0.2));
       ctx.strokeRect(x + ctx.lineWidth / 2, y + ctx.lineWidth / 2, Math.max(0, width - ctx.lineWidth), Math.max(0, height - ctx.lineWidth));
       if (structure.width === structure.height) {
@@ -1280,7 +1285,7 @@ function drawPlanningAnnotation(ctx, annotation, left, top, tile, map = selected
     const labelHeight = fontSize + 4;
     ctx.fillStyle = '#111812e8';
     ctx.beginPath(); ctx.roundRect(x + (width - labelWidth) / 2, y + (height - labelHeight) / 2, labelWidth, labelHeight, 4); ctx.fill();
-    ctx.fillStyle = structure.color;
+    ctx.fillStyle = structureColor;
     ctx.fillText(structure.symbol, x + width / 2, y + height / 2);
   } else if (type === 'flag') {
     const cellX = left + annotation.x * tile, cellY = top + annotation.y * tile;
@@ -1694,16 +1699,21 @@ function validatePlanAnnotations(annotations, map) {
     if (type === 'structure') {
       const structure = structures.find((entry) => entry.id === annotation.structureId);
       if (!structure || !isPlanCoordinate(annotation.x, annotation.y, map) || annotation.x + structure.width > map.width || annotation.y + structure.height > map.height) throw new Error('A structure annotation is invalid.');
+      const color = annotation.color === undefined ? structure.color : annotation.color;
+      if (!validPlanColor(color)) throw new Error('A structure color is invalid.');
       if (structure.kind === 'emplacement') {
         const direction = typeof annotation.direction === 'string' && facingDirections.some((entry) => entry.value === annotation.direction) ? annotation.direction : 'north';
-        return { type, x: annotation.x, y: annotation.y, structureId: structure.id, direction };
+        return { type, x: annotation.x, y: annotation.y, structureId: structure.id, direction, color };
       }
-      return { type, x: annotation.x, y: annotation.y, structureId: structure.id };
+      return { type, x: annotation.x, y: annotation.y, structureId: structure.id, color };
     }
     if (type === 'explosive') {
       if (!isPlanCoordinate(annotation.x, annotation.y, map)) throw new Error('An explosive annotation is invalid.');
       const explosiveType = explosiveTypes.some((item) => item.id === annotation.explosiveType) ? annotation.explosiveType : 'c4';
-      return { type, x: annotation.x, y: annotation.y, explosiveType, showBlastRadius: annotation.showBlastRadius !== false };
+      const explosive = explosiveTypes.find((item) => item.id === explosiveType);
+      const color = annotation.color === undefined ? explosive.color : annotation.color;
+      if (!validPlanColor(color)) throw new Error('An explosive color is invalid.');
+      return { type, x: annotation.x, y: annotation.y, explosiveType, showBlastRadius: annotation.showBlastRadius !== false, color };
     }
     if (type === 'flag') {
       if (!isPlanCoordinate(annotation.x, annotation.y, map) || typeof annotation.name !== 'string' || !annotation.name.trim() || annotation.name.length > 200) throw new Error('A named flag annotation is invalid.');
@@ -1819,7 +1829,7 @@ async function importFolderFile(event) {
 function addAnnotation(annotation) {
   if (!planDrawings[activeDrawingKey.value]) planDrawings[activeDrawingKey.value] = [];
   recordPlanningUndo();
-  planDrawings[activeDrawingKey.value].push({ ...annotation, planLayer: selectedPlanDrawingLayer.value });
+  planDrawings[activeDrawingKey.value].push({ ...annotation, color: drawingColor.value, planLayer: selectedPlanDrawingLayer.value });
   savePlanDrawings();
   drawMap();
 }
@@ -1843,6 +1853,13 @@ function replaceActiveAnnotations(annotations) {
 
 function movePointer(event) {
   if (drag.active) {
+    if (drag.kind === 'placeable') {
+      const point = coordinateAt(event);
+      if (point) cursorTile.value = point;
+      if (Math.abs(event.clientX - drag.x) + Math.abs(event.clientY - drag.y) > 3) drag.moved = true;
+      drawMap();
+      return;
+    }
     if (drag.kind === 'draw' && planningMode.value && drawingTool.value !== 'pan') {
       const point = coordinateAt(event);
       if (drawingTool.value === 'draw' && point) {
@@ -1918,11 +1935,27 @@ function startPan(event) {
       return;
     }
     if (drawingTool.value === 'explosive') {
-      addAnnotation({ type: 'explosive', ...point, explosiveType: selectedExplosive.value.id, showBlastRadius: showExplosiveBlastRadius.value });
+      drag.active = true;
+      drag.kind = 'placeable';
+      drag.placeable = { type: 'explosive', explosiveType: selectedExplosive.value.id, showBlastRadius: showExplosiveBlastRadius.value };
+      drag.moved = false;
+      drag.x = event.clientX;
+      drag.y = event.clientY;
+      cursorTile.value = point;
+      stage.value?.setPointerCapture?.(event.pointerId);
+      drawMap();
       return;
     }
     if (drawingTool.value === 'structure') {
-      addAnnotation({ type: 'structure', ...structureBounds(point, selectedStructure.value), structureId: selectedStructure.value.id, ...(selectedStructure.value.kind === 'emplacement' ? { direction: emplacementFacing.value } : {}) });
+      drag.active = true;
+      drag.kind = 'placeable';
+      drag.placeable = { type: 'structure', structureId: selectedStructure.value.id, ...(selectedStructure.value.kind === 'emplacement' ? { direction: emplacementFacing.value } : {}) };
+      drag.moved = false;
+      drag.x = event.clientX;
+      drag.y = event.clientY;
+      cursorTile.value = point;
+      stage.value?.setPointerCapture?.(event.pointerId);
+      drawMap();
       return;
     }
     if (drawingTool.value === 'edge') {
@@ -1969,6 +2002,19 @@ function startPan(event) {
 }
 
 function endPan(event) {
+  if (drag.kind === 'placeable' && drag.active) {
+    const point = coordinateAt(event) || cursorTile.value;
+    if (point && drag.placeable) {
+      const annotation = drag.placeable.type === 'structure'
+        ? { ...drag.placeable, ...structureBounds(point, structures.find((entry) => entry.id === drag.placeable.structureId) || selectedStructure.value) }
+        : { ...drag.placeable, ...point };
+      addAnnotation(annotation);
+    }
+    drag.active = false;
+    drag.placeable = null;
+    drawMap();
+    return;
+  }
   if (drag.kind === 'draw' && planningMode.value && drawingTool.value !== 'pan') {
     if (drawingTool.value === 'edge' && drag.active) {
       const finalPosition = mapPositionAt(event);
@@ -2309,6 +2355,7 @@ h1 { margin:6px 0 4px; color:#f0f5f0; font-size:22px; font-weight:650; letter-sp
 .planning-tool.erase-tool :deep(.q-icon) { color:#fff !important; }
 .planning-tool.flag-tool :deep(.q-icon),.planning-tool.ink-tool :deep(.q-icon) { color:var(--drawing-color); }
 .planning-layer-row { display:flex; min-width:0; flex:0 0 auto; flex-wrap:nowrap; overflow-x:auto; align-items:center; gap:7px; margin:0 0 9px; padding:5px 8px; border:1px solid #2b382d; border-radius:8px; background:#171e19; }
+.planning-color-row { display:flex; min-width:0; flex:0 0 auto; align-items:center; margin:0 0 12px; padding:3px 4px; }
 .plan-layer-heading { flex:0 0 auto; color:#829284; font-size:9px; font-weight:800; letter-spacing:.65px; white-space:nowrap; }
 .plan-layer-list { display:flex; flex:0 0 auto; flex-wrap:nowrap; gap:4px; }
 .plan-layer-control { display:flex; overflow:hidden; height:30px; border:1px solid #3b4b3f; border-radius:6px; background:#202a22; }
