@@ -1211,7 +1211,7 @@ function drawPlanningAnnotation(ctx, annotation, left, top, tile, map = selected
       ctx.save(); ctx.translate(centerX, centerY); ctx.rotate(heading);
       ctx.fillStyle = structureColor; ctx.strokeStyle = '#111812';
       ctx.lineWidth = Math.max(1.5, Math.min(2.5, tile * 0.1));
-      ctx.beginPath(); ctx.moveTo(0, -tile * 0.46); ctx.lineTo(tile * 0.43, tile * 0.34); ctx.lineTo(-tile * 0.43, tile * 0.34); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(tile * 0.46, 0); ctx.lineTo(-tile * 0.34, tile * 0.43); ctx.lineTo(-tile * 0.34, -tile * 0.43); ctx.closePath(); ctx.fill(); ctx.stroke();
       ctx.restore();
       const labelSize = Math.max(5, Math.min(9, tile * 0.18));
       ctx.font = `900 ${labelSize}px Inter, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
