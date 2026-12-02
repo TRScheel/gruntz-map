@@ -8,7 +8,7 @@
         <div class="crumb"><span>WORLD DATA</span><q-icon name="chevron_right" /><strong>Map viewer</strong></div>
         <q-space />
         <div class="source-pill" :class="{ 'source-offline': !!loadError }">
-          <span class="status-dot" /> {{ loadError ? 'DATA SOURCE OFFLINE' : 'LOCAL GAME DATA' }}
+          <span class="status-dot" /> {{ loadError ? 'DATA SOURCE OFFLINE' : 'MAP DATA READY' }}
         </div>
       </q-toolbar>
     </q-header>
@@ -152,7 +152,7 @@
           </div>
 
           <footer class="statusbar">
-            <span><i class="status-dot" /> DATA LOADED FROM LOCAL INSTALL</span>
+            <span><i class="status-dot" /> DATA LOADED FROM {{ sourceLabel }}</span>
             <span>{{ visiblePlacementCount.toLocaleString() }} visible placements</span>
             <span>Source: Content/Core/Maps + Defs/Spawns.*.xml</span>
           </footer>
@@ -181,6 +181,7 @@ const matchingPlacements = shallowRef([]);
 const selectedLayer = ref(1);
 const loadError = ref('');
 const sourceFolder = ref('');
+const sourceLabel = ref('LOCAL INSTALL');
 const query = ref('');
 const appliedQuery = ref('');
 const queryKind = ref('');
@@ -262,7 +263,7 @@ async function selectMap(map) {
   pan.y = 0;
   try {
     const [detailsResponse, placementResponse, terrainResponse] = await Promise.all([
-      fetch(`/api/maps/${map.id}`), fetch(`/api/maps/${map.id}/placements.bin`), fetch(`/api/maps/${map.id}/terrain.bin`),
+      fetch(`/api/maps/${map.id}.json`), fetch(`/api/maps/${map.id}/placements.bin`), fetch(`/api/maps/${map.id}/terrain.bin`),
     ]);
     if (!detailsResponse.ok || !placementResponse.ok || !terrainResponse.ok) throw new Error('Could not load map data');
     mapData.value = await detailsResponse.json();
@@ -596,13 +597,14 @@ function focusLandmark(landmark) {
 
 async function loadData() {
   try {
-    const response = await fetch('/api/maps');
+    const response = await fetch('/api/maps.json');
     const data = await response.json();
     if (!response.ok) throw new Error(data.error || 'Could not load game maps');
     maps.value = data;
     const initialMap = data.find((map) => map.id === 'LV759') || data[0] || null;
-    const health = await fetch('/api/health').then((result) => result.json());
-    sourceFolder.value = health.gameRoot;
+    const health = await fetch('/api/health.json').then((result) => result.json());
+    sourceFolder.value = health.gameRoot || 'Static map bundle';
+    sourceLabel.value = health.sourceLabel || 'LOCAL INSTALL';
     if (initialMap) await selectMap(initialMap);
   } catch (error) {
     loadError.value = `${error.message}. Set AHWOO_GAME_DIR if the install is elsewhere.`;

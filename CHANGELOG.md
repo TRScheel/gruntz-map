@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Build map data into a static deploy bundle and add Cloudflare Workers Static Assets configuration.
 - Keep selected floors independent and compare native rendering against the supplied in-game references.
 - Decode every floor's native turf, environment, area, and placement streams so Khe Suong floors 1 and 2 show their own cave and river layouts.
 - Show game floors as 1–4 while mapping them to zero-based GMAP data, remove the unused all-floors control, and use working search examples.

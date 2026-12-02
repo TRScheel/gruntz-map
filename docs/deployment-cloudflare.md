@@ -1,0 +1,40 @@
+# Cloudflare Deployment
+
+The mapper runs as a static site on Cloudflare Workers Static Assets. Vite builds the interface, then `scripts/export-static.mjs` turns the local game installation into static JSON, binary, and PNG files under `dist/api/`. Wrangler deploys `dist/` as static assets; no API server runs in production. The exporter runs only during a build and does not add game data to Git.
+
+## Build the site
+
+Install dependencies and build on a machine with a complete Ahwoo Gruntz installation:
+
+```sh
+npm install
+npm run build
+```
+
+To inspect the generated static site locally, run `npm run preview` and open the URL Vite prints.
+
+If the game is outside `~/Games/Ahwoo/Gruntz`, set the path for the build:
+
+```sh
+AHWOO_GAME_DIR=/path/to/Gruntz npm run build
+```
+
+The build output is `dist/`. It includes the app and generated data needed by the public site. Keep `dist/` out of Git; it may contain game-derived map and atlas data.
+
+## Deploy to Cloudflare Workers
+
+Authenticate Wrangler once with `npx wrangler login`, then deploy the completed bundle:
+
+```sh
+npm run deploy:cloudflare
+```
+
+The first deployment creates a Worker named `gruntzmapper`. Wrangler serves the files from `dist/` and applies `public/_headers` copied into that directory. Cloudflare's remote build environment does not have the local game installation needed by the exporter, so build and deploy from a machine that has the game installed.
+
+## Connect `gruntzmapper.com`
+
+After the first successful deployment, open the `gruntzmapper` Worker in the Cloudflare dashboard, go to **Settings → Domains & Routes**, and add `gruntzmapper.com` as a custom domain. Add `www.gruntzmapper.com` separately if that hostname should also work, then choose which hostname should redirect to the other. Cloudflare will show any DNS records or domain activation steps still required for the purchased domain.
+
+## Updating the public map data
+
+When the local game data or mapper changes, rebuild and upload again. The exported API data uses a one-hour cache; the HTML entry point is marked `no-cache` so clients can receive new hashed app assets after deployment.

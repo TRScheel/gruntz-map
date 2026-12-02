@@ -7,7 +7,7 @@ const vitePort = Number(process.env.PORT || 5173);
 const api = createServer(async (request, response) => {
   response.setHeader('Access-Control-Allow-Origin', 'http://127.0.0.1:5173');
   try {
-    if (request.url === '/api/health') {
+    if (request.url === '/api/health' || request.url === '/api/health.json') {
       response.setHeader('Content-Type', 'application/json; charset=utf-8');
       response.end(JSON.stringify(getHealth()));
       return;
@@ -21,12 +21,12 @@ const api = createServer(async (request, response) => {
       response.end(image);
       return;
     }
-    if (request.url === '/api/maps') {
+    if (request.url === '/api/maps' || request.url === '/api/maps.json') {
       response.setHeader('Content-Type', 'application/json; charset=utf-8');
       response.end(JSON.stringify(await getMaps()));
       return;
     }
-    const detailMatch = request.url.match(/^\/api\/maps\/([A-Z0-9]+)$/);
+    const detailMatch = request.url.match(/^\/api\/maps\/([A-Z0-9]+)(?:\.json)?$/);
     if (detailMatch) {
       response.setHeader('Content-Type', 'application/json; charset=utf-8');
       response.end(JSON.stringify(await getMapDetails(detailMatch[1])));
