@@ -364,6 +364,7 @@ let resizeObserver;
 const categories = ['structures', 'vegetation', 'details', 'items', 'cash'];
 const categoryColors = { structures: '#799986', vegetation: '#164d30', details: '#687d70', items: '#cfb56c', cash: '#ffca66' };
 const tileRasterScale = 4;
+const maxZoom = 32;
 const defaultOpenLayer = 2;
 
 const layerOptions = computed(() => Array.from({ length: selectedMap.value?.layers || 4 }, (_, index) => index + 1));
@@ -1256,7 +1257,7 @@ function saveFlag() {
   flagDialogOpen.value = false;
 }
 function leaveMap() { cursorPosition.value = ''; hoverTile.value = null; cursorTile.value = null; edgePreview.value = null; if (planningMode.value && ['structure', 'edge'].includes(drawingTool.value)) drawMap(); }
-function zoomBy(factor) { zoom.value = Math.max(0.55, Math.min(8, zoom.value * factor)); drawMap(); }
+function zoomBy(factor) { zoom.value = Math.max(0.55, Math.min(maxZoom, zoom.value * factor)); drawMap(); }
 function wheelZoom(event) { zoomBy(event.deltaY < 0 ? 1.12 : 0.9); }
 function fitMap() { zoom.value = 1; pan.x = 0; pan.y = 0; drawMap(); }
 function exportPng() {
