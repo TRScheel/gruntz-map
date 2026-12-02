@@ -238,6 +238,7 @@
               </div>
               <div class="plan-transfer-row">
                 <q-btn outline no-caps icon="download" label="Current plan JSON" :disable="!selectedMap" @click="downloadCurrentPlanJson" />
+                <q-btn outline no-caps icon="link" label="Share current plan" :disable="!selectedMap" @click="shareCurrentPlan" />
                 <q-btn outline no-caps icon="upload_file" label="Import plan JSON" :disable="!selectedPlanFolder" @click="openPlanFilePicker" />
                 <q-btn outline no-caps icon="drive_folder_upload" label="Import folder JSON" @click="openFolderFilePicker" />
                 <q-btn outline no-caps icon="folder_zip" label="Export folder JSON" :disable="!selectedPlanFolder.plans.length" @click="downloadPlanFolder(selectedPlanFolder)" />
@@ -246,6 +247,7 @@
                 <div v-for="plan in selectedPlanFolder.plans" :key="plan.id" class="plan-entry">
                   <div class="plan-entry-info"><strong>{{ plan.name }}</strong><small>{{ plan.document.mapId }} · {{ formatPlanDate(plan.savedAt) }}</small></div>
                   <q-btn flat dense no-caps label="Load" icon="file_open" @click="loadSavedPlan(plan)" />
+                  <q-btn flat dense round icon="link" :aria-label="`Share ${plan.name} link`" @click="shareSavedPlan(plan)" />
                   <q-btn flat dense round icon="download" :aria-label="`Download ${plan.name} JSON`" @click="downloadSavedPlan(plan)" />
                 </div>
               </div>
@@ -255,6 +257,22 @@
           </section>
         </q-card-section>
         <q-card-actions align="right"><q-btn flat label="Close" color="grey-4" v-close-popup /></q-card-actions>
+      </q-card>
+    </q-dialog>
+    <q-dialog v-model="shareUrlDialogOpen">
+      <q-card class="share-url-card">
+        <q-card-section>
+          <div class="text-h6">Share plan link</div>
+          <div class="text-caption text-grey-5">This link contains the plan data. Anyone with it can load the plan into the mapper.</div>
+        </q-card-section>
+        <q-card-section class="q-pt-none share-url-content">
+          <q-input v-model="shareUrl" readonly dense dark outlined label="Plan URL" input-class="share-url-text" @focus="$event.target.select()" />
+          <div class="share-url-meta">{{ shareUrl.length.toLocaleString() }} / {{ maxShareUrlLength.toLocaleString() }} characters</div>
+        </q-card-section>
+        <q-card-actions align="right">
+          <q-btn flat label="Close" color="grey-4" v-close-popup />
+          <q-btn unelevated no-caps color="positive" icon="content_copy" label="Copy link" @click="copyShareUrl" />
+        </q-card-actions>
       </q-card>
     </q-dialog>
     <input ref="planFileInput" class="plan-file-input" type="file" accept="application/json,.json" @change="importPlanFile" />
@@ -300,6 +318,9 @@ const edgePreview = ref(null);
 const drawingStorageKey = 'gruntz-mapper-planning-drawings';
 const planLibraryStorageKey = 'gruntz-mapper-plan-library';
 const planLibraryOpen = ref(false);
+const shareUrlDialogOpen = ref(false);
+const shareUrl = ref('');
+const maxShareUrlLength = 8000;
 const planFolders = ref(readPlanFolders());
 const selectedPlanFolderId = ref(planFolders.value[0]?.id || '');
 const newPlanFolderName = ref('');
@@ -1014,6 +1035,86 @@ function downloadCurrentPlanJson() {
 function downloadSavedPlan(plan) {
   downloadJson(plan.document, `${safeFilename(plan.document.mapId)}-${safeFilename(plan.name)}.json`);
 }
+async function shareCurrentPlan() {
+  if (!selectedMap.value) return;
+  const name = newPlanName.value.trim() || `${selectedMap.value.name} plan`;
+  await showPlanShareUrl(makePlanDocument(name));
+}
+async function shareSavedPlan(plan) { await showPlanShareUrl(plan.document); }
+async function showPlanShareUrl(plan) {
+  try {
+    const document = validatePlanDocument(plan);
+    if (typeof CompressionStream === 'undefined') throw new Error('Compressed plan links are not supported by this browser. Download the plan JSON instead.');
+    const compressed = await readStreamBytes(
+      new Blob([JSON.stringify(document)]).stream().pipeThrough(new CompressionStream('gzip')),
+      48000,
+      'This plan is too large to encode into a share link. Download the plan JSON to share it instead.',
+    );
+    const payload = bytesToBase64Url(compressed);
+    const url = new URL(window.location.href);
+    url.hash = `plan=${payload}`;
+    if (url.href.length > maxShareUrlLength) {
+      throw new Error(`This plan would make a ${url.href.length.toLocaleString()}-character link, over the ${maxShareUrlLength.toLocaleString()}-character limit. Download the plan JSON to share it instead.`);
+    }
+    shareUrl.value = url.href;
+    shareUrlDialogOpen.value = true;
+  } catch (error) {
+    Notify.create({ message: error.message || 'Could not create a share link for this plan.', color: 'negative', position: 'bottom', timeout: 6000 });
+  }
+}
+function bytesToBase64Url(bytes) {
+  let binary = '';
+  for (let offset = 0; offset < bytes.length; offset += 0x8000) binary += String.fromCharCode(...bytes.subarray(offset, offset + 0x8000));
+  return btoa(binary).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/g, '');
+}
+function base64UrlToBytes(value) {
+  if (!/^[\da-z_-]+$/i.test(value)) throw new Error('The shared plan link contains invalid data.');
+  const binary = atob(value.replaceAll('-', '+').replaceAll('_', '/') + '='.repeat((4 - value.length % 4) % 4));
+  return Uint8Array.from(binary, (character) => character.charCodeAt(0));
+}
+async function readStreamBytes(stream, maxBytes, limitMessage = 'Plan data exceeds the allowed size.') {
+  const reader = stream.getReader();
+  const chunks = [];
+  let size = 0;
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > maxBytes) {
+      await reader.cancel();
+      throw new Error(limitMessage);
+    }
+    chunks.push(value);
+  }
+  const bytes = new Uint8Array(size);
+  let offset = 0;
+  for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
+  return bytes;
+}
+async function copyShareUrl() {
+  try {
+    await navigator.clipboard.writeText(shareUrl.value);
+    Notify.create({ message: 'Plan link copied.', color: 'positive', position: 'bottom' });
+  } catch {
+    Notify.create({ message: 'Copy was blocked. Focus the URL field, select its text, and copy it manually.', color: 'warning', position: 'bottom', timeout: 6000 });
+  }
+}
+async function loadSharedPlanFromUrl() {
+  const hash = window.location.hash;
+  if (!hash.startsWith('#plan=')) return;
+  try {
+    if (window.location.href.length > maxShareUrlLength) throw new Error(`This plan link is longer than the ${maxShareUrlLength.toLocaleString()}-character limit.`);
+    if (typeof DecompressionStream === 'undefined') throw new Error('Compressed plan links are not supported by this browser.');
+    const compressed = base64UrlToBytes(hash.slice('#plan='.length));
+    const jsonBytes = await readStreamBytes(new Blob([compressed]).stream().pipeThrough(new DecompressionStream('gzip')), 2 * 1024 * 1024, 'The shared plan expands beyond the safe 2 MB limit.');
+    const document = validatePlanDocument(JSON.parse(new TextDecoder().decode(jsonBytes)));
+    await loadPlanDocument(document);
+    planningMode.value = true;
+    Notify.create({ message: `Loaded shared plan “${document.name}”.`, color: 'positive', position: 'bottom', timeout: 5000 });
+  } catch (error) {
+    Notify.create({ message: error.message || 'Could not load the plan from this link.', color: 'negative', position: 'bottom', timeout: 7000 });
+  }
+}
 function downloadPlanFolder(folder) {
   const document = {
     format: 'gruntz-mapper-plan-folder',
@@ -1355,6 +1456,7 @@ async function loadData() {
     sourceFolder.value = health.gameRoot || 'Static map bundle';
     sourceLabel.value = health.sourceLabel || 'LOCAL INSTALL';
     if (initialMap) await selectMap(initialMap);
+    await loadSharedPlanFromUrl();
   } catch (error) {
     loadError.value = `${error.message}. Set AHWOO_GAME_DIR if the install is elsewhere.`;
   }
@@ -1455,6 +1557,10 @@ h1 { margin:6px 0 4px; color:#f0f5f0; font-size:22px; font-weight:650; letter-sp
 .plan-entry-info small { color:#849187; font-size:9px; }
 .plan-entry .q-btn { color:#c6d4c9; font-size:10px; }
 .plan-no-folder { align-self:center; max-width:420px; margin:auto; }
+.share-url-card { width:min(650px,92vw); color:#e6eee8; background:#151c17; }
+.share-url-content { display:flex; flex-direction:column; gap:6px; }
+.share-url-text { color:#fff !important; font-family:'IBM Plex Mono',monospace; font-size:10px; }
+.share-url-meta { color:#87958a; font:10px 'IBM Plex Mono',monospace; text-align:right; }
 .plan-file-input { display:none; }
 .layer-toolbar { display:flex; height:48px; align-items:center; gap:12px; padding:0 10px; border:1px solid #2b382d; border-radius:9px; background:#171e19; }
 .floor-selector { display:flex; align-items:center; gap:5px; }
