@@ -39,8 +39,12 @@
           <section class="title-row">
             <div>
               <div class="eyebrow">GRUNTZ / {{ selectedMap?.id || 'LOADING' }}</div>
-              <h1>{{ selectedMap?.name || 'Loading game maps…' }}</h1>
+              <h1 class="title-heading">
+                <span>{{ hasCurrentMapPlan ? activePlanName : (selectedMap?.name || 'Loading game maps…') }}</span>
+                <q-btn v-if="hasCurrentMapPlan" flat round dense size="sm" icon="edit" aria-label="Edit plan name" class="plan-title-edit" @click="openPlanNameEditor" />
+              </h1>
               <p v-if="selectedMap" class="subtitle">
+                <template v-if="hasCurrentMapPlan">{{ selectedMap.name }} <span class="sub-dot">·</span></template>
                 {{ selectedMap.width }} × {{ selectedMap.height }} tiles
                 <span class="sub-dot">·</span> {{ selectedMap.itemCount.toLocaleString() }} placed records
               </p>
@@ -210,6 +214,22 @@
       </q-card>
     </q-dialog>
 
+    <q-dialog v-model="planNameDialogOpen">
+      <q-card class="plan-name-dialog">
+        <q-card-section>
+          <div class="text-h6">Rename plan</div>
+          <div class="text-caption text-grey-5">This name appears in the title, shared links, and exported PNGs.</div>
+        </q-card-section>
+        <q-card-section class="q-pt-none">
+          <q-input v-model="planNameDraft" autofocus dense dark outlined maxlength="120" label="Plan name" @keyup.enter="savePlanName" />
+        </q-card-section>
+        <q-card-actions align="right">
+          <q-btn flat label="Cancel" color="grey-5" v-close-popup />
+          <q-btn unelevated label="Save name" color="positive" :disable="!planNameDraft.trim()" @click="savePlanName" />
+        </q-card-actions>
+      </q-card>
+    </q-dialog>
+
     <q-dialog v-model="planLibraryOpen">
       <q-card class="plan-library-card">
         <q-card-section class="plan-library-header">
@@ -319,6 +339,9 @@ const edgePreview = ref(null);
 const drawingStorageKey = 'gruntz-mapper-planning-drawings';
 const planLibraryStorageKey = 'gruntz-mapper-plan-library';
 const planLibraryOpen = ref(false);
+const planNameDialogOpen = ref(false);
+const planNameDraft = ref('');
+const planNameStorageKey = 'gruntz-mapper-plan-names';
 const shareUrlDialogOpen = ref(false);
 const shareUrl = ref('');
 const maxShareUrlLength = 8000;
@@ -363,7 +386,14 @@ function readPlanFolders() {
     return Array.isArray(saved) ? saved.filter((folder) => folder && typeof folder.id === 'string' && typeof folder.name === 'string' && Array.isArray(folder.plans)) : [];
   } catch { return []; }
 }
+function readPlanNames() {
+  try {
+    const saved = JSON.parse(window.localStorage.getItem(planNameStorageKey) || '{}');
+    return saved && typeof saved === 'object' && !Array.isArray(saved) ? saved : {};
+  } catch { return {}; }
+}
 const planDrawings = reactive(readPlanDrawings());
+const planNames = reactive(readPlanNames());
 const stage = ref(null);
 const canvas = ref(null);
 const cursorPosition = ref('');
@@ -396,6 +426,12 @@ const layerOptions = computed(() => Array.from({ length: selectedMap.value?.laye
 const selectedLayerIndex = computed(() => selectedLayer.value - 1);
 const activeDrawingKey = computed(() => selectedMap.value ? `${selectedMap.value.id}:${selectedLayer.value}` : '');
 const activeStrokes = computed(() => planDrawings[activeDrawingKey.value] || []);
+const activePlanName = computed(() => selectedMap.value ? planNames[selectedMap.value.id] || `${selectedMap.value.name} plan` : '');
+const hasCurrentMapPlan = computed(() => {
+  if (!selectedMap.value) return false;
+  const prefix = `${selectedMap.value.id}:`;
+  return Object.entries(planDrawings).some(([key, annotations]) => key.startsWith(prefix) && annotations?.length);
+});
 const selectedPlanFolder = computed(() => planFolders.value.find((folder) => folder.id === selectedPlanFolderId.value) || null);
 const cashTypes = computed(() => (mapData.value?.cashTypes || []).map((type) => ({ ...type, name: type.name.replace('Obj.Item.', '').replaceAll('.', ' · ') })));
 const visiblePlacementCount = computed(() => {
@@ -990,7 +1026,11 @@ function savePlanFolders() {
   try { window.localStorage.setItem(planLibraryStorageKey, JSON.stringify(planFolders.value)); }
   catch { Notify.create({ message: 'Could not save the plan library in this browser.', color: 'warning', position: 'bottom' }); }
 }
-function makePlanDocument(name) {
+function savePlanNames() {
+  try { window.localStorage.setItem(planNameStorageKey, JSON.stringify(planNames)); }
+  catch { Notify.create({ message: 'Could not save plan names in this browser.', color: 'warning', position: 'bottom' }); }
+}
+function makePlanDocument(name = activePlanName.value) {
   const map = selectedMap.value;
   const floors = {};
   for (let floor = 1; floor <= map.layers; floor++) {
@@ -1010,7 +1050,7 @@ function makePlanDocument(name) {
 function makeLibraryId() { return `${Date.now()}-${Math.random().toString(36).slice(2, 9)}`; }
 function openPlanLibrary() {
   if (!selectedPlanFolderId.value && planFolders.value.length) selectedPlanFolderId.value = planFolders.value[0].id;
-  if (!newPlanName.value && selectedMap.value) newPlanName.value = `${selectedMap.value.name} plan`;
+  if (selectedMap.value) newPlanName.value = activePlanName.value;
   planLibraryOpen.value = true;
 }
 function createPlanFolder() {
@@ -1023,18 +1063,33 @@ function createPlanFolder() {
   planFolders.value.push(folder);
   selectedPlanFolderId.value = folder.id;
   newPlanFolderName.value = '';
-  newPlanName.value = selectedMap.value ? `${selectedMap.value.name} plan` : '';
+  newPlanName.value = selectedMap.value ? activePlanName.value : '';
   savePlanFolders();
 }
 function saveCurrentPlanToFolder() {
   const folder = selectedPlanFolder.value;
-  const name = newPlanName.value.trim();
+  const name = newPlanName.value.trim() || activePlanName.value;
   if (!folder || !selectedMap.value || !name) return;
   const document = makePlanDocument(name);
+  planNames[selectedMap.value.id] = name;
+  savePlanNames();
   folder.plans.unshift({ id: makeLibraryId(), name, savedAt: document.savedAt, document });
   savePlanFolders();
   newPlanName.value = '';
   Notify.create({ message: `Saved “${name}” in ${folder.name}.`, color: 'positive', position: 'bottom' });
+}
+function openPlanNameEditor() {
+  if (!selectedMap.value) return;
+  planNameDraft.value = activePlanName.value;
+  planNameDialogOpen.value = true;
+}
+function savePlanName() {
+  const name = planNameDraft.value.trim().slice(0, 120);
+  if (!selectedMap.value || !name) return;
+  planNames[selectedMap.value.id] = name;
+  savePlanNames();
+  newPlanName.value = name;
+  planNameDialogOpen.value = false;
 }
 function formatPlanDate(value) {
   const date = new Date(value);
@@ -1054,7 +1109,7 @@ function downloadJson(value, filename) {
 }
 function downloadCurrentPlanJson() {
   if (!selectedMap.value) return;
-  const name = newPlanName.value.trim() || `${selectedMap.value.name} plan`;
+  const name = activePlanName.value;
   const document = makePlanDocument(name);
   downloadJson(document, `${safeFilename(selectedMap.value.id)}-${safeFilename(name)}.json`);
 }
@@ -1063,8 +1118,7 @@ function downloadSavedPlan(plan) {
 }
 async function shareCurrentPlan() {
   if (!selectedMap.value) return;
-  const name = newPlanName.value.trim() || `${selectedMap.value.name} plan`;
-  await showPlanShareUrl(makePlanDocument(name));
+  await showPlanShareUrl(makePlanDocument(activePlanName.value));
 }
 async function shareSavedPlan(plan) { await showPlanShareUrl(plan.document); }
 async function showPlanShareUrl(plan) {
@@ -1222,6 +1276,9 @@ async function loadPlanDocument(value) {
   if (selectedMap.value?.id !== map.id) await selectMap(map);
   if (!mapData.value) throw new Error(loadError.value || 'Could not load the plan’s map.');
   persistPlanDocument(document);
+  planNames[map.id] = document.name;
+  savePlanNames();
+  newPlanName.value = document.name;
   drawMap();
 }
 async function loadSavedPlan(plan) {
@@ -1448,17 +1505,100 @@ function leaveMap() { cursorPosition.value = ''; hoverTile.value = null; cursorT
 function zoomBy(factor) { zoom.value = Math.max(0.55, Math.min(maxZoom, zoom.value * factor)); drawMap(); }
 function wheelZoom(event) { zoomBy(event.deltaY < 0 ? 1.12 : 0.9); }
 function fitMap() { zoom.value = 1; pan.x = 0; pan.y = 0; drawMap(); }
+function visibleTileRange() {
+  const map = selectedMap.value;
+  const box = stage.value?.getBoundingClientRect();
+  const layout = box && mapLayout(box);
+  if (!map || !box || !layout || layout.tile <= 0) return { minX: 0, minY: 0, maxX: map?.width - 1 || 0, maxY: map?.height - 1 || 0 };
+  const clampX = (value) => Math.max(0, Math.min(map.width - 1, value));
+  const clampY = (value) => Math.max(0, Math.min(map.height - 1, value));
+  const minX = clampX(Math.floor(-layout.left / layout.tile));
+  const minY = clampY(Math.floor(-layout.top / layout.tile));
+  const maxX = clampX(Math.ceil((box.width - layout.left) / layout.tile) - 1);
+  const maxY = clampY(Math.ceil((box.height - layout.top) / layout.tile) - 1);
+  return { minX: Math.min(minX, maxX), minY: Math.min(minY, maxY), maxX: Math.max(minX, maxX), maxY: Math.max(minY, maxY) };
+}
+function wrapExportText(context, value, maxWidth) {
+  const lines = [];
+  let line = '';
+  for (const word of String(value).split(/\s+/)) {
+    const candidate = line ? `${line} ${word}` : word;
+    if (context.measureText(candidate).width <= maxWidth) { line = candidate; continue; }
+    if (line) lines.push(line);
+    line = '';
+    let chunk = '';
+    for (const character of word) {
+      if (chunk && context.measureText(`${chunk}${character}`).width > maxWidth) {
+        lines.push(chunk);
+        chunk = character;
+      } else chunk += character;
+    }
+    line = chunk;
+  }
+  if (line) lines.push(line);
+  return lines.length ? lines : [''];
+}
+function drawExportTitle(context, exportCanvas, planName, map, floor, range) {
+  const scale = exportCanvas.width / Math.max(1, stage.value?.clientWidth || exportCanvas.width);
+  const padding = 9 * scale;
+  const lineHeight = 19 * scale;
+  const maxTextWidth = Math.max(1, Math.min(exportCanvas.width - padding * 4, exportCanvas.width * 0.62));
+  context.font = `700 ${15 * scale}px Inter, sans-serif`;
+  const titleLines = wrapExportText(context, `Plan: ${planName}`, maxTextWidth);
+  context.font = `500 ${11 * scale}px Inter, sans-serif`;
+  const detailLines = wrapExportText(context, `${map.name} · Floor ${floor}`, maxTextWidth);
+  const detailWidth = Math.max(...detailLines.map((line) => context.measureText(line).width));
+  context.font = `700 ${15 * scale}px Inter, sans-serif`;
+  const titleWidth = Math.max(...titleLines.map((line) => context.measureText(line).width));
+  const panelWidth = Math.min(exportCanvas.width - padding * 2, Math.max(titleWidth, detailWidth) + padding * 2);
+  const panelHeight = padding * 2 + titleLines.length * lineHeight + detailLines.length * lineHeight;
+  context.fillStyle = 'rgba(12, 18, 13, .88)';
+  context.strokeStyle = 'rgba(215, 233, 216, .55)';
+  context.lineWidth = Math.max(1, scale);
+  context.beginPath(); context.roundRect(padding, padding, panelWidth, panelHeight, 6 * scale); context.fill(); context.stroke();
+  let y = padding * 2;
+  context.textAlign = 'left'; context.textBaseline = 'top';
+  context.fillStyle = '#f2f7ef';
+  context.font = `700 ${15 * scale}px Inter, sans-serif`;
+  for (const line of titleLines) { context.fillText(line, padding * 2, y); y += lineHeight; }
+  context.fillStyle = '#c9d6ca';
+  context.font = `500 ${11 * scale}px Inter, sans-serif`;
+  for (const line of detailLines) { context.fillText(line, padding * 2, y); y += lineHeight; }
+
+  const rangeText = `Tiles ${range.minX},${range.minY} to ${range.maxX},${range.maxY}`;
+  context.font = `600 ${11 * scale}px Inter, sans-serif`;
+  const rangeWidth = context.measureText(rangeText).width + padding * 2;
+  const rangeHeight = lineHeight + padding;
+  const rangeX = exportCanvas.width - rangeWidth - padding;
+  const rangeY = exportCanvas.height - rangeHeight - padding;
+  context.fillStyle = 'rgba(12, 18, 13, .88)';
+  context.strokeStyle = 'rgba(215, 233, 216, .55)';
+  context.beginPath(); context.roundRect(rangeX, rangeY, rangeWidth, rangeHeight, 5 * scale); context.fill(); context.stroke();
+  context.fillStyle = '#f2f7ef';
+  context.textAlign = 'left'; context.textBaseline = 'middle';
+  context.fillText(rangeText, rangeX + padding, rangeY + rangeHeight / 2);
+}
 function exportPng() {
   if (!canvas.value || !selectedMap.value) return;
-  const suffix = `floor-${selectedLayer.value}`;
-  canvas.value.toBlob((blob) => {
+  const map = selectedMap.value;
+  const planName = hasCurrentMapPlan.value ? activePlanName.value : map.name;
+  const floor = selectedLayer.value;
+  const range = visibleTileRange();
+  const exportCanvas = document.createElement('canvas');
+  exportCanvas.width = canvas.value.width;
+  exportCanvas.height = canvas.value.height;
+  const context = exportCanvas.getContext('2d');
+  if (!context) return;
+  context.drawImage(canvas.value, 0, 0);
+  drawExportTitle(context, exportCanvas, planName, map, floor, range);
+  exportCanvas.toBlob((blob) => {
     if (!blob) return;
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `gruntz-${selectedMap.value.id.toLowerCase()}-${suffix}.png`;
+    link.download = `gruntz-${map.id.toLowerCase()}-${safeFilename(planName)}-floor-${floor}-range-x${range.minX}-y${range.minY}-to-x${range.maxX}-y${range.maxY}.png`;
     link.click();
-    URL.revokeObjectURL(url);
+    setTimeout(() => URL.revokeObjectURL(url), 0);
   }, 'image/png');
 }
 function focusLandmark(landmark) {
@@ -1544,6 +1684,10 @@ onBeforeUnmount(() => resizeObserver?.disconnect());
 .title-row > div:first-child { min-width:0; }
 .eyebrow { color:#8aca7d; }
 h1 { margin:6px 0 4px; color:#f0f5f0; font-size:22px; font-weight:650; letter-spacing:-.5px; }
+.title-heading { display:flex; min-width:0; align-items:center; gap:4px; }
+.title-heading > span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.plan-title-edit { color:#9ba99d; }
+.plan-title-edit:hover { color:#e4f1e5; background:#28362b; }
 .subtitle { margin:0; color:#869389; font-size:11px; }
 .sub-dot { padding:0 5px; color:#49564b; }
 .title-actions { display:flex; align-items:center; gap:4px; color:#9ba79d; }
@@ -1565,6 +1709,7 @@ h1 { margin:6px 0 4px; color:#f0f5f0; font-size:22px; font-weight:650; letter-sp
 .structure-picker :deep(.block) { overflow:hidden; text-overflow:ellipsis; }
 .structure-symbol { display:grid; width:24px; height:24px; place-items:center; border:1px solid var(--structure-color); border-radius:6px; color:var(--structure-color); background:#172019; font-size:9px; font-weight:800; }
 .flag-dialog { min-width:320px; color:#e6eee8; background:#1a231d; }
+.plan-name-dialog { min-width:min(380px,90vw); color:#e6eee8; background:#1a231d; }
 .flag-name-input :deep(input),.flag-name-input :deep(.q-field__native) { color:#fff !important; -webkit-text-fill-color:#fff; caret-color:#fff; }
 .flag-name-input :deep(.q-field__label) { color:#bdc9bf !important; }
 .plan-library-card { display:flex; width:min(920px,94vw); max-height:88vh; flex-direction:column; overflow:hidden; color:#e6eee8; background:#151c17; }
