@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Add a matching SVG favicon and social preview metadata for shared links.
 - Build map data into a static deploy bundle and add Cloudflare Workers Static Assets configuration.
 - Keep selected floors independent and compare native rendering against the supplied in-game references.
 - Decode every floor's native turf, environment, area, and placement streams so Khe Suong floors 1 and 2 show their own cave and river layouts.
