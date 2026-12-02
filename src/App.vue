@@ -41,11 +41,30 @@
               <div class="eyebrow">AHWOO GRUNTZ / {{ selectedMap?.id || 'LOADING' }}</div>
               <h1>{{ selectedMap?.name || 'Loading game maps…' }}</h1>
               <div v-if="planningMode" class="planning-tools" aria-label="Planning drawing tools">
-                <q-btn dense no-caps :outline="drawingTool !== 'draw'" icon="edit" label="Draw" class="planning-tool" @click="drawingTool = 'draw'" />
-                <q-btn dense no-caps :outline="drawingTool !== 'erase'" icon="ink_eraser" label="Erase" class="planning-tool" @click="drawingTool = 'erase'" />
+                <q-btn dense no-caps :unelevated="drawingTool === 'pan'" :aria-pressed="drawingTool === 'pan'" icon="pan_tool" label="Pan" class="planning-tool" :class="{ 'tool-selected': drawingTool === 'pan' }" @click="drawingTool = 'pan'" />
+                <q-btn dense no-caps :unelevated="drawingTool === 'draw'" :aria-pressed="drawingTool === 'draw'" icon="edit" label="Freehand" class="planning-tool" :class="{ 'tool-selected': drawingTool === 'draw' }" @click="drawingTool = 'draw'" />
+                <q-btn dense no-caps :unelevated="drawingTool === 'edge'" :aria-pressed="drawingTool === 'edge'" icon="border_outer" label="Edge" class="planning-tool" :class="{ 'tool-selected': drawingTool === 'edge' }" @click="drawingTool = 'edge'" />
+                <span v-if="drawingTool === 'edge'" class="edge-side-picker" aria-label="Select sandbag tile sides">
+                  <span class="edge-side-label">SIDES</span>
+                  <q-btn v-for="side in edgeSideOptions" :key="side.id" dense no-caps :unelevated="edgeSides[side.id]" :aria-pressed="edgeSides[side.id]" :label="side.short" class="planning-tool edge-side-button" :class="{ 'tool-selected': edgeSides[side.id] }" :aria-label="`${side.name} tile edge`" @click="toggleEdgeSide(side.id)" />
+                </span>
+                <q-btn dense no-caps :unelevated="drawingTool === 'fill'" :aria-pressed="drawingTool === 'fill'" icon="format_color_fill" label="Fill" class="planning-tool" :class="{ 'tool-selected': drawingTool === 'fill' }" @click="drawingTool = 'fill'" />
+                <q-btn dense no-caps text-color="white" :unelevated="drawingTool === 'erase'" :aria-pressed="drawingTool === 'erase'" icon="backspace" label="Erase" class="planning-tool erase-tool" :class="{ 'tool-selected': drawingTool === 'erase' }" @click="drawingTool = 'erase'" />
                 <span class="planning-colors" aria-label="Drawing color">
                   <button v-for="color in drawingColors" :key="color" type="button" class="planning-color" :class="{ selected: drawingColor === color }" :style="{ '--swatch': color }" :aria-label="`Use ${color} ink`" :aria-pressed="drawingColor === color" @click="drawingColor = color" />
+                  <button type="button" class="planning-color custom-color" :class="{ selected: drawingColor === customDrawingColor }" :style="{ '--swatch': customDrawingColor }" aria-label="Choose custom drawing color" :aria-pressed="drawingColor === customDrawingColor" @click="openCustomColorPicker">＋</button>
+                  <input ref="customColorPicker" class="color-picker-input" type="color" :value="customDrawingColor" aria-label="Custom drawing color" @input="setCustomDrawingColor" />
                 </span>
+                <q-btn-dropdown dense no-caps :unelevated="drawingTool === 'structure'" icon="foundation" :label="selectedStructure.label" class="planning-tool structure-picker" :class="{ 'tool-selected': drawingTool === 'structure' }">
+                  <q-list dense>
+                    <q-item v-for="structure in structures" :key="structure.id" v-close-popup clickable :active="selectedStructure.id === structure.id" @click="selectStructure(structure)">
+                      <q-item-section avatar><span class="structure-symbol" :style="{ '--structure-color': structure.color }">{{ structure.symbol }}</span></q-item-section>
+                      <q-item-section><q-item-label>{{ structure.label }}</q-item-label><q-item-label caption>{{ structure.width }} × {{ structure.height }} tiles</q-item-label></q-item-section>
+                    </q-item>
+                  </q-list>
+                </q-btn-dropdown>
+                <q-btn dense no-caps :unelevated="drawingTool === 'structure'" :aria-pressed="drawingTool === 'structure'" icon="add_home" label="Place" class="planning-tool" :class="{ 'tool-selected': drawingTool === 'structure' }" @click="drawingTool = 'structure'" />
+                <q-btn dense no-caps :unelevated="drawingTool === 'flag'" :aria-pressed="drawingTool === 'flag'" icon="flag" label="Flag" class="planning-tool" :class="{ 'tool-selected': drawingTool === 'flag' }" @click="drawingTool = 'flag'" />
                 <q-btn dense flat no-caps icon="undo" label="Undo" class="planning-tool" :disable="!activeStrokes.length" @click="undoStroke" />
                 <q-btn dense flat no-caps icon="delete_outline" label="Clear" class="planning-tool" :disable="!activeStrokes.length" @click="clearStrokes" />
               </div>
@@ -167,6 +186,22 @@
       </q-page>
     </q-page-container>
 
+    <q-dialog v-model="flagDialogOpen" persistent @hide="flagDraft = null">
+      <q-card class="flag-dialog">
+        <q-card-section>
+          <div class="text-h6">Name this location</div>
+          <div class="text-caption text-grey-5">Flag at {{ flagDraft?.x }}, {{ flagDraft?.y }} on floor {{ selectedLayer }}</div>
+        </q-card-section>
+        <q-card-section class="q-pt-none">
+          <q-input v-model="flagName" autofocus dense outlined label="Location name" @keyup.enter="saveFlag" />
+        </q-card-section>
+        <q-card-actions align="right">
+          <q-btn flat label="Cancel" color="grey-5" v-close-popup />
+          <q-btn unelevated label="Add flag" color="positive" :disable="!flagName.trim()" @click="saveFlag" />
+        </q-card-actions>
+      </q-card>
+    </q-dialog>
+
   </q-layout>
 </template>
 
@@ -196,8 +231,45 @@ const searchAllLayers = ref(false);
 const planningMode = ref(false);
 const drawingTool = ref('draw');
 const drawingColor = ref('#ff6b6b');
+const customDrawingColor = ref('#ffffff');
+const customColorPicker = ref(null);
 const drawingColors = ['#ff6b6b', '#ffd166', '#48cae4', '#c77dff'];
-const planDrawings = reactive({});
+const edgeSides = reactive({ north: true, east: false, south: false, west: false });
+const edgeSideOptions = [
+  { id: 'north', short: 'N', name: 'North' }, { id: 'east', short: 'E', name: 'East' },
+  { id: 'south', short: 'S', name: 'South' }, { id: 'west', short: 'W', name: 'West' },
+];
+const drawingStorageKey = 'gruntz-mapper-planning-drawings';
+const flagDialogOpen = ref(false);
+const flagName = ref('');
+const flagDraft = ref(null);
+const drawDraft = ref(null);
+const cursorTile = ref(null);
+const structures = [
+  { id: 'bunker', label: 'Hardened bunker', symbol: 'B', width: 3, height: 4, kind: 'bunker', color: '#f28c5b' },
+  { id: 'bunker-large', label: 'Large hardened bunker', symbol: 'B+', width: 5, height: 4, kind: 'bunker', color: '#f28c5b' },
+  { id: 'pillbox', label: 'Pillbox', symbol: 'PB', width: 2, height: 2, kind: 'pillbox', color: '#ffb15e' },
+  { id: 'tent-command', label: 'Command tent', symbol: 'CT', width: 2, height: 4, kind: 'tent', color: '#6dd5a0' },
+  { id: 'tent-medical', label: 'Medical tent', symbol: 'MD', width: 2, height: 4, kind: 'tent', color: '#63d6db' },
+  { id: 'tent-engineering', label: 'Engineering tent', symbol: 'EN', width: 2, height: 4, kind: 'tent', color: '#87c9f1' },
+  { id: 'tent-big', label: 'Big tent', symbol: 'BT', width: 3, height: 4, kind: 'tent', color: '#6dd5a0' },
+  { id: 'tent-workshop', label: 'Engineering workshop tent', symbol: 'EW', width: 3, height: 4, kind: 'tent', color: '#87c9f1' },
+  { id: 'tent-ward', label: 'Medical ward tent', symbol: 'MW', width: 3, height: 4, kind: 'tent', color: '#63d6db' },
+  { id: 'tent-mess-hall', label: 'Mess hall tent', symbol: 'MH', width: 3, height: 4, kind: 'tent', color: '#d0c17a' },
+  { id: 'tent-supply', label: 'Supply depot tent', symbol: 'SD', width: 3, height: 4, kind: 'tent', color: '#d0c17a' },
+  { id: 'tent-requisitions', label: 'Requisitions tent', symbol: 'R', width: 4, height: 4, kind: 'tent', color: '#d0c17a' },
+  { id: 'tent-mess', label: 'Mess tent', symbol: 'MS', width: 4, height: 4, kind: 'tent', color: '#d0c17a' },
+  { id: 'tent-engineering-large', label: 'Large engineering tent', symbol: 'LE', width: 4, height: 4, kind: 'tent', color: '#87c9f1' },
+  { id: 'tent-medical-large', label: 'Large medical tent', symbol: 'LM', width: 4, height: 4, kind: 'tent', color: '#63d6db' },
+];
+const selectedStructure = ref(structures[0]);
+function readPlanDrawings() {
+  try {
+    const saved = JSON.parse(window.localStorage.getItem(drawingStorageKey) || '{}');
+    return saved && typeof saved === 'object' && !Array.isArray(saved) ? saved : {};
+  } catch { return {}; }
+}
+const planDrawings = reactive(readPlanDrawings());
 const stage = ref(null);
 const canvas = ref(null);
 const cursorPosition = ref('');
@@ -550,20 +622,106 @@ function drawMap() {
   }
 
   for (const stroke of activeStrokes.value) {
-    if (!stroke.points.length) continue;
+    drawPlanningAnnotation(ctx, stroke, left, top, tile);
+  }
+  if (drawDraft.value) drawPlanningAnnotation(ctx, drawDraft.value, left, top, tile);
+  if (planningMode.value && drawingTool.value === 'structure' && cursorTile.value) {
+    const bounds = structureBounds(cursorTile.value, selectedStructure.value);
+    drawPlanningAnnotation(ctx, { type: 'structure', ...bounds, structureId: selectedStructure.value.id, preview: true }, left, top, tile);
+  }
+}
+
+function drawPlanningAnnotation(ctx, annotation, left, top, tile) {
+  const type = annotation.type || 'stroke';
+  ctx.save();
+  if (type === 'stroke') {
+    if (!annotation.points?.length) { ctx.restore(); return; }
     ctx.beginPath();
-    ctx.strokeStyle = stroke.color;
-    ctx.fillStyle = stroke.color;
+    ctx.strokeStyle = annotation.color;
+    ctx.fillStyle = annotation.color;
     ctx.lineWidth = Math.max(3, tile * 0.24);
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
-    ctx.moveTo(left + (stroke.points[0].x + 0.5) * tile, top + (stroke.points[0].y + 0.5) * tile);
-    for (const point of stroke.points.slice(1)) ctx.lineTo(left + (point.x + 0.5) * tile, top + (point.y + 0.5) * tile);
-    if (stroke.points.length === 1) {
-      ctx.arc(left + (stroke.points[0].x + 0.5) * tile, top + (stroke.points[0].y + 0.5) * tile, ctx.lineWidth / 2, 0, Math.PI * 2);
+    ctx.moveTo(left + (annotation.points[0].x + 0.5) * tile, top + (annotation.points[0].y + 0.5) * tile);
+    for (const point of annotation.points.slice(1)) ctx.lineTo(left + (point.x + 0.5) * tile, top + (point.y + 0.5) * tile);
+    if (annotation.points.length === 1) {
+      ctx.arc(left + (annotation.points[0].x + 0.5) * tile, top + (annotation.points[0].y + 0.5) * tile, ctx.lineWidth / 2, 0, Math.PI * 2);
       ctx.fill();
     } else ctx.stroke();
+  } else if (type === 'edge') {
+    const x = left + annotation.x * tile, y = top + annotation.y * tile;
+    const inset = Math.min(tile * 0.12, 1.5);
+    const thickness = Math.max(2, Math.min(tile * 0.28, 5));
+    ctx.beginPath();
+    if (annotation.side === 'north') { ctx.moveTo(x + inset, y + inset); ctx.lineTo(x + tile - inset, y + inset); }
+    if (annotation.side === 'east') { ctx.moveTo(x + tile - inset, y + inset); ctx.lineTo(x + tile - inset, y + tile - inset); }
+    if (annotation.side === 'south') { ctx.moveTo(x + inset, y + tile - inset); ctx.lineTo(x + tile - inset, y + tile - inset); }
+    if (annotation.side === 'west') { ctx.moveTo(x + inset, y + inset); ctx.lineTo(x + inset, y + tile - inset); }
+    ctx.lineCap = 'round'; ctx.strokeStyle = '#554a35'; ctx.lineWidth = thickness + 1; ctx.stroke();
+    ctx.beginPath();
+    if (annotation.side === 'north') { ctx.moveTo(x + inset, y + inset); ctx.lineTo(x + tile - inset, y + inset); }
+    if (annotation.side === 'east') { ctx.moveTo(x + tile - inset, y + inset); ctx.lineTo(x + tile - inset, y + tile - inset); }
+    if (annotation.side === 'south') { ctx.moveTo(x + inset, y + tile - inset); ctx.lineTo(x + tile - inset, y + tile - inset); }
+    if (annotation.side === 'west') { ctx.moveTo(x + inset, y + inset); ctx.lineTo(x + inset, y + tile - inset); }
+    ctx.strokeStyle = '#e2ca91'; ctx.lineWidth = thickness; ctx.setLineDash([Math.max(1, tile * 0.22), Math.max(1, tile * 0.08)]); ctx.stroke(); ctx.setLineDash([]);
+  } else if (type === 'rect') {
+    const x = left + annotation.x * tile, y = top + annotation.y * tile;
+    const width = annotation.width * tile, height = annotation.height * tile;
+    ctx.fillStyle = annotation.tool === 'fill' ? `${annotation.color}55` : 'transparent';
+    ctx.strokeStyle = annotation.color;
+    ctx.lineWidth = Math.max(2, Math.min(4, tile * 0.2));
+    if (annotation.tool === 'fill') ctx.fillRect(x, y, width, height);
+    ctx.setLineDash(annotation.preview ? [5, 4] : []);
+    ctx.strokeRect(x + ctx.lineWidth / 2, y + ctx.lineWidth / 2, Math.max(0, width - ctx.lineWidth), Math.max(0, height - ctx.lineWidth));
+  } else if (type === 'structure') {
+    const structure = structures.find((entry) => entry.id === annotation.structureId);
+    if (!structure) { ctx.restore(); return; }
+    const x = left + annotation.x * tile, y = top + annotation.y * tile;
+    const width = structure.width * tile, height = structure.height * tile;
+    ctx.globalAlpha = annotation.preview ? 0.45 : 0.88;
+    ctx.fillStyle = `${structure.color}38`;
+    ctx.strokeStyle = structure.color;
+    ctx.lineWidth = Math.max(2, Math.min(4, tile * 0.22));
+    if (structure.kind === 'pillbox') {
+      ctx.beginPath();
+      ctx.ellipse(x + width / 2, y + height / 2, Math.max(1, width / 2 - ctx.lineWidth), Math.max(1, height / 2 - ctx.lineWidth), 0, 0, Math.PI * 2);
+      ctx.fill(); ctx.stroke();
+    } else if (structure.kind === 'tent') {
+      ctx.setLineDash([Math.max(2, tile * 0.5), Math.max(1, tile * 0.3)]);
+      ctx.fillRect(x + ctx.lineWidth, y + ctx.lineWidth, Math.max(0, width - ctx.lineWidth * 2), Math.max(0, height - ctx.lineWidth * 2));
+      ctx.strokeRect(x + ctx.lineWidth / 2, y + ctx.lineWidth / 2, Math.max(0, width - ctx.lineWidth), Math.max(0, height - ctx.lineWidth));
+      ctx.setLineDash([]);
+      ctx.beginPath(); ctx.moveTo(x + width * 0.22, y + height * 0.18); ctx.lineTo(x + width * 0.78, y + height * 0.82); ctx.moveTo(x + width * 0.78, y + height * 0.18); ctx.lineTo(x + width * 0.22, y + height * 0.82); ctx.stroke();
+    } else {
+      ctx.fillRect(x + ctx.lineWidth, y + ctx.lineWidth, Math.max(0, width - ctx.lineWidth * 2), Math.max(0, height - ctx.lineWidth * 2));
+      ctx.strokeRect(x + ctx.lineWidth / 2, y + ctx.lineWidth / 2, Math.max(0, width - ctx.lineWidth), Math.max(0, height - ctx.lineWidth));
+      ctx.setLineDash([Math.max(2, tile * 0.45), Math.max(1, tile * 0.3)]);
+      for (let row = 1; row < structure.height; row++) {
+        ctx.beginPath(); ctx.moveTo(x + ctx.lineWidth, y + row * tile); ctx.lineTo(x + width - ctx.lineWidth, y + row * tile); ctx.stroke();
+      }
+      ctx.setLineDash([]);
+    }
+    const fontSize = Math.max(10, Math.min(16, tile * 1.1));
+    ctx.font = `800 ${fontSize}px Inter, sans-serif`;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    const labelWidth = Math.max(width * 0.72, ctx.measureText(structure.symbol).width + 8);
+    const labelHeight = fontSize + 4;
+    ctx.fillStyle = '#111812e8';
+    ctx.beginPath(); ctx.roundRect(x + (width - labelWidth) / 2, y + (height - labelHeight) / 2, labelWidth, labelHeight, 4); ctx.fill();
+    ctx.fillStyle = structure.color;
+    ctx.fillText(structure.symbol, x + width / 2, y + height / 2);
+  } else if (type === 'flag') {
+    const x = left + (annotation.x + 0.5) * tile;
+    const y = top + (annotation.y + 0.5) * tile;
+    const poleHeight = Math.max(15, tile * 2.2);
+    ctx.strokeStyle = '#fff0a6'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(x, y + 3); ctx.lineTo(x, y - poleHeight); ctx.stroke();
+    ctx.fillStyle = '#ff6b6b'; ctx.beginPath(); ctx.moveTo(x + 1, y - poleHeight); ctx.lineTo(x + Math.max(9, tile * 1.4), y - poleHeight + 4); ctx.lineTo(x + 1, y - poleHeight + 9); ctx.closePath(); ctx.fill();
+    ctx.font = '700 11px Inter, sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    const labelWidth = ctx.measureText(annotation.name).width + 10;
+    ctx.fillStyle = '#111812ed'; ctx.beginPath(); ctx.roundRect(x + 5, y - poleHeight - 6, labelWidth, 18, 4); ctx.fill();
+    ctx.fillStyle = '#fff0a6'; ctx.fillText(annotation.name, x + 10, y - poleHeight + 3);
   }
+  ctx.restore();
 }
 
 function mapLayout(box) {
@@ -586,14 +744,59 @@ function coordinateAt(event) {
   return x >= 0 && y >= 0 && x < map.width && y < map.height ? { x, y } : null;
 }
 
+function selectStructure(structure) {
+  selectedStructure.value = structure;
+  drawingTool.value = 'structure';
+  drawMap();
+}
+function openCustomColorPicker() { customColorPicker.value?.click(); }
+function setCustomDrawingColor(event) {
+  customDrawingColor.value = event.target.value;
+  drawingColor.value = event.target.value;
+}
+function toggleEdgeSide(side) {
+  if (edgeSides[side] && Object.values(edgeSides).filter(Boolean).length === 1) return;
+  edgeSides[side] = !edgeSides[side];
+  drawMap();
+}
+function addEdgesAt(point) {
+  if (!planDrawings[activeDrawingKey.value]) planDrawings[activeDrawingKey.value] = [];
+  const current = planDrawings[activeDrawingKey.value];
+  for (const side of edgeSideOptions) {
+    if (!edgeSides[side.id] || current.some((annotation) => annotation.type === 'edge' && annotation.x === point.x && annotation.y === point.y && annotation.side === side.id)) continue;
+    current.push({ type: 'edge', x: point.x, y: point.y, side: side.id });
+  }
+  drawMap();
+}
+function structureBounds(point, structure) {
+  return {
+    x: Math.max(0, Math.min(point.x, selectedMap.value.width - structure.width)),
+    y: Math.max(0, Math.min(point.y, selectedMap.value.height - structure.height)),
+  };
+}
+function savePlanDrawings() {
+  try { window.localStorage.setItem(drawingStorageKey, JSON.stringify(planDrawings)); }
+  catch { Notify.create({ message: 'Could not save planning marks in this browser.', color: 'warning', position: 'bottom' }); }
+}
+function addAnnotation(annotation) {
+  if (!planDrawings[activeDrawingKey.value]) planDrawings[activeDrawingKey.value] = [];
+  planDrawings[activeDrawingKey.value].push(annotation);
+  savePlanDrawings();
+  drawMap();
+}
+
 function movePointer(event) {
   if (drag.active) {
-    if (planningMode.value) {
+    if (planningMode.value && drawingTool.value !== 'pan') {
       const point = coordinateAt(event);
       if (drawingTool.value === 'draw' && point) {
         const stroke = activeStrokes.value.at(-1);
         const last = stroke?.points.at(-1);
         if (stroke && (!last || last.x !== point.x || last.y !== point.y)) stroke.points.push(point);
+      } else if (drawingTool.value === 'edge' && point) addEdgesAt(point);
+      else if (drawingTool.value === 'fill' && point && drawDraft.value) {
+        const start = drawDraft.value.start;
+        drawDraft.value = { ...drawDraft.value, end: point, x: Math.min(start.x, point.x), y: Math.min(start.y, point.y), width: Math.abs(start.x - point.x) + 1, height: Math.abs(start.y - point.y) + 1 };
       } else if (drawingTool.value === 'erase' && point) eraseAt(point);
       drawMap();
       return;
@@ -606,7 +809,9 @@ function movePointer(event) {
     return;
   }
   const tile = coordinateAt(event);
+  cursorTile.value = tile;
   cursorPosition.value = tile ? `X ${tile.x}  /  Y ${tile.y}  /  FLOOR ${selectedLayer.value}` : '';
+  if (planningMode.value && drawingTool.value === 'structure') drawMap();
   if (tile) {
     const box = stage.value.getBoundingClientRect();
     const { tile: size, left, top } = mapLayout(box);
@@ -632,15 +837,33 @@ function inspectTile(event) {
 
 function startPan(event) {
   if (event.button !== 0) return;
-  if (planningMode.value) {
+  if (planningMode.value && drawingTool.value !== 'pan') {
     const point = coordinateAt(event);
     if (!point) return;
+    cursorTile.value = point;
+    if (drawingTool.value === 'flag') {
+      flagName.value = '';
+      flagDraft.value = point;
+      flagDialogOpen.value = true;
+      return;
+    }
+    if (drawingTool.value === 'structure') {
+      addAnnotation({ type: 'structure', ...structureBounds(point, selectedStructure.value), structureId: selectedStructure.value.id });
+      return;
+    }
+    if (drawingTool.value === 'edge') {
+      drag.active = true;
+      addEdgesAt(point);
+      stage.value?.setPointerCapture?.(event.pointerId);
+      return;
+    }
     drag.active = true;
-    drag.moved = true;
     if (drawingTool.value === 'draw') {
       if (!planDrawings[activeDrawingKey.value]) planDrawings[activeDrawingKey.value] = [];
-      planDrawings[activeDrawingKey.value].push({ color: drawingColor.value, points: [point] });
-    } else eraseAt(point);
+      planDrawings[activeDrawingKey.value].push({ type: 'stroke', color: drawingColor.value, points: [point] });
+    } else if (drawingTool.value === 'fill') {
+      drawDraft.value = { type: 'rect', tool: drawingTool.value, color: drawingColor.value, start: point, end: point, x: point.x, y: point.y, width: 1, height: 1, preview: true };
+    } else if (drawingTool.value === 'erase') eraseAt(point);
     stage.value?.setPointerCapture?.(event.pointerId);
     drawMap();
     return;
@@ -655,7 +878,16 @@ function startPan(event) {
 }
 
 function endPan() {
-  if (planningMode.value) {
+  if (planningMode.value && drawingTool.value !== 'pan') {
+    if (drawDraft.value) {
+      const { preview, start, end, ...rectangle } = drawDraft.value;
+      if (!planDrawings[activeDrawingKey.value]) planDrawings[activeDrawingKey.value] = [];
+      planDrawings[activeDrawingKey.value].push(rectangle);
+      drawDraft.value = null;
+      savePlanDrawings();
+      drawMap();
+    }
+    savePlanDrawings();
     drag.active = false;
     return;
   }
@@ -664,12 +896,28 @@ function endPan() {
 }
 function eraseAt(point) {
   const strokes = activeStrokes.value;
-  const index = strokes.findIndex((stroke) => stroke.points.some((item) => Math.hypot(item.x - point.x, item.y - point.y) <= 1.5));
-  if (index >= 0) strokes.splice(index, 1);
+  let index = -1;
+  for (let candidate = strokes.length - 1; candidate >= 0; candidate--) {
+    const item = strokes[candidate];
+    const type = item.type || 'stroke';
+    const hit = type === 'stroke'
+      ? item.points.some((sample) => Math.hypot(sample.x - point.x, sample.y - point.y) <= 1.5)
+      : type === 'flag' ? Math.hypot(item.x - point.x, item.y - point.y) <= 2
+        : type === 'edge' ? item.x === point.x && item.y === point.y
+          : point.x >= item.x && point.x < item.x + (type === 'structure' ? structures.find((entry) => entry.id === item.structureId)?.width || 1 : item.width)
+            && point.y >= item.y && point.y < item.y + (type === 'structure' ? structures.find((entry) => entry.id === item.structureId)?.height || 1 : item.height);
+    if (hit) { index = candidate; break; }
+  }
+  if (index >= 0) { strokes.splice(index, 1); drawMap(); }
 }
-function undoStroke() { activeStrokes.value.pop(); drawMap(); }
-function clearStrokes() { activeStrokes.value.splice(0); drawMap(); }
-function leaveMap() { cursorPosition.value = ''; hoverTile.value = null; }
+function undoStroke() { activeStrokes.value.pop(); savePlanDrawings(); drawMap(); }
+function clearStrokes() { activeStrokes.value.splice(0); savePlanDrawings(); drawMap(); }
+function saveFlag() {
+  if (!flagDraft.value || !flagName.value.trim()) return;
+  addAnnotation({ type: 'flag', x: flagDraft.value.x, y: flagDraft.value.y, name: flagName.value.trim() });
+  flagDialogOpen.value = false;
+}
+function leaveMap() { cursorPosition.value = ''; hoverTile.value = null; cursorTile.value = null; if (planningMode.value && drawingTool.value === 'structure') drawMap(); }
 function zoomBy(factor) { zoom.value = Math.max(0.55, Math.min(8, zoom.value * factor)); drawMap(); }
 function wheelZoom(event) { zoomBy(event.deltaY < 0 ? 1.12 : 0.9); }
 function fitMap() { zoom.value = 1; pan.x = 0; pan.y = 0; drawMap(); }
@@ -766,13 +1014,23 @@ h1 { margin:6px 0 4px; color:#f0f5f0; font-size:22px; font-weight:650; letter-sp
 .title-actions { display:flex; align-items:center; gap:4px; color:#9ba79d; }
 .fit-button { border-color:#364238; color:#c0ccc2; font-size:10px; }
 .planning-active { border-color:#89ce78; color:#c4f2b7; background:#263a29; }
-.planning-tools { display:flex; align-items:center; gap:5px; margin:7px 0 8px; }
-.planning-tool { min-height:27px; color:#c2cec4; font-size:9px; }
+.planning-tools { display:flex; flex-wrap:wrap; align-items:center; gap:7px; margin:8px 0 9px; }
+.planning-tool { min-width:68px; min-height:34px; padding:0 9px; border:1px solid #3b4b3f; border-radius:6px; color:#d4ded6; background:#202a22; font-size:10px; }
 .planning-tool :deep(.q-icon) { font-size:14px; }
-.planning-tool.q-btn--outline { border-color:#47594a; }
-.planning-colors { display:flex; align-items:center; gap:4px; margin:0 3px; }
-.planning-color { width:16px; height:16px; padding:0; border:2px solid #18211a; border-radius:50%; outline:1px solid transparent; background:var(--swatch); cursor:pointer; }
-.planning-color.selected { outline-color:#e6eee8; }
+.planning-tool.tool-selected { border-color:#c2f3b7; color:#fff; background:#397c43; box-shadow:0 0 0 2px #a4e79255; font-weight:800; }
+.planning-tool.erase-tool :deep(.q-icon) { color:#fff !important; }
+.edge-side-picker { display:flex; align-items:center; gap:4px; padding:0 4px; }
+.edge-side-label { color:#8e9d91; font-size:8px; font-weight:800; letter-spacing:.7px; }
+.planning-tool.edge-side-button { min-width:34px; min-height:32px; padding:0 4px; }
+.planning-colors { display:flex; align-items:center; gap:6px; margin:0 4px; }
+.planning-color { display:grid; width:22px; height:22px; place-items:center; padding:0; border:2px solid #172019; border-radius:50%; outline:2px solid #526255; background:var(--swatch); cursor:pointer; }
+.planning-color.selected { outline:3px solid #fff; box-shadow:0 0 0 5px #ffffff44; transform:scale(1.08); }
+.custom-color { color:#111; font-size:15px; font-weight:900; text-shadow:0 1px #fff; }
+.color-picker-input { position:absolute; width:1px; height:1px; overflow:hidden; opacity:0; pointer-events:none; }
+.structure-picker { min-width:155px; max-width:210px; }
+.structure-picker :deep(.q-btn__content) { justify-content:flex-start; white-space:normal; line-height:1.15; }
+.structure-symbol { display:grid; width:24px; height:24px; place-items:center; border:1px solid var(--structure-color); border-radius:6px; color:var(--structure-color); background:#172019; font-size:9px; font-weight:800; }
+.flag-dialog { min-width:320px; color:#e6eee8; background:#1a231d; }
 .layer-toolbar { display:flex; height:48px; align-items:center; gap:12px; padding:0 10px; border:1px solid #2b382d; border-radius:9px; background:#171e19; }
 .floor-selector { display:flex; align-items:center; gap:5px; }
 .toolbar-label { margin-right:5px; font-size:8px; }
@@ -797,6 +1055,8 @@ h1 { margin:6px 0 4px; color:#f0f5f0; font-size:22px; font-weight:650; letter-sp
 .map-stage:active { cursor:grabbing; }
 .map-stage canvas { position:absolute; inset:0; display:block; }
 .map-stage.planning-canvas,.map-stage.planning-canvas:active { cursor:crosshair; }
+.map-stage.planning-pan,.map-stage.planning-pan:active { cursor:grab; }
+.map-stage.planning-pan:active { cursor:grabbing; }
 .tile-highlight { position:absolute; z-index:2; border:1px solid #e8ffd7; background:#bbef9b35; box-shadow:0 0 0 1px #18251dcc inset, 0 0 6px #c4f29b55; pointer-events:none; }
 .north-mark { position:absolute; top:12px; right:13px; display:flex; align-items:center; flex-direction:column; color:#bacabb; font-size:9px; font-weight:700; pointer-events:none; }
 .north-mark .q-icon { color:#87c47b; font-size:18px; }
