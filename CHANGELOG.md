@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Add nine independently visible planning layers; annotations default to layer 5, draw in layer order, and keep fills beneath other marks within each layer.
 - Prevent browsers from reusing a stale homepage after a deployment by disabling storage for the root and HTML entry point.
 - Source spawn and extraction zones from map definitions and give them separate toggles under Named Locations.
 - Style planning dropdown menus with the site's dark palette and readable light text.

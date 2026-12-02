@@ -120,6 +120,17 @@
             <q-btn dense flat no-caps icon="delete_outline" label="Clear" class="planning-tool" :disable="!activeStrokes.length" @click="clearStrokes" />
           </div>
 
+          <div v-if="planningMode" class="planning-layer-row" aria-label="Plan drawing layers">
+            <span class="plan-layer-heading">PLAN LAYERS</span>
+            <div class="plan-layer-list" role="group" aria-label="Select a plan drawing layer">
+              <div v-for="planLayer in planDrawingLayers" :key="planLayer" class="plan-layer-control" :class="{ hidden: !isPlanLayerVisible(planLayer) }">
+                <button type="button" class="plan-layer-select" :class="{ selected: selectedPlanDrawingLayer === planLayer }" :aria-pressed="selectedPlanDrawingLayer === planLayer" :title="`Select and show only plan layer ${planLayer}`" @click="selectAndSoloPlanLayer(planLayer)">{{ planLayer }}</button>
+                <button type="button" class="plan-layer-visibility" :class="{ hidden: !isPlanLayerVisible(planLayer) }" :aria-label="`${isPlanLayerVisible(planLayer) ? 'Hide' : 'Show'} plan layer ${planLayer}`" :aria-pressed="isPlanLayerVisible(planLayer)" :title="`${isPlanLayerVisible(planLayer) ? 'Hide' : 'Show'} plan layer ${planLayer}`" @click="togglePlanLayerVisibility(planLayer)"><q-icon :name="isPlanLayerVisible(planLayer) ? 'visibility' : 'visibility_off'" /></button>
+              </div>
+            </div>
+            <q-btn dense no-caps class="planning-tool plan-layer-others" :label="allOtherPlanLayersVisible ? 'Hide other layers' : 'Show other layers'" :title="`Toggle visibility of every plan layer except layer ${selectedPlanDrawingLayer}`" @click="toggleOtherPlanLayers" />
+          </div>
+
           <section class="layer-toolbar" aria-label="Map layer controls">
             <div class="floor-selector">
               <span class="toolbar-label">FLOOR</span>
@@ -387,6 +398,9 @@ const edgeStartPosition = ref(null);
 const edgeLastPosition = ref(null);
 const edgePreview = ref(null);
 const drawingStorageKey = 'gruntz-mapper-planning-drawings';
+const planLayerSettingsStorageKey = 'gruntz-mapper-plan-layer-settings';
+const planDrawingLayers = Array.from({ length: 9 }, (_, index) => index + 1);
+const defaultPlanLayerVisibility = Object.fromEntries(planDrawingLayers.map((layer) => [layer, true]));
 const planLibraryStorageKey = 'gruntz-mapper-plan-library';
 const planLibraryOpen = ref(false);
 const planNameDialogOpen = ref(false);
@@ -466,8 +480,19 @@ function readPlanNames() {
     return saved && typeof saved === 'object' && !Array.isArray(saved) ? saved : {};
   } catch { return {}; }
 }
+function readPlanLayerSettings() {
+  try {
+    const saved = JSON.parse(window.localStorage.getItem(planLayerSettingsStorageKey) || '{}');
+    if (!saved || typeof saved !== 'object' || Array.isArray(saved)) return {};
+    return Object.fromEntries(Object.entries(saved).map(([mapId, value]) => [mapId, {
+      selected: Number.isInteger(value?.selected) && value.selected >= 1 && value.selected <= 9 ? value.selected : 5,
+      visible: Object.fromEntries(planDrawingLayers.map((layer) => [layer, typeof value?.visible?.[layer] === 'boolean' ? value.visible[layer] : true])),
+    }]));
+  } catch { return {}; }
+}
 const planDrawings = reactive(readPlanDrawings());
 const planNames = reactive(readPlanNames());
+const planLayerSettings = reactive(readPlanLayerSettings());
 const stage = ref(null);
 const canvas = ref(null);
 const cursorPosition = ref('');
@@ -499,9 +524,19 @@ const defaultOpenLayer = 2;
 const layerOptions = computed(() => Array.from({ length: selectedMap.value?.layers || 4 }, (_, index) => index + 1));
 const selectedLayerIndex = computed(() => selectedLayer.value - 1);
 const activeDrawingKey = computed(() => selectedMap.value ? `${selectedMap.value.id}:${selectedLayer.value}` : '');
-const activeStrokes = computed(() => planDrawings[activeDrawingKey.value] || []);
-const canUndoPlanning = computed(() => Boolean(planningUndoHistory[activeDrawingKey.value]?.length || activeStrokes.value.length));
-const canRedoPlanning = computed(() => Boolean(planningRedoHistory[activeDrawingKey.value]?.length));
+const selectedPlanDrawingLayer = computed({
+  get: () => selectedMap.value ? getPlanLayerSettings(selectedMap.value.id).selected : 5,
+  set: (layer) => {
+    if (!selectedMap.value) return;
+    getPlanLayerSettings(selectedMap.value.id).selected = layer;
+    savePlanLayerSettings();
+  },
+});
+const activePlanningHistoryKey = computed(() => activeDrawingKey.value ? `${activeDrawingKey.value}:${selectedPlanDrawingLayer.value}` : '');
+const activeStrokes = computed(() => annotationsForPlanLayer(selectedPlanDrawingLayer.value));
+const allOtherPlanLayersVisible = computed(() => planDrawingLayers.filter((layer) => layer !== selectedPlanDrawingLayer.value).every((layer) => isPlanLayerVisible(layer)));
+const canUndoPlanning = computed(() => Boolean(planningUndoHistory[activePlanningHistoryKey.value]?.length || activeStrokes.value.length));
+const canRedoPlanning = computed(() => Boolean(planningRedoHistory[activePlanningHistoryKey.value]?.length));
 const activePlanName = computed(() => selectedMap.value ? planNames[selectedMap.value.id] || `${selectedMap.value.name} plan` : '');
 const hasCurrentMapPlan = computed(() => {
   if (!selectedMap.value) return false;
@@ -869,14 +904,19 @@ function drawMap() {
     }
   }
 
-  const annotations = activeStrokes.value;
-  const fillDraft = drawDraft.value?.type === 'rect' && drawDraft.value.tool === 'fill' ? drawDraft.value : null;
-  for (const region of getActiveFillRegions(map, fillDraft)) drawPlanningAnnotation(ctx, region, left, top, tile);
-  for (const annotation of annotations) {
-    if (isFillAnnotation(annotation)) continue;
-    drawPlanningAnnotation(ctx, annotation, left, top, tile);
+  for (const planLayer of planDrawingLayers) {
+    if (!isPlanLayerVisible(planLayer)) continue;
+    const annotations = annotationsForPlanLayer(planLayer);
+    const fillDraft = planLayer === selectedPlanDrawingLayer.value && drawDraft.value?.type === 'rect' && drawDraft.value.tool === 'fill'
+      ? drawDraft.value
+      : null;
+    for (const region of getPlanLayerFillRegions(map, planLayer, fillDraft)) drawPlanningAnnotation(ctx, region, left, top, tile);
+    for (const annotation of annotations) {
+      if (isFillAnnotation(annotation)) continue;
+      drawPlanningAnnotation(ctx, annotation, left, top, tile);
+    }
   }
-  if (drawDraft.value && !fillDraft) drawPlanningAnnotation(ctx, drawDraft.value, left, top, tile);
+  if (drawDraft.value && !(drawDraft.value.type === 'rect' && drawDraft.value.tool === 'fill')) drawPlanningAnnotation(ctx, drawDraft.value, left, top, tile);
   if (planningMode.value && drawingTool.value === 'edge' && edgePreview.value) {
     drawPlanningAnnotation(ctx, { type: 'edge', ...edgePreview.value, color: drawingColor.value, preview: true }, left, top, tile);
   }
@@ -933,6 +973,12 @@ function rectanglesTouch(a, b) {
     && a.y <= b.y + b.height && b.y <= a.y + a.height;
 }
 
+function planLayerOf(annotation) {
+  return Number.isInteger(annotation?.planLayer) && annotation.planLayer >= 1 && annotation.planLayer <= 9
+    ? annotation.planLayer
+    : 5;
+}
+
 function buildFillBoundary(rectangles) {
   const edges = new Map();
   const addEdge = (x1, y1, x2, y2) => edges.set(`${x1},${y1},${x2},${y2}`, [x1, y1, x2, y2]);
@@ -953,15 +999,17 @@ function buildFillBoundary(rectangles) {
 
 function mergeFillAnnotations(annotations, mapWidth) {
   const others = annotations.filter((annotation) => !isFillAnnotation(annotation));
-  const fillsByColor = new Map();
+  const fillsByLayerAndColor = new Map();
   for (const annotation of annotations) {
     if (!isFillAnnotation(annotation)) continue;
     const rectangles = fillRectangles(annotation);
-    if (!fillsByColor.has(annotation.color)) fillsByColor.set(annotation.color, []);
-    fillsByColor.get(annotation.color).push(...rectangles.map((rect) => ({ ...rect, preview: annotation.preview })));
+    const planLayer = planLayerOf(annotation);
+    const key = `${planLayer}:${annotation.color}`;
+    if (!fillsByLayerAndColor.has(key)) fillsByLayerAndColor.set(key, { planLayer, color: annotation.color, rectangles: [] });
+    fillsByLayerAndColor.get(key).rectangles.push(...rectangles.map((rect) => ({ ...rect, preview: annotation.preview })));
   }
   const regions = [];
-  for (const [color, rectangles] of fillsByColor) {
+  for (const { planLayer, color, rectangles } of fillsByLayerAndColor.values()) {
     const components = [];
     for (const candidate of rectangles) {
       const component = [candidate];
@@ -982,6 +1030,7 @@ function mergeFillAnnotations(annotations, mapWidth) {
         type: 'fill-region',
         tool: 'fill',
         color,
+        planLayer,
         rectangles: mergedRectangles,
         edges: buildFillBoundary(mergedRectangles),
       });
@@ -990,14 +1039,14 @@ function mergeFillAnnotations(annotations, mapWidth) {
   return [...others, ...regions];
 }
 
-function getActiveFillRegions(map, fillDraft) {
-  const annotations = activeStrokes.value;
+function getPlanLayerFillRegions(map, planLayer, fillDraft) {
+  const annotations = annotationsForPlanLayer(planLayer);
   if (annotations.some((annotation) => (annotation.type === 'rect' && annotation.tool === 'fill')
     || (annotation.type === 'fill-region' && !Array.isArray(annotation.edges)))) {
     const normalized = mergeFillAnnotations(annotations, map.width);
-    annotations.splice(0, annotations.length, ...normalized);
+    replacePlanLayerAnnotations(planLayer, normalized);
   }
-  const committed = annotations.filter((annotation) => annotation.type === 'fill-region');
+  const committed = annotationsForPlanLayer(planLayer).filter((annotation) => annotation.type === 'fill-region');
   if (!fillDraft) return committed;
   return mergeFillAnnotations([...committed, fillDraft], map.width).filter((annotation) => annotation.type === 'fill-region');
 }
@@ -1298,12 +1347,12 @@ function addEdgeAt(edge) {
   if (!edge) return;
   if (!planDrawings[activeDrawingKey.value]) planDrawings[activeDrawingKey.value] = [];
   const current = planDrawings[activeDrawingKey.value];
-  if (current.some((annotation) => annotation.type === 'edge' && annotation.x === edge.x && annotation.y === edge.y && annotation.side === edge.side)) return;
+  if (current.some((annotation) => planLayerOf(annotation) === selectedPlanDrawingLayer.value && annotation.type === 'edge' && annotation.x === edge.x && annotation.y === edge.y && annotation.side === edge.side)) return;
   if (!drag.historyRecorded) {
     recordPlanningUndo();
     drag.historyRecorded = true;
   }
-  current.push({ type: 'edge', x: edge.x, y: edge.y, side: edge.side, color: drawingColor.value });
+  current.push({ type: 'edge', x: edge.x, y: edge.y, side: edge.side, color: drawingColor.value, planLayer: selectedPlanDrawingLayer.value });
   drawMap();
 }
 function structureBounds(point, structure) {
@@ -1315,6 +1364,52 @@ function structureBounds(point, structure) {
 function savePlanDrawings() {
   try { window.localStorage.setItem(drawingStorageKey, JSON.stringify(planDrawings)); }
   catch { Notify.create({ message: 'Could not save planning marks in this browser.', color: 'warning', position: 'bottom' }); }
+}
+function getPlanLayerSettings(mapId) {
+  if (!planLayerSettings[mapId]) planLayerSettings[mapId] = { selected: 5, visible: { ...defaultPlanLayerVisibility } };
+  return planLayerSettings[mapId];
+}
+function savePlanLayerSettings() {
+  try { window.localStorage.setItem(planLayerSettingsStorageKey, JSON.stringify(planLayerSettings)); }
+  catch { Notify.create({ message: 'Could not save plan-layer visibility in this browser.', color: 'warning', position: 'bottom' }); }
+}
+function isPlanLayerVisible(layer) {
+  if (!selectedMap.value) return true;
+  return getPlanLayerSettings(selectedMap.value.id).visible[layer] !== false;
+}
+function togglePlanLayerVisibility(layer) {
+  if (!selectedMap.value) return;
+  const settings = getPlanLayerSettings(selectedMap.value.id);
+  settings.visible[layer] = !isPlanLayerVisible(layer);
+  savePlanLayerSettings();
+  drawMap();
+}
+function selectAndSoloPlanLayer(layer) {
+  if (!selectedMap.value) return;
+  const settings = getPlanLayerSettings(selectedMap.value.id);
+  settings.selected = layer;
+  settings.visible = Object.fromEntries(planDrawingLayers.map((candidate) => [candidate, candidate === layer]));
+  savePlanLayerSettings();
+  drawMap();
+}
+function toggleOtherPlanLayers() {
+  if (!selectedMap.value) return;
+  const settings = getPlanLayerSettings(selectedMap.value.id);
+  const showOthers = !allOtherPlanLayersVisible.value;
+  for (const layer of planDrawingLayers) {
+    if (layer !== selectedPlanDrawingLayer.value) settings.visible[layer] = showOthers;
+  }
+  savePlanLayerSettings();
+  drawMap();
+}
+function annotationsForPlanLayer(layer) {
+  return (planDrawings[activeDrawingKey.value] || []).filter((annotation) => planLayerOf(annotation) === layer);
+}
+function replacePlanLayerAnnotations(layer, annotations) {
+  const key = activeDrawingKey.value;
+  if (!planDrawings[key]) planDrawings[key] = [];
+  const otherLayers = planDrawings[key].filter((annotation) => planLayerOf(annotation) !== layer);
+  planDrawings[key].splice(0, planDrawings[key].length, ...otherLayers, ...annotations.map((annotation) => ({ ...annotation, planLayer: layer })));
 }
 function savePlanFolders() {
   try { window.localStorage.setItem(planLibraryStorageKey, JSON.stringify(planFolders.value)); }
@@ -1329,14 +1424,16 @@ function makePlanDocument(name = activePlanName.value) {
   const floors = {};
   for (let floor = 1; floor <= map.layers; floor++) {
     const annotations = planDrawings[`${map.id}:${floor}`];
-    if (annotations?.length) floors[String(floor)] = JSON.parse(JSON.stringify(annotations));
+    if (annotations?.length) floors[String(floor)] = JSON.parse(JSON.stringify(annotations.map((annotation) => ({ ...annotation, planLayer: planLayerOf(annotation) }))));
   }
+  const layerSettings = getPlanLayerSettings(map.id);
   return {
     format: 'gruntz-mapper-plan',
     version: 1,
     name,
     mapId: map.id,
     mapName: map.name,
+    planLayers: { selected: layerSettings.selected, visible: { ...layerSettings.visible } },
     savedAt: new Date().toISOString(),
     floors,
   };
@@ -1560,7 +1657,7 @@ function validatePlanAnnotations(annotations, map) {
     }
     throw new Error('This JSON contains an unsupported planning annotation.');
   });
-  return mergeFillAnnotations(validated, map.width);
+  return mergeFillAnnotations(validated.map((annotation, index) => ({ ...annotation, planLayer: planLayerOf(annotations[index]) })), map.width);
 }
 function validatePlanDocument(value) {
   if (!value || value.format !== 'gruntz-mapper-plan' || value.version !== 1 || typeof value.mapId !== 'string') throw new Error('This is not a supported Gruntz Mapper plan JSON.');
@@ -1573,14 +1670,24 @@ function validatePlanDocument(value) {
     if (!Number.isInteger(floor) || floor < 1 || floor > map.layers) throw new Error(`The plan has an invalid floor: ${floorKey}.`);
     floors[String(floor)] = validatePlanAnnotations(annotations, map);
   }
-  return { format: 'gruntz-mapper-plan', version: 1, name: typeof value.name === 'string' ? value.name.slice(0, 120) : `${map.name} plan`, mapId: map.id, floors };
+  const selected = Number.isInteger(value.planLayers?.selected) && value.planLayers.selected >= 1 && value.planLayers.selected <= 9 ? value.planLayers.selected : 5;
+  const visible = Object.fromEntries(planDrawingLayers.map((layer) => [layer, typeof value.planLayers?.visible?.[layer] === 'boolean' ? value.planLayers.visible[layer] : true]));
+  return {
+    format: 'gruntz-mapper-plan',
+    version: 1,
+    name: typeof value.name === 'string' ? value.name.slice(0, 120) : `${map.name} plan`,
+    mapId: map.id,
+    planLayers: { selected, visible },
+    floors,
+  };
 }
 function persistPlanDocument(document) {
   for (const key of Object.keys(planDrawings)) {
     if (!key.startsWith(`${document.mapId}:`)) continue;
     delete planDrawings[key];
-    delete planningUndoHistory[key];
-    delete planningRedoHistory[key];
+  }
+  for (const history of [planningUndoHistory, planningRedoHistory]) {
+    for (const key of Object.keys(history)) if (key.startsWith(`${document.mapId}:`)) delete history[key];
   }
   for (const [floor, annotations] of Object.entries(document.floors)) planDrawings[`${document.mapId}:${floor}`] = annotations;
   savePlanDrawings();
@@ -1591,6 +1698,8 @@ async function loadPlanDocument(value) {
   if (selectedMap.value?.id !== map.id) await selectMap(map);
   if (!mapData.value) throw new Error(loadError.value || 'Could not load the plan’s map.');
   persistPlanDocument(document);
+  planLayerSettings[map.id] = { selected: document.planLayers.selected, visible: { ...document.planLayers.visible } };
+  savePlanLayerSettings();
   planNames[map.id] = document.name;
   savePlanNames();
   newPlanName.value = document.name;
@@ -1646,7 +1755,7 @@ async function importFolderFile(event) {
 function addAnnotation(annotation) {
   if (!planDrawings[activeDrawingKey.value]) planDrawings[activeDrawingKey.value] = [];
   recordPlanningUndo();
-  planDrawings[activeDrawingKey.value].push(annotation);
+  planDrawings[activeDrawingKey.value].push({ ...annotation, planLayer: selectedPlanDrawingLayer.value });
   savePlanDrawings();
   drawMap();
 }
@@ -1656,7 +1765,7 @@ function cloneAnnotations(annotations) {
 }
 
 function recordPlanningUndo() {
-  const key = activeDrawingKey.value;
+  const key = activePlanningHistoryKey.value;
   if (!key) return;
   if (!planningUndoHistory[key]) planningUndoHistory[key] = [];
   planningUndoHistory[key].push(cloneAnnotations(activeStrokes.value));
@@ -1665,9 +1774,7 @@ function recordPlanningUndo() {
 }
 
 function replaceActiveAnnotations(annotations) {
-  const key = activeDrawingKey.value;
-  if (!planDrawings[key]) planDrawings[key] = [];
-  planDrawings[key].splice(0, planDrawings[key].length, ...annotations);
+  replacePlanLayerAnnotations(selectedPlanDrawingLayer.value, annotations);
 }
 
 function movePointer(event) {
@@ -1775,9 +1882,9 @@ function startPan(event) {
     if (drawingTool.value === 'draw') {
       if (!planDrawings[activeDrawingKey.value]) planDrawings[activeDrawingKey.value] = [];
       recordPlanningUndo();
-      planDrawings[activeDrawingKey.value].push({ type: 'stroke', color: drawingColor.value, points: [point] });
+      planDrawings[activeDrawingKey.value].push({ type: 'stroke', color: drawingColor.value, points: [point], planLayer: selectedPlanDrawingLayer.value });
     } else if (drawingTool.value === 'fill') {
-      drawDraft.value = { type: 'rect', tool: drawingTool.value, color: drawingColor.value, start: point, end: point, x: point.x, y: point.y, width: 1, height: 1, preview: true };
+      drawDraft.value = { type: 'rect', tool: drawingTool.value, color: drawingColor.value, planLayer: selectedPlanDrawingLayer.value, start: point, end: point, x: point.x, y: point.y, width: 1, height: 1, preview: true };
     } else if (drawingTool.value === 'erase') {
       drag.historyRecorded = false;
       eraseAt(point);
@@ -1855,14 +1962,15 @@ function eraseAt(point) {
     if (isFillAnnotation(erased)) {
       const remaining = strokes.filter((_, candidate) => candidate !== index);
       const pieces = fillRectangles(erased).flatMap((rectangle) => subtractFillTile(rectangle, point));
-      remaining.push(...pieces.map((rectangle) => ({ type: 'rect', tool: 'fill', color: erased.color, ...rectangle })));
+      remaining.push(...pieces.map((rectangle) => ({ type: 'rect', tool: 'fill', color: erased.color, planLayer: planLayerOf(erased), ...rectangle })));
       strokes.splice(0, strokes.length, ...mergeFillAnnotations(remaining, selectedMap.value.width));
     } else strokes.splice(index, 1);
+    replaceActiveAnnotations(strokes);
     drawMap();
   }
 }
 function undoStroke() {
-  const key = activeDrawingKey.value;
+  const key = activePlanningHistoryKey.value;
   if (!key || (!activeStrokes.value.length && !planningUndoHistory[key]?.length)) return;
   const current = cloneAnnotations(activeStrokes.value);
   const previous = planningUndoHistory[key]?.pop() || current.slice(0, -1);
@@ -1873,7 +1981,7 @@ function undoStroke() {
   drawMap();
 }
 function redoStroke() {
-  const key = activeDrawingKey.value;
+  const key = activePlanningHistoryKey.value;
   const next = planningRedoHistory[key]?.pop();
   if (!key || !next) return;
   if (!planningUndoHistory[key]) planningUndoHistory[key] = [];
@@ -1885,7 +1993,7 @@ function redoStroke() {
 function clearStrokes() {
   if (!activeStrokes.value.length) return;
   recordPlanningUndo();
-  activeStrokes.value.splice(0);
+  replaceActiveAnnotations([]);
   savePlanDrawings();
   drawMap();
 }
@@ -2112,6 +2220,18 @@ h1 { margin:6px 0 4px; color:#f0f5f0; font-size:22px; font-weight:650; letter-sp
 .planning-tool :deep(.q-icon) { font-size:14px; }
 .planning-tool.tool-selected { border-color:#c2f3b7; color:#fff; background:#397c43; box-shadow:0 0 0 2px #a4e79255; font-weight:800; }
 .planning-tool.erase-tool :deep(.q-icon) { color:#fff !important; }
+.planning-layer-row { display:flex; min-width:0; flex:0 0 auto; flex-wrap:wrap; align-items:center; gap:7px; margin:0 0 9px; padding:5px 8px; border:1px solid #2b382d; border-radius:8px; background:#171e19; }
+.plan-layer-heading { flex:0 0 auto; color:#829284; font-size:9px; font-weight:800; letter-spacing:.65px; }
+.plan-layer-list { display:flex; flex:0 1 auto; flex-wrap:wrap; gap:4px; }
+.plan-layer-control { display:flex; overflow:hidden; height:30px; border:1px solid #3b4b3f; border-radius:6px; background:#202a22; }
+.plan-layer-select,.plan-layer-visibility { display:grid; height:28px; place-items:center; padding:0; border:0; color:#c5d1c7; background:transparent; cursor:pointer; }
+.plan-layer-select { width:29px; font-size:11px; font-weight:700; }
+.plan-layer-visibility { width:23px; border-left:1px solid #344239; color:#a2b5a4; }
+.plan-layer-select:hover,.plan-layer-visibility:hover { background:#304034; color:#fff; }
+.plan-layer-select.selected { color:#fff; background:#397c43; box-shadow:inset 0 0 0 1px #c2f3b7; }
+.plan-layer-control.hidden { border-color:#303832; background:#191f1b; }
+.plan-layer-visibility.hidden { color:#606d62; }
+.plan-layer-others { min-width:112px; margin-left:auto; }
 .planning-colors { display:flex; flex:0 0 auto; align-items:center; gap:6px; margin:0 4px; }
 .planning-color { display:grid; width:22px; height:22px; place-items:center; padding:0; border:2px solid #172019; border-radius:50%; outline:2px solid #526255; background:var(--swatch); cursor:pointer; }
 .planning-color.selected { outline:3px solid #fff; box-shadow:0 0 0 5px #ffffff44; transform:scale(1.08); }
@@ -2253,6 +2373,9 @@ h1 { margin:6px 0 4px; color:#f0f5f0; font-size:22px; font-weight:650; letter-sp
   .map-card { min-height:55vh; }
   .inspector { width:100%; flex-basis:auto; }
   .layer-toolbar { gap:6px; padding:0 6px; }
+  .planning-layer-row { flex-wrap:nowrap; overflow-x:auto; }
+  .plan-layer-list { flex:0 0 auto; flex-wrap:nowrap; }
+  .plan-layer-others { flex:0 0 auto; margin-left:0; }
   .toolbar-label { display:none; }
   .map-search { min-width:100px; }
   .search-button { padding:0 9px; }
