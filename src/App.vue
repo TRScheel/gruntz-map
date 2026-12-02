@@ -43,7 +43,7 @@
               <p v-if="selectedMap" class="subtitle">
                 {{ selectedMap.width }} × {{ selectedMap.height }} tiles
                 <span class="sub-dot">·</span> {{ selectedMap.itemCount.toLocaleString() }} placed records
-                <span class="sub-dot">·</span> default floor {{ selectedMap.defaultLayer }}
+                <span class="sub-dot">·</span> opens on floor {{ layerToOpen(selectedMap) }}
               </p>
             </div>
             <div class="title-actions">
@@ -209,6 +209,11 @@ let resizeObserver;
 const categories = ['structures', 'vegetation', 'details', 'items', 'cash'];
 const categoryColors = { structures: '#799986', vegetation: '#164d30', details: '#687d70', items: '#cfb56c', cash: '#ffca66' };
 const tileRasterScale = 4;
+const defaultOpenLayer = 2;
+
+function layerToOpen(map) {
+  return Math.min(defaultOpenLayer, map?.layers || defaultOpenLayer);
+}
 
 const layerOptions = computed(() => Array.from({ length: selectedMap.value?.layers || 4 }, (_, index) => index + 1));
 const selectedLayerIndex = computed(() => selectedLayer.value - 1);
@@ -266,7 +271,7 @@ async function selectMap(map) {
   atlasPages.value = new Map();
   rasterLayers.value = null;
   matchingPlacements.value = [];
-  selectedLayer.value = map.defaultLayer ?? 1;
+  selectedLayer.value = layerToOpen(map);
   query.value = '';
   appliedQuery.value = '';
   queryKind.value = '';

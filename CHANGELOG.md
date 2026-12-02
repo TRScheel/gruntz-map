@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Open each map on floor 2 by default.
 - Start with terrain, structures, and named locations visible; remember overlay choices in browser storage.
 - Remove the separate water placement overlay toggle and legend.
 - Show named locations on the correct one-based game floor by converting their zero-based spawn layers.
