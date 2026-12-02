@@ -44,9 +44,11 @@
                 <q-btn v-if="hasCurrentMapPlan" flat round dense size="sm" icon="edit" aria-label="Edit plan name" class="plan-title-edit" @click="openPlanNameEditor" />
               </h1>
               <p v-if="selectedMap" class="subtitle">
-                <template v-if="hasCurrentMapPlan">{{ selectedMap.name }} <span class="sub-dot">·</span></template>
-                {{ selectedMap.width }} × {{ selectedMap.height }} tiles
-                <span class="sub-dot">·</span> {{ selectedMap.itemCount.toLocaleString() }} placed records
+                <template v-if="hasCurrentMapPlan">{{ selectedMap.name }}</template>
+                <template v-else>
+                  {{ selectedMap.width }} × {{ selectedMap.height }} tiles
+                  <span class="sub-dot">·</span> {{ selectedMap.itemCount.toLocaleString() }} placed records
+                </template>
               </p>
             </div>
             <div class="title-actions">
@@ -429,6 +431,7 @@ const activeStrokes = computed(() => planDrawings[activeDrawingKey.value] || [])
 const activePlanName = computed(() => selectedMap.value ? planNames[selectedMap.value.id] || `${selectedMap.value.name} plan` : '');
 const hasCurrentMapPlan = computed(() => {
   if (!selectedMap.value) return false;
+  if (planNames[selectedMap.value.id]) return true;
   const prefix = `${selectedMap.value.id}:`;
   return Object.entries(planDrawings).some(([key, annotations]) => key.startsWith(prefix) && annotations?.length);
 });
