@@ -19,15 +19,16 @@ Gruntz Mapper is a tool for viewing Ahwoo Gruntz maps outside the game. It shoul
 
 - Prefer the game's data as the source of truth for map dimensions, terrain, placements, and named locations.
 - Keep the map readable and responsive when exploring large maps or multiple floors.
-- Make it clear when a view is an interpretation of native data. For example, terrain currently uses readable colors and does not reproduce the original atlas tile artwork.
+- Use native terrain and sprite atlas data, rendering each selected floor independently.
+- Use the in-game images in `docs/maps/` only to compare rendering accuracy.
 - Keep local setup straightforward, with `AHWOO_GAME_DIR` available for installations outside the default path.
 
 ## Current Scope
 
-The viewer currently supports four maps, floor selection including an all-floors view, terrain and placement layers, search for cash and items, named locations, coordinate inspection, and PNG export. Drawing and planning directly on the map are project goals that are not yet implemented. These notes distinguish the current product baseline from intended future capabilities.
+The viewer currently supports four maps, floor selection, terrain and placement layers, search for cash and items, named locations, coordinate inspection, and PNG export. Drawing and planning directly on the map are project goals that are not yet implemented. These notes distinguish the current product baseline from intended future capabilities.
 
 ## Outside the Current Scope
 
 - Replacing or modifying the game installation or its assets.
-- Reproducing the original atlas artwork; the current renderer uses terrain colors.
+- Drawing and saving map annotations for planning.
 - Treating the local development API as a public hosted service.

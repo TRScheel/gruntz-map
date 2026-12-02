@@ -1,12 +1,17 @@
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
+import { deflateSync, zstdDecompressSync } from 'node:zlib';
 
 export const gameRoot = process.env.AHWOO_GAME_DIR || path.join(os.homedir(), 'Games/Ahwoo/Gruntz');
 const mapRoot = path.join(gameRoot, 'Content/Core/Maps');
 const defsRoot = path.join(gameRoot, 'Content/Core/Defs');
+const atlasRoot = path.join(gameRoot, 'Content/Core/Atlas');
 const mapIds = ['BR135', 'LV376', 'LV759', 'LV976'];
 const mapCache = new Map();
+let atlasStatesPromise;
+const atlasPngCache = new Map();
+const atlasScale = 2;
 
 const attribute = (tag, name) => tag.match(new RegExp(`\\b${name}="([^"]*)"`))?.[1] ?? '';
 
@@ -15,6 +20,120 @@ function xmlElements(xml, section, itemTag) {
   if (!body) return [];
   return [...body.matchAll(new RegExp(`<${itemTag}\\b[^>]*\\/?\\s*>`, 'g'))]
     .map(([tag]) => Object.fromEntries([...tag.matchAll(/([\w]+)="([^"]*)"/g)].map(([, key, value]) => [key, value])));
+}
+
+function parseAttributes(tag) {
+  return Object.fromEntries([...tag.matchAll(/([\w]+)="([^"]*)"/g)].map(([, key, value]) => [key, value]));
+}
+
+async function getAtlasStates() {
+  if (!atlasStatesPromise) {
+    atlasStatesPromise = readFile(path.join(atlasRoot, 'atlas.xml'), 'utf8').then((xml) => {
+      const states = new Map();
+      for (const [, attributes, body] of xml.matchAll(/<State\b([^>]*)>([\s\S]*?)<\/State>/g)) {
+        const state = parseAttributes(attributes);
+        const frames = [...body.matchAll(/<F\b([^>]*)\/>/g)].map(([, frame]) => {
+          const values = parseAttributes(frame);
+          return Object.fromEntries(Object.entries(values).map(([key, value]) => [key.toLowerCase(), Number(value)]));
+        });
+        if (state.Key && frames.length) states.set(state.Key, {
+          frameWidth: Number(state.FrameW || 32),
+          frameHeight: Number(state.FrameH || 32),
+          frameCount: Number(state.Frames || 1),
+          directions: Number(state.Dirs || 1),
+          frames,
+        });
+      }
+      return states;
+    });
+  }
+  return atlasStatesPromise;
+}
+
+async function attachSprite(entry) {
+  if (!entry.icon || !entry.state) return { ...entry, sprite: null };
+  const state = (await getAtlasStates()).get(`${entry.icon}:${entry.state}`);
+  if (!state) return { ...entry, sprite: null };
+  const direction = ((Number(entry.dir) || 0) % 8 + 8) % 8;
+  const directionIndex = state.directions === 1 ? 0 : Math.round(direction * state.directions / 8) % state.directions;
+  const frame = state.frames[directionIndex * state.frameCount];
+  if (!frame) return { ...entry, sprite: null };
+  return {
+    ...entry,
+    sprite: {
+      page: frame.page,
+      x: frame.x, y: frame.y, width: frame.w, height: frame.h,
+      offsetX: frame.ox || 0, offsetY: frame.oy || 0,
+      frameWidth: state.frameWidth, frameHeight: state.frameHeight,
+    },
+  };
+}
+
+const crcTable = Uint32Array.from({ length: 256 }, (_, value) => {
+  let crc = value;
+  for (let bit = 0; bit < 8; bit++) crc = crc & 1 ? 0xedb88320 ^ (crc >>> 1) : crc >>> 1;
+  return crc >>> 0;
+});
+
+function pngChunk(type, data) {
+  const name = Buffer.from(type);
+  const length = Buffer.alloc(4);
+  length.writeUInt32BE(data.length);
+  const crcInput = Buffer.concat([name, data]);
+  let crc = 0xffffffff;
+  for (const byte of crcInput) crc = crcTable[(crc ^ byte) & 0xff] ^ (crc >>> 8);
+  const checksum = Buffer.alloc(4);
+  checksum.writeUInt32BE((crc ^ 0xffffffff) >>> 0);
+  return Buffer.concat([length, name, data, checksum]);
+}
+
+function encodePng(pixels, width, height) {
+  const rowBytes = width * 4;
+  const scanlines = Buffer.alloc((rowBytes + 1) * height);
+  for (let row = 0; row < height; row++) pixels.copy(scanlines, row * (rowBytes + 1) + 1, row * rowBytes, (row + 1) * rowBytes);
+  const header = Buffer.alloc(13);
+  header.writeUInt32BE(width, 0); header.writeUInt32BE(height, 4);
+  header[8] = 8; header[9] = 6;
+  return Buffer.concat([
+    Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
+    pngChunk('IHDR', header),
+    pngChunk('IDAT', deflateSync(scanlines)),
+    pngChunk('IEND', Buffer.alloc(0)),
+  ]);
+}
+
+export async function getAtlasPagePng(page) {
+  if (!Number.isInteger(page) || page < 0 || page > 4) throw new Error(`Unknown atlas page: ${page}`);
+  if (!atlasPngCache.has(page)) {
+    atlasPngCache.set(page, (async () => {
+      const bytes = await readFile(path.join(atlasRoot, `page${page}.ktx2`));
+      const width = bytes.readUInt32LE(20), height = bytes.readUInt32LE(24);
+      const compression = bytes.readUInt32LE(44);
+      if (bytes.readUInt32LE(12) !== 37 || compression !== 2) throw new Error(`Unsupported atlas texture format on page ${page}`);
+      const offset = Number(bytes.readBigUInt64LE(80)), length = Number(bytes.readBigUInt64LE(88));
+      const source = zstdDecompressSync(bytes.subarray(offset, offset + length));
+      const scaledWidth = width / atlasScale, scaledHeight = height / atlasScale;
+      const scaled = Buffer.alloc(scaledWidth * scaledHeight * 4);
+      for (let y = 0; y < scaledHeight; y++) for (let x = 0; x < scaledWidth; x++) {
+        let alpha = 0, red = 0, green = 0, blue = 0;
+        for (let dy = 0; dy < atlasScale; dy++) for (let dx = 0; dx < atlasScale; dx++) {
+          const from = ((y * atlasScale + dy) * width + x * atlasScale + dx) * 4;
+          const a = source[from + 3] / 255;
+          alpha += source[from + 3];
+          red += source[from] * a; green += source[from + 1] * a; blue += source[from + 2] * a;
+        }
+        const to = (y * scaledWidth + x) * 4;
+        scaled[to + 3] = Math.round(alpha / (atlasScale * atlasScale));
+        if (alpha) {
+          scaled[to] = Math.round(red * 255 / alpha);
+          scaled[to + 1] = Math.round(green * 255 / alpha);
+          scaled[to + 2] = Math.round(blue * 255 / alpha);
+        }
+      }
+      return encodePng(scaled, scaledWidth, scaledHeight);
+    })());
+  }
+  return atlasPngCache.get(page);
 }
 
 function parseMapHeader(xml) {
@@ -67,73 +186,81 @@ async function parseLandmarks(id) {
   return landmarks;
 }
 
-function decodeGrid(bytes, map, palette) {
+function decodeGrid(bytes, map, palette, terrainPalette) {
   if (bytes.toString('ascii', 0, 4) !== 'GMAP' || bytes.readUInt32LE(4) !== 3) {
     throw new Error(`${map.id} uses an unsupported grid format`);
   }
 
-  // GMAP v3 stores placed palette entries as <x, y, floor, palette index>
-  // uint16 tuples at EOF, followed by a six-byte trailer.
-  let offset = bytes.length - 14;
-  while (offset >= 12) {
-    const x = bytes.readUInt16LE(offset);
-    const y = bytes.readUInt16LE(offset + 2);
-    const layer = bytes.readUInt16LE(offset + 4);
-    const paletteIndex = bytes.readUInt16LE(offset + 6);
-    if (x >= map.width || y >= map.height || layer >= map.layers || paletteIndex >= palette.length) break;
-    offset -= 8;
-  }
-  const start = offset + 8;
-  if (start >= bytes.length - 6 || (bytes.length - 6 - start) % 8 !== 0) {
-    throw new Error(`Could not find the GMAP v3 placement block for ${map.id}`);
-  }
-  return bytes.subarray(start, bytes.length - 6);
-}
-
-function decodeTerrain(bytes, map, placementStart) {
   const cellCount = map.width * map.height;
-  const layers = Array.from({ length: map.layers }, () => {
-    const cells = new Uint16Array(cellCount);
-    cells.fill(0xffff);
-    return cells;
-  });
-  let found = 0;
+  let offset = 8;
+  const terrain = new Uint16Array(cellCount * map.layers);
+  const environments = new Uint8Array(cellCount * map.layers);
+  const areas = new Uint16Array(cellCount * map.layers);
 
-  // GMAP v3 stores each present floor as a run count followed by
-  // <run length, turf palette index> uint16 pairs. Other map sections sit
-  // between these streams, so locate each complete width-by-height stream.
-  for (let offset = 8; offset + 8 < placementStart && found < map.layers; offset += 2) {
+  // Each floor is stored as turf runs, environment runs, then area runs.
+  // Each stream starts with a uint32 run count; turf and area values are
+  // uint16, while environment values are a single byte.
+  const decodeRuns = (floor, values, validValue, valueBytes) => {
+    if (offset + 4 > bytes.length) throw new Error(`Truncated GMAP v3 grid for ${map.id}`);
     const runCount = bytes.readUInt32LE(offset);
-    const end = offset + 4 + runCount * 4;
-    if (!runCount || runCount > cellCount || end > placementStart) continue;
-    const firstLength = bytes.readUInt16LE(offset + 4);
-    const firstTurf = bytes.readUInt16LE(offset + 6);
-    const lastLength = bytes.readUInt16LE(end - 4);
-    const lastTurf = bytes.readUInt16LE(end - 2);
-    if (!firstLength || !lastLength || firstTurf >= map.terrainPalette.length || lastTurf >= map.terrainPalette.length) continue;
-
-    let total = 0;
-    let valid = true;
-    for (let run = 0, cursor = offset + 4; run < runCount; run++, cursor += 4) {
-      const length = bytes.readUInt16LE(cursor);
-      const turf = bytes.readUInt16LE(cursor + 2);
-      total += length;
-      if (!length || turf >= map.terrainPalette.length || total > cellCount) { valid = false; break; }
-    }
-    if (!valid || total !== cellCount) continue;
-
-    const cells = layers[found++];
+    offset += 4;
     let cursor = 0;
-    for (let run = 0, source = offset + 4; run < runCount; run++, source += 4) {
-      const length = bytes.readUInt16LE(source);
-      cells.fill(bytes.readUInt16LE(source + 2), cursor, cursor + length);
+    for (let run = 0; run < runCount; run++) {
+      if (offset + 2 + valueBytes > bytes.length) throw new Error(`Truncated GMAP v3 grid for ${map.id}`);
+      const length = bytes.readUInt16LE(offset);
+      offset += 2;
+      const value = valueBytes === 1 ? bytes[offset] : bytes.readUInt16LE(offset);
+      offset += valueBytes;
       cursor += length;
+      if (!length || cursor > cellCount || !validValue(value)) {
+        throw new Error(`Invalid GMAP v3 ${floor} grid run for ${map.id}`);
+      }
+      values.fill(value, floor * cellCount + cursor - length, floor * cellCount + cursor);
     }
-    offset = end - 2;
+    if (cursor !== cellCount) throw new Error(`GMAP v3 ${floor} grid for ${map.id} has ${cursor} of ${cellCount} cells`);
+    return cursor;
+  };
+
+  for (let floor = 0; floor < map.layers; floor++) {
+    decodeRuns(floor, terrain, (value) => value < terrainPalette.length, 2);
+
+    if (offset + 4 > bytes.length) throw new Error(`Truncated GMAP v3 grid for ${map.id}`);
+    const environmentRunCount = bytes.readUInt32LE(offset);
+    offset += 4;
+    let environmentCursor = 0;
+    for (let run = 0; run < environmentRunCount; run++) {
+      if (offset + 3 > bytes.length) throw new Error(`Truncated GMAP v3 grid for ${map.id}`);
+      const length = bytes.readUInt16LE(offset);
+      const value = bytes[offset + 2];
+      offset += 3;
+      environmentCursor += length;
+      if (!length || value > 22 && value !== 0xff || environmentCursor > cellCount) {
+        throw new Error(`Invalid GMAP v3 environment run for ${map.id}`);
+      }
+      environments.fill(value, floor * cellCount + environmentCursor - length, floor * cellCount + environmentCursor);
+    }
+    if (environmentCursor !== cellCount) throw new Error(`GMAP v3 environment grid for ${map.id} has ${environmentCursor} of ${cellCount} cells`);
+
+    decodeRuns(floor, areas, (value) => value === 0xffff || value < map.areaPalette.length, 2);
   }
-  const allCells = new Uint16Array(cellCount * map.layers);
-  layers.forEach((cells, layer) => allCells.set(cells, layer * cellCount));
-  return Buffer.from(allCells.buffer);
+
+  if (offset + 4 > bytes.length) throw new Error(`Truncated GMAP v3 spawn block for ${map.id}`);
+  const spawnCount = bytes.readUInt32LE(offset);
+  offset += 4;
+  const placements = new Uint16Array(spawnCount * 4);
+  for (let i = 0; i < spawnCount; i++) {
+    if (offset + 8 > bytes.length) throw new Error(`Truncated GMAP v3 spawn block for ${map.id}`);
+    const paletteIndex = bytes.readUInt16LE(offset);
+    const x = bytes.readUInt16LE(offset + 2);
+    const y = bytes.readUInt16LE(offset + 4);
+    const layer = bytes[offset + 6];
+    offset += 8;
+    if (paletteIndex >= palette.length || x >= map.width || y >= map.height || layer >= map.layers) {
+      throw new Error(`Invalid GMAP v3 spawn record ${i} for ${map.id}`);
+    }
+    placements.set([x, y, layer, paletteIndex], i * 4);
+  }
+  return { placements: Buffer.from(placements.buffer), terrain: Buffer.from(terrain.buffer), environments, areas };
 }
 
 async function loadMap(id) {
@@ -142,14 +269,23 @@ async function loadMap(id) {
   const promise = (async () => {
     const xml = await readFile(path.join(mapRoot, `${id}.xml`), 'utf8');
     const metadata = parseMapHeader(xml);
-    const terrainPalette = xmlElements(xml, 'TurfPalette', 'T').map((entry) => ({ def: entry.Def || 'Unknown' }));
+    const terrainPalette = xmlElements(xml, 'TurfPalette', 'T').map((entry) => ({
+      def: entry.Def || 'Unknown', icon: entry.Icon || '', state: entry.State || '', dir: Number(entry.Dir || 0),
+    }));
     const palette = xmlElements(xml, 'SpawnPalette', 'S').map((entry) => ({
       def: entry.Def || 'Unknown',
       category: classify(entry.Def || ''),
+      icon: entry.Icon || '',
+      state: entry.State || '',
+      dir: Number(entry.Dir || 0),
+      pixelX: Number(entry.PixelX || 0),
+      pixelY: Number(entry.PixelY || 0),
+      color: entry.Color || '',
     }));
+    const areaPalette = xmlElements(xml, 'AreaPalette', 'A');
     const grid = await readFile(path.join(mapRoot, metadata.grid));
-    const placements = decodeGrid(grid, metadata, palette);
-    const terrain = decodeTerrain(grid, { ...metadata, terrainPalette }, grid.length - 6 - placements.length);
+    const decoded = decodeGrid(grid, { ...metadata, areaPalette }, palette, terrainPalette);
+    const { placements, terrain } = decoded;
     const countsByLayer = Array.from({ length: metadata.layers }, () => ({
       structures: 0, vegetation: 0, details: 0, items: 0, cash: 0, water: 0,
     }));
@@ -165,6 +301,7 @@ async function loadMap(id) {
     return {
       metadata,
       terrainPalette,
+      areaPalette,
       terrain,
       palette,
       placements,
@@ -200,9 +337,10 @@ export async function getMaps() {
 
 export async function getMapDetails(id) {
   const map = await loadMap(id);
+  const palette = await Promise.all(map.palette.map(attachSprite));
   return {
     ...summary(map),
-    palette: map.palette,
+    palette,
     terrainPalette: map.terrainPalette,
     cashTypes: map.cashTypes,
   };

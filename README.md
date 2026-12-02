@@ -14,9 +14,10 @@ Open the local URL printed by Vite. The default install path is `~/Games/Ahwoo/G
 ## Current renderer
 
 - Map picker for Khe Suong, Charon's Crucible, Hybrisa Prospera, and Sorokyne Strata
-- Four floor controls plus an all-floors view
+- Floor controls using the game's one-based floor numbers
 - Native GMAP terrain grid with cached floor/category placement layers and toggles
+- Map-view terrain and object sprites from the local game's atlas, with each selected floor rendered independently
 - Search for cash, items, or an object definition and export the current canvas as PNG
 - Named map locations from `Defs/Spawns.*.xml`, with coordinate readout and focus controls
 
-The base map comes from the native GMAP turf grid and uses readable terrain colors. Object placements can be layered on top or searched for pins. The renderer does not yet reproduce the original atlas tile artwork.
+The viewer renders the native GMAP terrain and local game atlas. Khe Suong cave boundaries follow the map's tile grid, and a floor never substitutes another floor's terrain. Images in `docs/maps/` are comparison references only.
