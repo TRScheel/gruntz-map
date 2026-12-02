@@ -61,6 +61,7 @@
           </section>
 
           <div v-if="planningMode" class="planning-tools" aria-label="Planning drawing tools">
+            <q-btn dense no-caps icon="folder_open" label="Plans" class="planning-tool" @click="openPlanLibrary" />
             <q-btn dense no-caps :unelevated="drawingTool === 'pan'" :aria-pressed="drawingTool === 'pan'" icon="pan_tool" label="Pan" class="planning-tool" :class="{ 'tool-selected': drawingTool === 'pan' }" @click="drawingTool = 'pan'" />
             <q-btn-dropdown dense no-caps :unelevated="activePlanningOverlayCount > 0" :aria-pressed="activePlanningOverlayCount > 0" icon="layers" :label="`Overlays · ${activePlanningOverlayCount}`" class="planning-tool overlay-picker" :class="{ 'tool-selected': activePlanningOverlayCount > 0 }">
               <q-list dense>
@@ -74,14 +75,13 @@
                 </q-item>
               </q-list>
             </q-btn-dropdown>
-            <q-btn dense no-caps icon="folder_open" label="Plans" class="planning-tool" @click="openPlanLibrary" />
             <q-btn dense no-caps :unelevated="drawingTool === 'draw'" :aria-pressed="drawingTool === 'draw'" icon="edit" label="Freehand" class="planning-tool" :class="{ 'tool-selected': drawingTool === 'draw' }" @click="drawingTool = 'draw'" />
             <q-btn dense no-caps :unelevated="drawingTool === 'edge'" :aria-pressed="drawingTool === 'edge'" icon="border_outer" label="Edge" class="planning-tool" :class="{ 'tool-selected': drawingTool === 'edge' }" @click="drawingTool = 'edge'" />
             <q-btn dense no-caps :unelevated="drawingTool === 'fill'" :aria-pressed="drawingTool === 'fill'" icon="format_color_fill" label="Fill" class="planning-tool" :class="{ 'tool-selected': drawingTool === 'fill' }" @click="drawingTool = 'fill'" />
             <q-btn dense no-caps text-color="white" :unelevated="drawingTool === 'erase'" :aria-pressed="drawingTool === 'erase'" icon="backspace" label="Erase" class="planning-tool erase-tool" :class="{ 'tool-selected': drawingTool === 'erase' }" @click="drawingTool = 'erase'" />
             <span class="planning-colors" aria-label="Drawing color">
               <button v-for="color in drawingColors" :key="color" type="button" class="planning-color" :class="{ selected: drawingColor === color }" :style="{ '--swatch': color }" :aria-label="`Use ${color} ink`" :aria-pressed="drawingColor === color" @click="drawingColor = color" />
-              <button type="button" class="planning-color custom-color" :class="{ selected: drawingColor === customDrawingColor }" :style="{ '--swatch': customDrawingColor }" aria-label="Choose custom drawing color" :aria-pressed="drawingColor === customDrawingColor" @click="openCustomColorPicker">＋</button>
+              <button type="button" class="planning-color custom-color" :class="{ selected: drawingColor === customDrawingColor }" :style="{ '--swatch': customDrawingColor }" aria-label="Choose custom drawing color" :aria-pressed="drawingColor === customDrawingColor" @click="openCustomColorPicker"></button>
               <input ref="customColorPicker" class="color-picker-input" type="color" :value="customDrawingColor" aria-label="Custom drawing color" @input="setCustomDrawingColor" />
             </span>
             <q-btn-dropdown dense no-caps :unelevated="drawingTool === 'structure'" icon="foundation" :label="selectedStructure.label" class="planning-tool structure-picker" :class="{ 'tool-selected': drawingTool === 'structure' }">
@@ -331,6 +331,7 @@ const mapData = shallowRef(null);
 const placements = shallowRef(null);
 const terrain = shallowRef(null);
 const terrainCanvases = shallowRef([]);
+const planningOverlayCanvases = shallowRef([]);
 const terrainLayerPresent = shallowRef([]);
 const atlasPages = shallowRef(new Map());
 const rasterLayers = shallowRef(null);
@@ -531,6 +532,7 @@ async function selectMap(map) {
   placements.value = null;
   terrain.value = null;
   terrainCanvases.value = [];
+  planningOverlayCanvases.value = [];
   terrainLayerPresent.value = [];
   atlasPages.value = new Map();
   rasterLayers.value = null;
@@ -661,6 +663,39 @@ function buildTerrainCanvas() {
       }
     }
     return layer;
+  });
+  const overlayScale = 2;
+  planningOverlayCanvases.value = Array.from({ length: map.layers }, (_, floor) => {
+    const overlaysForFloor = {};
+    for (const name of ['openSpaceBelow', 'wallOutlines']) {
+      const layer = document.createElement('canvas');
+      layer.width = map.width * overlayScale;
+      layer.height = map.height * overlayScale;
+      overlaysForFloor[name] = layer;
+    }
+    const belowContext = overlaysForFloor.openSpaceBelow.getContext('2d');
+    if (floor > 0) {
+      belowContext.fillStyle = 'rgba(255, 83, 104, 0.38)';
+      const belowOffset = (floor - 1) * cellCount;
+      for (let i = 0; i < cellCount; i++) {
+        const terrainIndex = cells[belowOffset + i];
+        if (terrainIndex === 0xffff || !/^Turf\.Open\./i.test(defs[terrainIndex]?.def || '')) continue;
+        belowContext.fillRect((i % map.width) * overlayScale, Math.floor(i / map.width) * overlayScale, overlayScale, overlayScale);
+      }
+    }
+    const wallContext = overlaysForFloor.wallOutlines.getContext('2d');
+    wallContext.fillStyle = 'rgba(234, 255, 176, 0.92)';
+    for (let i = 0; i < cellCount; i++) {
+      const terrainIndex = cells[floor * cellCount + i];
+      if (terrainIndex === 0xffff || !/^Turf\.Closed\.Wall\./i.test(defs[terrainIndex]?.def || '')) continue;
+      const x = (i % map.width) * overlayScale;
+      const y = Math.floor(i / map.width) * overlayScale;
+      wallContext.fillRect(x, y, overlayScale, 1);
+      wallContext.fillRect(x, y + overlayScale - 1, overlayScale, 1);
+      wallContext.fillRect(x, y, 1, overlayScale);
+      wallContext.fillRect(x + overlayScale - 1, y, 1, overlayScale);
+    }
+    return overlaysForFloor;
   });
 }
 
@@ -825,36 +860,15 @@ function drawMap() {
 }
 
 function drawPlanningOverlays(ctx, map, floorIndex, left, top, tile) {
-  if (!planningMode.value || !terrain.value) return;
-  const definitions = mapData.value?.terrainPalette || [];
-  const cellCount = map.width * map.height;
+  if (!planningMode.value) return;
+  const overlaysForFloor = planningOverlayCanvases.value[floorIndex];
+  if (!overlaysForFloor) return;
+  const width = map.width * tile;
+  const height = map.height * tile;
   ctx.save();
-  if (planningOverlays.openSpaceBelow && floorIndex >= 1) {
-    const floorOffset = (floorIndex - 1) * cellCount;
-    ctx.globalAlpha = 0.38;
-    ctx.fillStyle = '#ff5368';
-    for (let i = 0; i < cellCount; i++) {
-      const terrainIndex = terrain.value[floorOffset + i];
-      if (terrainIndex === 0xffff || !/^Turf\.Open\./i.test(definitions[terrainIndex]?.def || '')) continue;
-      const x = i % map.width, y = Math.floor(i / map.width);
-      ctx.fillRect(left + x * tile, top + y * tile, tile, tile);
-    }
-  }
-  if (planningOverlays.wallOutlines) {
-    const floorOffset = floorIndex * cellCount;
-    const lineWidth = Math.max(1, Math.min(2.5, tile * 0.1));
-    ctx.globalAlpha = 0.92;
-    ctx.strokeStyle = '#eaffb0';
-    ctx.lineWidth = lineWidth;
-    ctx.setLineDash([]);
-    for (let i = 0; i < cellCount; i++) {
-      const terrainIndex = terrain.value[floorOffset + i];
-      if (terrainIndex === 0xffff || !/^Turf\.Closed\.Wall\./i.test(definitions[terrainIndex]?.def || '')) continue;
-      const x = left + (i % map.width) * tile;
-      const y = top + Math.floor(i / map.width) * tile;
-      ctx.strokeRect(x + lineWidth / 2, y + lineWidth / 2, Math.max(0, tile - lineWidth), Math.max(0, tile - lineWidth));
-    }
-  }
+  ctx.imageSmoothingEnabled = false;
+  if (planningOverlays.openSpaceBelow) ctx.drawImage(overlaysForFloor.openSpaceBelow, left, top, width, height);
+  if (planningOverlays.wallOutlines) ctx.drawImage(overlaysForFloor.wallOutlines, left, top, width, height);
   ctx.restore();
 }
 
@@ -1846,7 +1860,10 @@ h1 { margin:6px 0 4px; color:#f0f5f0; font-size:22px; font-weight:650; letter-sp
 .planning-colors { display:flex; flex:0 0 auto; align-items:center; gap:6px; margin:0 4px; }
 .planning-color { display:grid; width:22px; height:22px; place-items:center; padding:0; border:2px solid #172019; border-radius:50%; outline:2px solid #526255; background:var(--swatch); cursor:pointer; }
 .planning-color.selected { outline:3px solid #fff; box-shadow:0 0 0 5px #ffffff44; transform:scale(1.08); }
-.custom-color { color:#111; font-size:15px; font-weight:900; text-shadow:0 1px #fff; }
+.custom-color { position:relative; }
+.custom-color::before,.custom-color::after { position:absolute; top:50%; left:50%; border-radius:1px; background:#111; box-shadow:0 1px #fff; content:""; transform:translate(-50%,-50%); }
+.custom-color::before { width:9px; height:2px; }
+.custom-color::after { width:2px; height:9px; }
 .color-picker-input { position:absolute; width:1px; height:1px; overflow:hidden; opacity:0; pointer-events:none; }
 .structure-picker { width:190px; min-width:190px; max-width:190px; }
 .structure-picker :deep(.q-btn__content) { justify-content:flex-start; overflow:hidden; white-space:nowrap; line-height:1.15; }
