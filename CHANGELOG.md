@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Render fill annotations as opaque color beneath all other planning annotations, regardless of draw order.
+- Render mostly opaque fill annotations beneath all other planning annotations, regardless of draw order.
 - Raise the shared maximum map zoom so regular viewing and planning mode can zoom in to 32×.
 - Attribute GRUNTZ and its game content to RocketWerkz, link the official game page, and clarify the mapper is an independent fan project.
 - Add browser-local plan folders with named subplans and JSON import/export for individual plans or complete folders.

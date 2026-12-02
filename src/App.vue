@@ -768,7 +768,11 @@ function drawPlanningAnnotation(ctx, annotation, left, top, tile) {
     ctx.fillStyle = annotation.tool === 'fill' ? annotation.color : 'transparent';
     ctx.strokeStyle = annotation.color;
     ctx.lineWidth = Math.max(2, Math.min(4, tile * 0.2));
-    if (annotation.tool === 'fill') ctx.fillRect(x, y, width, height);
+    if (annotation.tool === 'fill') {
+      ctx.globalAlpha = 0.8;
+      ctx.fillRect(x, y, width, height);
+      ctx.globalAlpha = 1;
+    }
     ctx.setLineDash(annotation.preview ? [5, 4] : []);
     ctx.strokeRect(x + ctx.lineWidth / 2, y + ctx.lineWidth / 2, Math.max(0, width - ctx.lineWidth), Math.max(0, height - ctx.lineWidth));
   } else if (type === 'structure') {
