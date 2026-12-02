@@ -45,6 +45,7 @@
                 <q-btn dense no-caps :unelevated="showUndergroundOpenings" :aria-pressed="showUndergroundOpenings" icon="layers" label="Open space below" class="planning-tool" :class="{ 'tool-selected': showUndergroundOpenings }" :disable="selectedLayerIndex < 1 || !terrain" @click="showUndergroundOpenings = !showUndergroundOpenings">
                   <q-tooltip>Highlight open terrain on the floor below</q-tooltip>
                 </q-btn>
+                <q-btn dense no-caps icon="folder_open" label="Plans" class="planning-tool" @click="openPlanLibrary" />
                 <q-btn dense no-caps :unelevated="drawingTool === 'draw'" :aria-pressed="drawingTool === 'draw'" icon="edit" label="Freehand" class="planning-tool" :class="{ 'tool-selected': drawingTool === 'draw' }" @click="drawingTool = 'draw'" />
                 <q-btn dense no-caps :unelevated="drawingTool === 'edge'" :aria-pressed="drawingTool === 'edge'" icon="border_outer" label="Edge" class="planning-tool" :class="{ 'tool-selected': drawingTool === 'edge' }" @click="drawingTool = 'edge'" />
                 <q-btn dense no-caps :unelevated="drawingTool === 'fill'" :aria-pressed="drawingTool === 'fill'" icon="format_color_fill" label="Fill" class="planning-tool" :class="{ 'tool-selected': drawingTool === 'fill' }" @click="drawingTool = 'fill'" />
@@ -201,6 +202,57 @@
       </q-card>
     </q-dialog>
 
+    <q-dialog v-model="planLibraryOpen">
+      <q-card class="plan-library-card">
+        <q-card-section class="plan-library-header">
+          <div class="text-h6">Plan library</div>
+          <div class="text-caption text-grey-5">Saved only in this browser. JSON files stay on your device.</div>
+        </q-card-section>
+        <q-card-section class="plan-library-content">
+          <aside class="plan-folder-panel">
+            <div class="plan-panel-heading">FOLDERS <span>{{ planFolders.length }}</span></div>
+            <q-list v-if="planFolders.length" dense class="plan-folder-list">
+              <q-item v-for="folder in planFolders" :key="folder.id" clickable :active="selectedPlanFolderId === folder.id" active-class="plan-folder-active" @click="selectedPlanFolderId = folder.id">
+                <q-item-section avatar><q-icon name="folder" /></q-item-section>
+                <q-item-section><q-item-label>{{ folder.name }}</q-item-label><q-item-label caption>{{ folder.plans.length }} subplans</q-item-label></q-item-section>
+              </q-item>
+            </q-list>
+            <div v-else class="plan-empty">Create a folder to organize plans, or import a folder JSON.</div>
+            <q-input v-model="newPlanFolderName" dense dark outlined label="New folder name" @keyup.enter="createPlanFolder" />
+            <q-btn class="plan-action-button" unelevated no-caps icon="create_new_folder" label="Create folder" :disable="!newPlanFolderName.trim()" @click="createPlanFolder" />
+          </aside>
+
+          <section class="plan-folder-detail">
+            <template v-if="selectedPlanFolder">
+              <div class="plan-folder-title"><q-icon name="folder_open" /><strong>{{ selectedPlanFolder.name }}</strong><span>{{ selectedPlanFolder.plans.length }} subplans</span></div>
+              <div class="plan-save-row">
+                <q-input v-model="newPlanName" dense dark outlined label="Subplan name" class="plan-name-input" @keyup.enter="saveCurrentPlanToFolder" />
+                <q-btn unelevated no-caps color="positive" icon="save" label="Save current plan" :disable="!selectedMap || !newPlanName.trim()" @click="saveCurrentPlanToFolder" />
+              </div>
+              <div class="plan-transfer-row">
+                <q-btn outline no-caps icon="download" label="Current plan JSON" :disable="!selectedMap" @click="downloadCurrentPlanJson" />
+                <q-btn outline no-caps icon="upload_file" label="Import plan JSON" :disable="!selectedPlanFolder" @click="openPlanFilePicker" />
+                <q-btn outline no-caps icon="drive_folder_upload" label="Import folder JSON" @click="openFolderFilePicker" />
+                <q-btn outline no-caps icon="folder_zip" label="Export folder JSON" :disable="!selectedPlanFolder.plans.length" @click="downloadPlanFolder(selectedPlanFolder)" />
+              </div>
+              <div v-if="selectedPlanFolder.plans.length" class="plan-entry-list">
+                <div v-for="plan in selectedPlanFolder.plans" :key="plan.id" class="plan-entry">
+                  <div class="plan-entry-info"><strong>{{ plan.name }}</strong><small>{{ plan.document.mapId }} · {{ formatPlanDate(plan.savedAt) }}</small></div>
+                  <q-btn flat dense no-caps label="Load" icon="file_open" @click="loadSavedPlan(plan)" />
+                  <q-btn flat dense round icon="download" :aria-label="`Download ${plan.name} JSON`" @click="downloadSavedPlan(plan)" />
+                </div>
+              </div>
+              <div v-else class="plan-empty">No subplans in this folder yet. Save the current map to add the first one.</div>
+            </template>
+            <div v-else class="plan-empty plan-no-folder">Choose or create a folder to save and organize subplans.</div>
+          </section>
+        </q-card-section>
+        <q-card-actions align="right"><q-btn flat label="Close" color="grey-4" v-close-popup /></q-card-actions>
+      </q-card>
+    </q-dialog>
+    <input ref="planFileInput" class="plan-file-input" type="file" accept="application/json,.json" @change="importPlanFile" />
+    <input ref="folderFileInput" class="plan-file-input" type="file" accept="application/json,.json" @change="importFolderFile" />
+
   </q-layout>
 </template>
 
@@ -239,6 +291,14 @@ const edgeStartPosition = ref(null);
 const edgeLastPosition = ref(null);
 const edgePreview = ref(null);
 const drawingStorageKey = 'gruntz-mapper-planning-drawings';
+const planLibraryStorageKey = 'gruntz-mapper-plan-library';
+const planLibraryOpen = ref(false);
+const planFolders = ref(readPlanFolders());
+const selectedPlanFolderId = ref(planFolders.value[0]?.id || '');
+const newPlanFolderName = ref('');
+const newPlanName = ref('');
+const planFileInput = ref(null);
+const folderFileInput = ref(null);
 const flagDialogOpen = ref(false);
 const flagName = ref('');
 const flagDraft = ref(null);
@@ -267,6 +327,12 @@ function readPlanDrawings() {
     const saved = JSON.parse(window.localStorage.getItem(drawingStorageKey) || '{}');
     return saved && typeof saved === 'object' && !Array.isArray(saved) ? saved : {};
   } catch { return {}; }
+}
+function readPlanFolders() {
+  try {
+    const saved = JSON.parse(window.localStorage.getItem(planLibraryStorageKey) || '[]');
+    return Array.isArray(saved) ? saved.filter((folder) => folder && typeof folder.id === 'string' && typeof folder.name === 'string' && Array.isArray(folder.plans)) : [];
+  } catch { return []; }
 }
 const planDrawings = reactive(readPlanDrawings());
 const stage = ref(null);
@@ -300,6 +366,7 @@ const layerOptions = computed(() => Array.from({ length: selectedMap.value?.laye
 const selectedLayerIndex = computed(() => selectedLayer.value - 1);
 const activeDrawingKey = computed(() => selectedMap.value ? `${selectedMap.value.id}:${selectedLayer.value}` : '');
 const activeStrokes = computed(() => planDrawings[activeDrawingKey.value] || []);
+const selectedPlanFolder = computed(() => planFolders.value.find((folder) => folder.id === selectedPlanFolderId.value) || null);
 const cashTypes = computed(() => (mapData.value?.cashTypes || []).map((type) => ({ ...type, name: type.name.replace('Obj.Item.', '').replaceAll('.', ' · ') })));
 const visiblePlacementCount = computed(() => {
   if (!selectedMap.value) return 0;
@@ -815,6 +882,207 @@ function savePlanDrawings() {
   try { window.localStorage.setItem(drawingStorageKey, JSON.stringify(planDrawings)); }
   catch { Notify.create({ message: 'Could not save planning marks in this browser.', color: 'warning', position: 'bottom' }); }
 }
+function savePlanFolders() {
+  try { window.localStorage.setItem(planLibraryStorageKey, JSON.stringify(planFolders.value)); }
+  catch { Notify.create({ message: 'Could not save the plan library in this browser.', color: 'warning', position: 'bottom' }); }
+}
+function makePlanDocument(name) {
+  const map = selectedMap.value;
+  const floors = {};
+  for (let floor = 1; floor <= map.layers; floor++) {
+    const annotations = planDrawings[`${map.id}:${floor}`];
+    if (annotations?.length) floors[String(floor)] = JSON.parse(JSON.stringify(annotations));
+  }
+  return {
+    format: 'gruntz-mapper-plan',
+    version: 1,
+    name,
+    mapId: map.id,
+    mapName: map.name,
+    savedAt: new Date().toISOString(),
+    floors,
+  };
+}
+function makeLibraryId() { return `${Date.now()}-${Math.random().toString(36).slice(2, 9)}`; }
+function openPlanLibrary() {
+  if (!selectedPlanFolderId.value && planFolders.value.length) selectedPlanFolderId.value = planFolders.value[0].id;
+  if (!newPlanName.value && selectedMap.value) newPlanName.value = `${selectedMap.value.name} plan`;
+  planLibraryOpen.value = true;
+}
+function createPlanFolder() {
+  const name = newPlanFolderName.value.trim();
+  if (!name) return;
+  const existing = new Set(planFolders.value.map((folder) => folder.name.toLowerCase()));
+  let uniqueName = name, suffix = 2;
+  while (existing.has(uniqueName.toLowerCase())) uniqueName = `${name} (${suffix++})`;
+  const folder = { id: makeLibraryId(), name: uniqueName, plans: [] };
+  planFolders.value.push(folder);
+  selectedPlanFolderId.value = folder.id;
+  newPlanFolderName.value = '';
+  newPlanName.value = selectedMap.value ? `${selectedMap.value.name} plan` : '';
+  savePlanFolders();
+}
+function saveCurrentPlanToFolder() {
+  const folder = selectedPlanFolder.value;
+  const name = newPlanName.value.trim();
+  if (!folder || !selectedMap.value || !name) return;
+  const document = makePlanDocument(name);
+  folder.plans.unshift({ id: makeLibraryId(), name, savedAt: document.savedAt, document });
+  savePlanFolders();
+  newPlanName.value = '';
+  Notify.create({ message: `Saved “${name}” in ${folder.name}.`, color: 'positive', position: 'bottom' });
+}
+function formatPlanDate(value) {
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? 'Date unavailable' : date.toLocaleString();
+}
+function safeFilename(value) {
+  return String(value || 'plan').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'plan';
+}
+function downloadJson(value, filename) {
+  const blob = new Blob([JSON.stringify(value, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 0);
+}
+function downloadCurrentPlanJson() {
+  if (!selectedMap.value) return;
+  const name = newPlanName.value.trim() || `${selectedMap.value.name} plan`;
+  const document = makePlanDocument(name);
+  downloadJson(document, `${safeFilename(selectedMap.value.id)}-${safeFilename(name)}.json`);
+}
+function downloadSavedPlan(plan) {
+  downloadJson(plan.document, `${safeFilename(plan.document.mapId)}-${safeFilename(plan.name)}.json`);
+}
+function downloadPlanFolder(folder) {
+  const document = {
+    format: 'gruntz-mapper-plan-folder',
+    version: 1,
+    name: folder.name,
+    exportedAt: new Date().toISOString(),
+    plans: folder.plans.map((plan) => ({ name: plan.name, savedAt: plan.savedAt, document: plan.document })),
+  };
+  downloadJson(document, `${safeFilename(folder.name)}-plans.json`);
+}
+function openPlanFilePicker() { planFileInput.value?.click(); }
+function openFolderFilePicker() { folderFileInput.value?.click(); }
+function isPlanCoordinate(x, y, map) {
+  return Number.isInteger(x) && Number.isInteger(y) && x >= 0 && y >= 0 && x < map.width && y < map.height;
+}
+function validPlanColor(color) {
+  return typeof color === 'string' && /^#[\da-f]{6}$/i.test(color);
+}
+function validatePlanAnnotations(annotations, map) {
+  if (!Array.isArray(annotations) || annotations.length > 20000) throw new Error('A plan has an invalid or oversized annotation list.');
+  return annotations.map((annotation) => {
+    if (!annotation || typeof annotation !== 'object') throw new Error('A plan contains an invalid annotation.');
+    const type = annotation.type || (Array.isArray(annotation.points) ? 'stroke' : '');
+    if (type === 'stroke') {
+      if (!validPlanColor(annotation.color) || !Array.isArray(annotation.points) || !annotation.points.length || annotation.points.length > 100000) throw new Error('A freehand annotation is invalid.');
+      const points = annotation.points.map(({ x, y }) => {
+        if (!isPlanCoordinate(x, y, map)) throw new Error('A freehand annotation contains an out-of-map coordinate.');
+        return { x, y };
+      });
+      return { type, color: annotation.color, points };
+    }
+    if (type === 'rect') {
+      if (annotation.tool !== 'fill' || !validPlanColor(annotation.color) || !isPlanCoordinate(annotation.x, annotation.y, map)
+        || !Number.isInteger(annotation.width) || !Number.isInteger(annotation.height) || annotation.width < 1 || annotation.height < 1
+        || annotation.x + annotation.width > map.width || annotation.y + annotation.height > map.height) throw new Error('A filled area annotation is invalid.');
+      return { type, tool: 'fill', color: annotation.color, x: annotation.x, y: annotation.y, width: annotation.width, height: annotation.height };
+    }
+    if (type === 'edge') {
+      if (!['north', 'east', 'south', 'west'].includes(annotation.side) || !validPlanColor(annotation.color) || !isPlanCoordinate(annotation.x, annotation.y, map)) throw new Error('A tile edge annotation is invalid.');
+      return { type, x: annotation.x, y: annotation.y, side: annotation.side, color: annotation.color };
+    }
+    if (type === 'structure') {
+      const structure = structures.find((entry) => entry.id === annotation.structureId);
+      if (!structure || !isPlanCoordinate(annotation.x, annotation.y, map) || annotation.x + structure.width > map.width || annotation.y + structure.height > map.height) throw new Error('A structure annotation is invalid.');
+      return { type, x: annotation.x, y: annotation.y, structureId: structure.id };
+    }
+    if (type === 'flag') {
+      if (!isPlanCoordinate(annotation.x, annotation.y, map) || typeof annotation.name !== 'string' || !annotation.name.trim() || annotation.name.length > 200) throw new Error('A named flag annotation is invalid.');
+      return { type, x: annotation.x, y: annotation.y, name: annotation.name.trim() };
+    }
+    throw new Error('This JSON contains an unsupported planning annotation.');
+  });
+}
+function validatePlanDocument(value) {
+  if (!value || value.format !== 'gruntz-mapper-plan' || value.version !== 1 || typeof value.mapId !== 'string') throw new Error('This is not a supported Gruntz Mapper plan JSON.');
+  const map = maps.value.find((entry) => entry.id === value.mapId);
+  if (!map) throw new Error(`This plan is for unknown map ${value.mapId}.`);
+  if (!value.floors || typeof value.floors !== 'object' || Array.isArray(value.floors)) throw new Error('The plan has no valid floor data.');
+  const floors = {};
+  for (const [floorKey, annotations] of Object.entries(value.floors)) {
+    const floor = Number(floorKey);
+    if (!Number.isInteger(floor) || floor < 1 || floor > map.layers) throw new Error(`The plan has an invalid floor: ${floorKey}.`);
+    floors[String(floor)] = validatePlanAnnotations(annotations, map);
+  }
+  return { format: 'gruntz-mapper-plan', version: 1, name: typeof value.name === 'string' ? value.name.slice(0, 120) : `${map.name} plan`, mapId: map.id, floors };
+}
+function persistPlanDocument(document) {
+  for (const key of Object.keys(planDrawings)) if (key.startsWith(`${document.mapId}:`)) delete planDrawings[key];
+  for (const [floor, annotations] of Object.entries(document.floors)) planDrawings[`${document.mapId}:${floor}`] = annotations;
+  savePlanDrawings();
+}
+async function loadPlanDocument(value) {
+  const document = validatePlanDocument(value);
+  const map = maps.value.find((entry) => entry.id === document.mapId);
+  if (selectedMap.value?.id !== map.id) await selectMap(map);
+  if (!mapData.value) throw new Error(loadError.value || 'Could not load the plan’s map.');
+  persistPlanDocument(document);
+  drawMap();
+}
+async function loadSavedPlan(plan) {
+  try {
+    await loadPlanDocument(plan.document);
+    Notify.create({ message: `Loaded “${plan.name}”.`, color: 'positive', position: 'bottom' });
+  } catch (error) { Notify.create({ message: error.message, color: 'negative', position: 'bottom' }); }
+}
+function readJsonFile(file) {
+  if (!file) throw new Error('Choose a JSON file first.');
+  if (file.size > 10 * 1024 * 1024) throw new Error('Plan JSON files must be smaller than 10 MB.');
+  return file.text().then((contents) => JSON.parse(contents));
+}
+async function importPlanFile(event) {
+  const file = event.target.files?.[0];
+  event.target.value = '';
+  if (!file || !selectedPlanFolder.value) return;
+  try {
+    const document = validatePlanDocument(await readJsonFile(file));
+    const name = document.name || file.name.replace(/\.json$/i, '');
+    selectedPlanFolder.value.plans.unshift({ id: makeLibraryId(), name, savedAt: new Date().toISOString(), document: { ...document, name } });
+    savePlanFolders();
+    Notify.create({ message: `Imported “${name}” into ${selectedPlanFolder.value.name}.`, color: 'positive', position: 'bottom' });
+  } catch (error) { Notify.create({ message: error.message || 'Could not import this plan JSON.', color: 'negative', position: 'bottom' }); }
+}
+async function importFolderFile(event) {
+  const file = event.target.files?.[0];
+  event.target.value = '';
+  if (!file) return;
+  try {
+    const value = await readJsonFile(file);
+    if (!value || value.format !== 'gruntz-mapper-plan-folder' || value.version !== 1 || !Array.isArray(value.plans)) throw new Error('This is not a supported Gruntz Mapper folder JSON.');
+    if (value.plans.length > 1000) throw new Error('A folder can contain at most 1,000 subplans.');
+    const plans = value.plans.map((entry) => {
+      const document = validatePlanDocument(entry.document);
+      const name = typeof entry.name === 'string' && entry.name.trim() ? entry.name.trim().slice(0, 120) : document.name;
+      return { id: makeLibraryId(), name, savedAt: typeof entry.savedAt === 'string' ? entry.savedAt : new Date().toISOString(), document: { ...document, name } };
+    });
+    const baseName = typeof value.name === 'string' && value.name.trim() ? value.name.trim().slice(0, 120) : file.name.replace(/\.json$/i, '');
+    const existing = new Set(planFolders.value.map((folder) => folder.name.toLowerCase()));
+    let name = baseName, suffix = 2;
+    while (existing.has(name.toLowerCase())) name = `${baseName} (${suffix++})`;
+    const folder = { id: makeLibraryId(), name, plans };
+    planFolders.value.push(folder);
+    selectedPlanFolderId.value = folder.id;
+    savePlanFolders();
+    Notify.create({ message: `Imported ${plans.length} subplans into “${name}”.`, color: 'positive', position: 'bottom' });
+  } catch (error) { Notify.create({ message: error.message || 'Could not import this folder JSON.', color: 'negative', position: 'bottom' }); }
+}
 function addAnnotation(annotation) {
   if (!planDrawings[activeDrawingKey.value]) planDrawings[activeDrawingKey.value] = [];
   planDrawings[activeDrawingKey.value].push(annotation);
@@ -1097,6 +1365,31 @@ h1 { margin:6px 0 4px; color:#f0f5f0; font-size:22px; font-weight:650; letter-sp
 .flag-dialog { min-width:320px; color:#e6eee8; background:#1a231d; }
 .flag-name-input :deep(input),.flag-name-input :deep(.q-field__native) { color:#fff !important; -webkit-text-fill-color:#fff; caret-color:#fff; }
 .flag-name-input :deep(.q-field__label) { color:#bdc9bf !important; }
+.plan-library-card { display:flex; width:min(920px,94vw); max-height:88vh; flex-direction:column; overflow:hidden; color:#e6eee8; background:#151c17; }
+.plan-library-header { padding-bottom:10px; border-bottom:1px solid #2a372d; }
+.plan-library-content { display:grid; min-height:0; flex:1; grid-template-columns:230px minmax(0,1fr); gap:18px; overflow:hidden; }
+.plan-folder-panel { display:flex; min-height:0; flex-direction:column; gap:10px; padding-right:14px; border-right:1px solid #2a372d; }
+.plan-panel-heading { display:flex; justify-content:space-between; color:#89978d; font-size:9px; font-weight:800; letter-spacing:1px; }
+.plan-panel-heading span,.plan-folder-title span { color:#829086; font:10px 'IBM Plex Mono',monospace; letter-spacing:0; }
+.plan-folder-list { max-height:36vh; overflow:auto; }
+.plan-folder-list :deep(.q-item) { min-height:44px; border-radius:6px; color:#c5d0c7; }
+.plan-folder-list :deep(.plan-folder-active) { color:#e8ffe2; background:#283b2b; }
+.plan-empty { padding:12px; border:1px dashed #39483c; border-radius:7px; color:#859188; font-size:11px; line-height:1.5; }
+.plan-folder-detail { display:flex; min-width:0; min-height:0; flex-direction:column; gap:12px; overflow:auto; }
+.plan-folder-title { display:flex; align-items:center; gap:8px; color:#dce7de; }
+.plan-folder-title .q-icon { color:#9dd78e; }
+.plan-folder-title span { margin-left:auto; }
+.plan-save-row,.plan-transfer-row { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
+.plan-name-input { min-width:180px; flex:1; }
+.plan-transfer-row .q-btn { min-height:32px; border-color:#3b4b3f; color:#d0dbd2; font-size:10px; }
+.plan-entry-list { display:flex; flex-direction:column; overflow:auto; border-top:1px solid #2a372d; }
+.plan-entry { display:flex; min-height:51px; align-items:center; gap:4px; padding:5px 2px; border-bottom:1px solid #273229; }
+.plan-entry-info { display:flex; min-width:0; flex:1; flex-direction:column; gap:3px; }
+.plan-entry-info strong { overflow:hidden; color:#dce7de; font-size:11px; font-weight:600; text-overflow:ellipsis; white-space:nowrap; }
+.plan-entry-info small { color:#849187; font-size:9px; }
+.plan-entry .q-btn { color:#c6d4c9; font-size:10px; }
+.plan-no-folder { align-self:center; max-width:420px; margin:auto; }
+.plan-file-input { display:none; }
 .layer-toolbar { display:flex; height:48px; align-items:center; gap:12px; padding:0 10px; border:1px solid #2b382d; border-radius:9px; background:#171e19; }
 .floor-selector { display:flex; align-items:center; gap:5px; }
 .toolbar-label { margin-right:5px; font-size:8px; }
@@ -1183,6 +1476,9 @@ h1 { margin:6px 0 4px; color:#f0f5f0; font-size:22px; font-weight:650; letter-sp
   .map-search { min-width:100px; }
   .search-button { padding:0 9px; }
   .title-actions { gap:0; }
+  .plan-library-content { grid-template-columns:1fr; overflow:auto; }
+  .plan-folder-panel { padding:0 0 12px; border-right:0; border-bottom:1px solid #2a372d; }
+  .plan-folder-list { max-height:22vh; }
   .fit-button { display:none; }
   .statusbar { gap:5px; font-size:7px; }
   .toolbar-inner { padding:0 12px; }
