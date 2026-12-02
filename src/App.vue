@@ -40,37 +40,6 @@
             <div>
               <div class="eyebrow">GRUNTZ / {{ selectedMap?.id || 'LOADING' }}</div>
               <h1>{{ selectedMap?.name || 'Loading game maps…' }}</h1>
-              <div v-if="planningMode" class="planning-tools" aria-label="Planning drawing tools">
-                <q-btn dense no-caps :unelevated="drawingTool === 'pan'" :aria-pressed="drawingTool === 'pan'" icon="pan_tool" label="Pan" class="planning-tool" :class="{ 'tool-selected': drawingTool === 'pan' }" @click="drawingTool = 'pan'" />
-                <q-btn dense no-caps :unelevated="showUndergroundOpenings" :aria-pressed="showUndergroundOpenings" icon="layers" label="Open space below" class="planning-tool" :class="{ 'tool-selected': showUndergroundOpenings }" :disable="selectedLayerIndex < 1 || !terrain" @click="showUndergroundOpenings = !showUndergroundOpenings">
-                  <q-tooltip>Highlight open terrain on the floor below</q-tooltip>
-                </q-btn>
-                <q-btn dense no-caps icon="folder_open" label="Plans" class="planning-tool" @click="openPlanLibrary" />
-                <q-btn dense no-caps :unelevated="drawingTool === 'draw'" :aria-pressed="drawingTool === 'draw'" icon="edit" label="Freehand" class="planning-tool" :class="{ 'tool-selected': drawingTool === 'draw' }" @click="drawingTool = 'draw'" />
-                <q-btn dense no-caps :unelevated="drawingTool === 'edge'" :aria-pressed="drawingTool === 'edge'" icon="border_outer" label="Edge" class="planning-tool" :class="{ 'tool-selected': drawingTool === 'edge' }" @click="drawingTool = 'edge'" />
-                <q-btn dense no-caps :unelevated="drawingTool === 'fill'" :aria-pressed="drawingTool === 'fill'" icon="format_color_fill" label="Fill" class="planning-tool" :class="{ 'tool-selected': drawingTool === 'fill' }" @click="drawingTool = 'fill'" />
-                <q-btn dense no-caps text-color="white" :unelevated="drawingTool === 'erase'" :aria-pressed="drawingTool === 'erase'" icon="backspace" label="Erase" class="planning-tool erase-tool" :class="{ 'tool-selected': drawingTool === 'erase' }" @click="drawingTool = 'erase'" />
-                <span class="planning-colors" aria-label="Drawing color">
-                  <button v-for="color in drawingColors" :key="color" type="button" class="planning-color" :class="{ selected: drawingColor === color }" :style="{ '--swatch': color }" :aria-label="`Use ${color} ink`" :aria-pressed="drawingColor === color" @click="drawingColor = color" />
-                  <button type="button" class="planning-color custom-color" :class="{ selected: drawingColor === customDrawingColor }" :style="{ '--swatch': customDrawingColor }" aria-label="Choose custom drawing color" :aria-pressed="drawingColor === customDrawingColor" @click="openCustomColorPicker">＋</button>
-                  <input ref="customColorPicker" class="color-picker-input" type="color" :value="customDrawingColor" aria-label="Custom drawing color" @input="setCustomDrawingColor" />
-                </span>
-                <q-btn-dropdown dense no-caps :unelevated="drawingTool === 'structure'" icon="foundation" :label="selectedStructure.label" class="planning-tool structure-picker" :class="{ 'tool-selected': drawingTool === 'structure' }">
-                  <q-list dense>
-                    <q-item v-for="structure in structures" :key="structure.id" v-close-popup clickable :active="selectedStructure.id === structure.id" @click="selectStructure(structure)">
-                      <q-item-section avatar><span class="structure-symbol" :style="{ '--structure-color': structure.color }">{{ structure.symbol }}</span></q-item-section>
-                      <q-item-section><q-item-label>{{ structure.label }}</q-item-label><q-item-label caption>{{ structure.width }} × {{ structure.height }} tiles</q-item-label></q-item-section>
-                    </q-item>
-                  </q-list>
-                </q-btn-dropdown>
-                <q-btn dense no-caps :unelevated="drawingTool === 'structure'" :aria-pressed="drawingTool === 'structure'" icon="add_home" label="Place" class="planning-tool" :class="{ 'tool-selected': drawingTool === 'structure' }" @click="drawingTool = 'structure'" />
-                <q-btn dense no-caps :unelevated="drawingTool === 'explosive'" :aria-pressed="drawingTool === 'explosive'" icon="crisis_alert" label="Explosive" class="planning-tool" :class="{ 'tool-selected': drawingTool === 'explosive' }" @click="drawingTool = 'explosive'">
-                  <q-tooltip>Stamp C4: 9×9 danger, crossed 3×5 blast zones, and the 3×3 definitely-broken area</q-tooltip>
-                </q-btn>
-                <q-btn dense no-caps :unelevated="drawingTool === 'flag'" :aria-pressed="drawingTool === 'flag'" icon="flag" label="Flag" class="planning-tool" :class="{ 'tool-selected': drawingTool === 'flag' }" @click="drawingTool = 'flag'" />
-                <q-btn dense flat no-caps icon="undo" label="Undo" class="planning-tool" :disable="!activeStrokes.length" @click="undoStroke" />
-                <q-btn dense flat no-caps icon="delete_outline" label="Clear" class="planning-tool" :disable="!activeStrokes.length" @click="clearStrokes" />
-              </div>
               <p v-if="selectedMap" class="subtitle">
                 {{ selectedMap.width }} × {{ selectedMap.height }} tiles
                 <span class="sub-dot">·</span> {{ selectedMap.itemCount.toLocaleString() }} placed records
@@ -84,6 +53,38 @@
               <q-btn flat round dense icon="add" aria-label="Zoom in" @click="zoomBy(1.25)" />
             </div>
           </section>
+
+          <div v-if="planningMode" class="planning-tools" aria-label="Planning drawing tools">
+            <q-btn dense no-caps :unelevated="drawingTool === 'pan'" :aria-pressed="drawingTool === 'pan'" icon="pan_tool" label="Pan" class="planning-tool" :class="{ 'tool-selected': drawingTool === 'pan' }" @click="drawingTool = 'pan'" />
+            <q-btn dense no-caps :unelevated="showUndergroundOpenings" :aria-pressed="showUndergroundOpenings" icon="layers" label="Open space below" class="planning-tool" :class="{ 'tool-selected': showUndergroundOpenings }" :disable="selectedLayerIndex < 1 || !terrain" @click="showUndergroundOpenings = !showUndergroundOpenings">
+              <q-tooltip>Highlight open terrain on the floor below</q-tooltip>
+            </q-btn>
+            <q-btn dense no-caps icon="folder_open" label="Plans" class="planning-tool" @click="openPlanLibrary" />
+            <q-btn dense no-caps :unelevated="drawingTool === 'draw'" :aria-pressed="drawingTool === 'draw'" icon="edit" label="Freehand" class="planning-tool" :class="{ 'tool-selected': drawingTool === 'draw' }" @click="drawingTool = 'draw'" />
+            <q-btn dense no-caps :unelevated="drawingTool === 'edge'" :aria-pressed="drawingTool === 'edge'" icon="border_outer" label="Edge" class="planning-tool" :class="{ 'tool-selected': drawingTool === 'edge' }" @click="drawingTool = 'edge'" />
+            <q-btn dense no-caps :unelevated="drawingTool === 'fill'" :aria-pressed="drawingTool === 'fill'" icon="format_color_fill" label="Fill" class="planning-tool" :class="{ 'tool-selected': drawingTool === 'fill' }" @click="drawingTool = 'fill'" />
+            <q-btn dense no-caps text-color="white" :unelevated="drawingTool === 'erase'" :aria-pressed="drawingTool === 'erase'" icon="backspace" label="Erase" class="planning-tool erase-tool" :class="{ 'tool-selected': drawingTool === 'erase' }" @click="drawingTool = 'erase'" />
+            <span class="planning-colors" aria-label="Drawing color">
+              <button v-for="color in drawingColors" :key="color" type="button" class="planning-color" :class="{ selected: drawingColor === color }" :style="{ '--swatch': color }" :aria-label="`Use ${color} ink`" :aria-pressed="drawingColor === color" @click="drawingColor = color" />
+              <button type="button" class="planning-color custom-color" :class="{ selected: drawingColor === customDrawingColor }" :style="{ '--swatch': customDrawingColor }" aria-label="Choose custom drawing color" :aria-pressed="drawingColor === customDrawingColor" @click="openCustomColorPicker">＋</button>
+              <input ref="customColorPicker" class="color-picker-input" type="color" :value="customDrawingColor" aria-label="Custom drawing color" @input="setCustomDrawingColor" />
+            </span>
+            <q-btn-dropdown dense no-caps :unelevated="drawingTool === 'structure'" icon="foundation" :label="selectedStructure.label" class="planning-tool structure-picker" :class="{ 'tool-selected': drawingTool === 'structure' }">
+              <q-list dense>
+                <q-item v-for="structure in structures" :key="structure.id" v-close-popup clickable :active="selectedStructure.id === structure.id" @click="selectStructure(structure)">
+                  <q-item-section avatar><span class="structure-symbol" :style="{ '--structure-color': structure.color }">{{ structure.symbol }}</span></q-item-section>
+                  <q-item-section><q-item-label>{{ structure.label }}</q-item-label><q-item-label caption>{{ structure.width }} × {{ structure.height }} tiles</q-item-label></q-item-section>
+                </q-item>
+              </q-list>
+            </q-btn-dropdown>
+            <q-btn dense no-caps :unelevated="drawingTool === 'structure'" :aria-pressed="drawingTool === 'structure'" icon="add_home" label="Place" class="planning-tool" :class="{ 'tool-selected': drawingTool === 'structure' }" @click="drawingTool = 'structure'" />
+            <q-btn dense no-caps :unelevated="drawingTool === 'explosive'" :aria-pressed="drawingTool === 'explosive'" icon="crisis_alert" label="Explosive" class="planning-tool" :class="{ 'tool-selected': drawingTool === 'explosive' }" @click="drawingTool = 'explosive'">
+              <q-tooltip>Stamp C4: 9×9 danger, crossed 3×5 blast zones, and the 3×3 definitely-broken area</q-tooltip>
+            </q-btn>
+            <q-btn dense no-caps :unelevated="drawingTool === 'flag'" :aria-pressed="drawingTool === 'flag'" icon="flag" label="Flag" class="planning-tool" :class="{ 'tool-selected': drawingTool === 'flag' }" @click="drawingTool = 'flag'" />
+            <q-btn dense flat no-caps icon="undo" label="Undo" class="planning-tool" :disable="!activeStrokes.length" @click="undoStroke" />
+            <q-btn dense flat no-caps icon="delete_outline" label="Clear" class="planning-tool" :disable="!activeStrokes.length" @click="clearStrokes" />
+          </div>
 
           <section class="layer-toolbar" aria-label="Map layer controls">
             <div class="floor-selector">
@@ -902,6 +903,31 @@ function mapLayout(box) {
   return { tile, left, top };
 }
 
+function captureMapCameraAnchor() {
+  const box = stage.value?.getBoundingClientRect();
+  const layout = box && mapLayout(box);
+  if (!box || !layout || !selectedMap.value || layout.tile <= 0) return null;
+  return {
+    x: (box.width / 2 - layout.left) / layout.tile,
+    y: (box.height / 2 - layout.top) / layout.tile,
+    tileSize: layout.tile,
+  };
+}
+
+function restoreMapCameraAnchor(anchor) {
+  const box = stage.value?.getBoundingClientRect();
+  const map = selectedMap.value;
+  if (!anchor || !box || !map || box.width < 10 || box.height < 10) return;
+  const fitTile = Math.min((box.width - 76) / map.width, (box.height - 76) / map.height);
+  if (fitTile <= 0) return;
+  zoom.value = Math.max(0.55, Math.min(maxZoom, anchor.tileSize / fitTile));
+  const tile = fitTile * zoom.value;
+  const baseLeft = (box.width - map.width * tile) / 2;
+  const baseTop = (box.height - map.height * tile) / 2;
+  pan.x = box.width / 2 - baseLeft - anchor.x * tile;
+  pan.y = box.height / 2 - baseTop - anchor.y * tile;
+}
+
 function mapPositionAt(event) {
   const box = stage.value?.getBoundingClientRect();
   const layout = box && mapLayout(box);
@@ -1418,7 +1444,7 @@ function saveFlag() {
   addAnnotation({ type: 'flag', x: flagDraft.value.x, y: flagDraft.value.y, name: flagName.value.trim() });
   flagDialogOpen.value = false;
 }
-function leaveMap() { cursorPosition.value = ''; hoverTile.value = null; cursorTile.value = null; edgePreview.value = null; if (planningMode.value && ['structure', 'edge'].includes(drawingTool.value)) drawMap(); }
+function leaveMap() { cursorPosition.value = ''; hoverTile.value = null; cursorTile.value = null; edgePreview.value = null; if (planningMode.value && ['structure', 'edge', 'explosive'].includes(drawingTool.value)) drawMap(); }
 function zoomBy(factor) { zoom.value = Math.max(0.55, Math.min(maxZoom, zoom.value * factor)); drawMap(); }
 function wheelZoom(event) { zoomBy(event.deltaY < 0 ? 1.12 : 0.9); }
 function fitMap() { zoom.value = 1; pan.x = 0; pan.y = 0; drawMap(); }
@@ -1463,7 +1489,13 @@ async function loadData() {
 }
 
 watch([selectedLayer, visibleLandmarks, zoom, queryKind, rasterLayers, matchingPlacements], drawMap);
-watch([planningMode, showUndergroundOpenings], drawMap);
+watch(planningMode, async () => {
+  const anchor = captureMapCameraAnchor();
+  await nextTick();
+  restoreMapCameraAnchor(anchor);
+  drawMap();
+});
+watch(showUndergroundOpenings, drawMap);
 watch(selectedLayer, updateMatches);
 watch(overlays, (preferences) => {
   drawMap();
@@ -1517,18 +1549,20 @@ h1 { margin:6px 0 4px; color:#f0f5f0; font-size:22px; font-weight:650; letter-sp
 .title-actions { display:flex; align-items:center; gap:4px; color:#9ba79d; }
 .fit-button { border-color:#364238; color:#c0ccc2; font-size:10px; }
 .planning-active { border-color:#89ce78; color:#c4f2b7; background:#263a29; }
-.planning-tools { display:flex; flex-wrap:wrap; align-items:center; gap:7px; margin:8px 0 9px; }
-.planning-tool { min-width:68px; min-height:34px; padding:0 9px; border:1px solid #3b4b3f; border-radius:6px; color:#d4ded6; background:#202a22; font-size:10px; }
+.planning-tools { display:flex; min-width:0; flex:0 0 auto; flex-wrap:wrap; align-content:flex-start; align-items:center; gap:7px; margin:0 0 9px; }
+.planning-tool { box-sizing:border-box; width:auto; min-width:72px; height:36px; min-height:36px; flex:0 0 auto; padding:0 10px; border:1px solid #3b4b3f; border-radius:6px; color:#d4ded6; background:#202a22; font-size:10px; white-space:nowrap; }
+.planning-tool :deep(.q-btn__content) { flex-wrap:nowrap; white-space:nowrap; }
 .planning-tool :deep(.q-icon) { font-size:14px; }
 .planning-tool.tool-selected { border-color:#c2f3b7; color:#fff; background:#397c43; box-shadow:0 0 0 2px #a4e79255; font-weight:800; }
 .planning-tool.erase-tool :deep(.q-icon) { color:#fff !important; }
-.planning-colors { display:flex; align-items:center; gap:6px; margin:0 4px; }
+.planning-colors { display:flex; flex:0 0 auto; align-items:center; gap:6px; margin:0 4px; }
 .planning-color { display:grid; width:22px; height:22px; place-items:center; padding:0; border:2px solid #172019; border-radius:50%; outline:2px solid #526255; background:var(--swatch); cursor:pointer; }
 .planning-color.selected { outline:3px solid #fff; box-shadow:0 0 0 5px #ffffff44; transform:scale(1.08); }
 .custom-color { color:#111; font-size:15px; font-weight:900; text-shadow:0 1px #fff; }
 .color-picker-input { position:absolute; width:1px; height:1px; overflow:hidden; opacity:0; pointer-events:none; }
-.structure-picker { min-width:155px; max-width:210px; }
-.structure-picker :deep(.q-btn__content) { justify-content:flex-start; white-space:normal; line-height:1.15; }
+.structure-picker { width:190px; min-width:190px; max-width:190px; }
+.structure-picker :deep(.q-btn__content) { justify-content:flex-start; overflow:hidden; white-space:nowrap; line-height:1.15; }
+.structure-picker :deep(.block) { overflow:hidden; text-overflow:ellipsis; }
 .structure-symbol { display:grid; width:24px; height:24px; place-items:center; border:1px solid var(--structure-color); border-radius:6px; color:var(--structure-color); background:#172019; font-size:9px; font-weight:800; }
 .flag-dialog { min-width:320px; color:#e6eee8; background:#1a231d; }
 .flag-name-input :deep(input),.flag-name-input :deep(.q-field__native) { color:#fff !important; -webkit-text-fill-color:#fff; caret-color:#fff; }
