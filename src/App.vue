@@ -63,7 +63,7 @@
           <div v-if="planningMode" class="planning-tools" aria-label="Planning drawing tools">
             <q-btn dense no-caps icon="folder_open" label="Plans" class="planning-tool" @click="openPlanLibrary" />
             <q-btn dense no-caps :unelevated="drawingTool === 'pan'" :aria-pressed="drawingTool === 'pan'" icon="pan_tool" label="Pan" class="planning-tool" :class="{ 'tool-selected': drawingTool === 'pan' }" @click="drawingTool = 'pan'" />
-            <q-btn-dropdown dense no-caps :unelevated="activePlanningOverlayCount > 0" :aria-pressed="activePlanningOverlayCount > 0" icon="layers" :label="`Overlays · ${activePlanningOverlayCount}`" class="planning-tool overlay-picker" :class="{ 'tool-selected': activePlanningOverlayCount > 0 }">
+            <q-btn-dropdown dense no-caps :unelevated="activePlanningOverlayCount > 0" :aria-pressed="activePlanningOverlayCount > 0" icon="layers" :label="`Overlays · ${activePlanningOverlayCount}`" content-class="planning-dropdown-menu" class="planning-tool overlay-picker" :class="{ 'tool-selected': activePlanningOverlayCount > 0 }">
               <q-list dense>
                 <q-item clickable :disable="selectedLayerIndex < 1 || !terrain" :active="planningOverlays.openSpaceBelow" @click="togglePlanningOverlay('openSpaceBelow')">
                   <q-item-section avatar><q-icon :name="planningOverlays.openSpaceBelow ? 'check_box' : 'check_box_outline_blank'" /></q-item-section>
@@ -84,7 +84,7 @@
               <button type="button" class="planning-color custom-color" :class="{ selected: drawingColor === customDrawingColor }" :style="{ '--swatch': customDrawingColor }" aria-label="Choose custom drawing color" :aria-pressed="drawingColor === customDrawingColor" @click="openCustomColorPicker"></button>
               <input ref="customColorPicker" class="color-picker-input" type="color" :value="customDrawingColor" aria-label="Custom drawing color" @input="setCustomDrawingColor" />
             </span>
-            <q-btn-dropdown dense no-caps :unelevated="drawingTool === 'structure'" icon="foundation" :label="selectedStructure.label" class="planning-tool structure-picker" :class="{ 'tool-selected': drawingTool === 'structure' }">
+            <q-btn-dropdown dense no-caps :unelevated="drawingTool === 'structure'" icon="foundation" :label="selectedStructure.label" content-class="planning-dropdown-menu" class="planning-tool structure-picker" :class="{ 'tool-selected': drawingTool === 'structure' }">
               <q-list dense>
                 <q-item v-for="structure in structures" :key="structure.id" v-close-popup clickable :active="selectedStructure.id === structure.id" @click="selectStructure(structure)">
                   <q-item-section avatar><span class="structure-symbol" :style="{ '--structure-color': structure.color }">{{ structure.symbol }}</span></q-item-section>
@@ -92,7 +92,7 @@
                 </q-item>
               </q-list>
             </q-btn-dropdown>
-            <q-btn-dropdown v-if="selectedStructure.kind === 'emplacement'" dense no-caps :unelevated="drawingTool === 'structure'" icon="navigation" :label="`Facing · ${emplacementFacingLabel}`" class="planning-tool facing-picker" :class="{ 'tool-selected': drawingTool === 'structure' }">
+            <q-btn-dropdown v-if="selectedStructure.kind === 'emplacement'" dense no-caps :unelevated="drawingTool === 'structure'" icon="navigation" :label="`Facing · ${emplacementFacingLabel}`" content-class="planning-dropdown-menu" class="planning-tool facing-picker" :class="{ 'tool-selected': drawingTool === 'structure' }">
               <q-list dense>
                 <q-item v-for="direction in facingDirections" :key="direction.value" v-close-popup clickable :active="emplacementFacing === direction.value" @click="emplacementFacing = direction.value; drawMap()">
                   <q-item-section avatar><q-icon :name="direction.icon" /></q-item-section>
@@ -101,7 +101,7 @@
               </q-list>
             </q-btn-dropdown>
             <q-btn dense no-caps :unelevated="drawingTool === 'structure'" :aria-pressed="drawingTool === 'structure'" icon="add_home" label="Place" class="planning-tool" :class="{ 'tool-selected': drawingTool === 'structure' }" @click="drawingTool = 'structure'" />
-            <q-btn-dropdown split dense no-caps :unelevated="drawingTool === 'explosive'" :aria-pressed="drawingTool === 'explosive'" icon="crisis_alert" :label="`Explosive · ${selectedExplosive.label}`" title="Place the selected explosive with the planning zones" class="planning-tool explosive-picker" :class="{ 'tool-selected': drawingTool === 'explosive' }" @click="drawingTool = 'explosive'">
+            <q-btn-dropdown split dense no-caps :unelevated="drawingTool === 'explosive'" :aria-pressed="drawingTool === 'explosive'" icon="crisis_alert" :label="`Explosive · ${selectedExplosive.label}`" title="Place the selected explosive with the planning zones" content-class="planning-dropdown-menu" class="planning-tool explosive-picker" :class="{ 'tool-selected': drawingTool === 'explosive' }" @click="drawingTool = 'explosive'">
               <q-list dense>
                 <q-item v-for="item in explosiveTypes" :key="item.id" v-close-popup clickable :active="selectedExplosive.id === item.id" @click="selectExplosive(item)">
                   <q-item-section avatar><span class="explosive-symbol" :style="{ '--explosive-color': item.color }">{{ item.symbol }}</span></q-item-section>
@@ -2116,6 +2116,13 @@ h1 { margin:6px 0 4px; color:#f0f5f0; font-size:22px; font-weight:650; letter-sp
 .structure-symbol { display:grid; width:24px; height:24px; place-items:center; border:1px solid var(--structure-color); border-radius:6px; color:var(--structure-color); background:#172019; font-size:9px; font-weight:800; }
 .explosive-symbol { display:grid; width:24px; height:24px; place-items:center; border:1px solid var(--explosive-color); border-radius:50%; color:var(--explosive-color); background:#172019; font-size:8px; font-weight:900; }
 .flag-dialog { min-width:320px; color:#e6eee8; background:#1a231d; }
+:global(.planning-dropdown-menu) { color:#e6eee8; background:#151c17; border:1px solid #354438; border-radius:7px; box-shadow:0 8px 24px #0009; }
+:global(.planning-dropdown-menu .q-item) { min-height:40px; color:#d4ded6; }
+:global(.planning-dropdown-menu .q-item--active) { color:#e8ffe2; background:#283b2b; }
+:global(.planning-dropdown-menu .q-item__label--caption) { color:#8f9d92 !important; }
+:global(.planning-dropdown-menu .q-item--disabled) { opacity:.4 !important; }
+:global(.planning-dropdown-menu .q-icon) { color:#a5c99a; }
+:global(.planning-dropdown-menu .q-separator) { background:#2a372d; }
 .plan-name-dialog { min-width:min(380px,90vw); color:#e6eee8; background:#1a231d; }
 .flag-name-input :deep(input),.flag-name-input :deep(.q-field__native) { color:#fff !important; -webkit-text-fill-color:#fff; caret-color:#fff; }
 .flag-name-input :deep(.q-field__label) { color:#bdc9bf !important; }
