@@ -32,7 +32,7 @@ const api = createServer(async (request, response) => {
       response.end(JSON.stringify(await getMapDetails(detailMatch[1])));
       return;
     }
-    const placementsMatch = request.url.match(/^\/api\/maps\/([A-Z0-9]+)\/placements\.bin$/);
+    const placementsMatch = request.url.match(/^\/api\/maps\/([A-Z0-9]+)(?:\/placements\.bin|\.placements\.bin)$/);
     if (placementsMatch) {
       const placements = await getPlacements(placementsMatch[1]);
       response.setHeader('Content-Type', 'application/octet-stream');
@@ -40,7 +40,7 @@ const api = createServer(async (request, response) => {
       response.end(placements);
       return;
     }
-    const terrainMatch = request.url.match(/^\/api\/maps\/([A-Z0-9]+)\/terrain\.bin$/);
+    const terrainMatch = request.url.match(/^\/api\/maps\/([A-Z0-9]+)(?:\/terrain\.bin|\.terrain\.bin)$/);
     if (terrainMatch) {
       const terrain = await getTerrain(terrainMatch[1]);
       response.setHeader('Content-Type', 'application/octet-stream');

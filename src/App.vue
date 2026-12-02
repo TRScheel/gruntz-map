@@ -263,7 +263,7 @@ async function selectMap(map) {
   pan.y = 0;
   try {
     const [detailsResponse, placementResponse, terrainResponse] = await Promise.all([
-      fetch(`/api/maps/${map.id}.json`), fetch(`/api/maps/${map.id}/placements.bin`), fetch(`/api/maps/${map.id}/terrain.bin`),
+      fetch(`/api/maps/${map.id}.json`), fetch(`/api/maps/${map.id}.placements.bin`), fetch(`/api/maps/${map.id}.terrain.bin`),
     ]);
     if (!detailsResponse.ok || !placementResponse.ok || !terrainResponse.ok) throw new Error('Could not load map data');
     mapData.value = await detailsResponse.json();

@@ -33,7 +33,7 @@ The first deployment creates a Worker named `gruntzmapper`. Wrangler serves the 
 
 ## Connect `gruntzmapper.com`
 
-After the first successful deployment, open the `gruntzmapper` Worker in the Cloudflare dashboard, go to **Settings → Domains & Routes**, and add `gruntzmapper.com` as a custom domain. Add `www.gruntzmapper.com` separately if that hostname should also work, then choose which hostname should redirect to the other. Cloudflare will show any DNS records or domain activation steps still required for the purchased domain.
+The Wrangler config binds `gruntzmapper.com` as a custom domain. The first deployment that includes this route requires an active Cloudflare zone for the domain; Wrangler asks Cloudflare to create the DNS record and certificate. Add `www.gruntzmapper.com` separately in the dashboard if that hostname should also work, and configure a redirect if desired.
 
 ## Updating the public map data
 
