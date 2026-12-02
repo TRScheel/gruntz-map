@@ -128,7 +128,7 @@
                 <button type="button" class="plan-layer-visibility" :class="{ hidden: !isPlanLayerVisible(planLayer) }" :aria-label="`${isPlanLayerVisible(planLayer) ? 'Hide' : 'Show'} plan layer ${planLayer}`" :aria-pressed="isPlanLayerVisible(planLayer)" :title="`${isPlanLayerVisible(planLayer) ? 'Hide' : 'Show'} plan layer ${planLayer}`" @click="togglePlanLayerVisibility(planLayer)"><q-icon :name="isPlanLayerVisible(planLayer) ? 'visibility' : 'visibility_off'" /></button>
               </div>
             </div>
-            <q-btn dense no-caps class="planning-tool plan-layer-others" :label="allOtherPlanLayersVisible ? 'Hide other layers' : 'Show other layers'" :title="`Toggle visibility of every plan layer except layer ${selectedPlanDrawingLayer}`" @click="toggleOtherPlanLayers" />
+            <q-btn dense no-caps class="planning-tool plan-layer-others" :unelevated="otherPlanLayersHidden" :aria-pressed="otherPlanLayersHidden" :class="{ 'tool-selected': otherPlanLayersHidden }" :label="otherPlanLayersHidden ? 'Show other layers' : 'Hide other layers'" :title="`Toggle visibility of every plan layer except layer ${selectedPlanDrawingLayer}`" @click="toggleOtherPlanLayers" />
           </div>
 
           <section class="layer-toolbar" aria-label="Map layer controls">
@@ -534,7 +534,7 @@ const selectedPlanDrawingLayer = computed({
 });
 const activePlanningHistoryKey = computed(() => activeDrawingKey.value ? `${activeDrawingKey.value}:${selectedPlanDrawingLayer.value}` : '');
 const activeStrokes = computed(() => annotationsForPlanLayer(selectedPlanDrawingLayer.value));
-const allOtherPlanLayersVisible = computed(() => planDrawingLayers.filter((layer) => layer !== selectedPlanDrawingLayer.value).every((layer) => isPlanLayerVisible(layer)));
+const otherPlanLayersHidden = computed(() => planDrawingLayers.filter((layer) => layer !== selectedPlanDrawingLayer.value).every((layer) => !isPlanLayerVisible(layer)));
 const canUndoPlanning = computed(() => Boolean(planningUndoHistory[activePlanningHistoryKey.value]?.length || activeStrokes.value.length));
 const canRedoPlanning = computed(() => Boolean(planningRedoHistory[activePlanningHistoryKey.value]?.length));
 const activePlanName = computed(() => selectedMap.value ? planNames[selectedMap.value.id] || `${selectedMap.value.name} plan` : '');
@@ -1380,7 +1380,11 @@ function isPlanLayerVisible(layer) {
 function togglePlanLayerVisibility(layer) {
   if (!selectedMap.value) return;
   const settings = getPlanLayerSettings(selectedMap.value.id);
-  settings.visible[layer] = !isPlanLayerVisible(layer);
+  const shouldShowLayer = !isPlanLayerVisible(layer);
+  if (otherPlanLayersHidden.value) {
+    for (const candidate of planDrawingLayers) settings.visible[candidate] = true;
+  }
+  settings.visible[layer] = shouldShowLayer;
   savePlanLayerSettings();
   drawMap();
 }
@@ -1395,7 +1399,7 @@ function selectAndSoloPlanLayer(layer) {
 function toggleOtherPlanLayers() {
   if (!selectedMap.value) return;
   const settings = getPlanLayerSettings(selectedMap.value.id);
-  const showOthers = !allOtherPlanLayersVisible.value;
+  const showOthers = otherPlanLayersHidden.value;
   for (const layer of planDrawingLayers) {
     if (layer !== selectedPlanDrawingLayer.value) settings.visible[layer] = showOthers;
   }
@@ -2231,7 +2235,7 @@ h1 { margin:6px 0 4px; color:#f0f5f0; font-size:22px; font-weight:650; letter-sp
 .plan-layer-select.selected { color:#fff; background:#397c43; box-shadow:inset 0 0 0 1px #c2f3b7; }
 .plan-layer-control.hidden { border-color:#303832; background:#191f1b; }
 .plan-layer-visibility.hidden { color:#606d62; }
-.plan-layer-others { min-width:112px; margin-left:auto; }
+.plan-layer-others { min-width:112px; margin-left:0; }
 .planning-colors { display:flex; flex:0 0 auto; align-items:center; gap:6px; margin:0 4px; }
 .planning-color { display:grid; width:22px; height:22px; place-items:center; padding:0; border:2px solid #172019; border-radius:50%; outline:2px solid #526255; background:var(--swatch); cursor:pointer; }
 .planning-color.selected { outline:3px solid #fff; box-shadow:0 0 0 5px #ffffff44; transform:scale(1.08); }
