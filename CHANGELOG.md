@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Add nine planning layers with layer 5 as the default; keep every layer control available, keep the selected layer visible, and let each other layer toggle independently. Hide other layers shortcuts to hiding all non-selected layers; fills stay beneath other marks within each layer.
+- Add nine planning layers with layer 5 as the default. Selecting a layer keeps it visible without changing other layers unless Hide other layers is active; the selected eye stays on, other eyes toggle visibility, and visible eyes use the selected green. Fills stay beneath other marks within each layer.
 - Prevent browsers from reusing a stale homepage after a deployment by disabling storage for the root and HTML entry point.
 - Source spawn and extraction zones from map definitions and give them separate toggles under Named Locations.
 - Style planning dropdown menus with the site's dark palette and readable light text.

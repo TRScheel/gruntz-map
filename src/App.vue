@@ -1386,15 +1386,24 @@ function isPlanLayerVisible(layer) {
 function togglePlanLayerVisibility(layer) {
   if (!selectedMap.value || layer === selectedPlanDrawingLayer.value) return;
   const settings = getPlanLayerSettings(selectedMap.value.id);
-  settings.visible[layer] = !isPlanLayerVisible(layer);
+  if (otherPlanLayersHidden.value) {
+    for (const candidate of planDrawingLayers) settings.visible[candidate] = true;
+  } else {
+    settings.visible[layer] = !isPlanLayerVisible(layer);
+  }
   savePlanLayerSettings();
   drawMap();
 }
 function selectAndSoloPlanLayer(layer) {
   if (!selectedMap.value) return;
   const settings = getPlanLayerSettings(selectedMap.value.id);
+  const keepOtherLayersHidden = otherPlanLayersHidden.value;
   settings.selected = layer;
-  settings.visible = Object.fromEntries(planDrawingLayers.map((candidate) => [candidate, candidate === layer]));
+  if (keepOtherLayersHidden) {
+    settings.visible = Object.fromEntries(planDrawingLayers.map((candidate) => [candidate, candidate === layer]));
+  } else {
+    settings.visible[layer] = true;
+  }
   savePlanLayerSettings();
   drawMap();
 }
@@ -2239,6 +2248,7 @@ h1 { margin:6px 0 4px; color:#f0f5f0; font-size:22px; font-weight:650; letter-sp
 .plan-layer-select.selected { color:#fff; background:#397c43; box-shadow:inset 0 0 0 1px #c2f3b7; }
 .plan-layer-control.layer-hidden { border-color:#303832; background:#191f1b; }
 .plan-layer-visibility.layer-hidden { color:#606d62; }
+.plan-layer-visibility:not(.layer-hidden) { color:#fff; background:#397c43; }
 .plan-layer-others { min-width:112px; margin-left:0; }
 .planning-colors { display:flex; flex:0 0 auto; align-items:center; gap:6px; margin:0 4px; }
 .planning-color { display:grid; width:22px; height:22px; place-items:center; padding:0; border:2px solid #172019; border-radius:50%; outline:2px solid #526255; background:var(--swatch); cursor:pointer; }
