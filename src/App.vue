@@ -123,12 +123,12 @@
           <div v-if="planningMode" class="planning-layer-row" aria-label="Plan drawing layers">
             <span class="plan-layer-heading">PLAN LAYERS</span>
             <div class="plan-layer-list" role="group" aria-label="Select a plan drawing layer">
-              <div v-for="planLayer in planDrawingLayers" :key="planLayer" class="plan-layer-control" :class="{ hidden: !isPlanLayerVisible(planLayer) }">
+              <div v-for="planLayer in planDrawingLayers" :key="planLayer" class="plan-layer-control" :class="{ 'layer-hidden': !isPlanLayerVisible(planLayer) }">
                 <button type="button" class="plan-layer-select" :class="{ selected: selectedPlanDrawingLayer === planLayer }" :aria-pressed="selectedPlanDrawingLayer === planLayer" :title="`Select and show only plan layer ${planLayer}`" @click="selectAndSoloPlanLayer(planLayer)">{{ planLayer }}</button>
-                <button type="button" class="plan-layer-visibility" :class="{ hidden: !isPlanLayerVisible(planLayer) }" :aria-label="`${isPlanLayerVisible(planLayer) ? 'Hide' : 'Show'} plan layer ${planLayer}`" :aria-pressed="isPlanLayerVisible(planLayer)" :title="`${isPlanLayerVisible(planLayer) ? 'Hide' : 'Show'} plan layer ${planLayer}`" @click="togglePlanLayerVisibility(planLayer)"><q-icon :name="isPlanLayerVisible(planLayer) ? 'visibility' : 'visibility_off'" /></button>
+                <button type="button" class="plan-layer-visibility" :class="{ 'layer-hidden': !isPlanLayerVisible(planLayer) }" :disabled="selectedPlanDrawingLayer === planLayer" :aria-label="selectedPlanDrawingLayer === planLayer ? `Plan layer ${planLayer} is always visible` : `${isPlanLayerVisible(planLayer) ? 'Hide' : 'Show'} plan layer ${planLayer}`" :aria-pressed="isPlanLayerVisible(planLayer)" :title="selectedPlanDrawingLayer === planLayer ? `Selected layer ${planLayer} is always visible` : `${isPlanLayerVisible(planLayer) ? 'Hide' : 'Show'} plan layer ${planLayer}`" @click="togglePlanLayerVisibility(planLayer)"><q-icon :name="isPlanLayerVisible(planLayer) ? 'visibility' : 'visibility_off'" /></button>
               </div>
             </div>
-            <q-btn dense no-caps class="planning-tool plan-layer-others" :unelevated="otherPlanLayersHidden" :aria-pressed="otherPlanLayersHidden" :class="{ 'tool-selected': otherPlanLayersHidden }" :label="otherPlanLayersHidden ? 'Show other layers' : 'Hide other layers'" :title="`Toggle visibility of every plan layer except layer ${selectedPlanDrawingLayer}`" @click="toggleOtherPlanLayers" />
+            <q-btn dense no-caps class="planning-tool plan-layer-others" :unelevated="otherPlanLayersHidden" :aria-pressed="otherPlanLayersHidden" :class="{ 'tool-selected': otherPlanLayersHidden }" label="Hide other layers" :title="otherPlanLayersHidden ? 'Show all non-selected layers' : `Hide every plan layer except layer ${selectedPlanDrawingLayer}`" @click="toggleOtherPlanLayers" />
           </div>
 
           <section class="layer-toolbar" aria-label="Map layer controls">
@@ -486,7 +486,9 @@ function readPlanLayerSettings() {
     if (!saved || typeof saved !== 'object' || Array.isArray(saved)) return {};
     return Object.fromEntries(Object.entries(saved).map(([mapId, value]) => [mapId, {
       selected: Number.isInteger(value?.selected) && value.selected >= 1 && value.selected <= 9 ? value.selected : 5,
-      visible: Object.fromEntries(planDrawingLayers.map((layer) => [layer, typeof value?.visible?.[layer] === 'boolean' ? value.visible[layer] : true])),
+      visible: Object.fromEntries(planDrawingLayers.map((layer) => [layer, layer === (Number.isInteger(value?.selected) && value.selected >= 1 && value.selected <= 9 ? value.selected : 5)
+        ? true
+        : typeof value?.visible?.[layer] === 'boolean' ? value.visible[layer] : true])),
     }]));
   } catch { return {}; }
 }
@@ -1367,7 +1369,10 @@ function savePlanDrawings() {
 }
 function getPlanLayerSettings(mapId) {
   if (!planLayerSettings[mapId]) planLayerSettings[mapId] = { selected: 5, visible: { ...defaultPlanLayerVisibility } };
-  return planLayerSettings[mapId];
+  const settings = planLayerSettings[mapId];
+  if (!settings.visible) settings.visible = { ...defaultPlanLayerVisibility };
+  settings.visible[settings.selected] = true;
+  return settings;
 }
 function savePlanLayerSettings() {
   try { window.localStorage.setItem(planLayerSettingsStorageKey, JSON.stringify(planLayerSettings)); }
@@ -1375,16 +1380,13 @@ function savePlanLayerSettings() {
 }
 function isPlanLayerVisible(layer) {
   if (!selectedMap.value) return true;
+  if (layer === selectedPlanDrawingLayer.value) return true;
   return getPlanLayerSettings(selectedMap.value.id).visible[layer] !== false;
 }
 function togglePlanLayerVisibility(layer) {
-  if (!selectedMap.value) return;
+  if (!selectedMap.value || layer === selectedPlanDrawingLayer.value) return;
   const settings = getPlanLayerSettings(selectedMap.value.id);
-  const shouldShowLayer = !isPlanLayerVisible(layer);
-  if (otherPlanLayersHidden.value) {
-    for (const candidate of planDrawingLayers) settings.visible[candidate] = true;
-  }
-  settings.visible[layer] = shouldShowLayer;
+  settings.visible[layer] = !isPlanLayerVisible(layer);
   savePlanLayerSettings();
   drawMap();
 }
@@ -1703,6 +1705,7 @@ async function loadPlanDocument(value) {
   if (!mapData.value) throw new Error(loadError.value || 'Could not load the plan’s map.');
   persistPlanDocument(document);
   planLayerSettings[map.id] = { selected: document.planLayers.selected, visible: { ...document.planLayers.visible } };
+  planLayerSettings[map.id].visible[document.planLayers.selected] = true;
   savePlanLayerSettings();
   planNames[map.id] = document.name;
   savePlanNames();
@@ -2224,17 +2227,18 @@ h1 { margin:6px 0 4px; color:#f0f5f0; font-size:22px; font-weight:650; letter-sp
 .planning-tool :deep(.q-icon) { font-size:14px; }
 .planning-tool.tool-selected { border-color:#c2f3b7; color:#fff; background:#397c43; box-shadow:0 0 0 2px #a4e79255; font-weight:800; }
 .planning-tool.erase-tool :deep(.q-icon) { color:#fff !important; }
-.planning-layer-row { display:flex; min-width:0; flex:0 0 auto; flex-wrap:wrap; align-items:center; gap:7px; margin:0 0 9px; padding:5px 8px; border:1px solid #2b382d; border-radius:8px; background:#171e19; }
-.plan-layer-heading { flex:0 0 auto; color:#829284; font-size:9px; font-weight:800; letter-spacing:.65px; }
-.plan-layer-list { display:flex; flex:0 1 auto; flex-wrap:wrap; gap:4px; }
+.planning-layer-row { display:flex; min-width:0; flex:0 0 auto; flex-wrap:nowrap; overflow-x:auto; align-items:center; gap:7px; margin:0 0 9px; padding:5px 8px; border:1px solid #2b382d; border-radius:8px; background:#171e19; }
+.plan-layer-heading { flex:0 0 auto; color:#829284; font-size:9px; font-weight:800; letter-spacing:.65px; white-space:nowrap; }
+.plan-layer-list { display:flex; flex:0 0 auto; flex-wrap:nowrap; gap:4px; }
 .plan-layer-control { display:flex; overflow:hidden; height:30px; border:1px solid #3b4b3f; border-radius:6px; background:#202a22; }
 .plan-layer-select,.plan-layer-visibility { display:grid; height:28px; place-items:center; padding:0; border:0; color:#c5d1c7; background:transparent; cursor:pointer; }
 .plan-layer-select { width:29px; font-size:11px; font-weight:700; }
 .plan-layer-visibility { width:23px; border-left:1px solid #344239; color:#a2b5a4; }
+.plan-layer-visibility:disabled { color:#d9e8d9; cursor:default; opacity:1; }
 .plan-layer-select:hover,.plan-layer-visibility:hover { background:#304034; color:#fff; }
 .plan-layer-select.selected { color:#fff; background:#397c43; box-shadow:inset 0 0 0 1px #c2f3b7; }
-.plan-layer-control.hidden { border-color:#303832; background:#191f1b; }
-.plan-layer-visibility.hidden { color:#606d62; }
+.plan-layer-control.layer-hidden { border-color:#303832; background:#191f1b; }
+.plan-layer-visibility.layer-hidden { color:#606d62; }
 .plan-layer-others { min-width:112px; margin-left:0; }
 .planning-colors { display:flex; flex:0 0 auto; align-items:center; gap:6px; margin:0 4px; }
 .planning-color { display:grid; width:22px; height:22px; place-items:center; padding:0; border:2px solid #172019; border-radius:50%; outline:2px solid #526255; background:var(--swatch); cursor:pointer; }
@@ -2377,8 +2381,6 @@ h1 { margin:6px 0 4px; color:#f0f5f0; font-size:22px; font-weight:650; letter-sp
   .map-card { min-height:55vh; }
   .inspector { width:100%; flex-basis:auto; }
   .layer-toolbar { gap:6px; padding:0 6px; }
-  .planning-layer-row { flex-wrap:nowrap; overflow-x:auto; }
-  .plan-layer-list { flex:0 0 auto; flex-wrap:nowrap; }
   .plan-layer-others { flex:0 0 auto; margin-left:0; }
   .toolbar-label { display:none; }
   .map-search { min-width:100px; }
