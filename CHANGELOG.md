@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- Expand planning mode with panning, freehand and fill drawing, direction-based, color-aware tile-edge drawing, a structure palette, named flags, persistent annotations, and drawing controls; remove the redundant default-floor note from map information.
+- Anchor named flag markers to their exact tile and improve flag-name input contrast.
+
+- Open each map on floor 2 by default.
+- Start with terrain, structures, and named locations visible; remember overlay choices in browser storage.
+- Remove the separate water placement overlay toggle and legend.
+- Show named locations on the correct one-based game floor by converting their zero-based spawn layers.
+- Render varied atlas smoothing textures across wall and terrain families instead of repeating one variant across large areas.
+- Render available atlas sprites on closed wall terrain cells, including Sorokyne Strata's rock walls.
+- Add a matching SVG favicon and social preview metadata for shared links.
 - Build map data into a static deploy bundle and add Cloudflare Workers Static Assets configuration.
 - Keep selected floors independent and compare native rendering against the supplied in-game references.
 - Decode every floor's native turf, environment, area, and placement streams so Khe Suong floors 1 and 2 show their own cave and river layouts.
