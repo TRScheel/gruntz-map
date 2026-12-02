@@ -75,16 +75,16 @@
                 </q-item>
               </q-list>
             </q-btn-dropdown>
-            <q-btn dense no-caps :unelevated="drawingTool === 'draw'" :aria-pressed="drawingTool === 'draw'" icon="edit" label="Freehand" class="planning-tool" :class="{ 'tool-selected': drawingTool === 'draw' }" @click="drawingTool = 'draw'" />
-            <q-btn dense no-caps :unelevated="drawingTool === 'edge'" :aria-pressed="drawingTool === 'edge'" icon="border_outer" label="Edge" class="planning-tool" :class="{ 'tool-selected': drawingTool === 'edge' }" @click="drawingTool = 'edge'" />
-            <q-btn dense no-caps :unelevated="drawingTool === 'fill'" :aria-pressed="drawingTool === 'fill'" icon="format_color_fill" label="Fill" class="planning-tool" :class="{ 'tool-selected': drawingTool === 'fill' }" @click="drawingTool = 'fill'" />
-            <q-btn dense no-caps text-color="white" :unelevated="drawingTool === 'erase'" :aria-pressed="drawingTool === 'erase'" icon="backspace" label="Erase" class="planning-tool erase-tool" :class="{ 'tool-selected': drawingTool === 'erase' }" @click="drawingTool = 'erase'" />
+            <q-btn dense no-caps :unelevated="drawingTool === 'draw'" :aria-pressed="drawingTool === 'draw'" icon="edit" label="Freehand" class="planning-tool ink-tool" :class="{ 'tool-selected': drawingTool === 'draw' }" :style="{ '--drawing-color': drawingColor }" @click="drawingTool = 'draw'" />
+            <q-btn dense no-caps :unelevated="drawingTool === 'edge'" :aria-pressed="drawingTool === 'edge'" icon="border_outer" label="Edge" class="planning-tool ink-tool" :class="{ 'tool-selected': drawingTool === 'edge' }" :style="{ '--drawing-color': drawingColor }" @click="drawingTool = 'edge'" />
+            <q-btn dense no-caps :unelevated="drawingTool === 'fill'" :aria-pressed="drawingTool === 'fill'" icon="format_color_fill" label="Fill" class="planning-tool ink-tool" :class="{ 'tool-selected': drawingTool === 'fill' }" :style="{ '--drawing-color': drawingColor }" @click="drawingTool = 'fill'" />
+            <q-btn dense no-caps :unelevated="drawingTool === 'flag'" :aria-pressed="drawingTool === 'flag'" icon="flag" label="Flag" class="planning-tool flag-tool" :class="{ 'tool-selected': drawingTool === 'flag' }" :style="{ '--drawing-color': drawingColor }" @click="drawingTool = 'flag'" />
             <span class="planning-colors" aria-label="Drawing color">
               <button v-for="color in drawingColors" :key="color" type="button" class="planning-color" :class="{ selected: drawingColor === color }" :style="{ '--swatch': color }" :aria-label="`Use ${color} ink`" :aria-pressed="drawingColor === color" @click="drawingColor = color" />
               <button type="button" class="planning-color custom-color" :class="{ selected: drawingColor === customDrawingColor }" :style="{ '--swatch': customDrawingColor }" aria-label="Choose custom drawing color" :aria-pressed="drawingColor === customDrawingColor" @click="openCustomColorPicker"></button>
               <input ref="customColorPicker" class="color-picker-input" type="color" :value="customDrawingColor" aria-label="Custom drawing color" @input="setCustomDrawingColor" />
             </span>
-            <q-btn-dropdown dense no-caps :unelevated="drawingTool === 'structure'" icon="foundation" :label="selectedStructure.label" content-class="planning-dropdown-menu" class="planning-tool structure-picker" :class="{ 'tool-selected': drawingTool === 'structure' }">
+            <q-btn-dropdown split dense no-caps :unelevated="drawingTool === 'structure'" :aria-pressed="drawingTool === 'structure'" icon="foundation" :label="selectedStructure.label" title="Place the selected structure; use the arrow to choose a structure" content-class="planning-dropdown-menu" class="planning-tool structure-picker" :class="{ 'tool-selected': drawingTool === 'structure' }" @click="drawingTool = 'structure'">
               <q-list dense>
                 <q-item v-for="structure in structures" :key="structure.id" v-close-popup clickable :active="selectedStructure.id === structure.id" @click="selectStructure(structure)">
                   <q-item-section avatar><span class="structure-symbol" :style="{ '--structure-color': structure.color }">{{ structure.symbol }}</span></q-item-section>
@@ -100,7 +100,6 @@
                 </q-item>
               </q-list>
             </q-btn-dropdown>
-            <q-btn dense no-caps :unelevated="drawingTool === 'structure'" :aria-pressed="drawingTool === 'structure'" icon="add_home" label="Place" class="planning-tool" :class="{ 'tool-selected': drawingTool === 'structure' }" @click="drawingTool = 'structure'" />
             <q-btn-dropdown split dense no-caps :unelevated="drawingTool === 'explosive'" :aria-pressed="drawingTool === 'explosive'" icon="crisis_alert" :label="`Explosive · ${selectedExplosive.label}`" title="Place the selected explosive with the planning zones" content-class="planning-dropdown-menu" class="planning-tool explosive-picker" :class="{ 'tool-selected': drawingTool === 'explosive' }" @click="drawingTool = 'explosive'">
               <q-list dense>
                 <q-item v-for="item in explosiveTypes" :key="item.id" v-close-popup clickable :active="selectedExplosive.id === item.id" @click="selectExplosive(item)">
@@ -114,10 +113,10 @@
                 </q-item>
               </q-list>
             </q-btn-dropdown>
-            <q-btn dense no-caps :unelevated="drawingTool === 'flag'" :aria-pressed="drawingTool === 'flag'" icon="flag" label="Flag" class="planning-tool" :class="{ 'tool-selected': drawingTool === 'flag' }" @click="drawingTool = 'flag'" />
+            <q-btn dense no-caps text-color="white" :unelevated="drawingTool === 'erase'" :aria-pressed="drawingTool === 'erase'" icon="backspace" label="Erase" title="Erase a planning mark" class="planning-tool erase-tool" :class="{ 'tool-selected': drawingTool === 'erase' }" @click="drawingTool = 'erase'" />
             <q-btn dense flat no-caps icon="undo" label="Undo" class="planning-tool" :disable="!canUndoPlanning" @click="undoStroke" />
             <q-btn dense flat no-caps icon="redo" label="Redo" class="planning-tool" :disable="!canRedoPlanning" @click="redoStroke" />
-            <q-btn dense flat no-caps icon="delete_outline" label="Clear" class="planning-tool" :disable="!activeStrokes.length" @click="clearStrokes" />
+            <q-btn dense flat no-caps icon="delete_outline" label="Clear" title="Clear marks on this planning layer" class="planning-tool" :disable="!activeStrokes.length" @click="clearConfirmOpen = true" />
           </div>
 
           <div v-if="planningMode" class="planning-layer-row" aria-label="Plan drawing layers">
@@ -257,6 +256,19 @@
         <q-card-actions align="right">
           <q-btn flat label="Cancel" color="grey-5" v-close-popup />
           <q-btn unelevated label="Add flag" color="positive" :disable="!flagName.trim()" @click="saveFlag" />
+        </q-card-actions>
+      </q-card>
+    </q-dialog>
+
+    <q-dialog v-model="clearConfirmOpen">
+      <q-card class="clear-confirm-dialog">
+        <q-card-section>
+          <div class="text-h6">Clear planning layer {{ selectedPlanDrawingLayer }}?</div>
+          <div class="text-caption text-grey-5">All marks on this planning layer will be removed. You can undo this action.</div>
+        </q-card-section>
+        <q-card-actions align="right">
+          <q-btn flat label="Cancel" color="grey-5" v-close-popup />
+          <q-btn unelevated label="Clear layer" color="negative" @click="confirmClearStrokes" />
         </q-card-actions>
       </q-card>
     </q-dialog>
@@ -418,6 +430,7 @@ const folderFileInput = ref(null);
 const flagDialogOpen = ref(false);
 const flagName = ref('');
 const flagDraft = ref(null);
+const clearConfirmOpen = ref(false);
 const drawDraft = ref(null);
 const cursorTile = ref(null);
 const planningUndoHistory = reactive({});
@@ -1152,15 +1165,19 @@ function drawPlanningAnnotation(ctx, annotation, left, top, tile, map = selected
     }
     ctx.setLineDash([]);
     ctx.globalAlpha = annotation.preview ? 0.7 : 1;
-    const radius = Math.max(4, Math.min(tile * 0.34, 13));
+    const radius = Math.max(4, tile * 0.5);
+    const cellX = left + annotation.x * tile, cellY = top + annotation.y * tile;
+    ctx.save();
+    ctx.beginPath(); ctx.rect(cellX, cellY, tile, tile); ctx.clip();
     ctx.fillStyle = explosive.color;
     ctx.strokeStyle = '#fff1d0';
-    ctx.lineWidth = Math.max(1.5, Math.min(2.5, tile * 0.1));
+    ctx.lineWidth = Math.max(1.5, tile * 0.06);
     ctx.beginPath(); ctx.arc(centerX, centerY, radius, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
     ctx.fillStyle = '#171b17';
-    ctx.font = `900 ${Math.max(6, radius * (explosive.symbol.length > 1 ? 0.64 : 0.8))}px Inter, sans-serif`;
+    ctx.font = `900 ${Math.max(6, Math.min(18, tile * (explosive.symbol.length > 1 ? 0.22 : 0.3)))}px Inter, sans-serif`;
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.fillText(explosive.symbol, centerX, centerY + 0.5);
+    ctx.restore();
   } else if (type === 'structure') {
     const structure = structures.find((entry) => entry.id === annotation.structureId);
     if (!structure) { ctx.restore(); return; }
@@ -1188,14 +1205,19 @@ function drawPlanningAnnotation(ctx, annotation, left, top, tile, map = selected
       ctx.globalAlpha = annotation.preview ? 0.72 : 1;
       ctx.fillStyle = '#111812'; ctx.strokeStyle = structure.color;
       ctx.lineWidth = Math.max(2, Math.min(3, tile * 0.14));
-      ctx.beginPath(); ctx.arc(centerX, centerY, Math.max(3, tile * 0.35), 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      const badgeRadius = Math.max(3, tile * 0.44);
+      ctx.beginPath(); ctx.arc(centerX, centerY, badgeRadius, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
       ctx.save(); ctx.translate(centerX, centerY); ctx.rotate(heading);
       ctx.fillStyle = structure.color;
       ctx.beginPath(); ctx.moveTo(0, -tile * 0.12); ctx.lineTo(tile * 0.42, 0); ctx.lineTo(0, tile * 0.12); ctx.closePath(); ctx.fill();
       ctx.restore();
-      const labelSize = Math.max(7, Math.min(10, tile * 0.34));
+      const labelSize = Math.max(6, Math.min(12, tile * 0.22));
       ctx.font = `900 ${labelSize}px Inter, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillStyle = '#fff'; ctx.fillText(structure.symbol, centerX, centerY + tile * 0.48);
+      const labelWidth = Math.min(badgeRadius * 1.8, ctx.measureText(structure.symbol).width + 4);
+      const labelHeight = Math.min(badgeRadius * 1.4, labelSize + 2);
+      ctx.fillStyle = '#111812'; ctx.strokeStyle = structure.color; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.roundRect(centerX - labelWidth / 2, centerY - labelHeight / 2, labelWidth, labelHeight, Math.min(3, labelHeight / 3)); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#fff'; ctx.fillText(structure.symbol, centerX, centerY);
       ctx.restore();
       return;
     }
@@ -1204,8 +1226,6 @@ function drawPlanningAnnotation(ctx, annotation, left, top, tile, map = selected
     ctx.strokeStyle = structure.color;
     ctx.lineWidth = Math.max(2, Math.min(4, tile * 0.22));
     if (structure.kind === 'helipad') {
-      ctx.fillStyle = `${structure.color}32`;
-      ctx.fillRect(x + ctx.lineWidth, y + ctx.lineWidth, Math.max(0, width - ctx.lineWidth * 2), Math.max(0, height - ctx.lineWidth * 2));
       ctx.strokeStyle = structure.color;
       ctx.lineWidth = Math.max(2, Math.min(4, tile * 0.2));
       ctx.strokeRect(x + ctx.lineWidth / 2, y + ctx.lineWidth / 2, Math.max(0, width - ctx.lineWidth), Math.max(0, height - ctx.lineWidth));
@@ -1226,9 +1246,17 @@ function drawPlanningAnnotation(ctx, annotation, left, top, tile, map = selected
         ctx.stroke();
         ctx.setLineDash([]);
       }
+      const helipadFontSize = Math.max(12, Math.min(48, Math.min(width, height) * 0.78));
+      ctx.font = `900 ${helipadFontSize}px Inter, sans-serif`;
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.lineWidth = Math.max(2, Math.min(5, helipadFontSize * 0.12));
+      ctx.strokeStyle = '#111812'; ctx.strokeText('H', x + width / 2, y + height / 2);
+      ctx.fillStyle = '#f8f5df'; ctx.fillText('H', x + width / 2, y + height / 2);
+      ctx.restore();
+      return;
     } else if (structure.kind === 'pillbox') {
       ctx.beginPath();
-      ctx.ellipse(x + width / 2, y + height / 2, Math.max(1, width / 2 - ctx.lineWidth), Math.max(1, height / 2 - ctx.lineWidth), 0, 0, Math.PI * 2);
+      ctx.roundRect(x + ctx.lineWidth / 2, y + ctx.lineWidth / 2, Math.max(0, width - ctx.lineWidth), Math.max(0, height - ctx.lineWidth), Math.min(width, height) * 0.22);
       ctx.fill(); ctx.stroke();
     } else if (structure.kind === 'tent') {
       ctx.setLineDash([Math.max(2, tile * 0.5), Math.max(1, tile * 0.3)]);
@@ -1257,17 +1285,18 @@ function drawPlanningAnnotation(ctx, annotation, left, top, tile, map = selected
   } else if (type === 'flag') {
     const cellX = left + annotation.x * tile, cellY = top + annotation.y * tile;
     const x = cellX + tile / 2, y = cellY + tile / 2;
-    ctx.fillStyle = '#ffdc6650'; ctx.fillRect(cellX, cellY, tile, tile);
-    ctx.strokeStyle = '#fff0a6'; ctx.lineWidth = Math.max(1, Math.min(2, tile * 0.12)); ctx.strokeRect(cellX + ctx.lineWidth / 2, cellY + ctx.lineWidth / 2, Math.max(0, tile - ctx.lineWidth), Math.max(0, tile - ctx.lineWidth));
+    const color = annotation.color || '#fff0a6';
+    ctx.fillStyle = `${color}28`; ctx.fillRect(cellX, cellY, tile, tile);
+    ctx.strokeStyle = color; ctx.lineWidth = Math.max(1, Math.min(2, tile * 0.12)); ctx.strokeRect(cellX + ctx.lineWidth / 2, cellY + ctx.lineWidth / 2, Math.max(0, tile - ctx.lineWidth), Math.max(0, tile - ctx.lineWidth));
     const marker = Math.max(1, tile * 0.16);
-    ctx.strokeStyle = '#fff0a6'; ctx.lineWidth = marker; ctx.beginPath(); ctx.moveTo(x, cellY + tile * 0.78); ctx.lineTo(x, cellY + tile * 0.22); ctx.stroke();
-    ctx.fillStyle = '#ff6b6b'; ctx.beginPath(); ctx.moveTo(x, cellY + tile * 0.22); ctx.lineTo(cellX + tile * 0.82, cellY + tile * 0.36); ctx.lineTo(x, cellY + tile * 0.5); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = color; ctx.lineWidth = marker; ctx.beginPath(); ctx.moveTo(x, cellY + tile * 0.78); ctx.lineTo(x, cellY + tile * 0.22); ctx.stroke();
+    ctx.fillStyle = color; ctx.beginPath(); ctx.moveTo(x, cellY + tile * 0.22); ctx.lineTo(cellX + tile * 0.82, cellY + tile * 0.36); ctx.lineTo(x, cellY + tile * 0.5); ctx.closePath(); ctx.fill();
     ctx.font = '700 11px Inter, sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
     const labelWidth = ctx.measureText(annotation.name).width + 10;
     const labelX = cellX + tile + 5, labelY = y - 9;
-    ctx.strokeStyle = '#fff0a6'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(cellX + tile, y); ctx.lineTo(labelX, y); ctx.stroke();
+    ctx.strokeStyle = color; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(cellX + tile, y); ctx.lineTo(labelX, y); ctx.stroke();
     ctx.fillStyle = '#111812ed'; ctx.beginPath(); ctx.roundRect(labelX, labelY, labelWidth, 18, 4); ctx.fill();
-    ctx.fillStyle = '#fff0a6'; ctx.fillText(annotation.name, labelX + 5, y);
+    ctx.fillStyle = color; ctx.fillText(annotation.name, labelX + 5, y);
   }
   ctx.restore();
 }
@@ -1678,7 +1707,9 @@ function validatePlanAnnotations(annotations, map) {
     }
     if (type === 'flag') {
       if (!isPlanCoordinate(annotation.x, annotation.y, map) || typeof annotation.name !== 'string' || !annotation.name.trim() || annotation.name.length > 200) throw new Error('A named flag annotation is invalid.');
-      return { type, x: annotation.x, y: annotation.y, name: annotation.name.trim() };
+      const color = annotation.color === undefined ? '#fff0a6' : annotation.color;
+      if (!validPlanColor(color)) throw new Error('A named flag color is invalid.');
+      return { type, x: annotation.x, y: annotation.y, name: annotation.name.trim(), color };
     }
     throw new Error('This JSON contains an unsupported planning annotation.');
   });
@@ -2030,6 +2061,10 @@ function clearStrokes() {
   savePlanDrawings();
   drawMap();
 }
+function confirmClearStrokes() {
+  clearConfirmOpen.value = false;
+  clearStrokes();
+}
 function handlePlanningHistoryKeydown(event) {
   if (!planningMode.value || !(event.ctrlKey || event.metaKey) || event.altKey) return;
   if (event.target instanceof HTMLElement && event.target.closest('input, textarea, select, [contenteditable="true"], .q-field')) return;
@@ -2044,7 +2079,7 @@ function handlePlanningHistoryKeydown(event) {
 }
 function saveFlag() {
   if (!flagDraft.value || !flagName.value.trim()) return;
-  addAnnotation({ type: 'flag', x: flagDraft.value.x, y: flagDraft.value.y, name: flagName.value.trim() });
+  addAnnotation({ type: 'flag', x: flagDraft.value.x, y: flagDraft.value.y, name: flagName.value.trim(), color: drawingColor.value });
   flagDialogOpen.value = false;
 }
 function leaveMap() { cursorPosition.value = ''; hoverTile.value = null; cursorTile.value = null; edgePreview.value = null; if (planningMode.value && ['structure', 'edge', 'explosive'].includes(drawingTool.value)) drawMap(); }
@@ -2272,6 +2307,7 @@ h1 { margin:6px 0 4px; color:#f0f5f0; font-size:22px; font-weight:650; letter-sp
 .planning-tool :deep(.q-icon) { font-size:14px; }
 .planning-tool.tool-selected { border-color:#c2f3b7; color:#fff; background:#397c43; box-shadow:0 0 0 2px #a4e79255; font-weight:800; }
 .planning-tool.erase-tool :deep(.q-icon) { color:#fff !important; }
+.planning-tool.flag-tool :deep(.q-icon),.planning-tool.ink-tool :deep(.q-icon) { color:var(--drawing-color); }
 .planning-layer-row { display:flex; min-width:0; flex:0 0 auto; flex-wrap:nowrap; overflow-x:auto; align-items:center; gap:7px; margin:0 0 9px; padding:5px 8px; border:1px solid #2b382d; border-radius:8px; background:#171e19; }
 .plan-layer-heading { flex:0 0 auto; color:#829284; font-size:9px; font-weight:800; letter-spacing:.65px; white-space:nowrap; }
 .plan-layer-list { display:flex; flex:0 0 auto; flex-wrap:nowrap; gap:4px; }
@@ -2294,6 +2330,7 @@ h1 { margin:6px 0 4px; color:#f0f5f0; font-size:22px; font-weight:650; letter-sp
 .custom-color::before { width:9px; height:2px; }
 .custom-color::after { width:2px; height:9px; }
 .color-picker-input { position:absolute; width:1px; height:1px; overflow:hidden; opacity:0; pointer-events:none; }
+.structure-picker,.explosive-picker { padding-right:0; }
 .structure-picker { width:190px; min-width:190px; max-width:190px; }
 .structure-picker :deep(.q-btn__content) { justify-content:flex-start; overflow:hidden; white-space:nowrap; line-height:1.15; }
 .structure-picker :deep(.block) { overflow:hidden; text-overflow:ellipsis; }
@@ -2301,6 +2338,7 @@ h1 { margin:6px 0 4px; color:#f0f5f0; font-size:22px; font-weight:650; letter-sp
 .structure-symbol { display:grid; width:24px; height:24px; place-items:center; border:1px solid var(--structure-color); border-radius:6px; color:var(--structure-color); background:#172019; font-size:9px; font-weight:800; }
 .explosive-symbol { display:grid; width:24px; height:24px; place-items:center; border:1px solid var(--explosive-color); border-radius:50%; color:var(--explosive-color); background:#172019; font-size:8px; font-weight:900; }
 .flag-dialog { min-width:320px; color:#e6eee8; background:#1a231d; }
+.clear-confirm-dialog { min-width:320px; color:#e6eee8; background:#1a231d; }
 :global(.planning-dropdown-menu) { color:#e6eee8; background:#151c17; border:1px solid #354438; border-radius:7px; box-shadow:0 8px 24px #0009; }
 :global(.planning-dropdown-menu .q-item) { min-height:40px; color:#d4ded6; }
 :global(.planning-dropdown-menu .q-item--active) { color:#e8ffe2; background:#283b2b; }

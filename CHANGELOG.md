@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Place Flag beside Freehand, Edge, and Fill; color all four drawing-tool icons and flag markers with the selected ink. Make the structure selector place the chosen structure like the split explosive control.
+- Scale explosive center markers to fill their tile at high zoom while clipping them to the tile boundary, and extend the split caret to the button's right edge.
+- Keep Erase at the far right before Undo, Redo, and Clear; confirm before clearing a planning layer; put emplacement labels inside contrast-backed circles; draw helipads as outlines with a large H; and distinguish pillboxes with rounded rectangles.
 - Anchor scroll-wheel zoom to the cursor position over the map.
 - Normalize planning toolbar label sizing, including the split explosive control.
 - Add right-side spacing after the explosive label before its dropdown divider.
