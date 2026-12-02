@@ -167,6 +167,8 @@
                 <span><i class="legend-dot terrain-dot" />Map terrain</span>
                 <span><i class="legend-dot structures-dot" />Placed objects</span>
                 <span><i class="legend-dot landmark-dot" />Named locations</span>
+                <span><i class="legend-dot spawn-dot" />Spawns</span>
+                <span><i class="legend-dot extraction-dot" />Extracts</span>
               </div>
             </section>
 
@@ -179,6 +181,10 @@
                 <q-toggle v-model="overlays.details" dense color="positive" label="Decals & small details" class="overlay-toggle" />
                 <q-toggle v-model="overlays.items" dense color="warning" label="Items" class="overlay-toggle" />
                 <q-toggle v-model="overlays.landmarks" dense color="info" label="Named locations" class="overlay-toggle" />
+                <div v-if="overlays.landmarks" class="overlay-subset">
+                  <q-toggle v-model="overlays.spawnLocations" dense color="warning" label="Spawn locations" class="overlay-toggle" />
+                  <q-toggle v-model="overlays.extractionLocations" dense color="negative" label="Extraction locations" class="overlay-toggle" />
+                </div>
               </section>
 
               <q-separator dark />
@@ -471,7 +477,7 @@ const zoom = ref(1);
 const pan = reactive({ x: 0, y: 0 });
 const drag = reactive({ active: false, moved: false, historyRecorded: false, kind: 'pan', button: 0, x: 0, y: 0, originX: 0, originY: 0 });
 const overlayStorageKey = 'gruntz-mapper-overlays';
-const overlayDefaults = { terrain: true, structures: true, vegetation: false, details: false, items: false, landmarks: true };
+const overlayDefaults = { terrain: true, structures: true, vegetation: false, details: false, items: false, landmarks: true, spawnLocations: true, extractionLocations: true };
 function readOverlayPreferences() {
   try {
     const saved = JSON.parse(window.localStorage.getItem(overlayStorageKey) || 'null');
@@ -513,9 +519,12 @@ const visiblePlacementCount = computed(() => {
 const resultCount = computed(() => matchingPlacements.value.length);
 const visibleLandmarks = computed(() => {
   if (!selectedMap.value || !overlays.landmarks) return [];
-  return (mapData.value?.landmarks || []).filter((landmark) => landmark.layers.includes(selectedLayer.value));
+  return (mapData.value?.landmarks || []).filter((landmark) => landmark.layers.includes(selectedLayer.value)
+    && (landmark.kind !== 'spawn' || overlays.spawnLocations)
+    && (landmark.kind !== 'extraction' || overlays.extractionLocations));
 });
-const activeOverlayCount = computed(() => Object.values(overlays).filter(Boolean).length);
+const activeOverlayCount = computed(() => Object.entries(overlays).filter(([name, enabled]) => enabled
+  && (!['spawnLocations', 'extractionLocations'].includes(name) || overlays.landmarks)).length);
 const queryKindLabel = computed(() => ({ cash: 'CASH', items: 'ITEMS', name: 'FILTER' })[queryKind.value] || '');
 const scaleLabel = computed(() => `${Math.max(1, Math.round(zoom.value * 100))}%`);
 
@@ -831,16 +840,17 @@ function drawMap() {
     for (const landmark of visibleLandmarks.value) {
       const x = left + (landmark.x + 0.5) * tile;
       const y = top + (landmark.y + 0.5) * tile;
-      ctx.strokeStyle = '#80d5ed';
+      const landmarkColor = landmark.kind === 'extraction' ? '#ff9d7a' : landmark.kind === 'spawn' ? '#f2ca72' : '#80d5ed';
+      ctx.strokeStyle = landmarkColor;
       ctx.lineWidth = Math.max(1, tile * 0.12);
-      ctx.fillStyle = '#132a32';
+      ctx.fillStyle = landmark.kind === 'extraction' ? '#35221d' : landmark.kind === 'spawn' ? '#332d1c' : '#132a32';
       ctx.beginPath();
       ctx.arc(x, y, Math.max(2.2, tile * 1.05), 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
       if (tile >= 3.4) {
         ctx.font = `600 ${Math.max(10, Math.min(13, tile * 2.1))}px Inter, sans-serif`;
-        ctx.fillStyle = '#d8f8ff';
+        ctx.fillStyle = landmarkColor;
         ctx.fillText(landmark.name, x + tile * 1.5, y - tile * 1.1);
       }
     }
@@ -2193,12 +2203,15 @@ h1 { margin:6px 0 4px; color:#f0f5f0; font-size:22px; font-weight:650; letter-sp
 .legend-dot { width:7px; height:7px; border-radius:50%; background:#799986; }
 .terrain-dot { background:#a8e9b8; }
 .landmark-dot { border:1px solid #80d5ed; background:#17323a; }
+.spawn-dot { border:1px solid #f2ca72; background:#332d1c; }
+.extraction-dot { border:1px solid #ff9d7a; background:#35221d; }
 .inspector { display:flex; width:263px; flex:0 0 263px; flex-direction:column; overflow:auto; border:1px solid #2a372d; border-radius:9px; background:#151c17; }
 .inspector-section { padding:13px 13px 12px; }
 .section-title { display:flex; align-items:center; justify-content:space-between; margin-bottom:10px; color:#89978d; font-size:8px; }
 .section-count { color:#849086; font:9px 'IBM Plex Mono',monospace; letter-spacing:0; }
 .overlay-toggle { min-height:28px; color:#c5d0c7; font-size:10px; }
 .overlay-toggle :deep(.q-toggle__label) { font-size:10px; }
+.overlay-subset { margin:1px 0 2px 15px; padding-left:7px; border-left:1px solid #354438; }
 .results-section { min-height:112px; }
 .result-summary { display:flex; align-items:center; gap:10px; }
 .result-icon { display:grid; width:31px; height:31px; place-items:center; border:1px solid #66512a; border-radius:8px; color:#ffd278; background:#342b1b; }

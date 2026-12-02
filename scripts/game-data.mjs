@@ -1,4 +1,4 @@
-import { readFile } from 'node:fs/promises';
+import { readFile, readdir } from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
 import { deflateSync, zstdDecompressSync } from 'node:zlib';
@@ -192,29 +192,49 @@ function classify(def) {
 }
 
 async function parseLandmarks(id) {
-  let xml;
-  try {
-    xml = await readFile(path.join(defsRoot, `Spawns.${id}.xml`), 'utf8');
-  } catch {
-    return [];
-  }
   const landmarks = [];
-  for (const [, spawnTag, body] of xml.matchAll(/<Spawn\b([^>]*)>([\s\S]*?)<\/Spawn>/g)) {
-    const tiles = [...body.matchAll(/<Tile\b([^>]*)\/>/g)].map(([, tile]) => ({
-      x: Number(attribute(tile, 'X')),
-      y: Number(attribute(tile, 'Y')),
-      // Spawn definition layers are zero-based; the viewer uses game floor numbers.
-      layer: Number(attribute(tile, 'Layer')) + 1,
-    }));
-    if (!tiles.length) continue;
-    landmarks.push({
-      id: attribute(spawnTag, 'Id'),
-      name: attribute(spawnTag, 'Name') || attribute(spawnTag, 'Id'),
-      tiles,
-      layers: [...new Set(tiles.map((tile) => tile.layer))].sort((a, b) => a - b),
-      x: tiles.reduce((sum, tile) => sum + tile.x, 0) / tiles.length,
-      y: tiles.reduce((sum, tile) => sum + tile.y, 0) / tiles.length,
-    });
+  const seen = new Set();
+  const modeSpawnIds = new Set();
+  for (const filename of (await readdir(defsRoot)).filter((name) => /^GameModes\..+\.xml$/i.test(name))) {
+    const modeXml = await readFile(path.join(defsRoot, filename), 'utf8');
+    for (const [, spawnId] of modeXml.matchAll(/<Spawn\b[^>]*\bDef="([^"]+)"/g)) modeSpawnIds.add(spawnId);
+  }
+  for (const source of ['Spawns', 'ModePoints']) {
+    let xml;
+    try {
+      xml = await readFile(path.join(defsRoot, `${source}.${id}.xml`), 'utf8');
+    } catch {
+      continue;
+    }
+    for (const [, spawnTag, body] of xml.matchAll(/<Spawn\b([^>]*)>([\s\S]*?)<\/Spawn>/g)) {
+      const spawnId = attribute(spawnTag, 'Id');
+      const name = attribute(spawnTag, 'Name') || spawnId;
+      const kind = source === 'Spawns'
+        ? 'spawn'
+        : /\.Mode\.Extraction|^Extraction\b/i.test(spawnId) || /^Extraction\b/i.test(name)
+          ? 'extraction'
+          : /\.(?:Spawn|Wave|Xeno)\./i.test(spawnId) || modeSpawnIds.has(spawnId)
+            ? 'spawn'
+            : null;
+      if (!kind || seen.has(spawnId)) continue;
+      const tiles = [...body.matchAll(/<Tile\b([^>]*)\/>/g)].map(([, tile]) => ({
+        x: Number(attribute(tile, 'X')),
+        y: Number(attribute(tile, 'Y')),
+        // Spawn definition layers are zero-based; the viewer uses game floor numbers.
+        layer: Number(attribute(tile, 'Layer')) + 1,
+      }));
+      if (!tiles.length) continue;
+      seen.add(spawnId);
+      landmarks.push({
+        id: spawnId,
+        name,
+        kind,
+        tiles,
+        layers: [...new Set(tiles.map((tile) => tile.layer))].sort((a, b) => a - b),
+        x: tiles.reduce((sum, tile) => sum + tile.x, 0) / tiles.length,
+        y: tiles.reduce((sum, tile) => sum + tile.y, 0) / tiles.length,
+      });
+    }
   }
   return landmarks;
 }
