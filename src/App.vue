@@ -192,7 +192,19 @@ const suppressInspect = ref(false);
 const zoom = ref(1);
 const pan = reactive({ x: 0, y: 0 });
 const drag = reactive({ active: false, moved: false, x: 0, y: 0, originX: 0, originY: 0 });
-const overlays = reactive({ terrain: true, structures: false, vegetation: true, details: false, items: true, landmarks: true });
+const overlayStorageKey = 'gruntz-mapper-overlays';
+const overlayDefaults = { terrain: true, structures: true, vegetation: false, details: false, items: false, landmarks: true };
+function readOverlayPreferences() {
+  try {
+    const saved = JSON.parse(window.localStorage.getItem(overlayStorageKey) || 'null');
+    return Object.fromEntries(Object.entries(overlayDefaults).map(([name, fallback]) => [
+      name, typeof saved?.[name] === 'boolean' ? saved[name] : fallback,
+    ]));
+  } catch {
+    return { ...overlayDefaults };
+  }
+}
+const overlays = reactive(readOverlayPreferences());
 let resizeObserver;
 const categories = ['structures', 'vegetation', 'details', 'items', 'cash'];
 const categoryColors = { structures: '#799986', vegetation: '#164d30', details: '#687d70', items: '#cfb56c', cash: '#ffca66' };
@@ -634,7 +646,11 @@ async function loadData() {
 
 watch([selectedLayer, visibleLandmarks, zoom, queryKind, rasterLayers, matchingPlacements], drawMap);
 watch(selectedLayer, updateMatches);
-watch(overlays, drawMap);
+watch(overlays, (preferences) => {
+  drawMap();
+  try { window.localStorage.setItem(overlayStorageKey, JSON.stringify(preferences)); }
+  catch { /* Keep overlay controls usable when browser storage is unavailable. */ }
+}, { deep: true });
 onMounted(() => {
   resizeObserver = new ResizeObserver(drawMap);
   if (stage.value) resizeObserver.observe(stage.value);
