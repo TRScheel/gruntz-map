@@ -900,6 +900,18 @@ function fillRectangles(annotation) {
   return [{ x: annotation.x, y: annotation.y, width: annotation.width, height: annotation.height }];
 }
 
+function subtractFillTile(rectangle, point) {
+  if (point.x < rectangle.x || point.x >= rectangle.x + rectangle.width
+    || point.y < rectangle.y || point.y >= rectangle.y + rectangle.height) return [rectangle];
+  const right = rectangle.x + rectangle.width, bottom = rectangle.y + rectangle.height;
+  const pieces = [];
+  if (point.y > rectangle.y) pieces.push({ x: rectangle.x, y: rectangle.y, width: rectangle.width, height: point.y - rectangle.y });
+  if (point.y + 1 < bottom) pieces.push({ x: rectangle.x, y: point.y + 1, width: rectangle.width, height: bottom - point.y - 1 });
+  if (point.x > rectangle.x) pieces.push({ x: rectangle.x, y: point.y, width: point.x - rectangle.x, height: 1 });
+  if (point.x + 1 < right) pieces.push({ x: point.x + 1, y: point.y, width: right - point.x - 1, height: 1 });
+  return pieces;
+}
+
 function rectanglesTouch(a, b) {
   return a.x <= b.x + b.width && b.x <= a.x + a.width
     && a.y <= b.y + b.height && b.y <= a.y + a.height;
@@ -1812,7 +1824,7 @@ function eraseAt(point) {
           : type === 'explosive' ? Math.abs(item.x - point.x) <= 4 && Math.abs(item.y - point.y) <= 4
             : point.x >= item.x && point.x < item.x + (type === 'structure' ? structures.find((entry) => entry.id === item.structureId)?.width || 1 : item.width)
               && point.y >= item.y && point.y < item.y + (type === 'structure' ? structures.find((entry) => entry.id === item.structureId)?.height || 1 : item.height);
-    if (type === 'fill-region') {
+    if (isFillAnnotation(item)) {
       if (fillRectangles(item).some((rect) => point.x >= rect.x && point.x < rect.x + rect.width && point.y >= rect.y && point.y < rect.y + rect.height)) { index = candidate; break; }
     } else if (hit) { index = candidate; break; }
   }
@@ -1821,7 +1833,13 @@ function eraseAt(point) {
       recordPlanningUndo();
       drag.historyRecorded = true;
     }
-    strokes.splice(index, 1);
+    const erased = strokes[index];
+    if (isFillAnnotation(erased)) {
+      const remaining = strokes.filter((_, candidate) => candidate !== index);
+      const pieces = fillRectangles(erased).flatMap((rectangle) => subtractFillTile(rectangle, point));
+      remaining.push(...pieces.map((rectangle) => ({ type: 'rect', tool: 'fill', color: erased.color, ...rectangle })));
+      strokes.splice(0, strokes.length, ...mergeFillAnnotations(remaining, selectedMap.value.width));
+    } else strokes.splice(index, 1);
     drawMap();
   }
 }

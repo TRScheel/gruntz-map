@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Erase individual tiles from merged planning fills while keeping the remaining connected fill and its shared outline.
 - Merge overlapping and touching same-color planning fills into shared regions, and add undo/redo buttons plus Ctrl+Z/Ctrl+Y shortcuts.
 - Let the explosive planner place C4, fuel-cell, or landmine markers with distinct center colors and the same planning zones.
 - Turn the planning overlay toggle into a multi-select menu with persistent choices for open spaces below and current-floor wall outlines; pre-render terrain overlays for smooth redraws.
