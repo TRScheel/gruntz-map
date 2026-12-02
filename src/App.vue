@@ -2279,6 +2279,7 @@ h1 { margin:6px 0 4px; color:#f0f5f0; font-size:22px; font-weight:650; letter-sp
 .structure-picker { width:190px; min-width:190px; max-width:190px; }
 .structure-picker :deep(.q-btn__content) { justify-content:flex-start; overflow:hidden; white-space:nowrap; line-height:1.15; }
 .structure-picker :deep(.block) { overflow:hidden; text-overflow:ellipsis; }
+.explosive-picker :deep(.q-btn:first-child .q-btn__content) { padding-right:6px; }
 .structure-symbol { display:grid; width:24px; height:24px; place-items:center; border:1px solid var(--structure-color); border-radius:6px; color:var(--structure-color); background:#172019; font-size:9px; font-weight:800; }
 .explosive-symbol { display:grid; width:24px; height:24px; place-items:center; border:1px solid var(--explosive-color); border-radius:50%; color:var(--explosive-color); background:#172019; font-size:8px; font-weight:900; }
 .flag-dialog { min-width:320px; color:#e6eee8; background:#1a231d; }
