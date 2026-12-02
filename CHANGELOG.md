@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Attribute GRUNTZ and its game content to RocketWerkz, link the official game page, and clarify the mapper is an independent fan project.
 - Add browser-local plan folders with named subplans and JSON import/export for individual plans or complete folders.
 
 - Add a planning overlay that highlights open terrain on the floor below while excluding underground walls.

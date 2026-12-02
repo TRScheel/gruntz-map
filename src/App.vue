@@ -38,7 +38,7 @@
         <main class="main-column">
           <section class="title-row">
             <div>
-              <div class="eyebrow">AHWOO GRUNTZ / {{ selectedMap?.id || 'LOADING' }}</div>
+              <div class="eyebrow">GRUNTZ / {{ selectedMap?.id || 'LOADING' }}</div>
               <h1>{{ selectedMap?.name || 'Loading game maps…' }}</h1>
               <div v-if="planningMode" class="planning-tools" aria-label="Planning drawing tools">
                 <q-btn dense no-caps :unelevated="drawingTool === 'pan'" :aria-pressed="drawingTool === 'pan'" icon="pan_tool" label="Pan" class="planning-tool" :class="{ 'tool-selected': drawingTool === 'pan' }" @click="drawingTool = 'pan'" />
@@ -181,6 +181,10 @@
             <span><i class="status-dot" /> DATA LOADED FROM {{ sourceLabel }}</span>
             <span>{{ visiblePlacementCount.toLocaleString() }} visible placements</span>
             <span>Source: Content/Core/Maps + Defs/Spawns.*.xml</span>
+          </footer>
+          <footer class="attribution-footer">
+            <span>GRUNTZ and its associated game content are the property of RocketWerkz. © RocketWerkz.</span>
+            <span>Gruntz Mapper is an independent fan-made project and is not affiliated with or endorsed by RocketWerkz. <a href="https://ahwoo.com/app/118197/gruntz" target="_blank" rel="noopener noreferrer">Visit the official GRUNTZ site</a>.</span>
           </footer>
         </main>
       </q-page>
@@ -1454,6 +1458,9 @@ h1 { margin:6px 0 4px; color:#f0f5f0; font-size:22px; font-weight:650; letter-sp
 .statusbar { display:flex; height:28px; flex:0 0 28px; align-items:center; justify-content:space-between; color:#68766c; font-size:8px; letter-spacing:.5px; }
 .statusbar > span:first-child { display:flex; align-items:center; gap:6px; }
 .statusbar .status-dot { width:6px; height:6px; }
+.attribution-footer { display:flex; flex-wrap:wrap; justify-content:center; gap:3px 12px; padding:5px 0 3px; color:#758278; font-size:9px; line-height:1.45; text-align:center; }
+.attribution-footer a { color:#9dc895; text-decoration:underline; text-underline-offset:2px; }
+.attribution-footer a:hover { color:#c8efbd; }
 
 @media (max-width: 1050px) {
   .rail { flex-basis:185px; }
