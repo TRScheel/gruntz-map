@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Let explosive placements include or omit their blast-radius planning boxes while keeping the center marker.
 - Erase individual tiles from merged planning fills while keeping the remaining connected fill and its shared outline.
 - Merge overlapping and touching same-color planning fills into shared regions, and add undo/redo buttons plus Ctrl+Z/Ctrl+Y shortcuts.
 - Let the explosive planner place C4, fuel-cell, or landmine markers with distinct center colors and the same planning zones.

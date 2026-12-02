@@ -107,6 +107,11 @@
                   <q-item-section avatar><span class="explosive-symbol" :style="{ '--explosive-color': item.color }">{{ item.symbol }}</span></q-item-section>
                   <q-item-section>{{ item.label }}</q-item-section>
                 </q-item>
+                <q-separator dark />
+                <q-item clickable :active="showExplosiveBlastRadius" @click="showExplosiveBlastRadius = !showExplosiveBlastRadius">
+                  <q-item-section avatar><q-icon :name="showExplosiveBlastRadius ? 'check_box' : 'check_box_outline_blank'" /></q-item-section>
+                  <q-item-section><q-item-label>Show blast radius</q-item-label><q-item-label caption>Include the planning zones around the marker</q-item-label></q-item-section>
+                </q-item>
               </q-list>
             </q-btn-dropdown>
             <q-btn dense no-caps :unelevated="drawingTool === 'flag'" :aria-pressed="drawingTool === 'flag'" icon="flag" label="Flag" class="planning-tool" :class="{ 'tool-selected': drawingTool === 'flag' }" @click="drawingTool = 'flag'" />
@@ -403,6 +408,7 @@ const explosiveTypes = [
   { id: 'landmine', label: 'Landmine', symbol: 'M', color: '#c38aff' },
 ];
 const selectedExplosive = ref(explosiveTypes[0]);
+const showExplosiveBlastRadius = ref(true);
 const structures = [
   { id: 'bunker', label: 'Hardened bunker', symbol: 'B', width: 3, height: 4, kind: 'bunker', color: '#f28c5b' },
   { id: 'bunker-large', label: 'Large hardened bunker', symbol: 'B+', width: 5, height: 4, kind: 'bunker', color: '#f28c5b' },
@@ -869,7 +875,7 @@ function drawMap() {
     drawPlanningAnnotation(ctx, { type: 'structure', ...bounds, structureId: selectedStructure.value.id, direction: emplacementFacing.value, preview: true }, left, top, tile);
   }
   if (planningMode.value && drawingTool.value === 'explosive' && cursorTile.value) {
-    drawPlanningAnnotation(ctx, { type: 'explosive', ...cursorTile.value, explosiveType: selectedExplosive.value.id, preview: true }, left, top, tile, map);
+    drawPlanningAnnotation(ctx, { type: 'explosive', ...cursorTile.value, explosiveType: selectedExplosive.value.id, showBlastRadius: showExplosiveBlastRadius.value, preview: true }, left, top, tile, map);
   }
 }
 
@@ -1062,18 +1068,20 @@ function drawPlanningAnnotation(ctx, annotation, left, top, tile, map = selected
     const gridLeft = left, gridTop = top, gridRight = left + map.width * tile, gridBottom = top + map.height * tile;
     ctx.beginPath(); ctx.rect(gridLeft, gridTop, gridRight - gridLeft, gridBottom - gridTop); ctx.clip();
     ctx.globalAlpha = annotation.preview ? 0.55 : 1;
-    for (const area of bounds) {
-      const width = (area.width || area.size) * tile;
-      const height = (area.height || area.size) * tile;
-      const x = centerX - width / 2, y = centerY - height / 2;
-      ctx.globalAlpha = (annotation.preview ? 0.55 : 1) * area.alpha;
-      ctx.fillStyle = area.fill;
-      ctx.fillRect(x, y, width, height);
-      ctx.globalAlpha = annotation.preview ? 0.75 : 0.95;
-      ctx.strokeStyle = area.stroke;
-      ctx.lineWidth = Math.max(1.5, Math.min(3, tile * 0.09));
-      ctx.setLineDash(area.dash);
-      ctx.strokeRect(x + ctx.lineWidth / 2, y + ctx.lineWidth / 2, Math.max(0, width - ctx.lineWidth), Math.max(0, height - ctx.lineWidth));
+    if (annotation.showBlastRadius !== false) {
+      for (const area of bounds) {
+        const width = (area.width || area.size) * tile;
+        const height = (area.height || area.size) * tile;
+        const x = centerX - width / 2, y = centerY - height / 2;
+        ctx.globalAlpha = (annotation.preview ? 0.55 : 1) * area.alpha;
+        ctx.fillStyle = area.fill;
+        ctx.fillRect(x, y, width, height);
+        ctx.globalAlpha = annotation.preview ? 0.75 : 0.95;
+        ctx.strokeStyle = area.stroke;
+        ctx.lineWidth = Math.max(1.5, Math.min(3, tile * 0.09));
+        ctx.setLineDash(area.dash);
+        ctx.strokeRect(x + ctx.lineWidth / 2, y + ctx.lineWidth / 2, Math.max(0, width - ctx.lineWidth), Math.max(0, height - ctx.lineWidth));
+      }
     }
     ctx.setLineDash([]);
     ctx.globalAlpha = annotation.preview ? 0.7 : 1;
@@ -1534,7 +1542,7 @@ function validatePlanAnnotations(annotations, map) {
     if (type === 'explosive') {
       if (!isPlanCoordinate(annotation.x, annotation.y, map)) throw new Error('An explosive annotation is invalid.');
       const explosiveType = explosiveTypes.some((item) => item.id === annotation.explosiveType) ? annotation.explosiveType : 'c4';
-      return { type, x: annotation.x, y: annotation.y, explosiveType };
+      return { type, x: annotation.x, y: annotation.y, explosiveType, showBlastRadius: annotation.showBlastRadius !== false };
     }
     if (type === 'flag') {
       if (!isPlanCoordinate(annotation.x, annotation.y, map) || typeof annotation.name !== 'string' || !annotation.name.trim() || annotation.name.length > 200) throw new Error('A named flag annotation is invalid.');
@@ -1729,7 +1737,7 @@ function startPan(event) {
       return;
     }
     if (drawingTool.value === 'explosive') {
-      addAnnotation({ type: 'explosive', ...point, explosiveType: selectedExplosive.value.id });
+      addAnnotation({ type: 'explosive', ...point, explosiveType: selectedExplosive.value.id, showBlastRadius: showExplosiveBlastRadius.value });
       return;
     }
     if (drawingTool.value === 'structure') {
