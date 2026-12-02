@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add a planning mode with freehand colored map annotations, erasing, undo, and clear controls; remove the redundant default-floor note from map information.
+
 - Open each map on floor 2 by default.
 - Start with terrain, structures, and named locations visible; remember overlay choices in browser storage.
 - Remove the separate water placement overlay toggle and legend.

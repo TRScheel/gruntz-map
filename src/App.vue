@@ -40,13 +40,22 @@
             <div>
               <div class="eyebrow">AHWOO GRUNTZ / {{ selectedMap?.id || 'LOADING' }}</div>
               <h1>{{ selectedMap?.name || 'Loading game maps…' }}</h1>
+              <div v-if="planningMode" class="planning-tools" aria-label="Planning drawing tools">
+                <q-btn dense no-caps :outline="drawingTool !== 'draw'" icon="edit" label="Draw" class="planning-tool" @click="drawingTool = 'draw'" />
+                <q-btn dense no-caps :outline="drawingTool !== 'erase'" icon="ink_eraser" label="Erase" class="planning-tool" @click="drawingTool = 'erase'" />
+                <span class="planning-colors" aria-label="Drawing color">
+                  <button v-for="color in drawingColors" :key="color" type="button" class="planning-color" :class="{ selected: drawingColor === color }" :style="{ '--swatch': color }" :aria-label="`Use ${color} ink`" :aria-pressed="drawingColor === color" @click="drawingColor = color" />
+                </span>
+                <q-btn dense flat no-caps icon="undo" label="Undo" class="planning-tool" :disable="!activeStrokes.length" @click="undoStroke" />
+                <q-btn dense flat no-caps icon="delete_outline" label="Clear" class="planning-tool" :disable="!activeStrokes.length" @click="clearStrokes" />
+              </div>
               <p v-if="selectedMap" class="subtitle">
                 {{ selectedMap.width }} × {{ selectedMap.height }} tiles
                 <span class="sub-dot">·</span> {{ selectedMap.itemCount.toLocaleString() }} placed records
-                <span class="sub-dot">·</span> opens on floor {{ layerToOpen(selectedMap) }}
               </p>
             </div>
             <div class="title-actions">
+              <q-btn outline no-caps icon="draw" :label="planningMode ? 'Exit planning' : 'Planning mode'" class="fit-button planning-toggle" :class="{ 'planning-active': planningMode }" :aria-pressed="planningMode" @click="planningMode = !planningMode" />
               <q-btn outline no-caps icon="image" label="Export PNG" class="fit-button" @click="exportPng" />
               <q-btn outline no-caps icon="center_focus_strong" label="Fit map" class="fit-button" @click="fitMap" />
               <q-btn flat round dense icon="remove" aria-label="Zoom out" @click="zoomBy(0.8)" />
@@ -89,7 +98,7 @@
                 <div class="map-card-title"><q-icon name="layers" /><span>Floor {{ selectedLayer }}</span><span class="map-card-muted">/ placement view</span></div>
                 <div class="coordinate-readout">{{ cursorPosition || 'HOVER MAP FOR COORDINATES' }}</div>
               </div>
-              <div ref="stage" class="map-stage" @pointerdown="startPan" @pointermove="movePointer" @pointerup="endPan" @pointercancel="endPan" @wheel.prevent="wheelZoom" @pointerleave="leaveMap" @click="inspectTile">
+              <div ref="stage" class="map-stage" :class="{ 'planning-canvas': planningMode }" @pointerdown="startPan" @pointermove="movePointer" @pointerup="endPan" @pointercancel="endPan" @wheel.prevent="wheelZoom" @pointerleave="leaveMap" @click="inspectTile">
                 <canvas ref="canvas" aria-label="Map placement canvas" />
                 <div v-if="hoverTile" class="tile-highlight" :style="hoverTile" />
                 <div class="north-mark"><span>N</span><q-icon name="north" /></div>
@@ -184,6 +193,11 @@ const query = ref('');
 const appliedQuery = ref('');
 const queryKind = ref('');
 const searchAllLayers = ref(false);
+const planningMode = ref(false);
+const drawingTool = ref('draw');
+const drawingColor = ref('#ff6b6b');
+const drawingColors = ['#ff6b6b', '#ffd166', '#48cae4', '#c77dff'];
+const planDrawings = reactive({});
 const stage = ref(null);
 const canvas = ref(null);
 const cursorPosition = ref('');
@@ -211,12 +225,10 @@ const categoryColors = { structures: '#799986', vegetation: '#164d30', details: 
 const tileRasterScale = 4;
 const defaultOpenLayer = 2;
 
-function layerToOpen(map) {
-  return Math.min(defaultOpenLayer, map?.layers || defaultOpenLayer);
-}
-
 const layerOptions = computed(() => Array.from({ length: selectedMap.value?.layers || 4 }, (_, index) => index + 1));
 const selectedLayerIndex = computed(() => selectedLayer.value - 1);
+const activeDrawingKey = computed(() => selectedMap.value ? `${selectedMap.value.id}:${selectedLayer.value}` : '');
+const activeStrokes = computed(() => planDrawings[activeDrawingKey.value] || []);
 const cashTypes = computed(() => (mapData.value?.cashTypes || []).map((type) => ({ ...type, name: type.name.replace('Obj.Item.', '').replaceAll('.', ' · ') })));
 const visiblePlacementCount = computed(() => {
   if (!selectedMap.value) return 0;
@@ -271,7 +283,7 @@ async function selectMap(map) {
   atlasPages.value = new Map();
   rasterLayers.value = null;
   matchingPlacements.value = [];
-  selectedLayer.value = layerToOpen(map);
+  selectedLayer.value = Math.min(defaultOpenLayer, map?.layers || defaultOpenLayer);
   query.value = '';
   appliedQuery.value = '';
   queryKind.value = '';
@@ -536,6 +548,22 @@ function drawMap() {
       ctx.beginPath(); ctx.moveTo(left, sy); ctx.lineTo(left + map.width * tile, sy); ctx.stroke();
     }
   }
+
+  for (const stroke of activeStrokes.value) {
+    if (!stroke.points.length) continue;
+    ctx.beginPath();
+    ctx.strokeStyle = stroke.color;
+    ctx.fillStyle = stroke.color;
+    ctx.lineWidth = Math.max(3, tile * 0.24);
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.moveTo(left + (stroke.points[0].x + 0.5) * tile, top + (stroke.points[0].y + 0.5) * tile);
+    for (const point of stroke.points.slice(1)) ctx.lineTo(left + (point.x + 0.5) * tile, top + (point.y + 0.5) * tile);
+    if (stroke.points.length === 1) {
+      ctx.arc(left + (stroke.points[0].x + 0.5) * tile, top + (stroke.points[0].y + 0.5) * tile, ctx.lineWidth / 2, 0, Math.PI * 2);
+      ctx.fill();
+    } else ctx.stroke();
+  }
 }
 
 function mapLayout(box) {
@@ -560,6 +588,16 @@ function coordinateAt(event) {
 
 function movePointer(event) {
   if (drag.active) {
+    if (planningMode.value) {
+      const point = coordinateAt(event);
+      if (drawingTool.value === 'draw' && point) {
+        const stroke = activeStrokes.value.at(-1);
+        const last = stroke?.points.at(-1);
+        if (stroke && (!last || last.x !== point.x || last.y !== point.y)) stroke.points.push(point);
+      } else if (drawingTool.value === 'erase' && point) eraseAt(point);
+      drawMap();
+      return;
+    }
     if (Math.abs(event.clientX - drag.x) + Math.abs(event.clientY - drag.y) > 3) drag.moved = true;
     pan.x = drag.originX + event.clientX - drag.x;
     pan.y = drag.originY + event.clientY - drag.y;
@@ -577,6 +615,7 @@ function movePointer(event) {
 }
 
 function inspectTile(event) {
+  if (planningMode.value) return;
   if (suppressInspect.value) { suppressInspect.value = false; return; }
   const tile = coordinateAt(event);
   if (!tile || !selectedMap.value) return;
@@ -593,6 +632,19 @@ function inspectTile(event) {
 
 function startPan(event) {
   if (event.button !== 0) return;
+  if (planningMode.value) {
+    const point = coordinateAt(event);
+    if (!point) return;
+    drag.active = true;
+    drag.moved = true;
+    if (drawingTool.value === 'draw') {
+      if (!planDrawings[activeDrawingKey.value]) planDrawings[activeDrawingKey.value] = [];
+      planDrawings[activeDrawingKey.value].push({ color: drawingColor.value, points: [point] });
+    } else eraseAt(point);
+    stage.value?.setPointerCapture?.(event.pointerId);
+    drawMap();
+    return;
+  }
   drag.active = true;
   drag.moved = false;
   drag.x = event.clientX;
@@ -603,9 +655,20 @@ function startPan(event) {
 }
 
 function endPan() {
+  if (planningMode.value) {
+    drag.active = false;
+    return;
+  }
   if (drag.active && drag.moved) suppressInspect.value = true;
   drag.active = false;
 }
+function eraseAt(point) {
+  const strokes = activeStrokes.value;
+  const index = strokes.findIndex((stroke) => stroke.points.some((item) => Math.hypot(item.x - point.x, item.y - point.y) <= 1.5));
+  if (index >= 0) strokes.splice(index, 1);
+}
+function undoStroke() { activeStrokes.value.pop(); drawMap(); }
+function clearStrokes() { activeStrokes.value.splice(0); drawMap(); }
 function leaveMap() { cursorPosition.value = ''; hoverTile.value = null; }
 function zoomBy(factor) { zoom.value = Math.max(0.55, Math.min(8, zoom.value * factor)); drawMap(); }
 function wheelZoom(event) { zoomBy(event.deltaY < 0 ? 1.12 : 0.9); }
@@ -695,12 +758,21 @@ onBeforeUnmount(() => resizeObserver?.disconnect());
 .source-path { margin-top:10px; overflow-wrap:anywhere; color:#536056; font-size:9px; line-height:1.45; }
 .main-column { display:flex; min-width:0; flex:1; flex-direction:column; padding:23px 24px 10px; }
 .title-row { display:flex; align-items:center; justify-content:space-between; margin-bottom:17px; }
+.title-row > div:first-child { min-width:0; }
 .eyebrow { color:#8aca7d; }
 h1 { margin:6px 0 4px; color:#f0f5f0; font-size:22px; font-weight:650; letter-spacing:-.5px; }
 .subtitle { margin:0; color:#869389; font-size:11px; }
 .sub-dot { padding:0 5px; color:#49564b; }
 .title-actions { display:flex; align-items:center; gap:4px; color:#9ba79d; }
 .fit-button { border-color:#364238; color:#c0ccc2; font-size:10px; }
+.planning-active { border-color:#89ce78; color:#c4f2b7; background:#263a29; }
+.planning-tools { display:flex; align-items:center; gap:5px; margin:7px 0 8px; }
+.planning-tool { min-height:27px; color:#c2cec4; font-size:9px; }
+.planning-tool :deep(.q-icon) { font-size:14px; }
+.planning-tool.q-btn--outline { border-color:#47594a; }
+.planning-colors { display:flex; align-items:center; gap:4px; margin:0 3px; }
+.planning-color { width:16px; height:16px; padding:0; border:2px solid #18211a; border-radius:50%; outline:1px solid transparent; background:var(--swatch); cursor:pointer; }
+.planning-color.selected { outline-color:#e6eee8; }
 .layer-toolbar { display:flex; height:48px; align-items:center; gap:12px; padding:0 10px; border:1px solid #2b382d; border-radius:9px; background:#171e19; }
 .floor-selector { display:flex; align-items:center; gap:5px; }
 .toolbar-label { margin-right:5px; font-size:8px; }
@@ -724,6 +796,7 @@ h1 { margin:6px 0 4px; color:#f0f5f0; font-size:22px; font-weight:650; letter-sp
 .map-stage { position:relative; min-height:310px; flex:1; overflow:hidden; touch-action:none; cursor:crosshair; background:#101811; }
 .map-stage:active { cursor:grabbing; }
 .map-stage canvas { position:absolute; inset:0; display:block; }
+.map-stage.planning-canvas,.map-stage.planning-canvas:active { cursor:crosshair; }
 .tile-highlight { position:absolute; z-index:2; border:1px solid #e8ffd7; background:#bbef9b35; box-shadow:0 0 0 1px #18251dcc inset, 0 0 6px #c4f29b55; pointer-events:none; }
 .north-mark { position:absolute; top:12px; right:13px; display:flex; align-items:center; flex-direction:column; color:#bacabb; font-size:9px; font-weight:700; pointer-events:none; }
 .north-mark .q-icon { color:#87c47b; font-size:18px; }
