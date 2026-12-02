@@ -693,10 +693,16 @@ function drawMap() {
     }
   }
 
-  for (const stroke of activeStrokes.value) {
-    drawPlanningAnnotation(ctx, stroke, left, top, tile);
+  const annotations = activeStrokes.value;
+  for (const annotation of annotations) {
+    if (annotation.type === 'rect' && annotation.tool === 'fill') drawPlanningAnnotation(ctx, annotation, left, top, tile);
   }
-  if (drawDraft.value) drawPlanningAnnotation(ctx, drawDraft.value, left, top, tile);
+  if (drawDraft.value?.type === 'rect' && drawDraft.value.tool === 'fill') drawPlanningAnnotation(ctx, drawDraft.value, left, top, tile);
+  for (const annotation of annotations) {
+    if (annotation.type === 'rect' && annotation.tool === 'fill') continue;
+    drawPlanningAnnotation(ctx, annotation, left, top, tile);
+  }
+  if (drawDraft.value && !(drawDraft.value.type === 'rect' && drawDraft.value.tool === 'fill')) drawPlanningAnnotation(ctx, drawDraft.value, left, top, tile);
   if (planningMode.value && drawingTool.value === 'edge' && edgePreview.value) {
     drawPlanningAnnotation(ctx, { type: 'edge', ...edgePreview.value, color: drawingColor.value, preview: true }, left, top, tile);
   }
@@ -759,7 +765,7 @@ function drawPlanningAnnotation(ctx, annotation, left, top, tile) {
   } else if (type === 'rect') {
     const x = left + annotation.x * tile, y = top + annotation.y * tile;
     const width = annotation.width * tile, height = annotation.height * tile;
-    ctx.fillStyle = annotation.tool === 'fill' ? `${annotation.color}55` : 'transparent';
+    ctx.fillStyle = annotation.tool === 'fill' ? annotation.color : 'transparent';
     ctx.strokeStyle = annotation.color;
     ctx.lineWidth = Math.max(2, Math.min(4, tile * 0.2));
     if (annotation.tool === 'fill') ctx.fillRect(x, y, width, height);
