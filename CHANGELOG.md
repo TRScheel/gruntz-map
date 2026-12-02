@@ -2,7 +2,8 @@
 
 ## Unreleased
 
-- Expand planning mode with panning, freehand and fill drawing, individual tile-edge drawing, a structure palette, named flags, persistent annotations, and drawing controls; remove the redundant default-floor note from map information.
+- Expand planning mode with panning, freehand and fill drawing, direction-based, color-aware tile-edge drawing, a structure palette, named flags, persistent annotations, and drawing controls; remove the redundant default-floor note from map information.
+- Anchor named flag markers to their exact tile and improve flag-name input contrast.
 
 - Open each map on floor 2 by default.
 - Start with terrain, structures, and named locations visible; remember overlay choices in browser storage.

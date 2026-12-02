@@ -44,10 +44,6 @@
                 <q-btn dense no-caps :unelevated="drawingTool === 'pan'" :aria-pressed="drawingTool === 'pan'" icon="pan_tool" label="Pan" class="planning-tool" :class="{ 'tool-selected': drawingTool === 'pan' }" @click="drawingTool = 'pan'" />
                 <q-btn dense no-caps :unelevated="drawingTool === 'draw'" :aria-pressed="drawingTool === 'draw'" icon="edit" label="Freehand" class="planning-tool" :class="{ 'tool-selected': drawingTool === 'draw' }" @click="drawingTool = 'draw'" />
                 <q-btn dense no-caps :unelevated="drawingTool === 'edge'" :aria-pressed="drawingTool === 'edge'" icon="border_outer" label="Edge" class="planning-tool" :class="{ 'tool-selected': drawingTool === 'edge' }" @click="drawingTool = 'edge'" />
-                <span v-if="drawingTool === 'edge'" class="edge-side-picker" aria-label="Select sandbag tile sides">
-                  <span class="edge-side-label">SIDES</span>
-                  <q-btn v-for="side in edgeSideOptions" :key="side.id" dense no-caps :unelevated="edgeSides[side.id]" :aria-pressed="edgeSides[side.id]" :label="side.short" class="planning-tool edge-side-button" :class="{ 'tool-selected': edgeSides[side.id] }" :aria-label="`${side.name} tile edge`" @click="toggleEdgeSide(side.id)" />
-                </span>
                 <q-btn dense no-caps :unelevated="drawingTool === 'fill'" :aria-pressed="drawingTool === 'fill'" icon="format_color_fill" label="Fill" class="planning-tool" :class="{ 'tool-selected': drawingTool === 'fill' }" @click="drawingTool = 'fill'" />
                 <q-btn dense no-caps text-color="white" :unelevated="drawingTool === 'erase'" :aria-pressed="drawingTool === 'erase'" icon="backspace" label="Erase" class="planning-tool erase-tool" :class="{ 'tool-selected': drawingTool === 'erase' }" @click="drawingTool = 'erase'" />
                 <span class="planning-colors" aria-label="Drawing color">
@@ -193,7 +189,7 @@
           <div class="text-caption text-grey-5">Flag at {{ flagDraft?.x }}, {{ flagDraft?.y }} on floor {{ selectedLayer }}</div>
         </q-card-section>
         <q-card-section class="q-pt-none">
-          <q-input v-model="flagName" autofocus dense outlined label="Location name" @keyup.enter="saveFlag" />
+          <q-input v-model="flagName" autofocus dense dark outlined color="positive" label-color="grey-4" input-class="flag-name-text" class="flag-name-input" label="Location name" @keyup.enter="saveFlag" />
         </q-card-section>
         <q-card-actions align="right">
           <q-btn flat label="Cancel" color="grey-5" v-close-popup />
@@ -234,11 +230,10 @@ const drawingColor = ref('#ff6b6b');
 const customDrawingColor = ref('#ffffff');
 const customColorPicker = ref(null);
 const drawingColors = ['#ff6b6b', '#ffd166', '#48cae4', '#c77dff'];
-const edgeSides = reactive({ north: true, east: false, south: false, west: false });
-const edgeSideOptions = [
-  { id: 'north', short: 'N', name: 'North' }, { id: 'east', short: 'E', name: 'East' },
-  { id: 'south', short: 'S', name: 'South' }, { id: 'west', short: 'W', name: 'West' },
-];
+const edgeAxis = ref(null);
+const edgeStartPosition = ref(null);
+const edgeLastPosition = ref(null);
+const edgePreview = ref(null);
 const drawingStorageKey = 'gruntz-mapper-planning-drawings';
 const flagDialogOpen = ref(false);
 const flagName = ref('');
@@ -625,6 +620,9 @@ function drawMap() {
     drawPlanningAnnotation(ctx, stroke, left, top, tile);
   }
   if (drawDraft.value) drawPlanningAnnotation(ctx, drawDraft.value, left, top, tile);
+  if (planningMode.value && drawingTool.value === 'edge' && edgePreview.value) {
+    drawPlanningAnnotation(ctx, { type: 'edge', ...edgePreview.value, color: drawingColor.value, preview: true }, left, top, tile);
+  }
   if (planningMode.value && drawingTool.value === 'structure' && cursorTile.value) {
     const bounds = structureBounds(cursorTile.value, selectedStructure.value);
     drawPlanningAnnotation(ctx, { type: 'structure', ...bounds, structureId: selectedStructure.value.id, preview: true }, left, top, tile);
@@ -650,20 +648,20 @@ function drawPlanningAnnotation(ctx, annotation, left, top, tile) {
     } else ctx.stroke();
   } else if (type === 'edge') {
     const x = left + annotation.x * tile, y = top + annotation.y * tile;
-    const inset = Math.min(tile * 0.12, 1.5);
-    const thickness = Math.max(2, Math.min(tile * 0.28, 5));
-    ctx.beginPath();
-    if (annotation.side === 'north') { ctx.moveTo(x + inset, y + inset); ctx.lineTo(x + tile - inset, y + inset); }
-    if (annotation.side === 'east') { ctx.moveTo(x + tile - inset, y + inset); ctx.lineTo(x + tile - inset, y + tile - inset); }
-    if (annotation.side === 'south') { ctx.moveTo(x + inset, y + tile - inset); ctx.lineTo(x + tile - inset, y + tile - inset); }
-    if (annotation.side === 'west') { ctx.moveTo(x + inset, y + inset); ctx.lineTo(x + inset, y + tile - inset); }
-    ctx.lineCap = 'round'; ctx.strokeStyle = '#554a35'; ctx.lineWidth = thickness + 1; ctx.stroke();
-    ctx.beginPath();
-    if (annotation.side === 'north') { ctx.moveTo(x + inset, y + inset); ctx.lineTo(x + tile - inset, y + inset); }
-    if (annotation.side === 'east') { ctx.moveTo(x + tile - inset, y + inset); ctx.lineTo(x + tile - inset, y + tile - inset); }
-    if (annotation.side === 'south') { ctx.moveTo(x + inset, y + tile - inset); ctx.lineTo(x + tile - inset, y + tile - inset); }
-    if (annotation.side === 'west') { ctx.moveTo(x + inset, y + inset); ctx.lineTo(x + inset, y + tile - inset); }
-    ctx.strokeStyle = '#e2ca91'; ctx.lineWidth = thickness; ctx.setLineDash([Math.max(1, tile * 0.22), Math.max(1, tile * 0.08)]); ctx.stroke(); ctx.setLineDash([]);
+    const inset = Math.min(tile * 0.08, 1);
+    const thickness = Math.min(tile * 0.46, Math.max(1.5, tile * 0.3));
+    const band = annotation.side === 'north'
+      ? { x: x + inset, y: y + inset, width: tile - inset * 2, height: thickness }
+      : annotation.side === 'south'
+        ? { x: x + inset, y: y + tile - thickness - inset, width: tile - inset * 2, height: thickness }
+        : annotation.side === 'east'
+          ? { x: x + tile - thickness - inset, y: y + inset, width: thickness, height: tile - inset * 2 }
+          : { x: x + inset, y: y + inset, width: thickness, height: tile - inset * 2 };
+    ctx.globalAlpha = annotation.preview ? 0.65 : 1;
+    ctx.fillStyle = annotation.color || '#d5c08e';
+    ctx.strokeStyle = '#342e23';
+    ctx.lineWidth = Math.max(1, Math.min(2, tile * 0.08));
+    ctx.beginPath(); ctx.roundRect(band.x, band.y, band.width, band.height, Math.min(2, thickness / 3)); ctx.fill(); ctx.stroke();
   } else if (type === 'rect') {
     const x = left + annotation.x * tile, y = top + annotation.y * tile;
     const width = annotation.width * tile, height = annotation.height * tile;
@@ -711,15 +709,19 @@ function drawPlanningAnnotation(ctx, annotation, left, top, tile) {
     ctx.fillStyle = structure.color;
     ctx.fillText(structure.symbol, x + width / 2, y + height / 2);
   } else if (type === 'flag') {
-    const x = left + (annotation.x + 0.5) * tile;
-    const y = top + (annotation.y + 0.5) * tile;
-    const poleHeight = Math.max(15, tile * 2.2);
-    ctx.strokeStyle = '#fff0a6'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(x, y + 3); ctx.lineTo(x, y - poleHeight); ctx.stroke();
-    ctx.fillStyle = '#ff6b6b'; ctx.beginPath(); ctx.moveTo(x + 1, y - poleHeight); ctx.lineTo(x + Math.max(9, tile * 1.4), y - poleHeight + 4); ctx.lineTo(x + 1, y - poleHeight + 9); ctx.closePath(); ctx.fill();
+    const cellX = left + annotation.x * tile, cellY = top + annotation.y * tile;
+    const x = cellX + tile / 2, y = cellY + tile / 2;
+    ctx.fillStyle = '#ffdc6650'; ctx.fillRect(cellX, cellY, tile, tile);
+    ctx.strokeStyle = '#fff0a6'; ctx.lineWidth = Math.max(1, Math.min(2, tile * 0.12)); ctx.strokeRect(cellX + ctx.lineWidth / 2, cellY + ctx.lineWidth / 2, Math.max(0, tile - ctx.lineWidth), Math.max(0, tile - ctx.lineWidth));
+    const marker = Math.max(1, tile * 0.16);
+    ctx.strokeStyle = '#fff0a6'; ctx.lineWidth = marker; ctx.beginPath(); ctx.moveTo(x, cellY + tile * 0.78); ctx.lineTo(x, cellY + tile * 0.22); ctx.stroke();
+    ctx.fillStyle = '#ff6b6b'; ctx.beginPath(); ctx.moveTo(x, cellY + tile * 0.22); ctx.lineTo(cellX + tile * 0.82, cellY + tile * 0.36); ctx.lineTo(x, cellY + tile * 0.5); ctx.closePath(); ctx.fill();
     ctx.font = '700 11px Inter, sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
     const labelWidth = ctx.measureText(annotation.name).width + 10;
-    ctx.fillStyle = '#111812ed'; ctx.beginPath(); ctx.roundRect(x + 5, y - poleHeight - 6, labelWidth, 18, 4); ctx.fill();
-    ctx.fillStyle = '#fff0a6'; ctx.fillText(annotation.name, x + 10, y - poleHeight + 3);
+    const labelX = cellX + tile + 5, labelY = y - 9;
+    ctx.strokeStyle = '#fff0a6'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(cellX + tile, y); ctx.lineTo(labelX, y); ctx.stroke();
+    ctx.fillStyle = '#111812ed'; ctx.beginPath(); ctx.roundRect(labelX, labelY, labelWidth, 18, 4); ctx.fill();
+    ctx.fillStyle = '#fff0a6'; ctx.fillText(annotation.name, labelX + 5, y);
   }
   ctx.restore();
 }
@@ -733,15 +735,34 @@ function mapLayout(box) {
   return { tile, left, top };
 }
 
+function mapPositionAt(event) {
+  const box = stage.value?.getBoundingClientRect();
+  const layout = box && mapLayout(box);
+  if (!box || !layout || !selectedMap.value) return null;
+  const localX = (event.clientX - box.left - layout.left) / layout.tile;
+  const localY = (event.clientY - box.top - layout.top) / layout.tile;
+  const x = Math.floor(localX), y = Math.floor(localY);
+  if (x < 0 || y < 0 || x >= selectedMap.value.width || y >= selectedMap.value.height) return null;
+  return { x, y, fx: localX - x, fy: localY - y };
+}
 function coordinateAt(event) {
-  const box = stage.value.getBoundingClientRect();
-  const layout = mapLayout(box);
-  if (!layout) return null;
-  const map = selectedMap.value;
-  const { tile, left, top } = layout;
-  const x = Math.floor((event.clientX - box.left - left) / tile);
-  const y = Math.floor((event.clientY - box.top - top) / tile);
-  return x >= 0 && y >= 0 && x < map.width && y < map.height ? { x, y } : null;
+  const point = mapPositionAt(event);
+  return point ? { x: point.x, y: point.y } : null;
+}
+function nearestEdge(position) {
+  if (!position) return null;
+  const edges = [
+    { side: 'west', distance: position.fx }, { side: 'east', distance: 1 - position.fx },
+    { side: 'north', distance: position.fy }, { side: 'south', distance: 1 - position.fy },
+  ];
+  return { x: position.x, y: position.y, side: edges.reduce((nearest, edge) => edge.distance < nearest.distance ? edge : nearest).side };
+}
+function edgeForDirection(position, axis) {
+  if (!position) return null;
+  const side = axis === 'vertical'
+    ? (position.fx < 0.5 ? 'west' : 'east')
+    : (position.fy < 0.5 ? 'north' : 'south');
+  return { x: position.x, y: position.y, side };
 }
 
 function selectStructure(structure) {
@@ -754,18 +775,12 @@ function setCustomDrawingColor(event) {
   customDrawingColor.value = event.target.value;
   drawingColor.value = event.target.value;
 }
-function toggleEdgeSide(side) {
-  if (edgeSides[side] && Object.values(edgeSides).filter(Boolean).length === 1) return;
-  edgeSides[side] = !edgeSides[side];
-  drawMap();
-}
-function addEdgesAt(point) {
+function addEdgeAt(edge) {
+  if (!edge) return;
   if (!planDrawings[activeDrawingKey.value]) planDrawings[activeDrawingKey.value] = [];
   const current = planDrawings[activeDrawingKey.value];
-  for (const side of edgeSideOptions) {
-    if (!edgeSides[side.id] || current.some((annotation) => annotation.type === 'edge' && annotation.x === point.x && annotation.y === point.y && annotation.side === side.id)) continue;
-    current.push({ type: 'edge', x: point.x, y: point.y, side: side.id });
-  }
+  if (current.some((annotation) => annotation.type === 'edge' && annotation.x === edge.x && annotation.y === edge.y && annotation.side === edge.side)) return;
+  current.push({ type: 'edge', x: edge.x, y: edge.y, side: edge.side, color: drawingColor.value });
   drawMap();
 }
 function structureBounds(point, structure) {
@@ -793,7 +808,14 @@ function movePointer(event) {
         const stroke = activeStrokes.value.at(-1);
         const last = stroke?.points.at(-1);
         if (stroke && (!last || last.x !== point.x || last.y !== point.y)) stroke.points.push(point);
-      } else if (drawingTool.value === 'edge' && point) addEdgesAt(point);
+      } else if (drawingTool.value === 'edge' && point) {
+        const dx = event.clientX - drag.x, dy = event.clientY - drag.y;
+        if (!edgeAxis.value && Math.abs(dx) + Math.abs(dy) > 3) edgeAxis.value = Math.abs(dy) > Math.abs(dx) ? 'vertical' : 'horizontal';
+        const position = mapPositionAt(event);
+        edgeLastPosition.value = position;
+        edgePreview.value = edgeAxis.value ? edgeForDirection(position, edgeAxis.value) : nearestEdge(position);
+        if (edgeAxis.value && edgePreview.value) addEdgeAt(edgePreview.value);
+      }
       else if (drawingTool.value === 'fill' && point && drawDraft.value) {
         const start = drawDraft.value.start;
         drawDraft.value = { ...drawDraft.value, end: point, x: Math.min(start.x, point.x), y: Math.min(start.y, point.y), width: Math.abs(start.x - point.x) + 1, height: Math.abs(start.y - point.y) + 1 };
@@ -809,9 +831,14 @@ function movePointer(event) {
     return;
   }
   const tile = coordinateAt(event);
+  const position = mapPositionAt(event);
   cursorTile.value = tile;
   cursorPosition.value = tile ? `X ${tile.x}  /  Y ${tile.y}  /  FLOOR ${selectedLayer.value}` : '';
   if (planningMode.value && drawingTool.value === 'structure') drawMap();
+  if (planningMode.value && drawingTool.value === 'edge') {
+    edgePreview.value = position ? nearestEdge(position) : null;
+    drawMap();
+  }
   if (tile) {
     const box = stage.value.getBoundingClientRect();
     const { tile: size, left, top } = mapLayout(box);
@@ -838,7 +865,8 @@ function inspectTile(event) {
 function startPan(event) {
   if (event.button !== 0) return;
   if (planningMode.value && drawingTool.value !== 'pan') {
-    const point = coordinateAt(event);
+    const position = mapPositionAt(event);
+    const point = position && { x: position.x, y: position.y };
     if (!point) return;
     cursorTile.value = point;
     if (drawingTool.value === 'flag') {
@@ -853,7 +881,13 @@ function startPan(event) {
     }
     if (drawingTool.value === 'edge') {
       drag.active = true;
-      addEdgesAt(point);
+      drag.x = event.clientX;
+      drag.y = event.clientY;
+      edgeAxis.value = null;
+      edgeStartPosition.value = position;
+      edgeLastPosition.value = position;
+      edgePreview.value = nearestEdge(position);
+      drawMap();
       stage.value?.setPointerCapture?.(event.pointerId);
       return;
     }
@@ -877,8 +911,18 @@ function startPan(event) {
   stage.value?.setPointerCapture?.(event.pointerId);
 }
 
-function endPan() {
+function endPan(event) {
   if (planningMode.value && drawingTool.value !== 'pan') {
+    if (drawingTool.value === 'edge' && drag.active) {
+      const finalPosition = mapPositionAt(event);
+      const position = finalPosition || edgeLastPosition.value || edgeStartPosition.value;
+      if (position) addEdgeAt(edgeAxis.value ? edgeForDirection(position, edgeAxis.value) : nearestEdge(position));
+      edgeAxis.value = null;
+      edgeStartPosition.value = null;
+      edgeLastPosition.value = null;
+      edgePreview.value = null;
+      drawMap();
+    }
     if (drawDraft.value) {
       const { preview, start, end, ...rectangle } = drawDraft.value;
       if (!planDrawings[activeDrawingKey.value]) planDrawings[activeDrawingKey.value] = [];
@@ -917,7 +961,7 @@ function saveFlag() {
   addAnnotation({ type: 'flag', x: flagDraft.value.x, y: flagDraft.value.y, name: flagName.value.trim() });
   flagDialogOpen.value = false;
 }
-function leaveMap() { cursorPosition.value = ''; hoverTile.value = null; cursorTile.value = null; if (planningMode.value && drawingTool.value === 'structure') drawMap(); }
+function leaveMap() { cursorPosition.value = ''; hoverTile.value = null; cursorTile.value = null; edgePreview.value = null; if (planningMode.value && ['structure', 'edge'].includes(drawingTool.value)) drawMap(); }
 function zoomBy(factor) { zoom.value = Math.max(0.55, Math.min(8, zoom.value * factor)); drawMap(); }
 function wheelZoom(event) { zoomBy(event.deltaY < 0 ? 1.12 : 0.9); }
 function fitMap() { zoom.value = 1; pan.x = 0; pan.y = 0; drawMap(); }
@@ -1019,9 +1063,6 @@ h1 { margin:6px 0 4px; color:#f0f5f0; font-size:22px; font-weight:650; letter-sp
 .planning-tool :deep(.q-icon) { font-size:14px; }
 .planning-tool.tool-selected { border-color:#c2f3b7; color:#fff; background:#397c43; box-shadow:0 0 0 2px #a4e79255; font-weight:800; }
 .planning-tool.erase-tool :deep(.q-icon) { color:#fff !important; }
-.edge-side-picker { display:flex; align-items:center; gap:4px; padding:0 4px; }
-.edge-side-label { color:#8e9d91; font-size:8px; font-weight:800; letter-spacing:.7px; }
-.planning-tool.edge-side-button { min-width:34px; min-height:32px; padding:0 4px; }
 .planning-colors { display:flex; align-items:center; gap:6px; margin:0 4px; }
 .planning-color { display:grid; width:22px; height:22px; place-items:center; padding:0; border:2px solid #172019; border-radius:50%; outline:2px solid #526255; background:var(--swatch); cursor:pointer; }
 .planning-color.selected { outline:3px solid #fff; box-shadow:0 0 0 5px #ffffff44; transform:scale(1.08); }
@@ -1031,6 +1072,8 @@ h1 { margin:6px 0 4px; color:#f0f5f0; font-size:22px; font-weight:650; letter-sp
 .structure-picker :deep(.q-btn__content) { justify-content:flex-start; white-space:normal; line-height:1.15; }
 .structure-symbol { display:grid; width:24px; height:24px; place-items:center; border:1px solid var(--structure-color); border-radius:6px; color:var(--structure-color); background:#172019; font-size:9px; font-weight:800; }
 .flag-dialog { min-width:320px; color:#e6eee8; background:#1a231d; }
+.flag-name-input :deep(input),.flag-name-input :deep(.q-field__native) { color:#fff !important; -webkit-text-fill-color:#fff; caret-color:#fff; }
+.flag-name-input :deep(.q-field__label) { color:#bdc9bf !important; }
 .layer-toolbar { display:flex; height:48px; align-items:center; gap:12px; padding:0 10px; border:1px solid #2b382d; border-radius:9px; background:#171e19; }
 .floor-selector { display:flex; align-items:center; gap:5px; }
 .toolbar-label { margin-right:5px; font-size:8px; }
