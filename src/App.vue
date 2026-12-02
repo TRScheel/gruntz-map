@@ -100,7 +100,6 @@
               <div class="map-card-bottom">
                 <span><i class="legend-dot terrain-dot" />Map terrain</span>
                 <span><i class="legend-dot structures-dot" />Placed objects</span>
-                <span><i class="legend-dot water-dot" />Water</span>
                 <span><i class="legend-dot landmark-dot" />Named locations</span>
               </div>
             </section>
@@ -113,7 +112,6 @@
                 <q-toggle v-model="overlays.vegetation" dense color="positive" label="Vegetation & terrain props" class="overlay-toggle" />
                 <q-toggle v-model="overlays.details" dense color="positive" label="Decals & small details" class="overlay-toggle" />
                 <q-toggle v-model="overlays.items" dense color="warning" label="Items" class="overlay-toggle" />
-                <q-toggle v-model="overlays.water" dense color="info" label="Water" class="overlay-toggle" />
                 <q-toggle v-model="overlays.landmarks" dense color="info" label="Named locations" class="overlay-toggle" />
               </section>
 
@@ -194,10 +192,10 @@ const suppressInspect = ref(false);
 const zoom = ref(1);
 const pan = reactive({ x: 0, y: 0 });
 const drag = reactive({ active: false, moved: false, x: 0, y: 0, originX: 0, originY: 0 });
-const overlays = reactive({ terrain: true, structures: false, vegetation: true, details: false, items: true, water: true, landmarks: true });
+const overlays = reactive({ terrain: true, structures: false, vegetation: true, details: false, items: true, landmarks: true });
 let resizeObserver;
-const categories = ['structures', 'vegetation', 'details', 'items', 'cash', 'water'];
-const categoryColors = { structures: '#799986', vegetation: '#164d30', details: '#687d70', items: '#cfb56c', cash: '#ffca66', water: '#347cff' };
+const categories = ['structures', 'vegetation', 'details', 'items', 'cash'];
+const categoryColors = { structures: '#799986', vegetation: '#164d30', details: '#687d70', items: '#cfb56c', cash: '#ffca66' };
 const tileRasterScale = 4;
 
 const layerOptions = computed(() => Array.from({ length: selectedMap.value?.layers || 4 }, (_, index) => index + 1));
@@ -415,14 +413,12 @@ function buildRasterLayers() {
   for (let i = 0; i < values.length; i += 4) {
     const x = values[i], y = values[i + 1], layer = values[i + 2];
     const entry = palette[values[i + 3]];
-    if (!entry || !layers[layer]) continue;
-    const context = layers[layer][entry.category].getContext('2d');
+    const categoryLayer = layers[layer]?.[entry?.category];
+    if (!categoryLayer) continue;
+    const context = categoryLayer.getContext('2d');
     if (drawAtlasSprite(context, entry, x, y)) continue;
     context.fillStyle = categoryColors[entry.category] || categoryColors.structures;
     context.fillRect(x * tileRasterScale, y * tileRasterScale, tileRasterScale, tileRasterScale);
-  }
-  for (const floor of layers) {
-    tintSpriteLayer(floor.water, categoryColors.water);
   }
   rasterLayers.value = layers;
   updateMatches();
@@ -718,7 +714,6 @@ h1 { margin:6px 0 4px; color:#f0f5f0; font-size:22px; font-weight:650; letter-sp
 .map-card-bottom span { display:flex; align-items:center; gap:5px; white-space:nowrap; }
 .legend-dot { width:7px; height:7px; border-radius:50%; background:#799986; }
 .terrain-dot { background:#a8e9b8; }
-.water-dot { background:#347cff; }
 .landmark-dot { border:1px solid #80d5ed; background:#17323a; }
 .inspector { display:flex; width:263px; flex:0 0 263px; flex-direction:column; overflow:auto; border:1px solid #2a372d; border-radius:9px; background:#151c17; }
 .inspector-section { padding:13px 13px 12px; }
