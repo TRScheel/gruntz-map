@@ -2249,6 +2249,7 @@ h1 { margin:6px 0 4px; color:#f0f5f0; font-size:22px; font-weight:650; letter-sp
 .planning-active { border-color:#89ce78; color:#c4f2b7; background:#263a29; }
 .planning-tools { display:flex; min-width:0; flex:0 0 auto; flex-wrap:wrap; align-content:flex-start; align-items:center; gap:7px; margin:0 0 9px; }
 .planning-tool { box-sizing:border-box; width:auto; min-width:72px; height:36px; min-height:36px; flex:0 0 auto; padding:0 10px; border:1px solid #3b4b3f; border-radius:6px; color:#d4ded6; background:#202a22; font-size:10px; white-space:nowrap; }
+.planning-tool :deep(.q-btn),.planning-tool :deep(.q-btn__content),.planning-tool :deep(.block) { font-size:inherit; font-weight:inherit; }
 .planning-tool :deep(.q-btn__content) { flex-wrap:nowrap; white-space:nowrap; }
 .planning-tool :deep(.q-icon) { font-size:14px; }
 .planning-tool.tool-selected { border-color:#c2f3b7; color:#fff; background:#397c43; box-shadow:0 0 0 2px #a4e79255; font-weight:800; }

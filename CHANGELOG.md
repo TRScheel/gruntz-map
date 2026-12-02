@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Normalize planning toolbar label sizing, including the split explosive control.
 - Add nine planning layers with layer 5 as the default. Selecting a layer does not change other visibility unless solo mode is active; the selected eye stays on. In solo mode, clicking another eye shows that layer alongside the selected one and exits solo mode. The layer button then offers to show the remaining layers; visible eyes use the selected green. Fills stay beneath other marks within each layer.
 - Prevent browsers from reusing a stale homepage after a deployment by disabling storage for the root and HTML entry point.
 - Source spawn and extraction zones from map definitions and give them separate toggles under Named Locations.
