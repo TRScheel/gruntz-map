@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Center emplaced-gun labels inside their directional triangle markers.
 - Tint the structure and explosive dropdown markers with the selected planning color, and use aiming-direction triangle markers for emplaced guns so they remain distinct from circular explosives.
 - Move the planning color swatches below the plan layers and apply the selected color to new structures and explosives, including their toolbar icons. Dragging a structure or explosive now moves its preview with the cursor until release places it.
 - Place Flag beside Freehand, Edge, and Fill; color all four drawing-tool icons and flag markers with the selected ink. Make the structure selector place the chosen structure like the split explosive control.

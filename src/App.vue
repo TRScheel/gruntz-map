@@ -1215,7 +1215,9 @@ function drawPlanningAnnotation(ctx, annotation, left, top, tile, map = selected
       ctx.restore();
       const labelSize = Math.max(5, Math.min(9, tile * 0.18));
       ctx.font = `900 ${labelSize}px Inter, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillStyle = '#111812'; ctx.fillText(structure.symbol, centerX, centerY + tile * 0.08);
+      const labelX = centerX - Math.cos(heading) * tile * 0.073;
+      const labelY = centerY - Math.sin(heading) * tile * 0.073;
+      ctx.fillStyle = '#111812'; ctx.fillText(structure.symbol, labelX, labelY);
       ctx.restore();
       return;
     }
