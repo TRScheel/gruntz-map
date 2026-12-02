@@ -127,10 +127,11 @@
 
           <div v-if="planningMode" class="planning-color-row" aria-label="Drawing color">
             <span class="planning-colors">
-              <button v-for="color in drawingColors" :key="color" type="button" class="planning-color" :class="{ selected: drawingColor === color }" :style="{ '--swatch': color }" :aria-label="`Use ${color} ink`" :aria-pressed="drawingColor === color" @click="drawingColor = color" />
-              <button type="button" class="planning-color custom-color" :class="{ selected: drawingColor === customDrawingColor }" :style="{ '--swatch': customDrawingColor }" aria-label="Choose custom drawing color" :aria-pressed="drawingColor === customDrawingColor" @click="openCustomColorPicker"></button>
+              <button v-for="profile in drawingColors" :key="profile.id" type="button" class="planning-color" :class="{ selected: drawingColor === profile.color }" :style="{ '--swatch': profile.color, '--swatch-text': drawingColorTextColor(profile.color) }" :aria-label="`${profile.category || profile.color} drawing color; click again to edit its legend labels`" :aria-pressed="drawingColor === profile.color" :title="profile.category || 'Unnamed color'" @click="selectOrEditDrawingColor(profile)">{{ profile.category }}</button>
+              <button type="button" class="planning-color" :class="[{ selected: drawingColor === customDrawingColor }, { 'custom-color': !customDrawingProfile.category }]" :style="{ '--swatch': customDrawingColor, '--swatch-text': drawingColorTextColor(customDrawingColor) }" :aria-label="`${customDrawingProfile.category || 'Custom'} drawing color; click again to edit its legend labels`" :aria-pressed="drawingColor === customDrawingColor" :title="customDrawingProfile.category || 'Choose custom color'" @click="selectCustomDrawingColor">{{ customDrawingProfile.category }}</button>
               <input ref="customColorPicker" class="color-picker-input" type="color" :value="customDrawingColor" aria-label="Custom drawing color" @input="setCustomDrawingColor" />
             </span>
+            <q-btn dense no-caps class="planning-tool legend-toggle" :class="{ 'tool-selected': showPlanningLegend }" :unelevated="showPlanningLegend" :aria-pressed="showPlanningLegend" label="Show legend" :title="showPlanningLegend ? 'Hide the planning legend' : 'Show the planning legend in the map viewport'" @click="showPlanningLegend = !showPlanningLegend; drawMap()" />
           </div>
 
           <section class="layer-toolbar" aria-label="Map layer controls">
@@ -276,6 +277,28 @@
       </q-card>
     </q-dialog>
 
+    <q-dialog v-model="colorLabelsDialogOpen">
+      <q-card class="color-label-dialog">
+        <q-card-section>
+          <div class="text-h6">Name this planning color</div>
+          <div class="text-caption text-grey-5">Leave the category blank to keep it out of the legend. Tool labels can also be blank.</div>
+        </q-card-section>
+        <q-card-section class="q-pt-none color-label-fields">
+          <div class="color-category-field">
+            <q-input v-model="colorLabelDraft.category" dense dark outlined maxlength="60" color="positive" label-color="grey-4" label="Category" />
+            <label v-if="colorLabelDraft.id === 'custom'" class="custom-color-label">Color <input type="color" :value="colorLabelDraft.color" aria-label="Custom planning color" @input="colorLabelDraft.color = $event.target.value" /></label>
+          </div>
+          <q-input v-model="colorLabelDraft.freehand" dense dark outlined maxlength="80" color="positive" label-color="grey-4" label="Freehand label" :disable="!colorLabelDraft.category.trim()" />
+          <q-input v-model="colorLabelDraft.edge" dense dark outlined maxlength="80" color="positive" label-color="grey-4" label="Edge label" :disable="!colorLabelDraft.category.trim()" />
+          <q-input v-model="colorLabelDraft.fill" dense dark outlined maxlength="80" color="positive" label-color="grey-4" label="Fill label" :disable="!colorLabelDraft.category.trim()" />
+        </q-card-section>
+        <q-card-actions align="right">
+          <q-btn flat label="Cancel" color="grey-5" v-close-popup />
+          <q-btn unelevated label="Save labels" color="positive" @click="saveDrawingColorLabels" />
+        </q-card-actions>
+      </q-card>
+    </q-dialog>
+
     <q-dialog v-model="planNameDialogOpen">
       <q-card class="plan-name-dialog">
         <q-card-section>
@@ -405,9 +428,45 @@ const planningOverlays = reactive(readPlanningOverlayPreferences());
 const activePlanningOverlayCount = computed(() => Object.values(planningOverlays).filter(Boolean).length);
 const drawingTool = ref('draw');
 const drawingColor = ref('#ff6b6b');
-const customDrawingColor = ref('#ffffff');
+const drawingPaletteStorageKey = 'gruntz-mapper-drawing-color-labels';
+const drawingPaletteDefaults = [
+  { id: 'red', color: '#ff6b6b', category: 'Structure', labels: { freehand: 'barbed wire', edge: 'sandbags', fill: 'built wall' } },
+  { id: 'yellow', color: '#ffd166', category: 'Defense', labels: { freehand: 'tank trap', edge: 'wood barrier', fill: 'dirt trench' } },
+  { id: 'blue', color: '#48cae4', category: 'Reinforced', labels: { freehand: 'razor wire', edge: 'metal barrier', fill: 'concrete trench' } },
+  { id: 'purple', color: '#c77dff', category: 'Other', labels: { freehand: 'Path', edge: 'Metal Gate', fill: 'fence' } },
+  { id: 'custom', color: '#ffffff', category: '', labels: { freehand: '', edge: '', fill: '' } },
+];
+function readDrawingPalette() {
+  try {
+    const saved = JSON.parse(window.localStorage.getItem(drawingPaletteStorageKey) || '{}');
+    return drawingPaletteDefaults.map((defaults) => {
+      const stored = saved?.[defaults.id] || {};
+      return {
+        ...defaults,
+        color: defaults.id === 'custom' && /^#[\da-f]{6}$/i.test(stored.color || '') ? stored.color : defaults.color,
+        category: typeof stored.category === 'string' ? stored.category.slice(0, 60) : defaults.category,
+        labels: Object.fromEntries(Object.entries(defaults.labels).map(([tool, fallback]) => [
+          tool, typeof stored.labels?.[tool] === 'string' ? stored.labels[tool].slice(0, 80) : fallback,
+        ])),
+      };
+    });
+  } catch { return drawingPaletteDefaults.map((profile) => ({ ...profile, labels: { ...profile.labels } })); }
+}
+function drawingColorTextColor(color) {
+  const hex = color.replace('#', '');
+  const channels = [0, 2, 4].map((offset) => parseInt(hex.slice(offset, offset + 2), 16) / 255);
+  const luminance = channels.map((channel) => channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4)
+    .reduce((total, channel, index) => total + channel * [0.2126, 0.7152, 0.0722][index], 0);
+  return luminance > 0.42 ? '#111812' : '#fff';
+}
+const drawingPalette = reactive(readDrawingPalette());
+const drawingColors = computed(() => drawingPalette.filter((profile) => profile.id !== 'custom'));
+const customDrawingProfile = computed(() => drawingPalette.find((profile) => profile.id === 'custom'));
+const customDrawingColor = computed(() => customDrawingProfile.value.color);
 const customColorPicker = ref(null);
-const drawingColors = ['#ff6b6b', '#ffd166', '#48cae4', '#c77dff'];
+const colorLabelsDialogOpen = ref(false);
+const colorLabelDraft = reactive({ id: '', color: '', category: '', freehand: '', edge: '', fill: '' });
+const showPlanningLegend = ref(false);
 const edgeAxis = ref(null);
 const edgeStartPosition = ref(null);
 const edgeLastPosition = ref(null);
@@ -954,6 +1013,49 @@ function renderMap(targetCanvas, renderScale) {
   if (planningMode.value && drawingTool.value === 'explosive' && cursorTile.value) {
     drawPlanningAnnotation(ctx, { type: 'explosive', ...cursorTile.value, explosiveType: selectedExplosive.value.id, color: drawingColor.value, showBlastRadius: showExplosiveBlastRadius.value, preview: true }, left, top, tile, map);
   }
+  drawPlanningLegend(ctx, box.width, box.height);
+}
+
+function drawPlanningLegend(ctx, viewportWidth, viewportHeight) {
+  if (!planningMode.value || !showPlanningLegend.value) return;
+  const entries = drawingPalette.filter((profile) => profile.category.trim()).map((profile) => ({
+    ...profile,
+    labels: [profile.labels.freehand, profile.labels.edge, profile.labels.fill].map((label) => label.trim()).filter(Boolean),
+  }));
+  if (!entries.length) return;
+  const padding = 9;
+  const panelWidth = Math.min(270, viewportWidth - 20);
+  const rowCount = entries.reduce((count, entry) => count + 1 + entry.labels.length, 0);
+  const fontSize = Math.min(10, Math.max(7, (viewportHeight - 20) / Math.max(1, rowCount * 1.35 + entries.length * 0.45)));
+  const headingHeight = fontSize * 1.45;
+  const labelHeight = fontSize * 1.3;
+  const gap = fontSize * 0.45;
+  const panelHeight = padding * 2 + entries.reduce((height, entry) => height + headingHeight + entry.labels.length * labelHeight + gap, -gap);
+  const x = viewportWidth - panelWidth - 10;
+  const y = viewportHeight - panelHeight - 10;
+  ctx.save();
+  ctx.fillStyle = 'rgba(12, 18, 13, .9)';
+  ctx.strokeStyle = 'rgba(215, 233, 216, .55)';
+  ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.roundRect(x, y, panelWidth, panelHeight, 6); ctx.fill(); ctx.stroke();
+  ctx.textBaseline = 'middle';
+  let rowY = y + padding + headingHeight / 2;
+  for (const entry of entries) {
+    ctx.fillStyle = entry.color;
+    ctx.fillRect(x + padding, rowY - 4, 8, 8);
+    ctx.font = `800 ${fontSize}px Inter, sans-serif`;
+    ctx.textAlign = 'left';
+    ctx.fillText(entry.category, x + padding + 13, rowY, panelWidth - padding * 2 - 13);
+    rowY += headingHeight;
+    ctx.fillStyle = '#d8e1d9';
+    ctx.font = `500 ${fontSize}px Inter, sans-serif`;
+    for (const label of entry.labels) {
+      ctx.fillText(label, x + padding + 20, rowY, panelWidth - padding * 2 - 20);
+      rowY += labelHeight;
+    }
+    rowY += gap;
+  }
+  ctx.restore();
 }
 
 function drawPlanningOverlays(ctx, map, floorIndex, left, top, tile) {
@@ -1379,9 +1481,50 @@ function selectExplosive(explosive) {
   drawMap();
 }
 function openCustomColorPicker() { customColorPicker.value?.click(); }
+function persistDrawingPalette() {
+  try {
+    window.localStorage.setItem(drawingPaletteStorageKey, JSON.stringify(Object.fromEntries(drawingPalette.map((profile) => [
+      profile.id, { color: profile.color, category: profile.category, labels: profile.labels },
+    ]))));
+  } catch { Notify.create({ message: 'Could not save planning color labels in this browser.', color: 'warning', position: 'bottom' }); }
+}
+function editDrawingColorLabels(profile) {
+  Object.assign(colorLabelDraft, {
+    id: profile.id, color: profile.color, category: profile.category,
+    freehand: profile.labels.freehand, edge: profile.labels.edge, fill: profile.labels.fill,
+  });
+  colorLabelsDialogOpen.value = true;
+}
+function selectOrEditDrawingColor(profile) {
+  if (drawingColor.value === profile.color) editDrawingColorLabels(profile);
+  else drawingColor.value = profile.color;
+}
+function selectCustomDrawingColor() {
+  if (drawingColor.value === customDrawingColor.value) editDrawingColorLabels(customDrawingProfile.value);
+  else openCustomColorPicker();
+}
+function saveDrawingColorLabels() {
+  const profile = drawingPalette.find((entry) => entry.id === colorLabelDraft.id);
+  if (!profile) return;
+  profile.category = colorLabelDraft.category.trim().slice(0, 60);
+  profile.labels = profile.category ? {
+    freehand: colorLabelDraft.freehand.trim().slice(0, 80),
+    edge: colorLabelDraft.edge.trim().slice(0, 80),
+    fill: colorLabelDraft.fill.trim().slice(0, 80),
+  } : { freehand: '', edge: '', fill: '' };
+  if (profile.id === 'custom' && /^#[\da-f]{6}$/i.test(colorLabelDraft.color)) {
+    profile.color = colorLabelDraft.color;
+    drawingColor.value = profile.color;
+  }
+  persistDrawingPalette();
+  colorLabelsDialogOpen.value = false;
+  drawMap();
+}
 function setCustomDrawingColor(event) {
-  customDrawingColor.value = event.target.value;
+  customDrawingProfile.value.color = event.target.value;
   drawingColor.value = event.target.value;
+  persistDrawingPalette();
+  if (!colorLabelsDialogOpen.value) editDrawingColorLabels(customDrawingProfile.value);
 }
 function addEdgeAt(edge) {
   if (!edge) return;
@@ -2358,7 +2501,7 @@ h1 { margin:6px 0 4px; color:#f0f5f0; font-size:22px; font-weight:650; letter-sp
 .planning-tool.erase-tool :deep(.q-icon) { color:#fff !important; }
 .planning-tool.flag-tool :deep(.q-icon),.planning-tool.ink-tool :deep(.q-icon) { color:var(--drawing-color); }
 .planning-layer-row { display:flex; min-width:0; flex:0 0 auto; flex-wrap:nowrap; overflow-x:auto; align-items:center; gap:7px; margin:0 0 9px; padding:5px 8px; border:1px solid #2b382d; border-radius:8px; background:#171e19; }
-.planning-color-row { display:flex; min-width:0; flex:0 0 auto; align-items:center; margin:0 0 12px; padding:3px 4px; }
+.planning-color-row { display:flex; min-width:0; flex:0 0 auto; flex-wrap:wrap; align-items:center; gap:8px; margin:0 0 12px; padding:3px 4px; }
 .plan-layer-heading { flex:0 0 auto; color:#829284; font-size:9px; font-weight:800; letter-spacing:.65px; white-space:nowrap; }
 .plan-layer-list { display:flex; flex:0 0 auto; flex-wrap:nowrap; gap:4px; }
 .plan-layer-control { display:flex; overflow:hidden; height:30px; border:1px solid #3b4b3f; border-radius:6px; background:#202a22; }
@@ -2372,11 +2515,11 @@ h1 { margin:6px 0 4px; color:#f0f5f0; font-size:22px; font-weight:650; letter-sp
 .plan-layer-visibility.layer-hidden { color:#606d62; }
 .plan-layer-visibility:not(.layer-hidden) { color:#fff; background:#397c43; }
 .plan-layer-others { min-width:112px; margin-left:0; }
-.planning-colors { display:flex; flex:0 0 auto; align-items:center; gap:9px; margin:0 4px; }
-.planning-color { display:grid; width:22px; height:22px; place-items:center; padding:0; border:2px solid #172019; border-radius:50%; outline:2px solid #526255; background:var(--swatch); cursor:pointer; }
-.planning-color.selected { outline:3px solid #fff; box-shadow:0 0 0 5px #ffffff44; transform:scale(1.08); }
+.planning-colors { display:flex; min-width:0; flex:0 1 auto; flex-wrap:wrap; align-items:center; gap:10px; margin:0 4px; }
+.planning-color { display:grid; min-width:30px; height:30px; place-items:center; padding:0 8px; border:1px solid var(--swatch); border-radius:6px; color:var(--swatch-text); background:var(--swatch); font-size:10px; font-weight:800; white-space:nowrap; cursor:pointer; }
+.planning-color.selected { outline:2px solid #fff; outline-offset:2px; box-shadow:0 0 0 4px #ffffff35; }
 .custom-color { position:relative; }
-.custom-color::before,.custom-color::after { position:absolute; top:50%; left:50%; border-radius:1px; background:#111; box-shadow:0 1px #fff; content:""; transform:translate(-50%,-50%); }
+.custom-color::before,.custom-color::after { position:absolute; top:50%; left:50%; border-radius:1px; background:var(--swatch-text); content:""; transform:translate(-50%,-50%); }
 .custom-color::before { width:9px; height:2px; }
 .custom-color::after { width:2px; height:9px; }
 .color-picker-input { position:absolute; width:1px; height:1px; overflow:hidden; opacity:0; pointer-events:none; }
@@ -2390,6 +2533,12 @@ h1 { margin:6px 0 4px; color:#f0f5f0; font-size:22px; font-weight:650; letter-sp
 .explosive-symbol { display:grid; width:24px; height:24px; place-items:center; border:1px solid var(--explosive-color); border-radius:50%; color:var(--explosive-color); background:#172019; font-size:8px; font-weight:900; }
 .flag-dialog { min-width:320px; color:#e6eee8; background:#1a231d; }
 .clear-confirm-dialog { min-width:320px; color:#e6eee8; background:#1a231d; }
+.color-label-dialog { width:min(430px,92vw); color:#e6eee8; background:#1a231d; }
+.color-label-fields { display:flex; flex-direction:column; gap:10px; }
+.color-category-field { display:flex; align-items:center; gap:12px; }
+.color-category-field > .q-input { flex:1; }
+.custom-color-label { display:flex; align-items:center; gap:7px; color:#b9c7bb; font-size:11px; }
+.custom-color-label input { width:34px; height:30px; padding:2px; border:1px solid #49594c; border-radius:5px; background:#202a22; cursor:pointer; }
 :global(.planning-dropdown-menu) { color:#e6eee8; background:#151c17; border:1px solid #354438; border-radius:7px; box-shadow:0 8px 24px #0009; }
 :global(.planning-dropdown-menu .q-item) { min-height:40px; color:#d4ded6; }
 :global(.planning-dropdown-menu .q-item--active) { color:#e8ffe2; background:#283b2b; }
