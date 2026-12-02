@@ -25,3 +25,9 @@ The production site is a static bundle. `npm run build` reads the selected local
 - Named map locations from `Defs/Spawns.*.xml`, with coordinate readout and focus controls
 
 The viewer renders the native GMAP terrain and local game atlas. Khe Suong cave boundaries follow the map's tile grid, and a floor never substitutes another floor's terrain. Images in `docs/maps/` are comparison references only.
+
+## Project documents
+
+- [Project goals](docs/project-goals.md)
+- [Known bugs and issues](docs/known-issues.md)
+- [Cloudflare deployment](docs/deployment-cloudflare.md)
