@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Render available atlas sprites on closed wall terrain cells, including Sorokyne Strata's rock walls.
 - Add a matching SVG favicon and social preview metadata for shared links.
 - Build map data into a static deploy bundle and add Cloudflare Workers Static Assets configuration.
 - Keep selected floors independent and compare native rendering against the supplied in-game references.

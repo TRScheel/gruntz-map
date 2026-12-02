@@ -218,7 +218,7 @@ const queryKindLabel = computed(() => ({ cash: 'CASH', items: 'ITEMS', name: 'FI
 const scaleLabel = computed(() => `${Math.max(1, Math.round(zoom.value * 100))}%`);
 
 async function loadAtlasPages(data) {
-  const pages = [...new Set(data.palette.map((entry) => entry.sprite?.page).filter(Number.isInteger))];
+  const pages = [...new Set([...data.palette, ...data.terrainPalette].map((entry) => entry.sprite?.page).filter(Number.isInteger))];
   const loaded = await Promise.all(pages.map(async (page) => {
     const image = new Image();
     image.src = `/api/atlas/${page}.png`;
@@ -330,6 +330,9 @@ function buildTerrainCanvas() {
         ? kheTerrainColor(entry?.def || '', floor)
         : terrainColor(entry?.def || '');
       context.fillRect(x * tileRasterScale, y * tileRasterScale, tileRasterScale, tileRasterScale);
+      if (/^Turf\.Closed\.Wall\./i.test(entry?.def || '') && entry?.sprite) {
+        drawAtlasSprite(context, entry, x, y);
+      }
     }
     if (map.id === 'BR135') {
       const isCave = (index) => index !== 0xffff && /Turf\.Open\./i.test(defs[index]?.def || '');
