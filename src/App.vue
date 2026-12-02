@@ -135,7 +135,7 @@
                 <div class="map-card-title"><q-icon name="layers" /><span>Floor {{ selectedLayer }}</span><span class="map-card-muted">/ placement view</span></div>
                 <div class="coordinate-readout">{{ cursorPosition || 'HOVER MAP FOR COORDINATES' }}</div>
               </div>
-              <div ref="stage" class="map-stage" :class="{ 'planning-canvas': planningMode }" @pointerdown="startPan" @pointermove="movePointer" @pointerup="endPan" @pointercancel="endPan" @wheel.prevent="wheelZoom" @pointerleave="leaveMap" @click="inspectTile">
+              <div ref="stage" class="map-stage" :class="{ 'planning-canvas': planningMode }" @pointerdown="startPan" @pointermove="movePointer" @pointerup="endPan" @pointercancel="endPan" @contextmenu="preventMiddleContextMenu" @wheel.prevent="wheelZoom" @pointerleave="leaveMap" @click="inspectTile">
                 <canvas ref="canvas" aria-label="Map placement canvas" />
                 <div v-if="hoverTile" class="tile-highlight" :style="hoverTile" />
                 <div class="north-mark"><span>N</span><q-icon name="north" /></div>
@@ -426,7 +426,7 @@ const hoverTile = ref(null);
 const suppressInspect = ref(false);
 const zoom = ref(1);
 const pan = reactive({ x: 0, y: 0 });
-const drag = reactive({ active: false, moved: false, x: 0, y: 0, originX: 0, originY: 0 });
+const drag = reactive({ active: false, moved: false, kind: 'pan', button: 0, x: 0, y: 0, originX: 0, originY: 0 });
 const overlayStorageKey = 'gruntz-mapper-overlays';
 const overlayDefaults = { terrain: true, structures: true, vegetation: false, details: false, items: false, landmarks: true };
 function readOverlayPreferences() {
@@ -1423,7 +1423,7 @@ function addAnnotation(annotation) {
 
 function movePointer(event) {
   if (drag.active) {
-    if (planningMode.value && drawingTool.value !== 'pan') {
+    if (drag.kind === 'draw' && planningMode.value && drawingTool.value !== 'pan') {
       const point = coordinateAt(event);
       if (drawingTool.value === 'draw' && point) {
         const stroke = activeStrokes.value.at(-1);
@@ -1484,8 +1484,9 @@ function inspectTile(event) {
 }
 
 function startPan(event) {
-  if (event.button !== 0) return;
-  if (planningMode.value && drawingTool.value !== 'pan') {
+  if (event.button !== 0 && event.button !== 1) return;
+  if (event.button === 1) event.preventDefault();
+  if (event.button === 0 && planningMode.value && drawingTool.value !== 'pan') {
     const position = mapPositionAt(event);
     const point = position && { x: position.x, y: position.y };
     if (!point) return;
@@ -1506,6 +1507,8 @@ function startPan(event) {
     }
     if (drawingTool.value === 'edge') {
       drag.active = true;
+      drag.kind = 'draw';
+      drag.button = event.button;
       drag.x = event.clientX;
       drag.y = event.clientY;
       edgeAxis.value = null;
@@ -1517,6 +1520,8 @@ function startPan(event) {
       return;
     }
     drag.active = true;
+    drag.kind = 'draw';
+    drag.button = event.button;
     if (drawingTool.value === 'draw') {
       if (!planDrawings[activeDrawingKey.value]) planDrawings[activeDrawingKey.value] = [];
       planDrawings[activeDrawingKey.value].push({ type: 'stroke', color: drawingColor.value, points: [point] });
@@ -1528,6 +1533,8 @@ function startPan(event) {
     return;
   }
   drag.active = true;
+  drag.kind = 'pan';
+  drag.button = event.button;
   drag.moved = false;
   drag.x = event.clientX;
   drag.y = event.clientY;
@@ -1537,7 +1544,7 @@ function startPan(event) {
 }
 
 function endPan(event) {
-  if (planningMode.value && drawingTool.value !== 'pan') {
+  if (drag.kind === 'draw' && planningMode.value && drawingTool.value !== 'pan') {
     if (drawingTool.value === 'edge' && drag.active) {
       const finalPosition = mapPositionAt(event);
       const position = finalPosition || edgeLastPosition.value || edgeStartPosition.value;
@@ -1562,6 +1569,9 @@ function endPan(event) {
   }
   if (drag.active && drag.moved) suppressInspect.value = true;
   drag.active = false;
+}
+function preventMiddleContextMenu(event) {
+  if (event.button === 1) event.preventDefault();
 }
 function eraseAt(point) {
   const strokes = activeStrokes.value;
