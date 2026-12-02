@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Prevent browsers from reusing a stale homepage after a deployment by disabling storage for the root and HTML entry point.
 - Source spawn and extraction zones from map definitions and give them separate toggles under Named Locations.
 - Style planning dropdown menus with the site's dark palette and readable light text.
 - Let explosive placements include or omit their blast-radius planning boxes while keeping the center marker.

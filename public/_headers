@@ -1,5 +1,8 @@
 /api/*
   Cache-Control: public, max-age=3600
 
+/
+  Cache-Control: no-store
+
 /index.html
-  Cache-Control: no-cache
+  Cache-Control: no-store
