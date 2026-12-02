@@ -128,7 +128,7 @@
                 <button type="button" class="plan-layer-visibility" :class="{ 'layer-hidden': !isPlanLayerVisible(planLayer) }" :disabled="selectedPlanDrawingLayer === planLayer" :aria-label="selectedPlanDrawingLayer === planLayer ? `Plan layer ${planLayer} is always visible` : `${isPlanLayerVisible(planLayer) ? 'Hide' : 'Show'} plan layer ${planLayer}`" :aria-pressed="isPlanLayerVisible(planLayer)" :title="selectedPlanDrawingLayer === planLayer ? `Selected layer ${planLayer} is always visible` : `${isPlanLayerVisible(planLayer) ? 'Hide' : 'Show'} plan layer ${planLayer}`" @click="togglePlanLayerVisibility(planLayer)"><q-icon :name="isPlanLayerVisible(planLayer) ? 'visibility' : 'visibility_off'" /></button>
               </div>
             </div>
-            <q-btn dense no-caps class="planning-tool plan-layer-others" :unelevated="otherPlanLayersHidden" :aria-pressed="otherPlanLayersHidden" :class="{ 'tool-selected': otherPlanLayersHidden }" label="Hide other layers" :title="otherPlanLayersHidden ? 'Show all non-selected layers' : `Hide every plan layer except layer ${selectedPlanDrawingLayer}`" @click="toggleOtherPlanLayers" />
+            <q-btn dense no-caps class="planning-tool plan-layer-others" :unelevated="planLayerButtonSelected" :aria-pressed="planLayerButtonSelected" :class="{ 'tool-selected': planLayerButtonSelected }" :label="hideOtherLayersMode ? 'Hide other layers' : 'Show other layers'" :title="hideOtherLayersMode ? 'Show every plan layer' : 'Hide every plan layer except the selected layer'" @click="toggleOtherPlanLayers" />
           </div>
 
           <section class="layer-toolbar" aria-label="Map layer controls">
@@ -484,12 +484,16 @@ function readPlanLayerSettings() {
   try {
     const saved = JSON.parse(window.localStorage.getItem(planLayerSettingsStorageKey) || '{}');
     if (!saved || typeof saved !== 'object' || Array.isArray(saved)) return {};
-    return Object.fromEntries(Object.entries(saved).map(([mapId, value]) => [mapId, {
-      selected: Number.isInteger(value?.selected) && value.selected >= 1 && value.selected <= 9 ? value.selected : 5,
-      visible: Object.fromEntries(planDrawingLayers.map((layer) => [layer, layer === (Number.isInteger(value?.selected) && value.selected >= 1 && value.selected <= 9 ? value.selected : 5)
+    return Object.fromEntries(Object.entries(saved).map(([mapId, value]) => {
+      const selected = Number.isInteger(value?.selected) && value.selected >= 1 && value.selected <= 9 ? value.selected : 5;
+      const visible = Object.fromEntries(planDrawingLayers.map((layer) => [layer, layer === selected
         ? true
-        : typeof value?.visible?.[layer] === 'boolean' ? value.visible[layer] : true])),
-    }]));
+        : typeof value?.visible?.[layer] === 'boolean' ? value.visible[layer] : true]));
+      const hideOthers = typeof value?.hideOthers === 'boolean'
+        ? value.hideOthers
+        : planDrawingLayers.filter((layer) => layer !== selected).every((layer) => !visible[layer]);
+      return [mapId, { selected, visible, hideOthers }];
+    }));
   } catch { return {}; }
 }
 const planDrawings = reactive(readPlanDrawings());
@@ -536,7 +540,9 @@ const selectedPlanDrawingLayer = computed({
 });
 const activePlanningHistoryKey = computed(() => activeDrawingKey.value ? `${activeDrawingKey.value}:${selectedPlanDrawingLayer.value}` : '');
 const activeStrokes = computed(() => annotationsForPlanLayer(selectedPlanDrawingLayer.value));
-const otherPlanLayersHidden = computed(() => planDrawingLayers.filter((layer) => layer !== selectedPlanDrawingLayer.value).every((layer) => !isPlanLayerVisible(layer)));
+const hideOtherLayersMode = computed(() => Boolean(selectedMap.value && getPlanLayerSettings(selectedMap.value.id).hideOthers));
+const allPlanLayersVisible = computed(() => planDrawingLayers.every((layer) => isPlanLayerVisible(layer)));
+const planLayerButtonSelected = computed(() => hideOtherLayersMode.value || allPlanLayersVisible.value);
 const canUndoPlanning = computed(() => Boolean(planningUndoHistory[activePlanningHistoryKey.value]?.length || activeStrokes.value.length));
 const canRedoPlanning = computed(() => Boolean(planningRedoHistory[activePlanningHistoryKey.value]?.length));
 const activePlanName = computed(() => selectedMap.value ? planNames[selectedMap.value.id] || `${selectedMap.value.name} plan` : '');
@@ -1368,9 +1374,10 @@ function savePlanDrawings() {
   catch { Notify.create({ message: 'Could not save planning marks in this browser.', color: 'warning', position: 'bottom' }); }
 }
 function getPlanLayerSettings(mapId) {
-  if (!planLayerSettings[mapId]) planLayerSettings[mapId] = { selected: 5, visible: { ...defaultPlanLayerVisibility } };
+  if (!planLayerSettings[mapId]) planLayerSettings[mapId] = { selected: 5, visible: { ...defaultPlanLayerVisibility }, hideOthers: false };
   const settings = planLayerSettings[mapId];
   if (!settings.visible) settings.visible = { ...defaultPlanLayerVisibility };
+  if (typeof settings.hideOthers !== 'boolean') settings.hideOthers = planDrawingLayers.filter((layer) => layer !== settings.selected).every((layer) => settings.visible[layer] === false);
   settings.visible[settings.selected] = true;
   return settings;
 }
@@ -1386,8 +1393,9 @@ function isPlanLayerVisible(layer) {
 function togglePlanLayerVisibility(layer) {
   if (!selectedMap.value || layer === selectedPlanDrawingLayer.value) return;
   const settings = getPlanLayerSettings(selectedMap.value.id);
-  if (otherPlanLayersHidden.value) {
-    for (const candidate of planDrawingLayers) settings.visible[candidate] = true;
+  if (settings.hideOthers) {
+    settings.hideOthers = false;
+    settings.visible[layer] = true;
   } else {
     settings.visible[layer] = !isPlanLayerVisible(layer);
   }
@@ -1397,9 +1405,8 @@ function togglePlanLayerVisibility(layer) {
 function selectAndSoloPlanLayer(layer) {
   if (!selectedMap.value) return;
   const settings = getPlanLayerSettings(selectedMap.value.id);
-  const keepOtherLayersHidden = otherPlanLayersHidden.value;
   settings.selected = layer;
-  if (keepOtherLayersHidden) {
+  if (settings.hideOthers) {
     settings.visible = Object.fromEntries(planDrawingLayers.map((candidate) => [candidate, candidate === layer]));
   } else {
     settings.visible[layer] = true;
@@ -1410,9 +1417,12 @@ function selectAndSoloPlanLayer(layer) {
 function toggleOtherPlanLayers() {
   if (!selectedMap.value) return;
   const settings = getPlanLayerSettings(selectedMap.value.id);
-  const showOthers = otherPlanLayersHidden.value;
-  for (const layer of planDrawingLayers) {
-    if (layer !== selectedPlanDrawingLayer.value) settings.visible[layer] = showOthers;
+  if (settings.hideOthers || !allPlanLayersVisible.value) {
+    settings.hideOthers = false;
+    settings.visible = { ...defaultPlanLayerVisibility };
+  } else {
+    settings.hideOthers = true;
+    settings.visible = Object.fromEntries(planDrawingLayers.map((layer) => [layer, layer === selectedPlanDrawingLayer.value]));
   }
   savePlanLayerSettings();
   drawMap();
@@ -1448,7 +1458,7 @@ function makePlanDocument(name = activePlanName.value) {
     name,
     mapId: map.id,
     mapName: map.name,
-    planLayers: { selected: layerSettings.selected, visible: { ...layerSettings.visible } },
+    planLayers: { selected: layerSettings.selected, visible: { ...layerSettings.visible }, hideOthers: layerSettings.hideOthers },
     savedAt: new Date().toISOString(),
     floors,
   };
@@ -1687,12 +1697,16 @@ function validatePlanDocument(value) {
   }
   const selected = Number.isInteger(value.planLayers?.selected) && value.planLayers.selected >= 1 && value.planLayers.selected <= 9 ? value.planLayers.selected : 5;
   const visible = Object.fromEntries(planDrawingLayers.map((layer) => [layer, typeof value.planLayers?.visible?.[layer] === 'boolean' ? value.planLayers.visible[layer] : true]));
+  visible[selected] = true;
+  const hideOthers = typeof value.planLayers?.hideOthers === 'boolean'
+    ? value.planLayers.hideOthers
+    : planDrawingLayers.filter((layer) => layer !== selected).every((layer) => !visible[layer]);
   return {
     format: 'gruntz-mapper-plan',
     version: 1,
     name: typeof value.name === 'string' ? value.name.slice(0, 120) : `${map.name} plan`,
     mapId: map.id,
-    planLayers: { selected, visible },
+    planLayers: { selected, visible, hideOthers },
     floors,
   };
 }
@@ -1713,8 +1727,11 @@ async function loadPlanDocument(value) {
   if (selectedMap.value?.id !== map.id) await selectMap(map);
   if (!mapData.value) throw new Error(loadError.value || 'Could not load the plan’s map.');
   persistPlanDocument(document);
-  planLayerSettings[map.id] = { selected: document.planLayers.selected, visible: { ...document.planLayers.visible } };
-  planLayerSettings[map.id].visible[document.planLayers.selected] = true;
+  planLayerSettings[map.id] = {
+    selected: document.planLayers.selected,
+    visible: { ...document.planLayers.visible },
+    hideOthers: document.planLayers.hideOthers,
+  };
   savePlanLayerSettings();
   planNames[map.id] = document.name;
   savePlanNames();

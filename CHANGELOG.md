@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Add nine planning layers with layer 5 as the default. Selecting a layer keeps it visible without changing other layers unless Hide other layers is active; the selected eye stays on, other eyes toggle visibility, and visible eyes use the selected green. Fills stay beneath other marks within each layer.
+- Add nine planning layers with layer 5 as the default. Selecting a layer does not change other visibility unless solo mode is active; the selected eye stays on. In solo mode, clicking another eye shows that layer alongside the selected one and exits solo mode. The layer button then offers to show the remaining layers; visible eyes use the selected green. Fills stay beneath other marks within each layer.
 - Prevent browsers from reusing a stale homepage after a deployment by disabling storage for the root and HTML entry point.
 - Source spawn and extraction zones from map definitions and give them separate toggles under Named Locations.
 - Style planning dropdown menus with the site's dark palette and readable light text.
