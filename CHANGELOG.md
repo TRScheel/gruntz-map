@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Add 6×6 helipads and long helipads in both 4×11 and 12×4 orientations to planning structures.
 - Show the plan name as the heading and the map name alone as its subheading; use that plan name for saves and share links, and annotate PNG exports with the plan, map, floor, and visible tile coordinates.
 - Keep planning controls a consistent size when they wrap across display widths, and preserve the map center when entering or leaving planning mode.
 - Add compressed, copyable plan links that load shared plans directly, with an 8,000-character limit and JSON fallback for larger plans.

@@ -362,6 +362,9 @@ const structures = [
   { id: 'bunker', label: 'Hardened bunker', symbol: 'B', width: 3, height: 4, kind: 'bunker', color: '#f28c5b' },
   { id: 'bunker-large', label: 'Large hardened bunker', symbol: 'B+', width: 5, height: 4, kind: 'bunker', color: '#f28c5b' },
   { id: 'pillbox', label: 'Pillbox', symbol: 'PB', width: 2, height: 2, kind: 'pillbox', color: '#ffb15e' },
+  { id: 'helipad', label: 'Helipad', symbol: 'H', width: 6, height: 6, kind: 'helipad', color: '#e7ca72' },
+  { id: 'helipad-long', label: 'Long helipad', symbol: 'H', width: 4, height: 11, kind: 'helipad', color: '#e7ca72' },
+  { id: 'helipad-long-turned', label: 'Long helipad, turned', symbol: 'H', width: 12, height: 4, kind: 'helipad', color: '#e7ca72' },
   { id: 'tent-command', label: 'Command tent', symbol: 'CT', width: 2, height: 4, kind: 'tent', color: '#6dd5a0' },
   { id: 'tent-medical', label: 'Medical tent', symbol: 'MD', width: 2, height: 4, kind: 'tent', color: '#63d6db' },
   { id: 'tent-engineering', label: 'Engineering tent', symbol: 'EN', width: 2, height: 4, kind: 'tent', color: '#87c9f1' },
@@ -887,7 +890,30 @@ function drawPlanningAnnotation(ctx, annotation, left, top, tile, map = selected
     ctx.fillStyle = `${structure.color}38`;
     ctx.strokeStyle = structure.color;
     ctx.lineWidth = Math.max(2, Math.min(4, tile * 0.22));
-    if (structure.kind === 'pillbox') {
+    if (structure.kind === 'helipad') {
+      ctx.fillStyle = `${structure.color}32`;
+      ctx.fillRect(x + ctx.lineWidth, y + ctx.lineWidth, Math.max(0, width - ctx.lineWidth * 2), Math.max(0, height - ctx.lineWidth * 2));
+      ctx.strokeStyle = structure.color;
+      ctx.lineWidth = Math.max(2, Math.min(4, tile * 0.2));
+      ctx.strokeRect(x + ctx.lineWidth / 2, y + ctx.lineWidth / 2, Math.max(0, width - ctx.lineWidth), Math.max(0, height - ctx.lineWidth));
+      if (structure.width === structure.height) {
+        ctx.beginPath();
+        ctx.ellipse(x + width / 2, y + height / 2, width * 0.34, height * 0.34, 0, 0, Math.PI * 2);
+        ctx.stroke();
+      } else {
+        ctx.setLineDash([Math.max(3, tile * 0.36), Math.max(2, tile * 0.22)]);
+        ctx.beginPath();
+        if (structure.height > structure.width) {
+          ctx.moveTo(x + width / 2, y + tile * 0.8);
+          ctx.lineTo(x + width / 2, y + height - tile * 0.8);
+        } else {
+          ctx.moveTo(x + tile * 0.8, y + height / 2);
+          ctx.lineTo(x + width - tile * 0.8, y + height / 2);
+        }
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+    } else if (structure.kind === 'pillbox') {
       ctx.beginPath();
       ctx.ellipse(x + width / 2, y + height / 2, Math.max(1, width / 2 - ctx.lineWidth), Math.max(1, height / 2 - ctx.lineWidth), 0, 0, Math.PI * 2);
       ctx.fill(); ctx.stroke();
