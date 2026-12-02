@@ -337,33 +337,22 @@ function buildTerrainCanvas() {
         drawAtlasSprite(context, entry, x, y);
       }
     }
-    // Wall smoothing sprites are split into four corner pieces. Their state
-    // number is the 3-bit mask of matching wall neighbors around that corner;
-    // direction order follows the engine's NW, SE, NE, SW smoothing order.
-    const cornerNeighbors = [
-      [[0, -1], [-1, 0], [-1, -1]],
-      [[0, 1], [1, 0], [1, 1]],
-      [[0, -1], [1, 0], [1, -1]],
-      [[0, 1], [-1, 0], [-1, 1]],
-    ];
-    const matchesSmoothingGroup = (x, y, group) => {
-      if (x < 0 || x >= map.width || y < 0 || y >= map.height) return false;
-      const neighborIndex = cells[floorOffset + y * map.width + x];
-      if (neighborIndex === 0xffff) return false;
-      return defs[neighborIndex]?.smoothing?.group === group;
-    };
+    // Each smoothing state is a texture variant, not a neighbor mask. The
+    // atlas stores its four pieces in NW, SE, NE, SW order. Pick a stable
+    // variant per corner so large wall fields do not repeat one dark tile.
     for (let i = 0; i < cellCount; i++) {
       const index = cells[floorOffset + i];
       if (index === 0xffff) continue;
       const x = i % map.width, y = Math.floor(i / map.width), entry = defs[index];
       const variants = entry?.smoothingSprites;
-      const group = entry?.smoothing?.group;
-      if (!group || !variants?.some(Boolean)) continue;
-      for (let corner = 0; corner < cornerNeighbors.length; corner++) {
-        const mask = cornerNeighbors[corner].reduce(([value, bit], [dx, dy]) => [
-          value | (matchesSmoothingGroup(x + dx, y + dy, group) ? bit : 0), bit << 1,
-        ], [0, 1])[0];
-        const sprite = variants[mask]?.[corner];
+      const availableVariants = variants?.flatMap((frames, variant) => frames ? [variant] : []);
+      if (!availableVariants?.length) continue;
+      for (let corner = 0; corner < 4; corner++) {
+        let seed = Math.imul(x + 1, 0x9e3779b1) ^ Math.imul(y + 1, 0x85ebca6b)
+          ^ Math.imul(floor + 1, 0xc2b2ae35) ^ Math.imul(corner + 1, 0x27d4eb2d);
+        for (const character of entry.smoothing.family) seed = Math.imul(seed ^ character.charCodeAt(0), 0x45d9f3b);
+        const variant = availableVariants[(seed >>> 0) % availableVariants.length];
+        const sprite = variants[variant]?.[corner];
         if (sprite) drawAtlasSprite(context, entry, x, y, sprite);
       }
     }
