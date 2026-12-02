@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Anchor scroll-wheel zoom to the cursor position over the map.
 - Normalize planning toolbar label sizing, including the split explosive control.
 - Add right-side spacing after the explosive label before its dropdown divider.
 - Add nine planning layers with layer 5 as the default. Selecting a layer does not change other visibility unless solo mode is active; the selected eye stays on. In solo mode, clicking another eye shows that layer alongside the selected one and exits solo mode. The layer button then offers to show the remaining layers; visible eyes use the selected green. Fills stay beneath other marks within each layer.

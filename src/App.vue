@@ -2049,7 +2049,25 @@ function saveFlag() {
 }
 function leaveMap() { cursorPosition.value = ''; hoverTile.value = null; cursorTile.value = null; edgePreview.value = null; if (planningMode.value && ['structure', 'edge', 'explosive'].includes(drawingTool.value)) drawMap(); }
 function zoomBy(factor) { zoom.value = Math.max(0.55, Math.min(maxZoom, zoom.value * factor)); drawMap(); }
-function wheelZoom(event) { zoomBy(event.deltaY < 0 ? 1.12 : 0.9); }
+function wheelZoom(event) {
+  const box = stage.value?.getBoundingClientRect();
+  const map = selectedMap.value;
+  const layout = box && mapLayout(box);
+  if (!box || !map || !layout || layout.tile <= 0) return;
+  const nextZoom = Math.max(0.55, Math.min(maxZoom, zoom.value * (event.deltaY < 0 ? 1.12 : 0.9)));
+  if (nextZoom === zoom.value) return;
+
+  const cursorX = event.clientX - box.left;
+  const cursorY = event.clientY - box.top;
+  const anchorX = (cursorX - layout.left) / layout.tile;
+  const anchorY = (cursorY - layout.top) / layout.tile;
+  const fitTile = Math.min((box.width - 76) / map.width, (box.height - 76) / map.height);
+  const nextTile = fitTile * nextZoom;
+  zoom.value = nextZoom;
+  pan.x = cursorX - anchorX * nextTile - (box.width - map.width * nextTile) / 2;
+  pan.y = cursorY - anchorY * nextTile - (box.height - map.height * nextTile) / 2;
+  drawMap();
+}
 function fitMap() { zoom.value = 1; pan.x = 0; pan.y = 0; drawMap(); }
 function visibleTileRange() {
   const map = selectedMap.value;
