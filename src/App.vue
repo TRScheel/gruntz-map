@@ -162,7 +162,6 @@
           @click.stop="toggleMapPageLeftSidebar"
         ><q-icon :name="mapPageLeftSidebarOpen ? 'chevron_left' : 'chevron_right'" /></button>
         <div v-if="planningMode" class="map-page-bottom-left" :class="{ shifted: !mapSidebarNeedsBackdrop && mapPageLeftSidebarOpen }">
-          <q-btn round dense :unelevated="drawingTool === 'pan'" :color="drawingTool === 'pan' ? 'positive' : 'dark'" text-color="white" icon="pan_tool" class="map-page-thumb-tool map-page-thumb-pan" :class="{ active: drawingTool === 'pan' }" :aria-pressed="drawingTool === 'pan'" aria-label="Toggle map panning" title="Pan the map" @click.stop="toggleMapPagePan" />
           <section v-if="!mapSidebarNeedsBackdrop && mapPageWallLegendVisible" class="map-page-wall-legend map-page-legend-wide" aria-label="Wall strength legend">
             <div class="map-page-wall-legend-title">WALL STRENGTH</div>
             <div v-for="level in wallDurabilityLegendEntries" :key="wallDurabilityKey(level)" class="map-page-wall-legend-item" :title="level.label">
@@ -170,6 +169,7 @@
               <span>{{ level.label }}</span>
             </div>
           </section>
+          <q-btn round dense :unelevated="drawingTool === 'pan'" :color="drawingTool === 'pan' ? 'positive' : 'dark'" text-color="white" icon="pan_tool" class="map-page-thumb-tool map-page-thumb-pan" :class="{ active: drawingTool === 'pan' }" :aria-pressed="drawingTool === 'pan'" aria-label="Toggle map panning" title="Pan the map" @click.stop="toggleMapPagePan" />
         </div>
         <div v-if="planningMode" class="map-page-bottom-right" :class="{ shifted: !mapSidebarNeedsBackdrop && mapPageSidebarOpen }">
           <div class="map-page-bottom-right-tools">
