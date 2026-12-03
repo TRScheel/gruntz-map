@@ -14,7 +14,7 @@
     </q-header>
 
     <q-page-container>
-      <q-page class="workspace-page">
+      <q-page class="workspace-page" :class="{ 'map-fullscreen-page': mapFullscreen }">
         <Teleport to="#fullscreen-left-panel-content" :disabled="!mapFullscreen">
         <aside class="rail">
           <div class="rail-eyebrow">MAP SELECT</div>
@@ -55,11 +55,11 @@
             </div>
             <div class="title-actions">
               <q-btn outline no-caps icon="draw" :label="planningMode ? 'Exit planning' : 'Planning mode'" class="fit-button planning-toggle" :class="{ 'planning-active': planningMode }" :aria-pressed="planningMode" @click="planningMode = !planningMode" />
-              <q-btn outline no-caps :icon="mapFullscreen ? 'fullscreen_exit' : 'fullscreen'" label="Fullscreen map" class="fit-button fullscreen-toggle" :aria-pressed="mapFullscreen" @click="toggleMapFullscreen" />
+              <q-btn outline no-caps :icon="mapFullscreen ? 'fullscreen_exit' : 'fullscreen'" :label="mapFullscreen ? 'Exit fullscreen' : 'Fullscreen map'" class="fit-button fullscreen-toggle" :class="{ 'fullscreen-active': mapFullscreen }" :aria-pressed="mapFullscreen" @click="toggleMapFullscreen" />
               <q-btn outline no-caps icon="image" label="Export PNG" class="fit-button" @click="exportPng" />
               <q-btn outline no-caps icon="center_focus_strong" label="Fit map" class="fit-button" @click="fitMap" />
-              <q-btn flat round dense icon="remove" aria-label="Zoom out" @click="zoomBy(0.8)" />
-              <q-btn flat round dense icon="add" aria-label="Zoom in" @click="zoomBy(1.25)" />
+              <q-btn flat round dense icon="remove" aria-label="Zoom out" class="title-zoom-button" @click="zoomBy(0.8)" />
+              <q-btn flat round dense icon="add" aria-label="Zoom in" class="title-zoom-button" @click="zoomBy(1.25)" />
             </div>
           </section>
 
@@ -202,15 +202,6 @@
                     </q-menu>
                   </q-btn>
                 </div>
-                <aside class="fullscreen-panel fullscreen-left-panel" :class="{ open: fullscreenPanel === 'left' }" aria-label="Map select and planning tools" @pointerdown.stop="startFullscreenPanelSwipe($event, 'left')" @pointermove.stop="moveFullscreenPanelSwipe" @pointerup.stop="endFullscreenPanelSwipe" @pointercancel.stop="endFullscreenPanelSwipe">
-                  <div class="fullscreen-panel-header"><strong>MAP &amp; PLAN</strong><q-btn dense flat round icon="close" aria-label="Close map and planning tools" @click="setFullscreenPanel('')" /></div>
-                  <q-btn dense no-caps :unelevated="planningMode" :icon="planningMode ? 'draw' : 'edit'" :label="planningMode ? 'Exit planning mode' : 'Planning mode'" class="fullscreen-planning-toggle" :class="{ 'planning-active': planningMode }" @click="planningMode = !planningMode" />
-                  <div id="fullscreen-left-panel-content" class="fullscreen-panel-content" />
-                </aside>
-                <aside class="fullscreen-panel fullscreen-right-panel" :class="{ open: fullscreenPanel === 'right' }" aria-label="Overlays and search results" @pointerdown.stop="startFullscreenPanelSwipe($event, 'right')" @pointermove.stop="moveFullscreenPanelSwipe" @pointerup.stop="endFullscreenPanelSwipe" @pointercancel.stop="endFullscreenPanelSwipe">
-                  <div class="fullscreen-panel-header"><strong>OVERLAYS &amp; RESULTS</strong><q-btn dense flat round icon="close" aria-label="Close overlays and search results" @click="setFullscreenPanel('')" /></div>
-                  <div id="fullscreen-right-panel-content" class="fullscreen-panel-content" />
-                </aside>
               </div>
               <div class="map-card-bottom">
                 <span><i class="legend-dot terrain-dot" />Map terrain</span>
@@ -284,6 +275,18 @@
         </main>
       </q-page>
     </q-page-container>
+
+    <div class="fullscreen-panels" :class="{ active: mapFullscreen }">
+      <aside class="fullscreen-panel fullscreen-left-panel" :class="{ open: fullscreenPanel === 'left' }" aria-label="Map select and planning tools" :aria-hidden="!mapFullscreen" @pointerdown.stop="startFullscreenPanelSwipe($event, 'left')" @pointermove.stop="moveFullscreenPanelSwipe" @pointerup.stop="endFullscreenPanelSwipe" @pointercancel.stop="endFullscreenPanelSwipe">
+        <div class="fullscreen-panel-header"><strong>MAP &amp; PLAN</strong><q-btn dense flat round icon="close" aria-label="Close map and planning tools" @click="setFullscreenPanel('')" /></div>
+        <q-btn dense no-caps :unelevated="planningMode" :icon="planningMode ? 'draw' : 'edit'" :label="planningMode ? 'Exit planning mode' : 'Planning mode'" class="fullscreen-planning-toggle" :class="{ 'planning-active': planningMode }" @click="planningMode = !planningMode" />
+        <div id="fullscreen-left-panel-content" class="fullscreen-panel-content" />
+      </aside>
+      <aside class="fullscreen-panel fullscreen-right-panel" :class="{ open: fullscreenPanel === 'right' }" aria-label="Overlays and search results" :aria-hidden="!mapFullscreen" @pointerdown.stop="startFullscreenPanelSwipe($event, 'right')" @pointermove.stop="moveFullscreenPanelSwipe" @pointerup.stop="endFullscreenPanelSwipe" @pointercancel.stop="endFullscreenPanelSwipe">
+        <div class="fullscreen-panel-header"><strong>OVERLAYS &amp; RESULTS</strong><q-btn dense flat round icon="close" aria-label="Close overlays and search results" @click="setFullscreenPanel('')" /></div>
+        <div id="fullscreen-right-panel-content" class="fullscreen-panel-content" />
+      </aside>
+    </div>
 
     <q-dialog v-model="flagDialogOpen" persistent @hide="flagDraft = null">
       <q-card class="flag-dialog">
@@ -2908,6 +2911,7 @@ h1 { margin:6px 0 4px; color:#f0f5f0; font-size:22px; font-weight:650; letter-sp
 .sub-dot { padding:0 5px; color:#49564b; }
 .title-actions { display:flex; align-items:center; gap:4px; color:#9ba79d; }
 .fit-button { border-color:#364238; color:#c0ccc2; font-size:10px; }
+.fit-button.fullscreen-active { border-color:#89ce78; color:#c4f2b7; background:#263a29; }
 .planning-active { border-color:#89ce78; color:#c4f2b7; background:#263a29; }
 .planning-tools { display:flex; min-width:0; flex:0 0 auto; flex-wrap:wrap; align-content:flex-start; align-items:center; gap:7px; margin:0 0 9px; }
 .planning-tool { box-sizing:border-box; width:auto; min-width:72px; height:36px; min-height:36px; flex:0 0 auto; padding:0 10px; border:1px solid #3b4b3f; border-radius:6px; color:#d4ded6; background:#202a22; font-size:10px; white-space:nowrap; }
@@ -3071,10 +3075,12 @@ h1 { margin:6px 0 4px; color:#f0f5f0; font-size:22px; font-weight:650; letter-sp
 .fullscreen-tool-buttons { position:absolute; z-index:12; right:16px; bottom:calc(env(safe-area-inset-bottom) + 18px); left:16px; display:flex; align-items:center; justify-content:space-between; pointer-events:none; }
 .fullscreen-tool-buttons > .q-btn { width:50px; height:50px; border:1px solid #d4ead0; background:#1b281fdd; box-shadow:0 3px 14px #0009; pointer-events:auto; }
 .fullscreen-tool-buttons > .q-btn:first-child { border-color:#a8dc9b; }
-.fullscreen-panel { position:absolute; z-index:20; top:calc(env(safe-area-inset-top) + 54px); bottom:0; display:flex; width:min(86vw,390px); flex-direction:column; overflow:hidden; border-color:#3b4a3e; color:#e6eee8; background:#141b16f5; box-shadow:0 0 30px #000b; touch-action:pan-y; transition:transform .2s ease, visibility .2s; visibility:hidden; }
+.fullscreen-panels { display:none; }
+.fullscreen-panels.active { display:block; }
+.fullscreen-panel { position:fixed; z-index:1020; top:calc(env(safe-area-inset-top) + 54px); bottom:0; display:flex; width:min(86vw,390px); flex-direction:column; overflow:hidden; border-color:#3b4a3e; color:#e6eee8; background:#141b16f5; box-shadow:0 0 30px #000b; touch-action:pan-y; transition:transform .2s ease, visibility .2s; visibility:hidden; pointer-events:none; }
 .fullscreen-left-panel { left:0; border-right:1px solid #405043; transform:translateX(-103%); }
 .fullscreen-right-panel { right:0; border-left:1px solid #405043; transform:translateX(103%); }
-.fullscreen-panel.open { transform:translateX(0); visibility:visible; }
+.fullscreen-panel.open { transform:translateX(0); visibility:visible; pointer-events:auto; }
 .fullscreen-panel-header { display:flex; min-height:52px; flex:0 0 52px; align-items:center; justify-content:space-between; padding:0 9px 0 14px; border-bottom:1px solid #303d33; color:#9eb09f; font-size:9px; font-weight:800; letter-spacing:.8px; }
 .fullscreen-panel-header .q-btn { color:#d9e5db; }
 .fullscreen-panel-content { min-height:0; flex:1; overflow-x:hidden; overflow-y:auto; overscroll-behavior:contain; touch-action:pan-y; }
@@ -3105,10 +3111,13 @@ h1 { margin:6px 0 4px; color:#f0f5f0; font-size:22px; font-weight:650; letter-sp
 .map-fullscreen-mode .workspace-page { display:block; width:100%; height:100dvh; min-height:100dvh; overflow:hidden; }
 .map-fullscreen-mode .main-column { display:block; width:100%; height:100dvh; min-height:100dvh; padding:0; overflow:hidden; }
 .map-fullscreen-mode .viewer-row { display:block; width:100%; height:100dvh; min-height:0; margin:0; }
-.map-fullscreen-mode .map-card-fullscreen { position:fixed; z-index:1000; inset:0; display:block; width:100%; height:100dvh; min-height:0; border:0; border-radius:0; }
-.map-fullscreen-mode .map-card-top,.map-fullscreen-mode .map-card-bottom { display:none; }
-.map-fullscreen-mode .map-stage { position:absolute; inset:0; width:100%; height:100dvh; min-height:0; touch-action:pan-y; }
-.map-fullscreen-mode .map-stage canvas { touch-action:none; }
+.workspace-page.map-fullscreen-page { display:block; width:100%; height:100dvh; min-height:100dvh; overflow:hidden; }
+.workspace-page.map-fullscreen-page .main-column { display:block; width:100%; height:100dvh; min-height:100dvh; padding:0; overflow:hidden; }
+.workspace-page.map-fullscreen-page .viewer-row { display:block; width:100%; height:100dvh; min-height:0; margin:0; }
+.map-card-fullscreen { position:fixed; z-index:1000; inset:0; display:block; width:100%; height:100dvh; min-height:0; border:0; border-radius:0; }
+.map-card-fullscreen .map-card-top,.map-card-fullscreen .map-card-bottom { display:none; }
+.map-card-fullscreen .map-stage { position:absolute; inset:0; width:100%; height:100dvh; min-height:0; touch-action:pan-y; }
+.map-card-fullscreen .map-stage canvas { touch-action:none; }
 .map-fullscreen-mode .north-mark { display:none; }
 .map-fullscreen-mode .map-error { z-index:2; top:62px; }
 .map-fullscreen-mode .map-scale { z-index:3; right:12px; bottom:calc(env(safe-area-inset-bottom) + 82px); }
@@ -3145,15 +3154,15 @@ h1 { margin:6px 0 4px; color:#f0f5f0; font-size:22px; font-weight:650; letter-sp
   .toolbar-label { display:none; }
   .map-search { min-width:100px; }
   .search-button { padding:0 9px; }
-  .title-actions { gap:0; }
+  .title-actions { width:100%; flex:0 0 100%; flex-wrap:wrap; justify-content:flex-start; gap:5px; }
   .title-row { flex-wrap:wrap; gap:8px; }
   .plan-library-content { grid-template-columns:1fr; overflow:auto; }
   .plan-folder-panel { padding:0 0 12px; border-right:0; border-bottom:1px solid #2a372d; }
   .plan-folder-list { max-height:22vh; }
   .fit-button { display:none; }
   .fit-button.planning-toggle,.fit-button.fullscreen-toggle { display:flex; }
-  .fit-button.fullscreen-toggle { width:34px; min-width:34px; padding:0; }
-  .fit-button.fullscreen-toggle :deep(.block) { display:none; }
+  .fit-button.fullscreen-toggle { order:1; width:100%; min-width:100%; min-height:36px; flex:0 0 100%; justify-content:flex-start; padding:0 10px; }
+  .fit-button.fullscreen-toggle :deep(.block) { display:block; }
   .statusbar { gap:5px; font-size:7px; }
   .toolbar-inner { padding:0 12px; }
   .crumb,.toolbar-separator { display:none; }
