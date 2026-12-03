@@ -618,6 +618,9 @@ const suppressInspect = ref(false);
 const zoom = ref(1);
 const pan = reactive({ x: 0, y: 0 });
 const drag = reactive({ active: false, moved: false, historyRecorded: false, kind: 'pan', button: 0, x: 0, y: 0, originX: 0, originY: 0, placeable: null });
+const activeTouchPointers = new Map();
+const touchGestureSnapshots = new Map();
+let pinchGesture = null;
 const overlayStorageKey = 'gruntz-mapper-overlays';
 const overlayDefaults = { terrain: true, structures: true, vegetation: false, details: false, items: false, landmarks: true, spawnLocations: true, extractionLocations: true };
 function readOverlayPreferences() {
@@ -2111,6 +2114,13 @@ function replaceActiveAnnotations(annotations) {
 }
 
 function movePointer(event) {
+  if (event.pointerType === 'touch') {
+    activeTouchPointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    if (pinchGesture) {
+      if (pinchGesture.pointerIds.includes(event.pointerId)) updatePinchZoom();
+      return;
+    }
+  }
   if (drag.active) {
     if (drag.kind === 'placeable') {
       const point = coordinateAt(event);
@@ -2180,6 +2190,19 @@ function inspectTile(event) {
 }
 
 function startPan(event) {
+  if (event.pointerType === 'touch') {
+    activeTouchPointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    if (pinchGesture) {
+      stage.value?.setPointerCapture?.(event.pointerId);
+      event.preventDefault();
+      return;
+    }
+    touchGestureSnapshots.set(event.pointerId, captureTouchGestureState());
+    if (activeTouchPointers.size >= 2) {
+      beginPinchZoom(event);
+      return;
+    }
+  }
   if (event.button !== 0 && event.button !== 1) return;
   if (event.button === 1) event.preventDefault();
   if (event.button === 0 && planningMode.value && drawingTool.value !== 'pan') {
@@ -2261,6 +2284,23 @@ function startPan(event) {
 }
 
 function endPan(event) {
+  if (event.pointerType === 'touch') {
+    activeTouchPointers.delete(event.pointerId);
+    touchGestureSnapshots.delete(event.pointerId);
+    if (pinchGesture) {
+      if (pinchGesture.pointerIds.includes(event.pointerId)) {
+        pinchGesture = null;
+        drag.active = false;
+        drag.kind = 'pan';
+        drag.placeable = null;
+        drawDraft.value = null;
+        edgePreview.value = null;
+        suppressInspect.value = true;
+        drawMap();
+      }
+      return;
+    }
+  }
   if (drag.kind === 'placeable' && drag.active) {
     const point = coordinateAt(event) || cursorTile.value;
     if (point && drag.placeable) {
@@ -2302,6 +2342,92 @@ function endPan(event) {
   if (drag.active && drag.moved) suppressInspect.value = true;
   drag.active = false;
 }
+
+function captureTouchGestureState() {
+  if (!planningMode.value || !selectedMap.value) return null;
+  const historyKey = activePlanningHistoryKey.value;
+  return {
+    drawingKey: activeDrawingKey.value,
+    planLayer: selectedPlanDrawingLayer.value,
+    historyKey,
+    undoEntries: [...(planningUndoHistory[historyKey] || [])],
+    redoEntries: planningRedoHistory[historyKey],
+  };
+}
+
+function cancelTouchPlanningGesture(snapshot) {
+  drawDraft.value = null;
+  if (!snapshot) return;
+  const currentHistory = planningUndoHistory[snapshot.historyKey] || [];
+  const historyChanged = currentHistory.length !== snapshot.undoEntries.length
+    || currentHistory.some((entry, index) => entry !== snapshot.undoEntries[index]);
+  if (historyChanged && currentHistory.length) {
+    const previous = currentHistory.at(-1);
+    const floorAnnotations = planDrawings[snapshot.drawingKey] || [];
+    const otherLayers = floorAnnotations.filter((annotation) => planLayerOf(annotation) !== snapshot.planLayer);
+    planDrawings[snapshot.drawingKey] = [...otherLayers, ...previous.map((annotation) => ({ ...annotation, planLayer: snapshot.planLayer }))];
+    savePlanDrawings();
+  }
+  if (snapshot.undoEntries.length) planningUndoHistory[snapshot.historyKey] = snapshot.undoEntries;
+  else delete planningUndoHistory[snapshot.historyKey];
+  if (snapshot.redoEntries) planningRedoHistory[snapshot.historyKey] = snapshot.redoEntries;
+  else delete planningRedoHistory[snapshot.historyKey];
+}
+
+function beginPinchZoom(event) {
+  const pointers = [...activeTouchPointers.entries()].slice(0, 2);
+  const firstPointerId = pointers[0]?.[0];
+  const firstSnapshot = touchGestureSnapshots.get(firstPointerId);
+  cancelTouchPlanningGesture(firstSnapshot);
+  touchGestureSnapshots.clear();
+  if (pointers.length < 2 || !selectedMap.value) return;
+  const [firstId, first] = pointers[0];
+  const [secondId, second] = pointers[1];
+  const box = stage.value?.getBoundingClientRect();
+  const layout = box && mapLayout(box);
+  if (!box || !layout || layout.tile <= 0) return;
+  const midpointX = (first.x + second.x) / 2 - box.left;
+  const midpointY = (first.y + second.y) / 2 - box.top;
+  pinchGesture = {
+    pointerIds: [firstId, secondId],
+    distance: Math.max(1, Math.hypot(second.x - first.x, second.y - first.y)),
+    zoom: zoom.value,
+    anchorX: (midpointX - layout.left) / layout.tile,
+    anchorY: (midpointY - layout.top) / layout.tile,
+  };
+  drag.active = false;
+  drag.kind = 'pan';
+  drag.placeable = null;
+  drag.historyRecorded = false;
+  edgeAxis.value = null;
+  edgeStartPosition.value = null;
+  edgeLastPosition.value = null;
+  edgePreview.value = null;
+  hoverTile.value = null;
+  suppressInspect.value = true;
+  for (const [pointerId] of pointers) stage.value?.setPointerCapture?.(pointerId);
+  event.preventDefault();
+  drawMap();
+}
+
+function updatePinchZoom() {
+  if (!pinchGesture || !selectedMap.value) return;
+  const [first, second] = pinchGesture.pointerIds.map((pointerId) => activeTouchPointers.get(pointerId));
+  const box = stage.value?.getBoundingClientRect();
+  const map = selectedMap.value;
+  if (!first || !second || !box || box.width < 10 || box.height < 10) return;
+  const distance = Math.max(1, Math.hypot(second.x - first.x, second.y - first.y));
+  const midpointX = (first.x + second.x) / 2 - box.left;
+  const midpointY = (first.y + second.y) / 2 - box.top;
+  const nextZoom = Math.max(0.55, Math.min(maxZoom, pinchGesture.zoom * distance / pinchGesture.distance));
+  const fitTile = Math.min((box.width - 76) / map.width, (box.height - 76) / map.height);
+  const nextTile = fitTile * nextZoom;
+  zoom.value = nextZoom;
+  pan.x = midpointX - pinchGesture.anchorX * nextTile - (box.width - map.width * nextTile) / 2;
+  pan.y = midpointY - pinchGesture.anchorY * nextTile - (box.height - map.height * nextTile) / 2;
+  drawMap();
+}
+
 function preventMiddleContextMenu(event) {
   if (event.button === 1) event.preventDefault();
 }
