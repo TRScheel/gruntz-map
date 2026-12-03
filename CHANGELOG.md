@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- Add a red Delete color action to custom color dialogs; deleting the active custom color falls back to the first standard color.
+- Set the default blue edge label to Concrete Palisade and the purple edge label to Metal Barrier, including a one-time update for saved default labels.
+- Include the enabled planning color legend and wall strength legend in desktop full-map PNG exports, positioned in the lower-right and lower-left corners respectively.
+- Allow adding multiple custom planning colors, each with its own saved category and tool labels.
+- Add a temporary `/icons` reference page with numbered icon and letter combinations for every structure, emplacement, and explosive, including recommended choices and alternatives.
+- Add PAVN Type 6, USCM M40, and generic explosive planning markers; use a 9-tile outer safety radius except for the PAVN grenade, which keeps the existing 9×9 safety zone.
+- Add a little vertical separation between the title, map/floor, and tile reference in phone PNG exports.
+- Make plan loading and file actions available without choosing a folder; surface saved plans first on phones, auto-load imported plans, and save unnamed or uncategorized plans into an `Uncategorized` folder.
+- Lay out phone PNG exports like the mobile map preview, with visible legends at the top and plan/map details plus tile coordinates at the bottom; keep export labels within the image bounds.
 - Match the main page overlay selector row height and label size to the full page map view.
 - Limit cash, item, and name search results to the currently selected floor, and show that floor in the result summary.
 - Standardize shared UI colors, borders, spacing, sidebar sizing, and control-height tokens so related buttons and panels use common style values.
