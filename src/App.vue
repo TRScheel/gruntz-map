@@ -445,11 +445,11 @@
                 <div class="section-title"><span>QUERY RESULTS</span><span class="section-count">{{ resultCount }}</span></div>
                 <div v-if="queryKind === 'cash' && selectedMap" class="result-summary">
                   <div class="result-icon"><q-icon name="paid" /></div>
-                  <div><strong>{{ resultCount }} cash placements</strong><small>{{ selectedMap.name }}<template v-if="searchAllLayers"> · all floors</template><template v-else> · floor {{ selectedLayer }}</template></small></div>
+                  <div><strong>{{ resultCount }} cash placements</strong><small>{{ selectedMap.name }} · floor {{ selectedLayer }}</small></div>
                 </div>
                 <div v-else-if="queryKind && selectedMap" class="result-summary">
                   <div class="result-icon"><q-icon name="inventory_2" /></div>
-                  <div><strong>{{ resultCount }} matching placements</strong><small>{{ selectedMap.name }}</small></div>
+                  <div><strong>{{ resultCount }} matching placements</strong><small>{{ selectedMap.name }} · floor {{ selectedLayer }}</small></div>
                 </div>
                 <div v-else class="empty-results">Search for cash, items, or an object name to pin matching placements.</div>
                 <div v-if="queryKind === 'cash' && cashTypes.length" class="type-list">
@@ -652,7 +652,6 @@ const mapSidebarNeedsBackdrop = computed(() => mapSidebarViewportWidth.value < M
 const query = ref('');
 const appliedQuery = ref('');
 const queryKind = ref('');
-const searchAllLayers = ref(false);
 const planningMode = ref(false);
 const planningOverlayStorageKey = 'gruntz-mapper-planning-overlays';
 const planningOverlayDefaults = { openSpaceBelow: false, wallOutlines: false };
@@ -992,7 +991,6 @@ async function selectMap(map) {
   query.value = '';
   appliedQuery.value = '';
   queryKind.value = '';
-  searchAllLayers.value = false;
   zoom.value = 1;
   pan.x = 0;
   pan.y = 0;
@@ -1215,16 +1213,14 @@ function buildTerrainCanvas() {
 function applyQuery() {
   appliedQuery.value = String(query.value || '').trim();
   const value = appliedQuery.value.toLowerCase();
-  if (!value) { queryKind.value = ''; searchAllLayers.value = false; }
+  if (!value) { queryKind.value = ''; }
   else if (/cash|money|moneybag|spacecash|credit/.test(value)) {
     queryKind.value = 'cash';
     overlays.items = true;
-    searchAllLayers.value = !/this floor|current floor/.test(value);
   } else if (/item|weapon|medical|gear|supply/.test(value)) {
     queryKind.value = 'items';
     overlays.items = true;
-    searchAllLayers.value = false;
-  } else { queryKind.value = 'name'; searchAllLayers.value = false; }
+  } else { queryKind.value = 'name'; }
   updateMatches();
 }
 
@@ -1232,7 +1228,6 @@ function clearSearch() {
   query.value = '';
   appliedQuery.value = '';
   queryKind.value = '';
-  searchAllLayers.value = false;
   matchingPlacements.value = [];
   drawMap();
 }
@@ -1270,7 +1265,7 @@ function updateMatches() {
   const matches = [];
   for (let i = 0; i < values.length; i += 4) {
     const layer = values[i + 2], entry = palette[values[i + 3]];
-    if (!entry || (!searchAllLayers.value && layer !== selectedLayerIndex.value)) continue;
+    if (!entry || layer !== selectedLayerIndex.value) continue;
     const match = queryKind.value === 'cash' ? entry.category === 'cash'
       : queryKind.value === 'items' ? entry.category === 'items' || entry.category === 'cash'
         : `${entry.def} ${entry.category}`.toLowerCase().includes(needle);
