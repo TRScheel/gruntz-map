@@ -984,6 +984,7 @@ function readOverlayPreferences() {
 const overlays = reactive(readOverlayPreferences());
 let resizeObserver;
 const categories = ['structures', 'vegetation', 'details', 'items', 'cash'];
+const categoryColors = { structures: '#799986', vegetation: '#164d30', details: '#687d70', items: '#cfb56c', cash: '#ffca66' };
 const tileRasterScale = 4;
 const maxZoom = 32;
 const mapPageMaxZoom = 48;
@@ -1039,7 +1040,10 @@ const scaleLabel = computed(() => `${Math.max(1, Math.round(zoom.value * 100))}%
 
 async function loadAtlasPages(data) {
   const entries = [...data.palette, ...data.terrainPalette];
-  const pages = [...new Set(entries.map((entry) => entry.sprite?.page).filter(Number.isInteger))];
+  const pages = [...new Set(entries.flatMap((entry) => [
+    entry.sprite?.page,
+    ...(entry.smoothingSprites || []).flatMap((variant) => (variant || []).map((sprite) => sprite.page)),
+  ]).filter(Number.isInteger))];
   const loaded = await Promise.all(pages.map(async (page) => {
     const image = new Image();
     image.src = `/api/atlas/${page}.png`;
@@ -1049,93 +1053,17 @@ async function loadAtlasPages(data) {
   return new Map(loaded.filter(Boolean));
 }
 
-function drawReducedSprite(context, entry, x, y, fallbackColor) {
-  const sprite = entry?.sprite;
+function drawAtlasSprite(context, entry, x, y, sprite = entry.sprite) {
   const page = sprite && atlasPages.value.get(sprite.page);
-  if (!page) {
-    context.fillStyle = fallbackColor;
-    context.fillRect(x * tileRasterScale + 1, y * tileRasterScale + 1, tileRasterScale - 2, tileRasterScale - 2);
-    return;
-  }
+  if (!page) return false;
   const sourceScale = 2;
-  const sx = sprite.x / sourceScale, sy = sprite.y / sourceScale;
-  const sw = sprite.width / sourceScale, sh = sprite.height / sourceScale;
-  const inset = 0.35;
-  const size = tileRasterScale - inset * 2;
-  const scale = Math.min(size / sw, size / sh);
-  const dw = sw * scale, dh = sh * scale;
-  context.drawImage(page, sx, sy, sw, sh,
-    x * tileRasterScale + (tileRasterScale - dw) / 2,
-    y * tileRasterScale + (tileRasterScale - dh) / 2,
-    dw, dh);
-}
-
-function reducedTerrainKind(entry) {
-  const def = entry?.def || '';
-  if (/door|airlock/i.test(def)) return 'door';
-  if (/window|glass/i.test(def)) return 'window';
-  if (/^Turf\.Closed\.Wall\./i.test(def)) return 'wall';
-  if (/^Turf\.Open\..*(?:River|Water)/i.test(def)) return 'water';
-  if (/^Turf\.Open\..*HotLava/i.test(def)) return 'lava';
-  if (entry?.digging === 'pickaxe') return 'pickaxe';
-  if (entry?.digging === 'trenchable') return 'trenchable';
-  return 'untrenchable';
-}
-
-function buildReducedTerrainCanvases(map, defs, cells) {
-  const firstSprite = (predicate) => defs.find((entry) => predicate(entry) && entry.sprite);
-  const naturalWall = map.id === 'LV759'
-    ? firstSprite((entry) => entry.def === 'Turf.Closed.Wall.Hybrisa.Rock')
-    : map.id === 'LV976'
-      ? firstSprite((entry) => entry.def === 'Turf.Closed.Wall.StrataOutpost')
-      : null;
-  const neutralOpenFloor = firstSprite((entry) => entry.digging === 'none'
-    && /^Turf\.Open\.Floor\./i.test(entry.def)
-    && !/(?:lava|river|water|road|street|warning|grate|glass|corner|north|south|east|west|broken)/i.test(entry.def));
-  const representatives = {
-    wall: naturalWall || firstSprite((entry) => entry.def === 'Turf.Closed.Wall.StrataIce.Rock')
-      || firstSprite((entry) => /^Turf\.Closed\.Wall\./i.test(entry.def)),
-    door: firstSprite((entry) => /door|airlock/i.test(entry.def)),
-    window: firstSprite((entry) => /window|glass/i.test(entry.def)),
-    water: firstSprite((entry) => /^Turf\.Open\..*(?:River|Water)/i.test(entry.def)),
-    lava: firstSprite((entry) => /^Turf\.Open\..*HotLava(?:\.|$)/i.test(entry.def)),
-    trenchable: firstSprite((entry) => entry.digging === 'trenchable'),
-    pickaxe: firstSprite((entry) => entry.digging === 'pickaxe'),
-    untrenchable: neutralOpenFloor || firstSprite((entry) => entry.digging === 'none'
-      && !/(?:lava|river|water|road|street)/i.test(entry.def)),
-  };
-  const fallbackColors = { wall: '#687d70', door: '#e6b75c', window: '#68c9e8', water: '#3478c8', lava: '#b85b38', trenchable: '#8b6942', pickaxe: '#bd8d50', untrenchable: '#465649' };
-  const cellCount = map.width * map.height;
-  return Array.from({ length: map.layers }, (_, floor) => {
-    const layer = document.createElement('canvas');
-    layer.width = map.width * tileRasterScale;
-    layer.height = map.height * tileRasterScale;
-    const context = layer.getContext('2d');
-    context.fillStyle = '#071610';
-    context.fillRect(0, 0, layer.width, layer.height);
-    const floorOffset = floor * cellCount;
-    for (let i = 0; i < cellCount; i++) {
-      const index = cells[floorOffset + i];
-      if (index === 0xffff) continue;
-      const x = i % map.width, y = Math.floor(i / map.width);
-      const entry = defs[index];
-      const kind = reducedTerrainKind(entry);
-      const representative = representatives[kind] || entry;
-      if (kind === 'wall') {
-        context.save();
-        context.filter = 'saturate(45%) brightness(1.18)';
-        drawReducedSprite(context, representative, x, y, fallbackColors[kind]);
-        context.filter = 'none';
-        context.strokeStyle = 'rgba(183, 204, 188, 0.72)';
-        context.lineWidth = 0.28;
-        context.strokeRect(x * tileRasterScale + 0.14, y * tileRasterScale + 0.14, tileRasterScale - 0.28, tileRasterScale - 0.28);
-        context.restore();
-      } else {
-        drawReducedSprite(context, representative, x, y, fallbackColors[kind]);
-      }
-    }
-    return layer;
-  });
+  const sourceX = sprite.x / sourceScale, sourceY = sprite.y / sourceScale;
+  const sourceWidth = sprite.width / sourceScale, sourceHeight = sprite.height / sourceScale;
+  const destX = x * tileRasterScale + ((entry.pixelX || 0) + sprite.offsetX) * tileRasterScale / 32;
+  const destY = y * tileRasterScale + ((entry.pixelY || 0) + sprite.offsetY) * tileRasterScale / 32;
+  const destinationScale = tileRasterScale / (32 / sourceScale);
+  context.drawImage(page, sourceX, sourceY, sourceWidth, sourceHeight, destX, destY, sourceWidth * destinationScale, sourceHeight * destinationScale);
+  return true;
 }
 
 async function selectMap(map) {
@@ -1219,6 +1147,27 @@ function activateMapPageDrawingTool() {
   drawingTool.value = rememberedPlanningTool.value;
 }
 
+function terrainColor(def) {
+  if (/\.HotLava(?:\.|$)/i.test(def)) return '#ef3828';
+  if (/Water|River|Creek/i.test(def)) return '#347cff';
+  if (/OpenSpace|Space/i.test(def)) return '#071610';
+  if (/Turf\.Closed\.Wall/i.test(def)) return '#687d70';
+  if (/Turf\.Closed\./i.test(def)) return '#84c99a';
+  if (/Turf\.Open\.Floor/i.test(def)) return '#173b2c';
+  if (/Turf\.Open\.FireColony/i.test(def)) return '#315f43';
+  if (/Turf\.Open\./i.test(def)) return '#244b36';
+  return '#102a20';
+}
+
+function kheTerrainColor(def, floor) {
+  if (floor === 0) return '#c3f9e1';
+  if (/Water|River|Creek/i.test(def)) return '#347cff';
+  if (/Turf\.Closed\.Wall/i.test(def)) return '#c3f9e1';
+  if (/OpenSpace|Space/i.test(def)) return '#071610';
+  if (/Turf\.Open\./i.test(def)) return '#0b1e13';
+  return '#102a20';
+}
+
 function buildTerrainCanvas() {
   const map = selectedMap.value, defs = mapData.value?.terrainPalette, cells = terrain.value;
   if (!map || !defs || !cells) return;
@@ -1227,7 +1176,76 @@ function buildTerrainCanvas() {
     for (let i = floor * cellCount; i < (floor + 1) * cellCount; i++) if (cells[i] !== 0xffff) return true;
     return false;
   });
-  terrainCanvases.value = buildReducedTerrainCanvases(map, defs, cells);
+  terrainCanvases.value = Array.from({ length: map.layers }, (_, floor) => {
+    const layer = document.createElement('canvas');
+    layer.width = map.width * tileRasterScale; layer.height = map.height * tileRasterScale;
+    const context = layer.getContext('2d');
+    context.fillStyle = '#071610';
+    context.fillRect(0, 0, layer.width, layer.height);
+    const floorOffset = floor * cellCount;
+    for (let i = 0; i < cellCount; i++) {
+      const index = cells[floorOffset + i];
+      if (index === 0xffff) continue;
+      const x = i % map.width, y = Math.floor(i / map.width), entry = defs[index];
+      context.fillStyle = map.id === 'BR135'
+        ? kheTerrainColor(entry?.def || '', floor)
+        : terrainColor(entry?.def || '');
+      context.fillRect(x * tileRasterScale, y * tileRasterScale, tileRasterScale, tileRasterScale);
+      if (/^Turf\.Closed\.Wall\./i.test(entry?.def || '') && entry?.sprite) {
+        context.save();
+        context.filter = 'saturate(62%) brightness(1.08)';
+        drawAtlasSprite(context, entry, x, y);
+        context.filter = 'none';
+        context.strokeStyle = 'rgba(183, 204, 188, 0.48)';
+        context.lineWidth = 0.24;
+        context.strokeRect(x * tileRasterScale + 0.12, y * tileRasterScale + 0.12, tileRasterScale - 0.24, tileRasterScale - 0.24);
+        context.restore();
+      }
+    }
+    // Smoothing textures supply four independently selected corner details for each floor cell.
+    for (let i = 0; i < cellCount; i++) {
+      const index = cells[floorOffset + i];
+      if (index === 0xffff) continue;
+      const x = i % map.width, y = Math.floor(i / map.width), entry = defs[index];
+      const variants = entry?.smoothingSprites;
+      const availableVariants = variants?.flatMap((frames, variant) => frames ? [variant] : []);
+      if (!availableVariants?.length) continue;
+      for (let corner = 0; corner < 4; corner++) {
+        let seed = Math.imul(x + 1, 0x9e3779b1) ^ Math.imul(y + 1, 0x85ebca6b)
+          ^ Math.imul(floor + 1, 0xc2b2ae35) ^ Math.imul(corner + 1, 0x27d4eb2d);
+        for (const character of entry.smoothing.family) seed = Math.imul(seed ^ character.charCodeAt(0), 0x45d9f3b);
+        const variant = availableVariants[(seed >>> 0) % availableVariants.length];
+        const sprite = variants[variant]?.[corner];
+        if (sprite) drawAtlasSprite(context, entry, x, y, sprite);
+      }
+    }
+    if (map.id === 'BR135') {
+      const isCave = (index) => index !== 0xffff && /Turf\.Open\./i.test(defs[index]?.def || '');
+      for (let i = 0; i < cellCount; i++) {
+        const index = cells[floorOffset + i];
+        if (index === 0xffff || isCave(index)) continue;
+        const x = i % map.width, y = Math.floor(i / map.width);
+        const edges = [
+          [x, y - 1, 0, 0, tileRasterScale, 1],
+          [x, y + 1, 0, tileRasterScale - 1, tileRasterScale, 1],
+          [x - 1, y, 0, 0, 1, tileRasterScale],
+          [x + 1, y, tileRasterScale - 1, 0, 1, tileRasterScale],
+        ];
+        context.fillStyle = floor === 0 ? '#153724' : '#10281a';
+        for (const [nx, ny, dx, dy, width, height] of edges) {
+          if (nx < 0 || nx >= map.width || ny < 0 || ny >= map.height) continue;
+          if (isCave(cells[floorOffset + ny * map.width + nx])) {
+            const lineWidth = width === 1 ? 2 : width;
+            const lineHeight = height === 1 ? 2 : height;
+            const insetX = dx === tileRasterScale - 1 ? tileRasterScale - lineWidth : dx;
+            const insetY = dy === tileRasterScale - 1 ? tileRasterScale - lineHeight : dy;
+            context.fillRect(x * tileRasterScale + insetX, y * tileRasterScale + insetY, lineWidth, lineHeight);
+          }
+        }
+      }
+    }
+    return layer;
+  });
   const openSpaceScale = 2;
   planningOverlayCanvases.value = Array.from({ length: map.layers }, (_, floor) => {
     const overlaysForFloor = {};
@@ -1310,21 +1328,15 @@ function buildRasterLayers() {
     return [category, layer];
   })));
   const palette = data.palette;
-  const doorSprite = palette.find((entry) => /door|airlock/i.test(entry.def) && entry.sprite);
-  const windowSprite = palette.find((entry) => /window|glass/i.test(entry.def) && entry.sprite);
-  const objectSprite = palette.find((entry) => entry.category === 'structures' && entry.sprite && !/door|airlock|window|glass/i.test(entry.def))
-    || palette.find((entry) => entry.sprite && !/door|airlock|window|glass/i.test(entry.def));
-  const reducedFallbackColors = { doors: '#e6b75c', windows: '#68c9e8', objects: '#d0a45a' };
   for (let i = 0; i < values.length; i += 4) {
     const x = values[i], y = values[i + 1], layer = values[i + 2];
     const entry = palette[values[i + 3]];
     const categoryLayer = layers[layer]?.[entry?.category];
     if (!categoryLayer) continue;
-    const isDoor = /door|airlock/i.test(entry.def);
-    const isWindow = /window|glass/i.test(entry.def);
-    const kind = isDoor ? 'doors' : isWindow ? 'windows' : 'objects';
-    const representative = isDoor ? doorSprite : isWindow ? windowSprite : objectSprite;
-    drawReducedSprite(categoryLayer.getContext('2d'), representative, x, y, reducedFallbackColors[kind]);
+    const context = categoryLayer.getContext('2d');
+    if (drawAtlasSprite(context, entry, x, y)) continue;
+    context.fillStyle = categoryColors[entry.category] || categoryColors.structures;
+    context.fillRect(x * tileRasterScale, y * tileRasterScale, tileRasterScale, tileRasterScale);
   }
   rasterLayers.value = layers;
   updateMatches();

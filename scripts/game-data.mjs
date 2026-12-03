@@ -11,6 +11,7 @@ const atlasRoot = path.join(gameRoot, 'Content/Core/Atlas');
 const mapIds = ['BR135', 'LV376', 'LV759', 'LV976'];
 const mapCache = new Map();
 let atlasStatesPromise;
+let turfSmoothingPromise;
 let turfDiggingPromise;
 let turfDurabilityPromise;
 const atlasPngCache = new Map();
@@ -51,6 +52,23 @@ async function getAtlasStates() {
     });
   }
   return atlasStatesPromise;
+}
+
+async function getTurfSmoothing() {
+  if (!turfSmoothingPromise) {
+    turfSmoothingPromise = readFile(path.join(convertedDefsRoot, 'ConvertedTurfs.xml'), 'utf8').then((xml) => {
+      const definitions = new Map();
+      for (const [, attributes, body] of xml.matchAll(/<Turf\b([^>]*)>([\s\S]*?)<\/Turf>/g)) {
+        const id = parseAttributes(attributes).Id;
+        const smoothing = body.match(/<Smoothing\b([^>]*)\/?\s*>/)?.[1];
+        if (!id || !smoothing) continue;
+        const values = parseAttributes(smoothing);
+        definitions.set(id, { family: values.Family || '', group: values.Group || '', bleed: Number(values.Bleed || 0) });
+      }
+      return definitions;
+    });
+  }
+  return turfSmoothingPromise;
 }
 
 async function getTurfDigging() {
@@ -137,9 +155,20 @@ async function getTurfDurability() {
 
 async function attachSprite(entry) {
   const atlasStates = await getAtlasStates();
-  if (!entry.icon || !entry.state) return { ...entry, sprite: null };
+  const smoothing = entry.smoothing;
+  const variants = smoothing?.family ? Array.from({ length: 8 }, (_, index) => {
+    const state = atlasStates.get(`${entry.icon}:${smoothing.family}${index}`);
+    if (!state) return null;
+    return state.frames.slice(0, state.directions).map((frame) => ({
+      page: frame.page,
+      x: frame.x, y: frame.y, width: frame.w, height: frame.h,
+      offsetX: frame.ox || 0, offsetY: frame.oy || 0,
+      frameWidth: state.frameWidth, frameHeight: state.frameHeight,
+    }));
+  }) : null;
+  if (!entry.icon || !entry.state) return { ...entry, sprite: null, smoothingSprites: variants };
   const state = atlasStates.get(`${entry.icon}:${entry.state}`);
-  if (!state) return { ...entry, sprite: null };
+  if (!state) return { ...entry, sprite: null, smoothingSprites: variants };
   const direction = ((Number(entry.dir) || 0) % 8 + 8) % 8;
   const directionIndex = state.directions === 1 ? 0 : Math.round(direction * state.directions / 8) % state.directions;
   const frame = state.frames[directionIndex * state.frameCount];
@@ -152,6 +181,7 @@ async function attachSprite(entry) {
       offsetX: frame.ox || 0, offsetY: frame.oy || 0,
       frameWidth: state.frameWidth, frameHeight: state.frameHeight,
     },
+    smoothingSprites: variants,
   };
 }
 
@@ -376,10 +406,11 @@ async function loadMap(id) {
   const promise = (async () => {
     const xml = await readFile(path.join(mapRoot, `${id}.xml`), 'utf8');
     const metadata = parseMapHeader(xml);
-    const turfDigging = await getTurfDigging();
+    const [turfSmoothing, turfDigging] = await Promise.all([getTurfSmoothing(), getTurfDigging()]);
     const turfDurability = await getTurfDurability();
     const terrainPalette = xmlElements(xml, 'TurfPalette', 'T').map((entry) => ({
       def: entry.Def || 'Unknown', icon: entry.Icon || '', state: entry.State || '', dir: Number(entry.Dir || 0),
+      smoothing: turfSmoothing.get(entry.Def) || null,
       digging: turfDigging.get(entry.Def) || 'none',
       durability: turfDurability.get(entry.Def) || null,
     }));

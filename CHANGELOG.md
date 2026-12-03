@@ -2,8 +2,7 @@
 
 ## Unreleased
 
-- Keep water and lava from becoming generic terrain representatives, use neutral representative sprites for floors and walls, and prevent cached map data from surviving deployments.
-- Use the simplified tile palette by default in the home and full-map views, with shared representative sprites for walls, doors, windows, trenching classes, and placed objects.
+- Preserve each map's native terrain colors and sprite variants, with muted, outlined wall tiles; prevent browsers from reusing map data across deployments.
 - Add a red Delete color action to custom color dialogs; deleting the active custom color falls back to the first standard color.
 - Set the default blue edge label to Concrete Palisade and the purple edge label to Metal Barrier, including a one-time update for saved default labels.
 - Include the enabled planning color legend and wall strength legend in desktop full-map PNG exports, positioned in the lower-right and lower-left corners respectively.
