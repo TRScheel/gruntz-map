@@ -154,6 +154,7 @@
               </span>
               <q-btn dense no-caps class="planning-tool legend-toggle" :class="{ 'tool-selected': showPlanningLegend }" :unelevated="showPlanningLegend" :aria-pressed="showPlanningLegend" label="Show legend" :title="showPlanningLegend ? 'Hide the planning legend' : 'Show the planning legend in the map viewport'" @click="showPlanningLegend = !showPlanningLegend; drawMap()" />
             </div>
+            <q-btn dense no-caps icon="image" label="Export PNG" class="planning-tool map-page-planning-export" @click="exportPng" />
           </template>
         </aside>
         <button
@@ -3131,6 +3132,7 @@ onBeforeUnmount(() => {
 .map-page-left-sidebar .map-page-planning-layer-row .plan-layer-others :deep(.q-btn__content),.map-page-left-sidebar .map-page-planning-color-row .legend-toggle :deep(.q-btn__content) { width:100%; justify-content:center; }
 .map-page-left-sidebar .map-page-planning-color-row { flex-direction:column; align-items:stretch; gap:10px; padding:16px 8px; border:1px solid #2b382d; border-radius:8px; background:#171e19; }
 .map-page-planning-color-row .planning-colors { width:100%; flex:0 0 auto; flex-wrap:wrap; }
+.map-page-planning-export { width:100%; min-width:0; justify-content:flex-start; margin-bottom:12px; }
 .map-page-sidebar { position:fixed; z-index:20; top:0; right:0; bottom:0; display:flex; width:min(86vw,340px); flex-direction:column; overflow-x:hidden; overflow-y:auto; padding:calc(env(safe-area-inset-top) + 18px) 15px calc(env(safe-area-inset-bottom) + 18px); border-left:1px solid #3b4a3e; color:#e6eee8; background:#141b16f5; box-shadow:0 0 28px #0009; transform:translateX(102%); transition:transform .24s ease, visibility 0s linear .24s; visibility:hidden; pointer-events:none; }
 .map-page-sidebar.open { transform:translateX(0); transition:transform .24s ease; visibility:visible; pointer-events:auto; overscroll-behavior:contain; touch-action:pan-y; -webkit-overflow-scrolling:touch; }
 .map-page-sidebar-title { flex:0 0 auto; padding:3px 4px 14px; border-bottom:1px solid #303d33; color:#a7b5a9; font-size:10px; font-weight:800; letter-spacing:1px; }
