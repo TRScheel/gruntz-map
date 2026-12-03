@@ -1075,21 +1075,36 @@ function reducedTerrainKind(entry) {
   if (/door|airlock/i.test(def)) return 'door';
   if (/window|glass/i.test(def)) return 'window';
   if (/^Turf\.Closed\.Wall\./i.test(def)) return 'wall';
+  if (/^Turf\.Open\..*(?:River|Water)/i.test(def)) return 'water';
+  if (/^Turf\.Open\..*HotLava/i.test(def)) return 'lava';
   if (entry?.digging === 'pickaxe') return 'pickaxe';
   if (entry?.digging === 'trenchable') return 'trenchable';
   return 'untrenchable';
 }
 
 function buildReducedTerrainCanvases(map, defs, cells) {
+  const firstSprite = (predicate) => defs.find((entry) => predicate(entry) && entry.sprite);
+  const naturalWall = map.id === 'LV759'
+    ? firstSprite((entry) => entry.def === 'Turf.Closed.Wall.Hybrisa.Rock')
+    : map.id === 'LV976'
+      ? firstSprite((entry) => entry.def === 'Turf.Closed.Wall.StrataOutpost')
+      : null;
+  const neutralOpenFloor = firstSprite((entry) => entry.digging === 'none'
+    && /^Turf\.Open\.Floor\./i.test(entry.def)
+    && !/(?:lava|river|water|road|street|warning|grate|glass|corner|north|south|east|west|broken)/i.test(entry.def));
   const representatives = {
-    wall: defs.find((entry) => /^Turf\.Closed\.Wall\./i.test(entry.def) && entry.sprite),
-    door: defs.find((entry) => /door|airlock/i.test(entry.def) && entry.sprite),
-    window: defs.find((entry) => /window|glass/i.test(entry.def) && entry.sprite),
-    trenchable: defs.find((entry) => entry.digging === 'trenchable' && entry.sprite),
-    pickaxe: defs.find((entry) => entry.digging === 'pickaxe' && entry.sprite),
-    untrenchable: defs.find((entry) => entry.digging === 'none' && entry.sprite),
+    wall: naturalWall || firstSprite((entry) => entry.def === 'Turf.Closed.Wall.StrataIce.Rock')
+      || firstSprite((entry) => /^Turf\.Closed\.Wall\./i.test(entry.def)),
+    door: firstSprite((entry) => /door|airlock/i.test(entry.def)),
+    window: firstSprite((entry) => /window|glass/i.test(entry.def)),
+    water: firstSprite((entry) => /^Turf\.Open\..*(?:River|Water)/i.test(entry.def)),
+    lava: firstSprite((entry) => /^Turf\.Open\..*HotLava(?:\.|$)/i.test(entry.def)),
+    trenchable: firstSprite((entry) => entry.digging === 'trenchable'),
+    pickaxe: firstSprite((entry) => entry.digging === 'pickaxe'),
+    untrenchable: neutralOpenFloor || firstSprite((entry) => entry.digging === 'none'
+      && !/(?:lava|river|water|road|street)/i.test(entry.def)),
   };
-  const fallbackColors = { wall: '#a8e9b8', door: '#e6b75c', window: '#68c9e8', trenchable: '#8b6942', pickaxe: '#bd8d50', untrenchable: '#355544' };
+  const fallbackColors = { wall: '#687d70', door: '#e6b75c', window: '#68c9e8', water: '#3478c8', lava: '#b85b38', trenchable: '#8b6942', pickaxe: '#bd8d50', untrenchable: '#465649' };
   const cellCount = map.width * map.height;
   return Array.from({ length: map.layers }, (_, floor) => {
     const layer = document.createElement('canvas');
@@ -1105,7 +1120,19 @@ function buildReducedTerrainCanvases(map, defs, cells) {
       const x = i % map.width, y = Math.floor(i / map.width);
       const entry = defs[index];
       const kind = reducedTerrainKind(entry);
-      drawReducedSprite(context, representatives[kind] || entry, x, y, fallbackColors[kind]);
+      const representative = representatives[kind] || entry;
+      if (kind === 'wall') {
+        context.save();
+        context.filter = 'saturate(45%) brightness(1.18)';
+        drawReducedSprite(context, representative, x, y, fallbackColors[kind]);
+        context.filter = 'none';
+        context.strokeStyle = 'rgba(183, 204, 188, 0.72)';
+        context.lineWidth = 0.28;
+        context.strokeRect(x * tileRasterScale + 0.14, y * tileRasterScale + 0.14, tileRasterScale - 0.28, tileRasterScale - 0.28);
+        context.restore();
+      } else {
+        drawReducedSprite(context, representative, x, y, fallbackColors[kind]);
+      }
     }
     return layer;
   });

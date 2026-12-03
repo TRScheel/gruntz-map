@@ -37,4 +37,4 @@ The Wrangler config binds `gruntzmapper.com` as a custom domain. The first deplo
 
 ## Updating the public map data
 
-When the local game data or mapper changes, rebuild and upload again. The exported API data uses a one-hour cache. Both `/` and `/index.html` are marked `no-store` so browsers fetch the latest HTML entry point after deployment; fingerprinted app assets keep their normal cache behavior.
+When the local game data or mapper changes, rebuild and upload again. The exported API data and HTML entry points are marked `no-store` so browsers do not reuse map JSON, terrain grids, or atlas images from a previous deployment. Fingerprinted app assets keep their normal cache behavior.
