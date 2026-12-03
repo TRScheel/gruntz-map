@@ -52,6 +52,9 @@
             </nav>
             <q-btn v-if="planningMode" round dense flat icon="redo" class="map-page-history-button" aria-label="Redo planning action" title="Redo" :disable="!canRedoPlanning" @click="redoStroke" />
           </div>
+          <div v-if="planningMode" class="map-page-plan-layer-indicator" role="group" aria-label="Plan layer visibility" aria-live="polite">
+            <span v-for="planLayer in planDrawingLayers" :key="planLayer" role="img" class="map-page-plan-layer-status" :class="{ faded: !isPlanLayerVisible(planLayer) }" :aria-current="selectedPlanDrawingLayer === planLayer ? 'true' : undefined" :aria-label="`Plan layer ${planLayer}: ${selectedPlanDrawingLayer === planLayer ? 'selected' : isPlanLayerVisible(planLayer) ? 'visible' : 'hidden'}`" :title="`Plan layer ${planLayer}: ${selectedPlanDrawingLayer === planLayer ? 'selected' : isPlanLayerVisible(planLayer) ? 'visible' : 'hidden'}`">{{ planLayer }}</span>
+          </div>
         </div>
         <div
           v-if="(mapPageSidebarOpen || mapPageLeftSidebarOpen) && mapSidebarNeedsBackdrop"
@@ -186,9 +189,6 @@
               </div>
             </div>
           </section>
-        </div>
-        <div v-if="planningMode" class="map-page-plan-layer-indicator" role="group" aria-label="Plan layer visibility" aria-live="polite">
-          <span v-for="planLayer in planDrawingLayers" :key="planLayer" role="img" class="map-page-plan-layer-status" :class="{ faded: !isPlanLayerVisible(planLayer) }" :aria-current="selectedPlanDrawingLayer === planLayer ? 'true' : undefined" :aria-label="`Plan layer ${planLayer}: ${selectedPlanDrawingLayer === planLayer ? 'selected' : isPlanLayerVisible(planLayer) ? 'visible' : 'hidden'}`" :title="`Plan layer ${planLayer}: ${selectedPlanDrawingLayer === planLayer ? 'selected' : isPlanLayerVisible(planLayer) ? 'visible' : 'hidden'}`">{{ planLayer }}</span>
         </div>
         <aside id="map-right-sidebar" class="map-page-sidebar" :class="{ open: mapPageSidebarOpen }" :aria-hidden="!mapPageSidebarOpen" aria-label="Map selection and overlays" @pointerdown.stop @pointermove.stop @pointerup.stop @pointercancel.stop @wheel.stop @touchstart.stop @touchmove.stop @touchend.stop>
           <div class="map-page-sidebar-title">MAP &amp; OVERLAYS</div>
@@ -3171,7 +3171,7 @@ onBeforeUnmount(() => {
 .map-page-thumb-erase.active { border-color:#c2f3b7; color:#fff; background:#397c43; box-shadow:0 0 0 2px #a4e79255; }
 .map-page-thumb-current-tool.active { border-color:#c2f3b7; color:#fff; background:#397c43; box-shadow:0 0 0 2px #a4e79255; }
 .map-page-thumb-current-tool :deep(.q-icon) { color:var(--drawing-color, #e6eee8); }
-.map-page-plan-layer-indicator { position:fixed; z-index:8; bottom:calc(env(safe-area-inset-bottom) + 32px); left:50%; display:flex; align-items:center; gap:3px; padding:4px; border:1px solid #3b4a3e; border-radius:7px; background:#111812e8; box-shadow:0 3px 12px #0008; pointer-events:none; transform:translateX(-50%); }
+.map-page-plan-layer-indicator { display:flex; align-items:center; align-self:center; gap:3px; margin-top:0; padding:4px; border:1px solid #3b4a3e; border-radius:7px; background:#111812e8; box-shadow:0 3px 12px #0008; pointer-events:none; }
 .map-page-plan-layer-status { display:grid; width:22px; height:24px; place-items:center; border:1px solid transparent; border-radius:4px; color:#d7e0d8; font:800 10px 'IBM Plex Mono',monospace; }
 .map-page-plan-layer-status.faded { position:relative; color:#aeb8b0; background:#252d27; }
 .map-page-plan-layer-status.faded::after { position:absolute; top:50%; right:3px; left:3px; height:1px; background:#9aa59c; box-shadow:0 0 1px #101811; content:''; opacity:.9; transform:rotate(-45deg); }
