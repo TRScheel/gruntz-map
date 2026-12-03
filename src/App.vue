@@ -3090,12 +3090,13 @@ function drawMobileExportMetadata(context, exportCanvas, planName, map, floor, r
   const titleFontSize = 15 * scale;
   const detailFontSize = 11 * scale;
   const lineHeight = 14 * scale;
+  const sectionGap = 3 * scale;
   context.font = `700 ${titleFontSize}px Inter, sans-serif`;
   const titleLines = wrapExportText(context, planName, textWidth);
   context.font = `500 ${detailFontSize}px Inter, sans-serif`;
   const detailLines = wrapExportText(context, `${map.name} · Floor ${floor}`, textWidth);
   const rangeLines = wrapExportText(context, `Tiles ${range.minX},${range.minY} to ${range.maxX},${range.maxY}`, textWidth);
-  const panelHeight = padding * 2 + (titleLines.length + detailLines.length + rangeLines.length) * lineHeight;
+  const panelHeight = padding * 2 + (titleLines.length + detailLines.length + rangeLines.length) * lineHeight + sectionGap * 2;
   const x = margin;
   const y = exportCanvas.height - margin - panelHeight;
   context.fillStyle = 'rgba(12, 18, 13, .92)';
@@ -3106,8 +3107,10 @@ function drawMobileExportMetadata(context, exportCanvas, planName, map, floor, r
   context.textAlign = 'left'; context.textBaseline = 'top';
   context.fillStyle = '#f2f7ef'; context.font = `700 ${titleFontSize}px Inter, sans-serif`;
   for (const line of titleLines) { context.fillText(line, x + padding, textY); textY += lineHeight; }
+  textY += sectionGap;
   context.fillStyle = '#c9d6ca'; context.font = `500 ${detailFontSize}px Inter, sans-serif`;
   for (const line of detailLines) { context.fillText(line, x + padding, textY); textY += lineHeight; }
+  textY += sectionGap;
   context.fillStyle = '#f2f7ef'; context.font = `600 ${detailFontSize}px Inter, sans-serif`;
   for (const line of rangeLines) { context.fillText(line, x + padding, textY); textY += lineHeight; }
   context.restore();
