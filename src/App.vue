@@ -18,6 +18,19 @@
         <div ref="stage" class="map-stage map-only-stage" @pointerdown="startPan" @pointermove="movePointer" @pointerup="endPan" @pointercancel="endPan" @contextmenu="preventMiddleContextMenu" @wheel.prevent="wheelZoom" @pointerleave="leaveMap">
           <canvas ref="canvas" aria-label="Map canvas" />
         </div>
+        <nav class="map-page-floor-selector" aria-label="Map floor">
+          <span class="map-page-floor-label">FLOOR</span>
+          <button
+            v-for="layer in layerOptions"
+            :key="layer"
+            type="button"
+            class="map-page-floor-button"
+            :class="{ selected: selectedLayer === layer }"
+            :aria-pressed="selectedLayer === layer"
+            :aria-label="`Show floor ${layer}`"
+            @click="selectMapPageFloor(layer)"
+          >{{ layer }}</button>
+        </nav>
         <div
           v-if="mapPageSidebarOpen && mapSidebarNeedsBackdrop"
           class="map-page-sidebar-backdrop"
@@ -837,6 +850,14 @@ async function selectMapFromSidebar(map) {
   const params = new URLSearchParams(window.location.search);
   params.set('map', map.id);
   params.set('floor', String(selectedLayer.value));
+  window.history.replaceState(window.history.state, '', `/map?${params.toString()}`);
+}
+
+function selectMapPageFloor(floor) {
+  selectedLayer.value = floor;
+  const params = new URLSearchParams(window.location.search);
+  if (selectedMap.value) params.set('map', selectedMap.value.id);
+  params.set('floor', String(floor));
   window.history.replaceState(window.history.state, '', `/map?${params.toString()}`);
 }
 
@@ -2862,6 +2883,11 @@ onBeforeUnmount(() => {
 .map-only-page { width:100vw; height:100dvh; min-height:100dvh; padding:0; overflow:hidden; background:#101811; }
 .map-only-stage { position:fixed; z-index:1; inset:0; width:100vw; height:100dvh; min-height:0; touch-action:none; background:#101811; }
 .map-only-stage canvas { touch-action:none; }
+.map-page-floor-selector { position:fixed; z-index:8; top:calc(env(safe-area-inset-top) + 12px); left:50%; display:flex; align-items:center; gap:4px; padding:5px 8px; border:1px solid #3b4a3e; border-radius:9px; background:#111812e8; box-shadow:0 3px 16px #0009; backdrop-filter:blur(10px); transform:translateX(-50%); }
+.map-page-floor-label { padding:0 4px; color:#8e9d91; font-size:8px; font-weight:800; letter-spacing:.7px; }
+.map-page-floor-button { min-width:34px; height:34px; border:1px solid transparent; border-radius:6px; color:#aab7ac; background:transparent; font-size:12px; font-weight:700; cursor:pointer; }
+.map-page-floor-button:hover { color:#e3ece4; background:#202921; }
+.map-page-floor-button.selected { border-color:#4a6a4e; color:#c8f2bd; background:#2a3a2b; }
 .map-page-sidebar-backdrop { position:fixed; z-index:10; inset:0; background:#0508068c; backdrop-filter:blur(5px); -webkit-backdrop-filter:blur(5px); touch-action:none; }
 .map-page-sidebar { position:fixed; z-index:20; top:0; right:0; bottom:0; display:flex; width:min(86vw,340px); flex-direction:column; overflow-x:hidden; overflow-y:auto; padding:calc(env(safe-area-inset-top) + 18px) 15px calc(env(safe-area-inset-bottom) + 18px); border-left:1px solid #3b4a3e; color:#e6eee8; background:#141b16f5; box-shadow:0 0 28px #0009; transform:translateX(102%); transition:transform .24s ease, visibility 0s linear .24s; visibility:hidden; pointer-events:none; }
 .map-page-sidebar.open { transform:translateX(0); transition:transform .24s ease; visibility:visible; pointer-events:auto; overscroll-behavior:contain; touch-action:pan-y; -webkit-overflow-scrolling:touch; }
