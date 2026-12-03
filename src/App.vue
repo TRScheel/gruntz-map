@@ -1026,13 +1026,13 @@ function selectMapPageFloor(floor) {
 function toggleMapPageRightSidebar() {
   const open = !mapPageSidebarOpen.value;
   mapPageSidebarOpen.value = open;
-  if (open) mapPageLeftSidebarOpen.value = false;
+  if (open && mapSidebarNeedsBackdrop.value) mapPageLeftSidebarOpen.value = false;
 }
 
 function toggleMapPageLeftSidebar() {
   const open = !mapPageLeftSidebarOpen.value;
   mapPageLeftSidebarOpen.value = open;
-  if (open) mapPageSidebarOpen.value = false;
+  if (open && mapSidebarNeedsBackdrop.value) mapPageSidebarOpen.value = false;
 }
 
 function toggleMapPagePan() {
@@ -3082,6 +3082,8 @@ onBeforeUnmount(() => {
 .map-page-color-legend,.map-page-wall-legend { min-width:0; overflow:auto; padding:8px; border:1px solid #3b4a3e; border-radius:9px; color:#d8e1d9; background:#111812ed; box-shadow:0 3px 16px #0009; backdrop-filter:blur(10px); pointer-events:auto; }
 .map-page-legend-mobile { max-height:min(27dvh,190px); }
 .map-page-color-legend.map-page-legend-mobile { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px 10px; }
+.map-page-wall-legend.map-page-legend-mobile { display:grid; grid-template-columns:repeat(auto-fit,minmax(100px,1fr)); gap:0 8px; align-content:start; }
+.map-page-wall-legend.map-page-legend-mobile .map-page-wall-legend-title { grid-column:1 / -1; }
 .map-page-color-legend.map-page-legend-wide { width:min(230px,calc(100vw - 150px)); max-height:min(38dvh,280px); }
 .map-page-wall-legend.map-page-legend-wide { width:156px; max-height:min(38dvh,280px); }
 .map-page-legend-category { min-width:0; overflow:hidden; }
