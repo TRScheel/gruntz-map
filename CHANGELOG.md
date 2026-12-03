@@ -2,7 +2,8 @@
 
 ## Unreleased
 
-- Show current-floor wall strength with a distinct magenta hatch: denser patterns indicate higher HP and crosshatching marks walls without a damage definition. Update search examples to “cash”, “fuel”, and “tool”; clearing search now removes result dots, and the Items overlay controls both item placements and their search markers.
+- Make the search clear control immediately remove matches and dots. Redesign wall strength marks as seamless magenta tiles with more black vertical bands for weaker wall types; show the wall health key only when Show legend is enabled.
+- Update search examples to “cash”, “fuel”, and “tool”; clearing search removes result dots, and the Items overlay controls both item placements and their search markers.
 - Show filled, named planning-color chips with black text; let users edit category and freehand/edge/fill labels, persist them in the browser, and display capitalized legend names with sample freehand, edge, and fill marks in the viewport and PNG export.
 - Keep scheduled map redraw callbacks bound to the visible canvas while rendering high-resolution export canvases separately.
 - Rerender PNG exports at high resolution with at least 32 output pixels per map tile, and scale emplacement labels with their tiles so they stay readable when zoomed out and grow when zoomed in.
