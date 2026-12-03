@@ -18,6 +18,46 @@
         <div ref="stage" class="map-stage map-only-stage" @pointerdown="startPan" @pointermove="movePointer" @pointerup="endPan" @pointercancel="endPan" @contextmenu="preventMiddleContextMenu" @wheel.prevent="wheelZoom" @pointerleave="leaveMap">
           <canvas ref="canvas" aria-label="Map canvas" />
         </div>
+        <aside id="map-right-sidebar" class="map-page-sidebar" :class="{ open: mapPageSidebarOpen }" :aria-hidden="!mapPageSidebarOpen" aria-label="Map selection and overlays">
+          <div class="map-page-sidebar-title">MAP &amp; OVERLAYS</div>
+          <section class="map-page-sidebar-section">
+            <div class="map-page-sidebar-heading">SELECT MAP</div>
+            <button
+              v-for="map in maps"
+              :key="map.id"
+              type="button"
+              class="map-page-choice"
+              :class="{ active: selectedMap?.id === map.id }"
+              @click="selectMapFromSidebar(map)"
+            >
+              <span class="map-page-choice-code">{{ map.id }}</span>
+              <span class="map-page-choice-name">{{ map.name }}</span>
+              <span class="map-page-choice-size">{{ map.width }} × {{ map.height }}</span>
+            </button>
+          </section>
+          <section class="map-page-sidebar-section">
+            <div class="map-page-sidebar-heading">OVERLAYS</div>
+            <q-toggle v-model="overlays.terrain" dense color="positive" label="Map terrain" class="overlay-toggle" />
+            <q-toggle v-model="overlays.structures" dense color="positive" label="Structures & props" class="overlay-toggle" />
+            <q-toggle v-model="overlays.vegetation" dense color="positive" label="Vegetation & terrain props" class="overlay-toggle" />
+            <q-toggle v-model="overlays.details" dense color="positive" label="Decals & small details" class="overlay-toggle" />
+            <q-toggle v-model="overlays.items" dense color="warning" label="Items" class="overlay-toggle" />
+            <q-toggle v-model="overlays.landmarks" dense color="info" label="Named locations" class="overlay-toggle" />
+            <div v-if="overlays.landmarks" class="overlay-subset">
+              <q-toggle v-model="overlays.spawnLocations" dense color="warning" label="Spawn locations" class="overlay-toggle" />
+              <q-toggle v-model="overlays.extractionLocations" dense color="negative" label="Extraction locations" class="overlay-toggle" />
+            </div>
+          </section>
+        </aside>
+        <button
+          type="button"
+          class="map-page-sidebar-toggle"
+          :class="{ open: mapPageSidebarOpen }"
+          :aria-expanded="mapPageSidebarOpen"
+          aria-controls="map-right-sidebar"
+          :aria-label="mapPageSidebarOpen ? 'Close map and overlay sidebar' : 'Open map and overlay sidebar'"
+          @click.stop="mapPageSidebarOpen = !mapPageSidebarOpen"
+        ><q-icon :name="mapPageSidebarOpen ? 'chevron_right' : 'chevron_left'" /></button>
       </q-page>
       <q-page v-else class="workspace-page">
         <aside class="rail">
@@ -417,6 +457,7 @@ const loadError = ref('');
 const sourceFolder = ref('');
 const sourceLabel = ref('LOCAL INSTALL');
 const mapOnlyPage = ref(window.location.pathname.replace(/\/+$/, '') === '/map');
+const mapPageSidebarOpen = ref(false);
 const query = ref('');
 const appliedQuery = ref('');
 const queryKind = ref('');
@@ -755,6 +796,14 @@ async function selectMap(map) {
     buildRasterLayers();
     await nextTick(drawMap);
   } catch (error) { loadError.value = error.message; }
+}
+
+async function selectMapFromSidebar(map) {
+  await selectMap(map);
+  const params = new URLSearchParams(window.location.search);
+  params.set('map', map.id);
+  params.set('floor', String(selectedLayer.value));
+  window.history.replaceState(window.history.state, '', `/map?${params.toString()}`);
 }
 
 function terrainColor(def) {
@@ -2776,6 +2825,24 @@ onBeforeUnmount(() => {
 .map-only-page { width:100vw; height:100dvh; min-height:100dvh; padding:0; overflow:hidden; background:#101811; }
 .map-only-stage { position:fixed; z-index:1; inset:0; width:100vw; height:100dvh; min-height:0; touch-action:none; background:#101811; }
 .map-only-stage canvas { touch-action:none; }
+.map-page-sidebar { position:fixed; z-index:20; top:0; right:0; bottom:0; display:flex; width:min(86vw,340px); flex-direction:column; overflow-x:hidden; overflow-y:auto; padding:calc(env(safe-area-inset-top) + 18px) 15px calc(env(safe-area-inset-bottom) + 18px); border-left:1px solid #3b4a3e; color:#e6eee8; background:#141b16f5; box-shadow:0 0 28px #0009; transform:translateX(102%); transition:transform .24s ease, visibility 0s linear .24s; visibility:hidden; pointer-events:none; }
+.map-page-sidebar.open { transform:translateX(0); transition:transform .24s ease; visibility:visible; pointer-events:auto; }
+.map-page-sidebar-title { flex:0 0 auto; padding:3px 4px 14px; border-bottom:1px solid #303d33; color:#a7b5a9; font-size:10px; font-weight:800; letter-spacing:1px; }
+.map-page-sidebar-section { display:flex; flex:0 0 auto; flex-direction:column; padding:14px 2px; border-bottom:1px solid #303d33; }
+.map-page-sidebar-heading { margin:0 3px 9px; color:#89978d; font-size:9px; font-weight:800; letter-spacing:.8px; }
+.map-page-choice { display:grid; grid-template-columns:1fr auto; gap:4px 8px; width:100%; margin:2px 0; padding:9px 9px; border:1px solid transparent; border-radius:6px; color:#c6d1c8; background:transparent; cursor:pointer; text-align:left; }
+.map-page-choice:hover { background:#1b251d; }
+.map-page-choice.active { border-color:#34503a; background:#1d2a20; }
+.map-page-choice-code { color:#95d58a; font-size:9px; font-weight:800; letter-spacing:.7px; }
+.map-page-choice-name { grid-column:1; font-size:11px; font-weight:600; }
+.map-page-choice-size { grid-column:2; grid-row:1 / span 2; align-self:center; color:#7c897f; font:9px 'IBM Plex Mono',monospace; }
+.map-page-sidebar .overlay-toggle { min-height:33px; color:#c5d0c7; font-size:11px; }
+.map-page-sidebar .overlay-toggle :deep(.q-toggle__label) { font-size:11px; }
+.map-page-sidebar .overlay-subset { margin-left:15px; }
+.map-page-sidebar-toggle { position:fixed; z-index:21; top:50%; right:10px; display:grid; width:48px; height:48px; place-items:center; padding:0; border:1px solid #8cc77f; border-radius:50%; color:#e8f5e7; background:#1c2a20ed; box-shadow:0 2px 14px #0009; transform:translateY(-50%); cursor:pointer; transition:right .24s ease, background .15s ease; }
+.map-page-sidebar-toggle:hover { background:#2a3b2d; }
+.map-page-sidebar-toggle.open { right:calc(min(86vw,340px) - 24px); }
+.map-page-sidebar-toggle .q-icon { font-size:27px; }
 .topbar { background: #151b17; border-bottom: 1px solid #28332b; }
 .toolbar-inner { height: 58px; padding: 0 22px; }
 .brand-mark { display:grid; place-items:center; width:29px; height:29px; border-radius:8px; background:#78c76f; color:#112015; font-weight:900; font-size:16px; }
