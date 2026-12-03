@@ -563,6 +563,7 @@
           <q-input v-model="colorLabelDraft.fill" dense dark outlined maxlength="80" color="positive" label-color="grey-4" label="Fill label" :disable="!colorLabelDraft.category.trim()" />
         </q-card-section>
         <q-card-actions align="right">
+          <q-btn v-if="isCustomDrawingProfile(colorLabelDraft.id)" flat label="Delete color" color="negative" class="q-mr-auto" @click="deleteDrawingColor" />
           <q-btn flat label="Cancel" color="grey-5" v-close-popup />
           <q-btn unelevated label="Save labels" color="positive" @click="saveDrawingColorLabels" />
         </q-card-actions>
@@ -2032,6 +2033,15 @@ function saveDrawingColorLabels() {
     profile.color = colorLabelDraft.color;
     drawingColor.value = profile.color;
   }
+  persistDrawingPalette();
+  colorLabelsDialogOpen.value = false;
+  drawMap();
+}
+function deleteDrawingColor() {
+  const index = drawingPalette.findIndex((profile) => profile.id === colorLabelDraft.id && isCustomDrawingProfile(profile.id));
+  if (index < 0) return;
+  const [profile] = drawingPalette.splice(index, 1);
+  if (drawingColor.value === profile.color) drawingColor.value = drawingPalette[0]?.color || drawingPaletteDefaults[0].color;
   persistDrawingPalette();
   colorLabelsDialogOpen.value = false;
   drawMap();
