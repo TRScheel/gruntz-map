@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Lay out phone PNG exports like the mobile map preview, with visible legends at the top and plan/map details plus tile coordinates at the bottom; keep export labels within the image bounds.
 - Match the main page overlay selector row height and label size to the full page map view.
 - Limit cash, item, and name search results to the currently selected floor, and show that floor in the result summary.
 - Standardize shared UI colors, borders, spacing, sidebar sizing, and control-height tokens so related buttons and panels use common style values.

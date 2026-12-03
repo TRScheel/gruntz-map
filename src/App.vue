@@ -2925,6 +2925,8 @@ function wrapExportText(context, value, maxWidth) {
 }
 function drawExportTitle(context, exportCanvas, planName, map, floor, range) {
   const scale = exportCanvas.width / Math.max(1, stage.value?.clientWidth || exportCanvas.width);
+  context.save();
+  context.setTransform(1, 0, 0, 1, 0, 0);
   const padding = 9 * scale;
   const lineHeight = 19 * scale;
   const maxTextWidth = Math.max(1, Math.min(exportCanvas.width - padding * 4, exportCanvas.width * 0.62));
@@ -2962,6 +2964,139 @@ function drawExportTitle(context, exportCanvas, planName, map, floor, range) {
   context.fillStyle = '#f2f7ef';
   context.textAlign = 'left'; context.textBaseline = 'middle';
   context.fillText(rangeText, rangeX + padding, rangeY + rangeHeight / 2);
+  context.restore();
+}
+function drawMobileExportLegends(context, exportCanvas) {
+  const colorEntries = mapPageColorLegendVisible.value ? planningLegendEntries.value : [];
+  const wallEntries = mapPageWallLegendVisible.value ? wallDurabilityLegendEntries.value : [];
+  if (!colorEntries.length && !wallEntries.length) return;
+
+  const scale = exportCanvas.width / Math.max(1, stage.value?.clientWidth || exportCanvas.width);
+  const padding = 8 * scale;
+  const margin = 8 * scale;
+  const gap = 5 * scale;
+  const panelWidth = exportCanvas.width - margin * 2;
+  context.save();
+  context.setTransform(1, 0, 0, 1, 0, 0);
+
+  const drawPanel = (y, height) => {
+    context.fillStyle = 'rgba(12, 18, 13, .92)';
+    context.strokeStyle = 'rgba(215, 233, 216, .55)';
+    context.lineWidth = Math.max(1, scale * 0.5);
+    context.beginPath(); context.roundRect(margin, y, panelWidth, height, 6 * scale); context.fill(); context.stroke();
+  };
+  let y = margin;
+
+  if (colorEntries.length) {
+    const titleSize = 10 * scale;
+    const labelSize = 9 * scale;
+    const headingHeight = 13 * scale;
+    const rowHeight = 12 * scale;
+    const categoryGap = 5 * scale;
+    const columns = 2;
+    const columnWidth = (panelWidth - padding * 2 - gap) / columns;
+    const entriesByColumn = Array.from({ length: columns }, (_, column) => colorEntries.filter((_, index) => index % columns === column));
+    const columnHeights = entriesByColumn.map((entries) => entries.reduce((sum, entry) => sum + headingHeight + entry.tools.length * rowHeight + categoryGap, 0));
+    const panelHeight = padding * 2 + Math.max(...columnHeights);
+    drawPanel(y, panelHeight);
+
+    entriesByColumn.forEach((entries, column) => {
+      let rowY = y + padding;
+      const x = margin + padding + column * (columnWidth + gap);
+      for (const entry of entries) {
+        context.fillStyle = entry.color;
+        context.fillRect(x, rowY + (headingHeight - 8 * scale) / 2, 8 * scale, 8 * scale);
+        context.fillStyle = '#f0f4ef';
+        context.font = `800 ${titleSize}px Inter, sans-serif`;
+        context.textAlign = 'left'; context.textBaseline = 'middle';
+        context.fillText(titleCaseLegendName(entry.category), x + 12 * scale, rowY + headingHeight / 2, columnWidth - 12 * scale);
+        rowY += headingHeight;
+        for (const item of entry.tools) {
+          const sampleX = x + 10 * scale;
+          const sampleY = rowY + rowHeight / 2;
+          context.fillStyle = '#d8e1d9';
+          context.font = `500 ${labelSize}px Inter, sans-serif`;
+          if (item.tool === 'freehand') {
+            context.strokeStyle = entry.color; context.lineWidth = Math.max(1, scale * 1.5); context.lineCap = 'round'; context.lineJoin = 'round';
+            context.beginPath(); context.moveTo(sampleX, sampleY + 2 * scale); context.lineTo(sampleX + 5 * scale, sampleY - 2 * scale); context.lineTo(sampleX + 11 * scale, sampleY + 2 * scale); context.lineTo(sampleX + 17 * scale, sampleY - 2 * scale); context.stroke();
+          } else if (item.tool === 'edge') {
+            context.strokeStyle = 'rgba(220, 232, 221, .45)'; context.lineWidth = Math.max(1, scale * 0.5); context.strokeRect(sampleX, sampleY - 5 * scale, 18 * scale, 10 * scale);
+            context.strokeStyle = entry.color; context.lineWidth = Math.max(1, scale * 2);
+            context.beginPath(); context.moveTo(sampleX + scale, sampleY + 4 * scale); context.lineTo(sampleX + 17 * scale, sampleY + 4 * scale); context.stroke();
+          } else {
+            context.globalAlpha = 0.55; context.fillStyle = entry.color; context.fillRect(sampleX, sampleY - 5 * scale, 18 * scale, 10 * scale); context.globalAlpha = 1;
+            context.strokeStyle = entry.color; context.lineWidth = Math.max(1, scale * 0.5); context.strokeRect(sampleX, sampleY - 5 * scale, 18 * scale, 10 * scale);
+          }
+          context.fillStyle = '#d8e1d9';
+          context.fillText(titleCaseLegendName(item.label), sampleX + 24 * scale, sampleY, columnWidth - 24 * scale);
+          rowY += rowHeight;
+        }
+        rowY += categoryGap;
+      }
+    });
+    y += panelHeight + gap;
+  }
+
+  if (wallEntries.length) {
+    const titleSize = 9 * scale;
+    const labelSize = 9 * scale;
+    const headingHeight = 13 * scale;
+    const rowHeight = 17 * scale;
+    const columns = Math.max(2, Math.min(wallEntries.length, Math.floor((panelWidth - padding * 2) / (112 * scale))));
+    const columnWidth = (panelWidth - padding * 2) / columns;
+    const rows = Math.ceil(wallEntries.length / columns);
+    const panelHeight = padding * 2 + headingHeight + rows * rowHeight;
+    drawPanel(y, panelHeight);
+    context.fillStyle = '#f5d8ed';
+    context.font = `700 ${titleSize}px Inter, sans-serif`;
+    context.textAlign = 'left'; context.textBaseline = 'middle';
+    context.fillText('Wall strength', margin + padding, y + padding + headingHeight / 2);
+    wallEntries.forEach((level, index) => {
+      const column = index % columns;
+      const row = Math.floor(index / columns);
+      const x = margin + padding + column * columnWidth;
+      const sampleSize = 12 * scale;
+      const sampleY = y + padding + headingHeight + row * rowHeight + (rowHeight - sampleSize) / 2;
+      drawWallDurabilityCell(context, x, sampleY, sampleSize, level);
+      context.fillStyle = '#e5e9e5';
+      context.font = `500 ${labelSize}px Inter, sans-serif`;
+      context.fillText(level.label, x + sampleSize + 5 * scale, sampleY + sampleSize / 2, columnWidth - sampleSize - 5 * scale);
+    });
+  }
+  context.restore();
+}
+function drawMobileExportMetadata(context, exportCanvas, planName, map, floor, range) {
+  const scale = exportCanvas.width / Math.max(1, stage.value?.clientWidth || exportCanvas.width);
+  context.save();
+  context.setTransform(1, 0, 0, 1, 0, 0);
+  const padding = 9 * scale;
+  const margin = 8 * scale;
+  const panelWidth = exportCanvas.width - margin * 2;
+  const textWidth = panelWidth - padding * 2;
+  const titleFontSize = 15 * scale;
+  const detailFontSize = 11 * scale;
+  const lineHeight = 14 * scale;
+  context.font = `700 ${titleFontSize}px Inter, sans-serif`;
+  const titleLines = wrapExportText(context, planName, textWidth);
+  context.font = `500 ${detailFontSize}px Inter, sans-serif`;
+  const detailLines = wrapExportText(context, `${map.name} · Floor ${floor}`, textWidth);
+  const rangeLines = wrapExportText(context, `Tiles ${range.minX},${range.minY} to ${range.maxX},${range.maxY}`, textWidth);
+  const panelHeight = padding * 2 + (titleLines.length + detailLines.length + rangeLines.length) * lineHeight;
+  const x = margin;
+  const y = exportCanvas.height - margin - panelHeight;
+  context.fillStyle = 'rgba(12, 18, 13, .92)';
+  context.strokeStyle = 'rgba(215, 233, 216, .55)';
+  context.lineWidth = Math.max(1, scale * 0.5);
+  context.beginPath(); context.roundRect(x, y, panelWidth, panelHeight, 6 * scale); context.fill(); context.stroke();
+  let textY = y + padding;
+  context.textAlign = 'left'; context.textBaseline = 'top';
+  context.fillStyle = '#f2f7ef'; context.font = `700 ${titleFontSize}px Inter, sans-serif`;
+  for (const line of titleLines) { context.fillText(line, x + padding, textY); textY += lineHeight; }
+  context.fillStyle = '#c9d6ca'; context.font = `500 ${detailFontSize}px Inter, sans-serif`;
+  for (const line of detailLines) { context.fillText(line, x + padding, textY); textY += lineHeight; }
+  context.fillStyle = '#f2f7ef'; context.font = `600 ${detailFontSize}px Inter, sans-serif`;
+  for (const line of rangeLines) { context.fillText(line, x + padding, textY); textY += lineHeight; }
+  context.restore();
 }
 function exportPng() {
   if (!canvas.value || !selectedMap.value) return;
@@ -2980,7 +3115,10 @@ function exportPng() {
   renderMap(exportCanvas, exportScale);
   const context = exportCanvas.getContext('2d');
   if (!context) return;
-  drawExportTitle(context, exportCanvas, planName, map, floor, range);
+  if (mapSidebarNeedsBackdrop.value) {
+    drawMobileExportLegends(context, exportCanvas);
+    drawMobileExportMetadata(context, exportCanvas, planName, map, floor, range);
+  } else drawExportTitle(context, exportCanvas, planName, map, floor, range);
   exportCanvas.toBlob((blob) => {
     if (!blob) return;
     const url = URL.createObjectURL(blob);
