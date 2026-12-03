@@ -1471,8 +1471,8 @@ function renderMap(targetCanvas, renderScale) {
   drawPlanningLegend(ctx, box.width, box.height);
 }
 
-function drawWallDurabilityLegend(ctx, viewportWidth, viewportHeight, floorIndex) {
-  if (mapOnlyPage.value || !planningMode.value || !planningOverlays.wallOutlines || !showPlanningLegend.value) return;
+function drawWallDurabilityLegend(ctx, viewportWidth, viewportHeight, floorIndex, includeMapPageExport = false) {
+  if ((mapOnlyPage.value && !includeMapPageExport) || !planningMode.value || !planningOverlays.wallOutlines || !showPlanningLegend.value) return;
   const levels = planningOverlayCanvases.value[floorIndex]?.wallDurabilityLevels || [];
   if (!levels.length) return;
   const padding = 9, rowHeight = 21, panelWidth = 154;
@@ -1499,8 +1499,8 @@ function drawWallDurabilityLegend(ctx, viewportWidth, viewportHeight, floorIndex
   ctx.restore();
 }
 
-function drawPlanningLegend(ctx, viewportWidth, viewportHeight) {
-  if (mapOnlyPage.value || !planningMode.value || !showPlanningLegend.value) return;
+function drawPlanningLegend(ctx, viewportWidth, viewportHeight, includeMapPageExport = false, reservedBottom = 0) {
+  if ((mapOnlyPage.value && !includeMapPageExport) || !planningMode.value || !showPlanningLegend.value) return;
   const entries = planningLegendEntries.value;
   if (!entries.length) return;
   const padding = 9;
@@ -1512,7 +1512,7 @@ function drawPlanningLegend(ctx, viewportWidth, viewportHeight) {
   const gap = fontSize * 0.45;
   const panelHeight = padding * 2 + entries.reduce((height, entry) => height + headingHeight + entry.tools.length * labelHeight + gap, -gap);
   const x = viewportWidth - panelWidth - 10;
-  const y = viewportHeight - panelHeight - 10;
+  const y = viewportHeight - panelHeight - 10 - reservedBottom;
   ctx.save();
   ctx.fillStyle = 'rgba(12, 18, 13, .9)';
   ctx.strokeStyle = 'rgba(215, 233, 216, .55)';
@@ -3217,7 +3217,15 @@ function exportPng() {
   if (mapSidebarNeedsBackdrop.value) {
     drawMobileExportLegends(context, exportCanvas);
     drawMobileExportMetadata(context, exportCanvas, planName, map, floor, range);
-  } else drawExportTitle(context, exportCanvas, planName, map, floor, range);
+  } else {
+    if (mapOnlyPage.value) {
+      drawWallDurabilityLegend(context, box.width, box.height, selectedLayerIndex.value, true);
+      // Keep the footer coordinate badge clear while placing the plan legend
+      // in the lower-right corner of the exported map.
+      drawPlanningLegend(context, box.width, box.height, true, 38);
+    }
+    drawExportTitle(context, exportCanvas, planName, map, floor, range);
+  }
   exportCanvas.toBlob((blob) => {
     if (!blob) return;
     const url = URL.createObjectURL(blob);
