@@ -3173,7 +3173,8 @@ onBeforeUnmount(() => {
 .map-page-thumb-current-tool :deep(.q-icon) { color:var(--drawing-color, #e6eee8); }
 .map-page-plan-layer-indicator { position:fixed; z-index:8; bottom:calc(env(safe-area-inset-bottom) + 32px); left:50%; display:flex; align-items:center; gap:3px; padding:4px; border:1px solid #3b4a3e; border-radius:7px; background:#111812e8; box-shadow:0 3px 12px #0008; pointer-events:none; transform:translateX(-50%); }
 .map-page-plan-layer-status { display:grid; width:22px; height:24px; place-items:center; border:1px solid transparent; border-radius:4px; color:#d7e0d8; font:800 10px 'IBM Plex Mono',monospace; }
-.map-page-plan-layer-status.hidden { color:#657168; opacity:.48; }
+.map-page-plan-layer-status.hidden { position:relative; color:#aeb8b0; background:#252d27; }
+.map-page-plan-layer-status.hidden::after { position:absolute; top:50%; right:3px; left:3px; height:1px; background:#9aa59c; box-shadow:0 0 1px #101811; content:''; opacity:.9; transform:rotate(-45deg); }
 .map-page-plan-layer-status.selected { border-color:#c2f3b7; color:#fff; background:#397c43; box-shadow:0 0 0 1px #a4e79255; }
 .map-page-left-sidebar-toggle { position:fixed; z-index:21; top:50%; left:-24px; display:grid; width:48px; height:48px; place-items:center; padding:0; border:1px solid #8cc77f; border-radius:50%; color:#e8f5e7; background:#1c2a20ed; box-shadow:0 2px 14px #0009; transform:translateY(-50%); cursor:pointer; transition:left .24s ease, background .15s ease; }
 .map-page-left-sidebar-toggle:hover { background:#2a3b2d; }
