@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Make plan loading and file actions available without choosing a folder; surface saved plans first on phones, auto-load imported plans, and save unnamed or uncategorized plans into an `Uncategorized` folder.
 - Lay out phone PNG exports like the mobile map preview, with visible legends at the top and plan/map details plus tile coordinates at the bottom; keep export labels within the image bounds.
 - Match the main page overlay selector row height and label size to the full page map view.
 - Limit cash, item, and name search results to the currently selected floor, and show that floor in the result summary.

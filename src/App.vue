@@ -85,7 +85,7 @@
           />
           <template v-if="planningMode">
             <div class="planning-tools map-page-planning-tools" aria-label="Planning drawing tools">
-              <q-btn dense no-caps icon="folder_open" label="Plans" class="planning-tool" @click="openPlanLibrary" />
+              <q-btn dense no-caps icon="folder_open" label="Load / Save" title="Load a saved plan or manage your plan folders" class="planning-tool" @click="openPlanLibrary" />
               <q-btn-dropdown dense no-caps :unelevated="activePlanningOverlayCount > 0" :aria-pressed="activePlanningOverlayCount > 0" icon="layers" :label="`Overlays · ${activePlanningOverlayCount}`" content-class="planning-dropdown-menu" class="planning-tool overlay-picker" :class="{ 'tool-selected': activePlanningOverlayCount > 0 }">
                 <q-list dense>
                   <q-item clickable :disable="selectedLayerIndex < 1 || !terrain" :active="planningOverlays.openSpaceBelow" @click="togglePlanningOverlay('openSpaceBelow')">
@@ -298,7 +298,7 @@
           </section>
 
           <div v-if="planningMode" class="planning-tools" aria-label="Planning drawing tools">
-            <q-btn dense no-caps icon="folder_open" label="Plans" class="planning-tool" @click="openPlanLibrary" />
+            <q-btn dense no-caps icon="folder_open" label="Load / Save" title="Load a saved plan or manage your plan folders" class="planning-tool" @click="openPlanLibrary" />
             <q-btn dense no-caps :unelevated="drawingTool === 'pan'" :aria-pressed="drawingTool === 'pan'" icon="pan_tool" label="Pan" class="planning-tool" :class="{ 'tool-selected': drawingTool === 'pan' }" @click="drawingTool = 'pan'" />
             <q-btn-dropdown dense no-caps :unelevated="activePlanningOverlayCount > 0" :aria-pressed="activePlanningOverlayCount > 0" icon="layers" :label="`Overlays · ${activePlanningOverlayCount}`" content-class="planning-dropdown-menu" class="planning-tool overlay-picker" :class="{ 'tool-selected': activePlanningOverlayCount > 0 }">
               <q-list dense>
@@ -556,8 +556,8 @@
     <q-dialog v-model="planLibraryOpen">
       <q-card class="plan-library-card">
         <q-card-section class="plan-library-header">
-          <div class="text-h6">Plan library</div>
-          <div class="text-caption text-grey-5">Saved only in this browser. JSON files stay on your device.</div>
+          <div class="text-h6">Load / Save Plans</div>
+          <div class="text-caption text-grey-5">Load a saved plan, import one from a file, or save/share the current plan. Plans stay in this browser unless exported.</div>
         </q-card-section>
         <q-card-section class="plan-library-content">
           <aside class="plan-folder-panel">
@@ -574,30 +574,28 @@
           </aside>
 
           <section class="plan-folder-detail">
-            <template v-if="selectedPlanFolder">
-              <div class="plan-folder-title"><q-icon name="folder_open" /><strong>{{ selectedPlanFolder.name }}</strong><span>{{ selectedPlanFolder.plans.length }} subplans</span></div>
-              <div class="plan-save-row">
-                <q-input v-model="newPlanName" dense dark outlined label="Subplan name" class="plan-name-input" @keyup.enter="saveCurrentPlanToFolder" />
-                <q-btn unelevated no-caps color="positive" icon="save" label="Save current plan" :disable="!selectedMap || !newPlanName.trim()" @click="saveCurrentPlanToFolder" />
+            <div class="plan-folder-title"><q-icon :name="selectedPlanFolder ? 'folder_open' : 'folder'" /><strong>{{ selectedPlanFolder?.name || 'Plan actions' }}</strong><span v-if="selectedPlanFolder">{{ selectedPlanFolder.plans.length }} subplans</span></div>
+            <div class="plan-entry-heading"><span>{{ selectedPlanFolder ? `SAVED PLANS · ${selectedPlanFolder.name}` : 'SAVED PLANS · ALL FOLDERS' }}</span><span>{{ planEntriesForLibrary.length }}</span></div>
+            <div v-if="planEntriesForLibrary.length" class="plan-entry-list">
+              <div v-for="plan in planEntriesForLibrary" :key="plan.id" class="plan-entry">
+                <div class="plan-entry-info"><strong>{{ plan.name }}</strong><small>{{ plan.document.mapId }}<template v-if="!selectedPlanFolder"> · {{ plan.folderName }}</template> · {{ formatPlanDate(plan.savedAt) }}</small></div>
+                <q-btn unelevated dense no-caps color="positive" label="Load" icon="file_open" class="plan-load-button" @click="loadSavedPlan(plan)" />
+                <q-btn flat dense round icon="link" :aria-label="`Share ${plan.name} link`" @click="shareSavedPlan(plan)" />
+                <q-btn flat dense round icon="download" :aria-label="`Download ${plan.name} JSON`" @click="downloadSavedPlan(plan)" />
               </div>
-              <div class="plan-transfer-row">
-                <q-btn outline no-caps icon="download" label="Current plan JSON" :disable="!selectedMap" @click="downloadCurrentPlanJson" />
-                <q-btn outline no-caps icon="link" label="Share current plan" :disable="!selectedMap" @click="shareCurrentPlan" />
-                <q-btn outline no-caps icon="upload_file" label="Import plan JSON" :disable="!selectedPlanFolder" @click="openPlanFilePicker" />
-                <q-btn outline no-caps icon="drive_folder_upload" label="Import folder JSON" @click="openFolderFilePicker" />
-                <q-btn outline no-caps icon="folder_zip" label="Export folder JSON" :disable="!selectedPlanFolder.plans.length" @click="downloadPlanFolder(selectedPlanFolder)" />
-              </div>
-              <div v-if="selectedPlanFolder.plans.length" class="plan-entry-list">
-                <div v-for="plan in selectedPlanFolder.plans" :key="plan.id" class="plan-entry">
-                  <div class="plan-entry-info"><strong>{{ plan.name }}</strong><small>{{ plan.document.mapId }} · {{ formatPlanDate(plan.savedAt) }}</small></div>
-                  <q-btn flat dense no-caps label="Load" icon="file_open" @click="loadSavedPlan(plan)" />
-                  <q-btn flat dense round icon="link" :aria-label="`Share ${plan.name} link`" @click="shareSavedPlan(plan)" />
-                  <q-btn flat dense round icon="download" :aria-label="`Download ${plan.name} JSON`" @click="downloadSavedPlan(plan)" />
-                </div>
-              </div>
-              <div v-else class="plan-empty">No subplans in this folder yet. Save the current map to add the first one.</div>
-            </template>
-            <div v-else class="plan-empty plan-no-folder">Choose or create a folder to save and organize subplans.</div>
+            </div>
+            <div v-else class="plan-empty plan-no-folder">{{ selectedPlanFolder ? 'No saved plans in this folder yet. Save the current plan or choose another folder.' : 'No saved plans yet. Save or import a plan to add it to Uncategorized.' }}</div>
+            <div class="plan-transfer-row">
+              <q-btn outline no-caps icon="download" label="Export current plan JSON" :disable="!selectedMap" @click="downloadCurrentPlanJson" />
+              <q-btn outline no-caps icon="link" label="Copy current plan link" :disable="!selectedMap" @click="shareCurrentPlan" />
+              <q-btn outline no-caps icon="upload_file" label="Import plan JSON" @click="openPlanFilePicker" />
+              <q-btn outline no-caps icon="drive_folder_upload" label="Import folder JSON" @click="openFolderFilePicker" />
+              <q-btn v-if="selectedPlanFolder" outline no-caps icon="folder_zip" label="Export folder JSON" :disable="!selectedPlanFolder.plans.length" @click="downloadPlanFolder(selectedPlanFolder)" />
+            </div>
+            <div class="plan-save-row">
+              <q-input v-model="newPlanName" dense dark outlined label="Plan name (optional)" class="plan-name-input" @keyup.enter="saveCurrentPlanToFolder" />
+              <q-btn unelevated no-caps color="positive" icon="save" label="Save current plan" :disable="!selectedMap" @click="saveCurrentPlanToFolder" />
+            </div>
           </section>
         </q-card-section>
         <q-card-actions align="right"><q-btn flat label="Close" color="grey-4" v-close-popup /></q-card-actions>
@@ -780,7 +778,7 @@ const shareUrlDialogOpen = ref(false);
 const shareUrl = ref('');
 const maxShareUrlLength = 8000;
 const planFolders = ref(readPlanFolders());
-const selectedPlanFolderId = ref(planFolders.value[0]?.id || '');
+const selectedPlanFolderId = ref('');
 const newPlanFolderName = ref('');
 const newPlanName = ref('');
 const planFileInput = ref(null);
@@ -929,6 +927,9 @@ const hasCurrentMapPlan = computed(() => {
   return Object.entries(planDrawings).some(([key, annotations]) => key.startsWith(prefix) && annotations?.length);
 });
 const selectedPlanFolder = computed(() => planFolders.value.find((folder) => folder.id === selectedPlanFolderId.value) || null);
+const planEntriesForLibrary = computed(() => selectedPlanFolder.value
+  ? selectedPlanFolder.value.plans.map((plan) => ({ ...plan, folderName: selectedPlanFolder.value.name }))
+  : planFolders.value.flatMap((folder) => folder.plans.map((plan) => ({ ...plan, folderName: folder.name }))));
 const cashTypes = computed(() => (mapData.value?.cashTypes || []).map((type) => ({ ...type, name: type.name.replace('Obj.Item.', '').replaceAll('.', ' · ') })));
 const visiblePlacementCount = computed(() => {
   if (!selectedMap.value) return 0;
@@ -2069,9 +2070,16 @@ function makePlanDocument(name = activePlanName.value) {
 }
 function makeLibraryId() { return `${Date.now()}-${Math.random().toString(36).slice(2, 9)}`; }
 function openPlanLibrary() {
-  if (!selectedPlanFolderId.value && planFolders.value.length) selectedPlanFolderId.value = planFolders.value[0].id;
   if (selectedMap.value) newPlanName.value = activePlanName.value;
   planLibraryOpen.value = true;
+}
+function getOrCreatePlanFolder(name) {
+  const existing = planFolders.value.find((folder) => folder.name.trim().toLowerCase() === name.toLowerCase());
+  if (existing) return existing;
+  const folder = { id: makeLibraryId(), name, plans: [] };
+  planFolders.value.push(folder);
+  savePlanFolders();
+  return folder;
 }
 function createPlanFolder() {
   const name = newPlanFolderName.value.trim();
@@ -2087,9 +2095,10 @@ function createPlanFolder() {
   savePlanFolders();
 }
 function saveCurrentPlanToFolder() {
-  const folder = selectedPlanFolder.value;
   const name = newPlanName.value.trim() || activePlanName.value;
-  if (!folder || !selectedMap.value || !name) return;
+  if (!selectedMap.value || !name) return;
+  const folder = selectedPlanFolder.value || getOrCreatePlanFolder('Uncategorized');
+  selectedPlanFolderId.value = folder.id;
   const document = makePlanDocument(name);
   planNames[selectedMap.value.id] = name;
   savePlanNames();
@@ -2352,6 +2361,7 @@ async function loadPlanDocument(value) {
 async function loadSavedPlan(plan) {
   try {
     await loadPlanDocument(plan.document);
+    planLibraryOpen.value = false;
     Notify.create({ message: `Loaded “${plan.name}”.`, color: 'positive', position: 'bottom' });
   } catch (error) { Notify.create({ message: error.message, color: 'negative', position: 'bottom' }); }
 }
@@ -2363,13 +2373,17 @@ function readJsonFile(file) {
 async function importPlanFile(event) {
   const file = event.target.files?.[0];
   event.target.value = '';
-  if (!file || !selectedPlanFolder.value) return;
+  if (!file) return;
   try {
     const document = validatePlanDocument(await readJsonFile(file));
     const name = document.name || file.name.replace(/\.json$/i, '');
-    selectedPlanFolder.value.plans.unshift({ id: makeLibraryId(), name, savedAt: new Date().toISOString(), document: { ...document, name } });
+    const folder = selectedPlanFolder.value || getOrCreatePlanFolder('Uncategorized');
+    selectedPlanFolderId.value = folder.id;
+    folder.plans.unshift({ id: makeLibraryId(), name, savedAt: new Date().toISOString(), document: { ...document, name } });
     savePlanFolders();
-    Notify.create({ message: `Imported “${name}” into ${selectedPlanFolder.value.name}.`, color: 'positive', position: 'bottom' });
+    await loadPlanDocument({ ...document, name });
+    planLibraryOpen.value = false;
+    Notify.create({ message: `Imported and loaded “${name}” into ${folder.name}.`, color: 'positive', position: 'bottom' });
   } catch (error) { Notify.create({ message: error.message || 'Could not import this plan JSON.', color: 'negative', position: 'bottom' }); }
 }
 async function importFolderFile(event) {
@@ -3433,11 +3447,14 @@ h1 { margin:6px 0 4px; color:#f0f5f0; font-size:22px; font-weight:650; letter-sp
 .plan-name-input { min-width:180px; flex:1; }
 .plan-transfer-row .q-btn { min-height:var(--height-control-dense); border-color:var(--color-border-control); color:#d0dbd2; font-size:10px; }
 .plan-entry-list { display:flex; flex-direction:column; overflow:auto; border-top:1px solid var(--color-border-subtle); }
+.plan-entry-heading { display:flex; align-items:center; justify-content:space-between; color:var(--color-text-muted); font-size:9px; font-weight:800; letter-spacing:1px; }
+.plan-entry-heading span { color:#829086; font:10px 'IBM Plex Mono',monospace; letter-spacing:0; }
 .plan-entry { display:flex; min-height:51px; align-items:center; gap:var(--space-1); padding:5px 2px; border-bottom:1px solid #273229; }
 .plan-entry-info { display:flex; min-width:0; flex:1; flex-direction:column; gap:3px; }
 .plan-entry-info strong { overflow:hidden; color:#dce7de; font-size:11px; font-weight:600; text-overflow:ellipsis; white-space:nowrap; }
 .plan-entry-info small { color:#849187; font-size:9px; }
 .plan-entry .q-btn { color:#c6d4c9; font-size:10px; }
+.plan-entry .plan-load-button { min-width:66px; color:#142014; }
 .plan-no-folder { align-self:center; max-width:420px; margin:auto; }
 .share-url-card { width:min(650px,92vw); color:var(--color-text-primary); background:var(--color-surface-panel); }
 .share-url-content { display:flex; flex-direction:column; gap:var(--space-control); }
@@ -3539,9 +3556,17 @@ h1 { margin:6px 0 4px; color:#f0f5f0; font-size:22px; font-weight:650; letter-sp
   .search-button { padding:0 9px; }
   .title-actions { width:100%; flex:0 0 100%; flex-wrap:wrap; justify-content:flex-start; gap:var(--space-compact); }
   .title-row { flex-wrap:wrap; gap:var(--space-2); }
-  .plan-library-content { grid-template-columns:1fr; overflow:auto; }
-  .plan-folder-panel { padding:0 0 12px; border-right:0; border-bottom:1px solid var(--color-border-subtle); }
-  .plan-folder-list { max-height:22vh; }
+  .plan-library-card { width:calc(100vw - 16px); height:calc(100dvh - 16px); max-height:calc(100dvh - 16px); }
+  .plan-library-content { display:flex; min-height:0; flex-direction:column; gap:var(--space-2); overflow:hidden; }
+  .plan-folder-panel { max-height:26dvh; flex:0 0 auto; overflow-y:auto; padding:0 0 10px; border-right:0; border-bottom:1px solid var(--color-border-subtle); }
+  .plan-folder-list { max-height:12dvh; }
+  .plan-folder-detail { min-height:0; flex:1 1 auto; overflow-y:auto; }
+  .plan-entry-list { flex:0 0 auto; overflow:visible; }
+  .plan-entry { gap:2px; }
+  .plan-entry-info strong { max-width:34vw; }
+  .plan-transfer-row .q-btn { flex:1 1 calc(50% - var(--space-2)); justify-content:flex-start; }
+  .plan-save-row { align-items:stretch; }
+  .plan-save-row .plan-name-input,.plan-save-row > .q-btn { min-width:100%; flex:1 1 100%; }
   .fit-button { display:none; }
   .fit-button.planning-toggle,.fit-button.map-page-toggle { display:flex; }
   .fit-button.map-page-toggle { order:1; width:100%; min-width:100%; min-height:var(--height-control-compact); flex:0 0 100%; justify-content:flex-start; padding:0 var(--space-field); }
