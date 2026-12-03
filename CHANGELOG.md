@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Add a viewport-filling map workspace for small screens, with overlaid floor/search controls, swipe-open map/planning and overlay/results panels, planning pan/tool buttons, and a draggable vertical zoom slider.
+- Add a dedicated `/map` page that shows only the selected map, fits it edge-to-edge along the limiting viewport dimension at minimum zoom, and carries the current map and floor in its URL. Use browser Back to return to the mapper.
 - Support two-finger pinch zoom on the map, keeping the map anchored beneath the gesture while zooming.
 - Make the search clear control immediately remove matches and dots. Show wall strength above map objects as seamless magenta tiles with black diagonal dashes that align across adjoining walls: solid is strongest, then types get 2, 3, 4, and more dashes as strength falls. Keep planning marks above the overlay and show its key only when Show legend is enabled.
 - Update search examples to “cash”, “fuel”, and “tool”; clearing search removes result dots, and the Items overlay controls both item placements and their search markers.

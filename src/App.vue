@@ -1,6 +1,6 @@
 <template>
-  <q-layout view="hHh Lpr lFf" class="app-layout" :class="{ 'map-fullscreen-mode': mapFullscreen }">
-    <q-header class="topbar">
+  <q-layout view="hHh Lpr lFf" class="app-layout" :class="{ 'map-only-mode': mapOnlyPage }">
+    <q-header v-if="!mapOnlyPage" class="topbar">
       <q-toolbar class="toolbar-inner">
         <div class="brand-mark">G</div>
         <div class="brand-word">gruntz<span>mapper</span></div>
@@ -14,8 +14,12 @@
     </q-header>
 
     <q-page-container>
-      <q-page class="workspace-page" :class="{ 'map-fullscreen-page': mapFullscreen }">
-        <Teleport to="#fullscreen-left-panel-content" :disabled="!mapFullscreen">
+      <q-page v-if="mapOnlyPage" class="map-only-page">
+        <div ref="stage" class="map-stage map-only-stage" @pointerdown="startPan" @pointermove="movePointer" @pointerup="endPan" @pointercancel="endPan" @contextmenu="preventMiddleContextMenu" @wheel.prevent="wheelZoom" @pointerleave="leaveMap">
+          <canvas ref="canvas" aria-label="Map canvas" />
+        </div>
+      </q-page>
+      <q-page v-else class="workspace-page">
         <aside class="rail">
           <div class="rail-eyebrow">MAP SELECT</div>
           <button
@@ -24,7 +28,7 @@
             class="map-choice"
             :class="{ active: selectedMap?.id === map.id }"
             type="button"
-            @click="selectMap(map); fullscreenPanel = ''"
+            @click="selectMap(map)"
           >
             <span class="map-code">{{ map.id }}</span>
             <span class="map-name">{{ map.name }}</span>
@@ -35,7 +39,6 @@
             <div class="source-path">{{ sourceFolder }}</div>
           </div>
         </aside>
-        </Teleport>
 
         <main class="main-column">
           <section class="title-row">
@@ -55,7 +58,7 @@
             </div>
             <div class="title-actions">
               <q-btn outline no-caps icon="draw" :label="planningMode ? 'Exit planning' : 'Planning mode'" class="fit-button planning-toggle" :class="{ 'planning-active': planningMode }" :aria-pressed="planningMode" @click="planningMode = !planningMode" />
-              <q-btn outline no-caps :icon="mapFullscreen ? 'fullscreen_exit' : 'fullscreen'" :label="mapFullscreen ? 'Exit fullscreen' : 'Fullscreen map'" class="fit-button fullscreen-toggle" :class="{ 'fullscreen-active': mapFullscreen }" :aria-pressed="mapFullscreen" @click="toggleMapFullscreen" />
+              <q-btn outline no-caps icon="map" label="Open map page" class="fit-button map-page-toggle" @click="openMapPage" />
               <q-btn outline no-caps icon="image" label="Export PNG" class="fit-button" @click="exportPng" />
               <q-btn outline no-caps icon="center_focus_strong" label="Fit map" class="fit-button" @click="fitMap" />
               <q-btn flat round dense icon="remove" aria-label="Zoom out" class="title-zoom-button" @click="zoomBy(0.8)" />
@@ -63,7 +66,6 @@
             </div>
           </section>
 
-          <Teleport to="#fullscreen-left-panel-content" :disabled="!mapFullscreen">
           <div v-if="planningMode" class="planning-tools" aria-label="Planning drawing tools">
             <q-btn dense no-caps icon="folder_open" label="Plans" class="planning-tool" @click="openPlanLibrary" />
             <q-btn dense no-caps :unelevated="drawingTool === 'pan'" :aria-pressed="drawingTool === 'pan'" icon="pan_tool" label="Pan" class="planning-tool" :class="{ 'tool-selected': drawingTool === 'pan' }" @click="drawingTool = 'pan'" />
@@ -137,10 +139,8 @@
             </span>
             <q-btn dense no-caps class="planning-tool legend-toggle" :class="{ 'tool-selected': showPlanningLegend }" :unelevated="showPlanningLegend" :aria-pressed="showPlanningLegend" label="Show legend" :title="showPlanningLegend ? 'Hide the planning legend' : 'Show the planning legend in the map viewport'" @click="showPlanningLegend = !showPlanningLegend; drawMap()" />
           </div>
-          </Teleport>
 
-          <section class="layer-toolbar" :class="{ 'fullscreen-toolbar': mapFullscreen }" aria-label="Map layer controls">
-            <q-btn v-if="mapFullscreen" dense flat round icon="menu" aria-label="Open map and planning tools" title="Map and planning tools" @click="setFullscreenPanel('left')" />
+          <section class="layer-toolbar" aria-label="Map layer controls">
             <div class="floor-selector">
               <span class="toolbar-label">FLOOR</span>
               <button
@@ -153,7 +153,6 @@
               >{{ layer }}</button>
             </div>
             <q-separator vertical dark />
-            <div v-if="mapFullscreen && planningMode" class="fullscreen-plan-layer">PLAN {{ selectedPlanDrawingLayer }}</div>
             <q-input
               v-model="query"
               dense
@@ -168,13 +167,11 @@
               <template #prepend><q-icon name="search" /></template>
               <template #append><q-chip v-if="queryKind" dense class="query-chip">{{ queryKindLabel }}</q-chip></template>
             </q-input>
-            <q-btn unelevated no-caps :icon="mapFullscreen ? 'search' : undefined" :label="mapFullscreen ? undefined : 'Search'" :aria-label="mapFullscreen ? 'Search map objects' : undefined" class="search-button" @click="applyQuery" />
-            <q-btn v-if="mapFullscreen" dense flat round icon="tune" aria-label="Open overlays and search results" title="Overlays and search results" @click="setFullscreenPanel('right')" />
-            <q-btn v-if="mapFullscreen" dense flat round icon="fullscreen_exit" aria-label="Exit fullscreen map" title="Exit fullscreen map" @click="toggleMapFullscreen" />
+            <q-btn unelevated no-caps label="Search" class="search-button" @click="applyQuery" />
           </section>
 
           <div class="viewer-row">
-            <section class="map-card" :class="{ 'map-card-fullscreen': mapFullscreen }">
+            <section class="map-card">
               <div class="map-card-top">
                 <div class="map-card-title"><q-icon name="layers" /><span>Floor {{ selectedLayer }}</span><span class="map-card-muted">/ placement view</span></div>
                 <div class="coordinate-readout">{{ cursorPosition || 'HOVER MAP FOR COORDINATES' }}</div>
@@ -186,22 +183,6 @@
                 <div v-if="loadError" class="map-error"><q-icon name="error_outline" /> {{ loadError }}</div>
                 <div v-if="selectedMap && !visiblePlacementCount" class="empty-map">No matching placements on this floor.</div>
                 <div class="map-scale"><span />{{ scaleLabel }}</div>
-                <div v-if="mapFullscreen" class="fullscreen-zoom-control" @pointerdown.stop @pointermove.stop @pointerup.stop @pointercancel.stop @click.stop>
-                  <q-slider v-model="zoom" vertical :min="0.55" :max="maxZoom" :step="0.05" color="positive" track-color="grey-8" thumb-color="positive" :label-value="`${Math.round(zoom * 100)}%`" label />
-                </div>
-                <div v-if="mapFullscreen && planningMode" class="fullscreen-tool-buttons" @pointerdown.stop @pointermove.stop @pointerup.stop @pointercancel.stop @click.stop>
-                  <q-btn round :color="drawingTool === 'pan' ? 'positive' : 'dark'" text-color="white" icon="pan_tool" aria-label="Toggle planning pan tool" title="Pan the map" @click="toggleFullscreenPan" />
-                  <q-btn round :color="drawingTool !== 'pan' ? 'positive' : 'dark'" text-color="white" :icon="fullscreenDrawingToolIcon" :aria-label="'Current drawing tool: ' + fullscreenDrawingToolLabel" :title="'Current tool: ' + fullscreenDrawingToolLabel">
-                    <q-menu anchor="top right" self="bottom right" class="fullscreen-tool-menu">
-                      <q-list dense>
-                        <q-item v-for="tool in fullscreenDrawingTools" :key="tool.id" v-close-popup clickable :active="fullscreenDrawingTool === tool.id" @click="drawingTool = tool.id">
-                          <q-item-section avatar><q-icon :name="tool.icon" /></q-item-section>
-                          <q-item-section>{{ tool.label }}</q-item-section>
-                        </q-item>
-                      </q-list>
-                    </q-menu>
-                  </q-btn>
-                </div>
               </div>
               <div class="map-card-bottom">
                 <span><i class="legend-dot terrain-dot" />Map terrain</span>
@@ -212,7 +193,6 @@
               </div>
             </section>
 
-            <Teleport to="#fullscreen-right-panel-content" :disabled="!mapFullscreen">
             <aside class="inspector">
               <section class="inspector-section">
                 <div class="section-title"><span>OVERLAYS</span><span class="section-count">{{ activeOverlayCount }} ON</span></div>
@@ -260,7 +240,6 @@
               </section>
 
             </aside>
-            </Teleport>
           </div>
 
           <footer class="statusbar">
@@ -276,18 +255,7 @@
       </q-page>
     </q-page-container>
 
-    <div class="fullscreen-panels" :class="{ active: mapFullscreen }">
-      <aside class="fullscreen-panel fullscreen-left-panel" :class="{ open: fullscreenPanel === 'left' }" aria-label="Map select and planning tools" :aria-hidden="!mapFullscreen" @pointerdown.stop="startFullscreenPanelSwipe($event, 'left')" @pointermove.stop="moveFullscreenPanelSwipe" @pointerup.stop="endFullscreenPanelSwipe" @pointercancel.stop="endFullscreenPanelSwipe">
-        <div class="fullscreen-panel-header"><strong>MAP &amp; PLAN</strong><q-btn dense flat round icon="close" aria-label="Close map and planning tools" @click="setFullscreenPanel('')" /></div>
-        <q-btn dense no-caps :unelevated="planningMode" :icon="planningMode ? 'draw' : 'edit'" :label="planningMode ? 'Exit planning mode' : 'Planning mode'" class="fullscreen-planning-toggle" :class="{ 'planning-active': planningMode }" @click="planningMode = !planningMode" />
-        <div id="fullscreen-left-panel-content" class="fullscreen-panel-content" />
-      </aside>
-      <aside class="fullscreen-panel fullscreen-right-panel" :class="{ open: fullscreenPanel === 'right' }" aria-label="Overlays and search results" :aria-hidden="!mapFullscreen" @pointerdown.stop="startFullscreenPanelSwipe($event, 'right')" @pointermove.stop="moveFullscreenPanelSwipe" @pointerup.stop="endFullscreenPanelSwipe" @pointercancel.stop="endFullscreenPanelSwipe">
-        <div class="fullscreen-panel-header"><strong>OVERLAYS &amp; RESULTS</strong><q-btn dense flat round icon="close" aria-label="Close overlays and search results" @click="setFullscreenPanel('')" /></div>
-        <div id="fullscreen-right-panel-content" class="fullscreen-panel-content" />
-      </aside>
-    </div>
-
+    <template v-if="!mapOnlyPage">
     <q-dialog v-model="flagDialogOpen" persistent @hide="flagDraft = null">
       <q-card class="flag-dialog">
         <q-card-section>
@@ -423,6 +391,7 @@
     </q-dialog>
     <input ref="planFileInput" class="plan-file-input" type="file" accept="application/json,.json" @change="importPlanFile" />
     <input ref="folderFileInput" class="plan-file-input" type="file" accept="application/json,.json" @change="importFolderFile" />
+    </template>
 
   </q-layout>
 </template>
@@ -447,16 +416,12 @@ const selectedLayer = ref(1);
 const loadError = ref('');
 const sourceFolder = ref('');
 const sourceLabel = ref('LOCAL INSTALL');
+const mapOnlyPage = ref(window.location.pathname.replace(/\/+$/, '') === '/map');
 const query = ref('');
 const appliedQuery = ref('');
 const queryKind = ref('');
 const searchAllLayers = ref(false);
 const planningMode = ref(false);
-const mapFullscreen = ref(false);
-const fullscreenPanel = ref('');
-const fullscreenTouchStarts = new Map();
-const fullscreenSwipedTouches = new Set();
-let fullscreenPanelSwipe = null;
 const planningOverlayStorageKey = 'gruntz-mapper-planning-overlays';
 const planningOverlayDefaults = { openSpaceBelow: false, wallOutlines: false };
 const wallOverlayColor = '#ff42c8';
@@ -514,19 +479,6 @@ function readPlanningOverlayPreferences() {
 const planningOverlays = reactive(readPlanningOverlayPreferences());
 const activePlanningOverlayCount = computed(() => Object.values(planningOverlays).filter(Boolean).length);
 const drawingTool = ref('draw');
-const rememberedFullscreenTool = ref('draw');
-const fullscreenDrawingTools = [
-  { id: 'draw', label: 'Freehand', icon: 'edit' },
-  { id: 'edge', label: 'Edge', icon: 'border_outer' },
-  { id: 'fill', label: 'Fill', icon: 'format_color_fill' },
-  { id: 'flag', label: 'Flag', icon: 'flag' },
-  { id: 'structure', label: 'Structure', icon: 'foundation' },
-  { id: 'explosive', label: 'Explosive', icon: 'crisis_alert' },
-  { id: 'erase', label: 'Erase', icon: 'backspace' },
-];
-const fullscreenDrawingTool = computed(() => drawingTool.value === 'pan' ? rememberedFullscreenTool.value : drawingTool.value);
-const fullscreenDrawingToolIcon = computed(() => fullscreenDrawingTools.find((tool) => tool.id === fullscreenDrawingTool.value)?.icon || 'edit');
-const fullscreenDrawingToolLabel = computed(() => fullscreenDrawingTools.find((tool) => tool.id === fullscreenDrawingTool.value)?.label || 'Freehand');
 const drawingColor = ref('#ff6b6b');
 const drawingPaletteStorageKey = 'gruntz-mapper-drawing-color-labels';
 const drawingPaletteDefaults = [
@@ -1044,7 +996,7 @@ function renderMap(targetCanvas, renderScale) {
   if (!selectedMap.value) return;
 
   const map = selectedMap.value;
-  const tile = Math.min((box.width - 76) / map.width, (box.height - 76) / map.height) * zoom.value;
+  const tile = mapFitTile(box, map) * zoom.value;
   const left = (box.width - map.width * tile) / 2 + pan.x;
   const top = (box.height - map.height * tile) / 2 + pan.y;
   const floorIndex = selectedLayerIndex.value;
@@ -1587,10 +1539,15 @@ function drawPlanningAnnotation(ctx, annotation, left, top, tile, map = selected
 function mapLayout(box) {
   const map = selectedMap.value;
   if (!map) return null;
-  const tile = Math.min((box.width - 76) / map.width, (box.height - 76) / map.height) * zoom.value;
+  const tile = mapFitTile(box, map) * zoom.value;
   const left = (box.width - map.width * tile) / 2 + pan.x;
   const top = (box.height - map.height * tile) / 2 + pan.y;
   return { tile, left, top };
+}
+
+function mapFitTile(box, map) {
+  const inset = mapOnlyPage.value ? 0 : 76;
+  return Math.min((box.width - inset) / map.width, (box.height - inset) / map.height);
 }
 
 function captureMapCameraAnchor() {
@@ -1608,9 +1565,9 @@ function restoreMapCameraAnchor(anchor) {
   const box = stage.value?.getBoundingClientRect();
   const map = selectedMap.value;
   if (!anchor || !box || !map || box.width < 10 || box.height < 10) return;
-  const fitTile = Math.min((box.width - 76) / map.width, (box.height - 76) / map.height);
+  const fitTile = mapFitTile(box, map);
   if (fitTile <= 0) return;
-  zoom.value = Math.max(0.55, Math.min(maxZoom, anchor.tileSize / fitTile));
+  zoom.value = Math.max(mapOnlyPage.value ? 1 : 0.55, Math.min(maxZoom, anchor.tileSize / fitTile));
   const tile = fitTile * zoom.value;
   const baseLeft = (box.width - map.width * tile) / 2;
   const baseTop = (box.height - map.height * tile) / 2;
@@ -2177,7 +2134,6 @@ function movePointer(event) {
       if (pinchGesture.pointerIds.includes(event.pointerId)) updatePinchZoom();
       return;
     }
-    if (openFullscreenPanelFromSwipe(event)) return;
   }
   if (drag.active) {
     if (drag.kind === 'placeable') {
@@ -2249,20 +2205,6 @@ function inspectTile(event) {
 
 function startPan(event) {
   if (event.pointerType === 'touch') {
-    if (mapFullscreen.value) {
-      const box = stage.value?.getBoundingClientRect();
-      const localX = box ? event.clientX - box.left : 0;
-      fullscreenTouchStarts.set(event.pointerId, {
-        x: event.clientX,
-        y: event.clientY,
-        startedAt: performance.now(),
-        leftEdge: localX < 38,
-        rightEdge: Boolean(box && localX > box.width - 38),
-        panX: pan.x,
-        panY: pan.y,
-        panel: fullscreenPanel.value,
-      });
-    }
     activeTouchPointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
     if (pinchGesture) {
       stage.value?.setPointerCapture?.(event.pointerId);
@@ -2359,11 +2301,6 @@ function endPan(event) {
   if (event.pointerType === 'touch') {
     activeTouchPointers.delete(event.pointerId);
     touchGestureSnapshots.delete(event.pointerId);
-    fullscreenTouchStarts.delete(event.pointerId);
-    if (fullscreenSwipedTouches.delete(event.pointerId)) {
-      drag.active = false;
-      return;
-    }
     if (pinchGesture) {
       if (pinchGesture.pointerIds.includes(event.pointerId)) {
         pinchGesture = null;
@@ -2484,7 +2421,6 @@ function beginPinchZoom(event) {
   suppressInspect.value = true;
   for (const [pointerId] of pointers) {
     stage.value?.setPointerCapture?.(pointerId);
-    fullscreenTouchStarts.delete(pointerId);
   }
   event.preventDefault();
   drawMap();
@@ -2499,100 +2435,48 @@ function updatePinchZoom() {
   const distance = Math.max(1, Math.hypot(second.x - first.x, second.y - first.y));
   const midpointX = (first.x + second.x) / 2 - box.left;
   const midpointY = (first.y + second.y) / 2 - box.top;
-  const nextZoom = Math.max(0.55, Math.min(maxZoom, pinchGesture.zoom * distance / pinchGesture.distance));
-  const fitTile = Math.min((box.width - 76) / map.width, (box.height - 76) / map.height);
+  const nextZoom = Math.max(mapOnlyPage.value ? 1 : 0.55, Math.min(maxZoom, pinchGesture.zoom * distance / pinchGesture.distance));
+  const fitTile = mapFitTile(box, map);
   const nextTile = fitTile * nextZoom;
   zoom.value = nextZoom;
-  pan.x = midpointX - pinchGesture.anchorX * nextTile - (box.width - map.width * nextTile) / 2;
-  pan.y = midpointY - pinchGesture.anchorY * nextTile - (box.height - map.height * nextTile) / 2;
+  if (mapOnlyPage.value && nextZoom === 1) {
+    pan.x = 0;
+    pan.y = 0;
+  } else {
+    pan.x = midpointX - pinchGesture.anchorX * nextTile - (box.width - map.width * nextTile) / 2;
+    pan.y = midpointY - pinchGesture.anchorY * nextTile - (box.height - map.height * nextTile) / 2;
+  }
   drawMap();
 }
 
-async function toggleMapFullscreen() {
-  mapFullscreen.value = !mapFullscreen.value;
-  fullscreenPanel.value = '';
-  fullscreenPanelSwipe = null;
+async function openMapPage() {
+  const params = new URLSearchParams();
+  if (selectedMap.value) params.set('map', selectedMap.value.id);
+  if (selectedLayer.value) params.set('floor', String(selectedLayer.value));
+  const queryString = params.toString();
+  window.history.pushState({ mapPage: true }, '', `/map${queryString ? `?${queryString}` : ''}`);
+  planningMode.value = false;
+  zoom.value = 1;
+  pan.x = 0;
+  pan.y = 0;
+  mapOnlyPage.value = true;
   await nextTick();
   drawMap();
 }
 
-function setFullscreenPanel(panel) {
-  fullscreenPanel.value = fullscreenPanel.value === panel ? '' : panel;
-}
-
-function toggleFullscreenPan() {
-  drawingTool.value = drawingTool.value === 'pan' ? rememberedFullscreenTool.value : 'pan';
-}
-
-function startFullscreenPanelSwipe(event, panel) {
-  if (event.pointerType !== 'touch') return;
-  if (event.target instanceof Element && event.target.closest('button, input, .q-field, .q-toggle')) return;
-  fullscreenPanelSwipe = { pointerId: event.pointerId, panel, x: event.clientX, y: event.clientY };
-  event.currentTarget?.setPointerCapture?.(event.pointerId);
-}
-
-function moveFullscreenPanelSwipe(event) {
-  if (!fullscreenPanelSwipe || fullscreenPanelSwipe.pointerId !== event.pointerId) return;
-  const dx = event.clientX - fullscreenPanelSwipe.x;
-  const dy = event.clientY - fullscreenPanelSwipe.y;
-  if (Math.abs(dx) < 70 || Math.abs(dx) < Math.abs(dy) * 1.3) return;
-  const closesPanel = (fullscreenPanelSwipe.panel === 'left' && dx < 0)
-    || (fullscreenPanelSwipe.panel === 'right' && dx > 0);
-  if (closesPanel) {
-    fullscreenPanel.value = '';
-    fullscreenPanelSwipe = null;
+async function syncMapPageFromLocation() {
+  const isMapPage = window.location.pathname.replace(/\/+$/, '') === '/map';
+  if (isMapPage && maps.value.length) {
+    const params = new URLSearchParams(window.location.search);
+    const requestedMap = maps.value.find((map) => map.id === params.get('map'));
+    if (requestedMap && selectedMap.value?.id !== requestedMap.id) await selectMap(requestedMap);
+    const requestedFloor = Number(params.get('floor'));
+    if (Number.isInteger(requestedFloor) && requestedFloor >= 1 && requestedFloor <= (selectedMap.value?.layers || defaultOpenLayer)) {
+      selectedLayer.value = requestedFloor;
+    }
   }
-}
-
-function endFullscreenPanelSwipe(event) {
-  if (fullscreenPanelSwipe?.pointerId === event.pointerId) fullscreenPanelSwipe = null;
-}
-
-function openFullscreenPanelFromSwipe(event) {
-  if (!mapFullscreen.value || event.pointerType !== 'touch' || pinchGesture || fullscreenSwipedTouches.has(event.pointerId)) return false;
-  const gesture = fullscreenTouchStarts.get(event.pointerId);
-  const box = stage.value?.getBoundingClientRect();
-  if (!gesture || !box) return false;
-  const dx = event.clientX - gesture.x;
-  const dy = event.clientY - gesture.y;
-  const elapsed = performance.now() - gesture.startedAt;
-  let panel = '';
-  if (gesture.panel === 'left' && dx < -72 && Math.abs(dx) > Math.abs(dy) * 1.35) panel = '';
-  else if (gesture.panel === 'right' && dx > 72 && Math.abs(dx) > Math.abs(dy) * 1.35) panel = '';
-  else if (!gesture.panel && gesture.leftEdge && dx > 68 && Math.abs(dx) > Math.abs(dy) * 1.35) panel = 'left';
-  else if (!gesture.panel && gesture.rightEdge && dx < -68 && Math.abs(dx) > Math.abs(dy) * 1.35) panel = 'right';
-  else if (!gesture.panel && (!planningMode.value || drawingTool.value === 'pan')
-    && Math.abs(dx) > 120 && Math.abs(dx) > Math.abs(dy) * 1.4 && elapsed < 900) panel = dx < 0 ? 'right' : 'left';
-  const closingPanel = !panel && fullscreenPanel.value && (
-    (gesture.panel === 'left' && dx < -72) || (gesture.panel === 'right' && dx > 72)
-  );
-  if (!panel && !closingPanel) return false;
-  cancelTouchPlanningGesture(touchGestureSnapshots.get(event.pointerId));
-  fullscreenTouchStarts.delete(event.pointerId);
-  touchGestureSnapshots.delete(event.pointerId);
-  fullscreenSwipedTouches.add(event.pointerId);
-  drag.active = false;
-  drag.kind = 'pan';
-  drag.placeable = null;
-  drag.historyRecorded = false;
-  edgeAxis.value = null;
-  edgeStartPosition.value = null;
-  edgeLastPosition.value = null;
-  edgePreview.value = null;
-  pan.x = gesture.panX;
-  pan.y = gesture.panY;
-  fullscreenPanel.value = panel;
-  suppressInspect.value = true;
-  event.preventDefault();
-  drawMap();
-  return true;
-}
-
-function handleMobileFullscreenKeydown(event) {
-  if (event.key !== 'Escape' || !mapFullscreen.value) return;
-  event.preventDefault();
-  if (fullscreenPanel.value) fullscreenPanel.value = '';
-  else toggleMapFullscreen();
+  if (isMapPage) planningMode.value = false;
+  mapOnlyPage.value = isMapPage;
 }
 
 function preventMiddleContextMenu(event) {
@@ -2681,24 +2565,33 @@ function saveFlag() {
   flagDialogOpen.value = false;
 }
 function leaveMap() { cursorPosition.value = ''; hoverTile.value = null; cursorTile.value = null; edgePreview.value = null; if (planningMode.value && ['structure', 'edge', 'explosive'].includes(drawingTool.value)) drawMap(); }
-function zoomBy(factor) { zoom.value = Math.max(0.55, Math.min(maxZoom, zoom.value * factor)); drawMap(); }
+function zoomBy(factor) {
+  zoom.value = Math.max(mapOnlyPage.value ? 1 : 0.55, Math.min(maxZoom, zoom.value * factor));
+  if (mapOnlyPage.value && zoom.value === 1) { pan.x = 0; pan.y = 0; }
+  drawMap();
+}
 function wheelZoom(event) {
   const box = stage.value?.getBoundingClientRect();
   const map = selectedMap.value;
   const layout = box && mapLayout(box);
   if (!box || !map || !layout || layout.tile <= 0) return;
-  const nextZoom = Math.max(0.55, Math.min(maxZoom, zoom.value * (event.deltaY < 0 ? 1.12 : 0.9)));
+  const nextZoom = Math.max(mapOnlyPage.value ? 1 : 0.55, Math.min(maxZoom, zoom.value * (event.deltaY < 0 ? 1.12 : 0.9)));
   if (nextZoom === zoom.value) return;
 
   const cursorX = event.clientX - box.left;
   const cursorY = event.clientY - box.top;
   const anchorX = (cursorX - layout.left) / layout.tile;
   const anchorY = (cursorY - layout.top) / layout.tile;
-  const fitTile = Math.min((box.width - 76) / map.width, (box.height - 76) / map.height);
+  const fitTile = mapFitTile(box, map);
   const nextTile = fitTile * nextZoom;
   zoom.value = nextZoom;
-  pan.x = cursorX - anchorX * nextTile - (box.width - map.width * nextTile) / 2;
-  pan.y = cursorY - anchorY * nextTile - (box.height - map.height * nextTile) / 2;
+  if (mapOnlyPage.value && nextZoom === 1) {
+    pan.x = 0;
+    pan.y = 0;
+  } else {
+    pan.x = cursorX - anchorX * nextTile - (box.width - map.width * nextTile) / 2;
+    pan.y = cursorY - anchorY * nextTile - (box.height - map.height * nextTile) / 2;
+  }
   drawMap();
 }
 function fitMap() { zoom.value = 1; pan.x = 0; pan.y = 0; drawMap(); }
@@ -2807,7 +2700,7 @@ function focusLandmark(landmark) {
   if (!landmark.layers.includes(selectedLayer.value)) selectedLayer.value = landmark.layers[0];
   const box = stage.value?.getBoundingClientRect();
   if (!box || !selectedMap.value) return;
-  const tile = Math.min((box.width - 76) / selectedMap.value.width, (box.height - 76) / selectedMap.value.height) * zoom.value;
+  const tile = mapFitTile(box, selectedMap.value) * zoom.value;
   pan.x = (selectedMap.value.width / 2 - landmark.x) * tile;
   pan.y = (selectedMap.value.height / 2 - landmark.y) * tile;
   drawMap();
@@ -2819,11 +2712,16 @@ async function loadData() {
     const data = await response.json();
     if (!response.ok) throw new Error(data.error || 'Could not load game maps');
     maps.value = data;
-    const initialMap = data.find((map) => map.id === 'LV759') || data[0] || null;
+    const requestedMapId = new URLSearchParams(window.location.search).get('map');
+    const initialMap = data.find((map) => map.id === requestedMapId) || data.find((map) => map.id === 'LV759') || data[0] || null;
     const health = await fetch('/api/health.json').then((result) => result.json());
     sourceFolder.value = health.gameRoot || 'Static map bundle';
     sourceLabel.value = health.sourceLabel || 'LOCAL INSTALL';
-    if (initialMap) await selectMap(initialMap);
+    if (initialMap) {
+      await selectMap(initialMap);
+      const requestedFloor = Number(new URLSearchParams(window.location.search).get('floor'));
+      if (Number.isInteger(requestedFloor) && requestedFloor >= 1 && requestedFloor <= (initialMap.layers || defaultOpenLayer)) selectedLayer.value = requestedFloor;
+    }
     await loadSharedPlanFromUrl();
   } catch (error) {
     loadError.value = `${error.message}. Set AHWOO_GAME_DIR if the install is elsewhere.`;
@@ -2831,8 +2729,11 @@ async function loadData() {
 }
 
 watch([selectedLayer, visibleLandmarks, zoom, queryKind, rasterLayers, matchingPlacements], drawMap);
-watch(drawingTool, (tool) => {
-  if (tool !== 'pan') rememberedFullscreenTool.value = tool;
+watch(mapOnlyPage, async () => {
+  await nextTick();
+  resizeObserver?.disconnect();
+  if (stage.value) resizeObserver?.observe(stage.value);
+  drawMap();
 });
 watch(query, (value) => {
   if (String(value || '').trim()) return;
@@ -2857,7 +2758,7 @@ watch(overlays, (preferences) => {
 }, { deep: true });
 onMounted(() => {
   window.addEventListener('keydown', handlePlanningHistoryKeydown);
-  window.addEventListener('keydown', handleMobileFullscreenKeydown);
+  window.addEventListener('popstate', syncMapPageFromLocation);
   resizeObserver = new ResizeObserver(drawMap);
   if (stage.value) resizeObserver.observe(stage.value);
   loadData();
@@ -2865,12 +2766,16 @@ onMounted(() => {
 onBeforeUnmount(() => {
   resizeObserver?.disconnect();
   window.removeEventListener('keydown', handlePlanningHistoryKeydown);
-  window.removeEventListener('keydown', handleMobileFullscreenKeydown);
+  window.removeEventListener('popstate', syncMapPageFromLocation);
 });
 </script>
 
 <style scoped>
 .app-layout { background: #101411; color: #e6eee8; }
+.map-only-mode { width:100vw; height:100dvh; min-height:100dvh; overflow:hidden; background:#101811; }
+.map-only-page { width:100vw; height:100dvh; min-height:100dvh; padding:0; overflow:hidden; background:#101811; }
+.map-only-stage { position:fixed; z-index:1; inset:0; width:100vw; height:100dvh; min-height:0; touch-action:none; background:#101811; }
+.map-only-stage canvas { touch-action:none; }
 .topbar { background: #151b17; border-bottom: 1px solid #28332b; }
 .toolbar-inner { height: 58px; padding: 0 22px; }
 .brand-mark { display:grid; place-items:center; width:29px; height:29px; border-radius:8px; background:#78c76f; color:#112015; font-weight:900; font-size:16px; }
@@ -2911,7 +2816,6 @@ h1 { margin:6px 0 4px; color:#f0f5f0; font-size:22px; font-weight:650; letter-sp
 .sub-dot { padding:0 5px; color:#49564b; }
 .title-actions { display:flex; align-items:center; gap:4px; color:#9ba79d; }
 .fit-button { border-color:#364238; color:#c0ccc2; font-size:10px; }
-.fit-button.fullscreen-active { border-color:#89ce78; color:#c4f2b7; background:#263a29; }
 .planning-active { border-color:#89ce78; color:#c4f2b7; background:#263a29; }
 .planning-tools { display:flex; min-width:0; flex:0 0 auto; flex-wrap:wrap; align-content:flex-start; align-items:center; gap:7px; margin:0 0 9px; }
 .planning-tool { box-sizing:border-box; width:auto; min-width:72px; height:36px; min-height:36px; flex:0 0 auto; padding:0 10px; border:1px solid #3b4b3f; border-radius:6px; color:#d4ded6; background:#202a22; font-size:10px; white-space:nowrap; }
@@ -3069,69 +2973,7 @@ h1 { margin:6px 0 4px; color:#f0f5f0; font-size:22px; font-weight:650; letter-sp
 .attribution-footer { display:flex; flex-wrap:wrap; justify-content:center; gap:3px 12px; padding:5px 0 3px; color:#758278; font-size:9px; line-height:1.45; text-align:center; }
 .attribution-footer a { color:#9dc895; text-decoration:underline; text-underline-offset:2px; }
 .attribution-footer a:hover { color:#c8efbd; }
-.fullscreen-plan-layer { flex:0 0 auto; padding:5px 7px; border:1px solid #49634c; border-radius:6px; color:#c9f5bd; background:#203022; font:800 9px 'IBM Plex Mono',monospace; white-space:nowrap; }
-.fullscreen-zoom-control { position:absolute; z-index:12; top:50%; right:8px; display:flex; width:38px; height:min(46vh,390px); align-items:center; justify-content:center; padding:4px 0; border:1px solid #425247; border-radius:22px; background:#111812d9; box-shadow:0 3px 14px #0008; transform:translateY(-50%); touch-action:none; }
-.fullscreen-zoom-control :deep(.q-slider) { width:28px; height:100%; }
-.fullscreen-tool-buttons { position:absolute; z-index:12; right:16px; bottom:calc(env(safe-area-inset-bottom) + 18px); left:16px; display:flex; align-items:center; justify-content:space-between; pointer-events:none; }
-.fullscreen-tool-buttons > .q-btn { width:50px; height:50px; border:1px solid #d4ead0; background:#1b281fdd; box-shadow:0 3px 14px #0009; pointer-events:auto; }
-.fullscreen-tool-buttons > .q-btn:first-child { border-color:#a8dc9b; }
-.fullscreen-panels { display:none; }
-.fullscreen-panels.active { display:block; }
-.fullscreen-panel { position:fixed; z-index:1020; top:calc(env(safe-area-inset-top) + 54px); bottom:0; display:flex; width:min(86vw,390px); flex-direction:column; overflow:hidden; border-color:#3b4a3e; color:#e6eee8; background:#141b16f5; box-shadow:0 0 30px #000b; touch-action:pan-y; transition:transform .2s ease, visibility .2s; visibility:hidden; pointer-events:none; }
-.fullscreen-left-panel { left:0; border-right:1px solid #405043; transform:translateX(-103%); }
-.fullscreen-right-panel { right:0; border-left:1px solid #405043; transform:translateX(103%); }
-.fullscreen-panel.open { transform:translateX(0); visibility:visible; pointer-events:auto; }
-.fullscreen-panel-header { display:flex; min-height:52px; flex:0 0 52px; align-items:center; justify-content:space-between; padding:0 9px 0 14px; border-bottom:1px solid #303d33; color:#9eb09f; font-size:9px; font-weight:800; letter-spacing:.8px; }
-.fullscreen-panel-header .q-btn { color:#d9e5db; }
-.fullscreen-panel-content { min-height:0; flex:1; overflow-x:hidden; overflow-y:auto; overscroll-behavior:contain; touch-action:pan-y; }
-.fullscreen-planning-toggle { min-height:38px; flex:0 0 auto; justify-content:flex-start; margin:9px 12px 2px; padding:0 10px; border:1px solid #3b4b3f; border-radius:6px; color:#d4ded6; background:#202a22; font-size:10px; }
-.fullscreen-planning-toggle.planning-active { border-color:#89ce78; color:#c4f2b7; background:#263a29; }
-.fullscreen-panel-content .rail { display:flex; width:auto; flex:0 0 auto; flex-direction:column; padding:12px; border:0; border-bottom:1px solid #29352c; background:transparent; }
-.fullscreen-panel-content .rail-eyebrow { display:block; padding:4px 2px 9px; }
-.fullscreen-panel-content .rail-bottom { display:block; margin-top:8px; padding:10px 2px 3px; border-top:1px solid #29352c; }
-.fullscreen-panel-content .map-choice { width:100%; min-width:0; margin:0 0 5px; padding:10px; }
-.fullscreen-panel-content .map-name { font-size:12px; }
-.fullscreen-panel-content .map-size { font-size:10px; }
-.fullscreen-panel-content .planning-tools,.fullscreen-panel-content .planning-layer-row,.fullscreen-panel-content .planning-color-row { flex:0 0 auto; margin:9px 10px; }
-.fullscreen-panel-content .planning-tools { gap:6px; }
-.fullscreen-panel-content .planning-layer-row { flex-wrap:wrap; padding:8px; }
-.fullscreen-panel-content .plan-layer-list { flex-wrap:wrap; }
-.fullscreen-panel-content .planning-color-row { gap:7px; }
-.fullscreen-panel-content .planning-colors { gap:8px; }
-.fullscreen-panel-content .inspector { display:flex; width:100%; min-height:100%; flex:1 0 auto; overflow:visible; border:0; border-radius:0; background:transparent; }
-.fullscreen-panel-content .landmark-section { flex:0 0 auto; }
-.fullscreen-tool-menu { color:#e6eee8; background:#151c17; border:1px solid #354438; }
-.fullscreen-tool-menu .q-item { min-height:42px; color:#d4ded6; }
-.fullscreen-tool-menu .q-item--active { color:#e8ffe2; background:#283b2b; }
-.fullscreen-tool-menu .q-icon { color:#9dd78e; }
-.map-fullscreen-mode .topbar,.map-fullscreen-mode .title-row,.map-fullscreen-mode .statusbar,.map-fullscreen-mode .attribution-footer { display:none; }
-.map-fullscreen-mode { overflow:hidden; }
-.map-fullscreen-mode :deep(.q-page-container) { padding-top:0 !important; }
-.map-fullscreen-mode :deep(.q-page) { min-height:100dvh !important; }
-.map-fullscreen-mode .workspace-page { display:block; width:100%; height:100dvh; min-height:100dvh; overflow:hidden; }
-.map-fullscreen-mode .main-column { display:block; width:100%; height:100dvh; min-height:100dvh; padding:0; overflow:hidden; }
-.map-fullscreen-mode .viewer-row { display:block; width:100%; height:100dvh; min-height:0; margin:0; }
-.workspace-page.map-fullscreen-page { display:block; width:100%; height:100dvh; min-height:100dvh; overflow:hidden; }
-.workspace-page.map-fullscreen-page .main-column { display:block; width:100%; height:100dvh; min-height:100dvh; padding:0; overflow:hidden; }
-.workspace-page.map-fullscreen-page .viewer-row { display:block; width:100%; height:100dvh; min-height:0; margin:0; }
-.map-card-fullscreen { position:fixed; z-index:1000; inset:0; display:block; width:100%; height:100dvh; min-height:0; border:0; border-radius:0; }
-.map-card-fullscreen .map-card-top,.map-card-fullscreen .map-card-bottom { display:none; }
-.map-card-fullscreen .map-stage { position:absolute; inset:0; width:100%; height:100dvh; min-height:0; touch-action:pan-y; }
-.map-card-fullscreen .map-stage canvas { touch-action:none; }
-.map-fullscreen-mode .north-mark { display:none; }
-.map-fullscreen-mode .map-error { z-index:2; top:62px; }
-.map-fullscreen-mode .map-scale { z-index:3; right:12px; bottom:calc(env(safe-area-inset-bottom) + 82px); }
-.map-fullscreen-mode .fullscreen-toolbar { position:fixed; z-index:1010; top:calc(env(safe-area-inset-top) + 7px); right:8px; left:8px; height:auto; min-height:44px; gap:3px; padding:3px 5px; border-color:#405043; background:#111812e8; box-shadow:0 3px 16px #0009; backdrop-filter:blur(12px); }
-.map-fullscreen-mode .fullscreen-toolbar .floor-selector { flex:0 0 auto; gap:0; }
-.map-fullscreen-mode .fullscreen-toolbar .toolbar-label,.map-fullscreen-mode .fullscreen-toolbar > .q-separator { display:none; }
-.map-fullscreen-mode .fullscreen-toolbar .floor-button { min-width:24px; height:29px; padding:0 3px; }
-.map-fullscreen-mode .fullscreen-toolbar .map-search { min-width:48px; flex:1 1 auto; }
-.map-fullscreen-mode .fullscreen-toolbar .map-search :deep(.q-field__control) { padding:0 2px; }
-.map-fullscreen-mode .fullscreen-toolbar .map-search :deep(.q-field__native) { min-width:0; }
-.map-fullscreen-mode .fullscreen-toolbar .search-button { width:30px; min-width:30px; height:30px; padding:0; }
-.map-fullscreen-mode .fullscreen-toolbar > .q-btn { width:30px; min-width:30px; height:30px; padding:0; color:#d4e0d5; }
-.map-fullscreen-mode .fullscreen-toolbar .query-chip { max-width:52px; overflow:hidden; }
-.map-fullscreen-mode .fullscreen-panel-content { padding-bottom:env(safe-area-inset-bottom); }
+
 
 @media (max-width: 1050px) {
   .rail { flex-basis:185px; }
@@ -3160,23 +3002,11 @@ h1 { margin:6px 0 4px; color:#f0f5f0; font-size:22px; font-weight:650; letter-sp
   .plan-folder-panel { padding:0 0 12px; border-right:0; border-bottom:1px solid #2a372d; }
   .plan-folder-list { max-height:22vh; }
   .fit-button { display:none; }
-  .fit-button.planning-toggle,.fit-button.fullscreen-toggle { display:flex; }
-  .fit-button.fullscreen-toggle { order:1; width:100%; min-width:100%; min-height:36px; flex:0 0 100%; justify-content:flex-start; padding:0 10px; }
-  .fit-button.fullscreen-toggle :deep(.block) { display:block; }
+  .fit-button.planning-toggle,.fit-button.map-page-toggle { display:flex; }
+  .fit-button.map-page-toggle { order:1; width:100%; min-width:100%; min-height:36px; flex:0 0 100%; justify-content:flex-start; padding:0 10px; }
+  .fit-button.map-page-toggle :deep(.block) { display:block; }
   .statusbar { gap:5px; font-size:7px; }
   .toolbar-inner { padding:0 12px; }
   .crumb,.toolbar-separator { display:none; }
-}
-@media (max-width: 430px) {
-  .map-fullscreen-mode .fullscreen-toolbar { right:5px; left:5px; gap:1px; padding-right:3px; padding-left:3px; }
-  .map-fullscreen-mode .fullscreen-toolbar > .q-btn { width:27px; min-width:27px; }
-  .map-fullscreen-mode .fullscreen-toolbar .floor-button { min-width:22px; }
-  .map-fullscreen-mode .fullscreen-plan-layer { padding:4px 5px; font-size:8px; }
-}
-@media (max-width: 360px) {
-  .map-fullscreen-mode .fullscreen-toolbar > .q-btn { width:23px; min-width:23px; }
-  .map-fullscreen-mode .fullscreen-toolbar .floor-button { min-width:19px; }
-  .map-fullscreen-mode .fullscreen-plan-layer { padding:3px; font-size:7px; }
-  .map-fullscreen-mode .fullscreen-toolbar .map-search { min-width:34px; }
 }
 </style>
