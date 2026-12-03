@@ -19,6 +19,7 @@
           <canvas ref="canvas" aria-label="Map canvas" />
         </div>
         <nav class="map-page-floor-selector" aria-label="Map floor">
+          <q-btn round dense flat icon="undo" class="map-page-history-button" aria-label="Undo planning action" title="Undo" :disable="!canUndoPlanning" @click="undoStroke" />
           <span class="map-page-floor-label">FLOOR</span>
           <button
             v-for="layer in layerOptions"
@@ -30,6 +31,7 @@
             :aria-label="`Show floor ${layer}`"
             @click="selectMapPageFloor(layer)"
           >{{ layer }}</button>
+          <q-btn round dense flat icon="redo" class="map-page-history-button" aria-label="Redo planning action" title="Redo" :disable="!canRedoPlanning" @click="redoStroke" />
         </nav>
         <div
           v-if="(mapPageSidebarOpen || mapPageLeftSidebarOpen) && mapSidebarNeedsBackdrop"
@@ -107,8 +109,6 @@
                 </q-list>
               </q-btn-dropdown>
               <q-btn dense no-caps text-color="white" :unelevated="drawingTool === 'erase'" :aria-pressed="drawingTool === 'erase'" icon="backspace" label="Erase" title="Erase a planning mark" class="planning-tool erase-tool" :class="{ 'tool-selected': drawingTool === 'erase' }" @click="drawingTool = 'erase'" />
-              <q-btn dense flat no-caps icon="undo" label="Undo" class="planning-tool" :disable="!canUndoPlanning" @click="undoStroke" />
-              <q-btn dense flat no-caps icon="redo" label="Redo" class="planning-tool" :disable="!canRedoPlanning" @click="redoStroke" />
               <q-btn dense flat no-caps icon="delete_outline" label="Clear" title="Clear marks on this planning layer" class="planning-tool" :disable="!activeStrokes.length" @click="clearConfirmOpen = true" />
             </div>
 
@@ -2992,6 +2992,8 @@ onBeforeUnmount(() => {
 .map-only-stage canvas { touch-action:none; }
 .map-page-floor-selector { position:fixed; z-index:8; top:calc(env(safe-area-inset-top) + 12px); left:50%; display:flex; align-items:center; gap:4px; padding:5px 8px; border:1px solid #3b4a3e; border-radius:9px; background:#111812e8; box-shadow:0 3px 16px #0009; backdrop-filter:blur(10px); transform:translateX(-50%); }
 .map-page-floor-label { padding:0 4px; color:#8e9d91; font-size:8px; font-weight:800; letter-spacing:.7px; }
+.map-page-history-button { width:34px; min-width:34px; height:34px; color:#bdcbbf; }
+.map-page-history-button:disabled { color:#59665c !important; }
 .map-page-floor-button { min-width:34px; height:34px; border:1px solid transparent; border-radius:6px; color:#aab7ac; background:transparent; font-size:12px; font-weight:700; cursor:pointer; }
 .map-page-floor-button:hover { color:#e3ece4; background:#202921; }
 .map-page-floor-button.selected { border-color:#4a6a4e; color:#c8f2bd; background:#2a3a2b; }
@@ -3005,10 +3007,10 @@ onBeforeUnmount(() => {
 .map-page-planning-tools .planning-tool { width:100%; min-width:0; flex:0 0 auto; justify-content:flex-start; }
 .map-page-planning-tools .planning-tool :deep(.q-btn__content) { justify-content:flex-start; }
 .map-page-planning-tools .structure-picker,.map-page-planning-tools .explosive-picker { width:100%; min-width:100%; max-width:100%; }
-.map-page-planning-layer-row { flex-direction:column; flex-wrap:wrap; align-items:stretch; overflow:visible; }
+.map-page-planning-layer-row { flex-direction:column; flex-wrap:wrap; align-items:stretch; overflow:visible; padding:10px 8px; }
 .map-page-planning-layer-row .plan-layer-list { flex-wrap:wrap; }
 .map-page-planning-layer-row .plan-layer-others { width:100%; }
-.map-page-planning-color-row { flex-direction:column; align-items:stretch; padding:8px; border:1px solid #2b382d; border-radius:8px; background:#171e19; }
+.map-page-planning-color-row { flex-direction:column; align-items:stretch; padding:10px 8px; border:1px solid #2b382d; border-radius:8px; background:#171e19; }
 .map-page-planning-color-row .planning-colors { width:100%; flex:0 0 auto; flex-wrap:wrap; }
 .map-page-planning-color-row .legend-toggle { width:100%; justify-content:flex-start; }
 .map-page-sidebar { position:fixed; z-index:20; top:0; right:0; bottom:0; display:flex; width:min(86vw,340px); flex-direction:column; overflow-x:hidden; overflow-y:auto; padding:calc(env(safe-area-inset-top) + 18px) 15px calc(env(safe-area-inset-bottom) + 18px); border-left:1px solid #3b4a3e; color:#e6eee8; background:#141b16f5; box-shadow:0 0 28px #0009; transform:translateX(102%); transition:transform .24s ease, visibility 0s linear .24s; visibility:hidden; pointer-events:none; }
