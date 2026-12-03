@@ -107,6 +107,18 @@
           <q-btn
             dense
             no-caps
+            :unelevated="reducedTilePalette"
+            icon="grid_on"
+            label="Reduced tile palette"
+            class="map-page-planning-toggle map-page-palette-toggle"
+            :class="{ 'palette-active': reducedTilePalette }"
+            :aria-pressed="reducedTilePalette"
+            title="Simplify map sprites into broad terrain and object groups"
+            @click="toggleReducedTilePalette"
+          />
+          <q-btn
+            dense
+            no-caps
             :unelevated="planningMode"
             :icon="planningMode ? 'draw' : 'edit'"
             :label="planningMode ? 'Exit planning mode' : 'Planning mode'"
@@ -320,6 +332,7 @@
               </p>
             </div>
             <div class="title-actions">
+              <q-btn outline no-caps icon="grid_on" label="Reduced tile palette" class="fit-button tile-palette-toggle" :class="{ 'palette-active': reducedTilePalette }" :aria-pressed="reducedTilePalette" title="Simplify map sprites into broad terrain and object groups" @click="toggleReducedTilePalette" />
               <q-btn outline no-caps icon="draw" :label="planningMode ? 'Exit planning' : 'Planning mode'" class="fit-button planning-toggle" :class="{ 'planning-active': planningMode }" :aria-pressed="planningMode" @click="planningMode = !planningMode" />
               <q-btn outline no-caps icon="map" label="Open map page" class="fit-button map-page-toggle" @click="openMapPage" />
               <q-btn outline no-caps icon="image" label="Export PNG" class="fit-button" @click="exportPng" />
@@ -665,10 +678,12 @@ const mapData = shallowRef(null);
 const placements = shallowRef(null);
 const terrain = shallowRef(null);
 const terrainCanvases = shallowRef([]);
+const reducedTerrainCanvases = shallowRef([]);
 const planningOverlayCanvases = shallowRef([]);
 const terrainLayerPresent = shallowRef([]);
 const atlasPages = shallowRef(new Map());
 const rasterLayers = shallowRef(null);
+const reducedRasterLayers = shallowRef(null);
 const matchingPlacements = shallowRef([]);
 // The UI and map metadata use game floor numbers (1–4); GMAP layer arrays are zero-based.
 const selectedLayer = ref(1);
@@ -685,6 +700,7 @@ const query = ref('');
 const appliedQuery = ref('');
 const queryKind = ref('');
 const planningMode = ref(false);
+const reducedTilePalette = ref(false);
 const planningOverlayStorageKey = 'gruntz-mapper-planning-overlays';
 const planningOverlayDefaults = { openSpaceBelow: false, wallOutlines: false };
 const wallOverlayColor = '#ff42c8';
@@ -1067,16 +1083,80 @@ function drawAtlasSprite(context, entry, x, y, sprite = entry.sprite) {
   return true;
 }
 
+function drawReducedSprite(context, entry, x, y, fallbackColor) {
+  const sprite = entry?.sprite;
+  const page = sprite && atlasPages.value.get(sprite.page);
+  if (!page) {
+    context.fillStyle = fallbackColor;
+    context.fillRect(x * tileRasterScale + 1, y * tileRasterScale + 1, tileRasterScale - 2, tileRasterScale - 2);
+    return;
+  }
+  const sourceScale = 2;
+  const sx = sprite.x / sourceScale, sy = sprite.y / sourceScale;
+  const sw = sprite.width / sourceScale, sh = sprite.height / sourceScale;
+  const inset = 0.35;
+  const size = tileRasterScale - inset * 2;
+  const scale = Math.min(size / sw, size / sh);
+  const dw = sw * scale, dh = sh * scale;
+  context.drawImage(page, sx, sy, sw, sh,
+    x * tileRasterScale + (tileRasterScale - dw) / 2,
+    y * tileRasterScale + (tileRasterScale - dh) / 2,
+    dw, dh);
+}
+
+function reducedTerrainKind(entry) {
+  const def = entry?.def || '';
+  if (/door|airlock/i.test(def)) return 'door';
+  if (/window|glass/i.test(def)) return 'window';
+  if (/^Turf\.Closed\.Wall\./i.test(def)) return 'wall';
+  if (entry?.digging === 'pickaxe') return 'pickaxe';
+  if (entry?.digging === 'trenchable') return 'trenchable';
+  return 'untrenchable';
+}
+
+function buildReducedTerrainCanvases(map, defs, cells) {
+  const representatives = {
+    wall: defs.find((entry) => /^Turf\.Closed\.Wall\./i.test(entry.def) && entry.sprite),
+    door: defs.find((entry) => /door|airlock/i.test(entry.def) && entry.sprite),
+    window: defs.find((entry) => /window|glass/i.test(entry.def) && entry.sprite),
+    trenchable: defs.find((entry) => entry.digging === 'trenchable' && entry.sprite),
+    pickaxe: defs.find((entry) => entry.digging === 'pickaxe' && entry.sprite),
+    untrenchable: defs.find((entry) => entry.digging === 'none' && entry.sprite),
+  };
+  const fallbackColors = { wall: '#a8e9b8', door: '#e6b75c', window: '#68c9e8', trenchable: '#8b6942', pickaxe: '#bd8d50', untrenchable: '#355544' };
+  const cellCount = map.width * map.height;
+  return Array.from({ length: map.layers }, (_, floor) => {
+    const layer = document.createElement('canvas');
+    layer.width = map.width * tileRasterScale;
+    layer.height = map.height * tileRasterScale;
+    const context = layer.getContext('2d');
+    context.fillStyle = '#071610';
+    context.fillRect(0, 0, layer.width, layer.height);
+    const floorOffset = floor * cellCount;
+    for (let i = 0; i < cellCount; i++) {
+      const index = cells[floorOffset + i];
+      if (index === 0xffff) continue;
+      const x = i % map.width, y = Math.floor(i / map.width);
+      const entry = defs[index];
+      const kind = reducedTerrainKind(entry);
+      drawReducedSprite(context, representatives[kind] || entry, x, y, fallbackColors[kind]);
+    }
+    return layer;
+  });
+}
+
 async function selectMap(map) {
   selectedMap.value = map;
   mapData.value = null;
   placements.value = null;
   terrain.value = null;
   terrainCanvases.value = [];
+  reducedTerrainCanvases.value = [];
   planningOverlayCanvases.value = [];
   terrainLayerPresent.value = [];
   atlasPages.value = new Map();
   rasterLayers.value = null;
+  reducedRasterLayers.value = null;
   matchingPlacements.value = [];
   selectedLayer.value = Math.min(defaultOpenLayer, map?.layers || defaultOpenLayer);
   query.value = '';
@@ -1120,6 +1200,11 @@ function toggleMapPageRightSidebar() {
   const open = !mapPageSidebarOpen.value;
   mapPageSidebarOpen.value = open;
   if (open && mapSidebarNeedsBackdrop.value) mapPageLeftSidebarOpen.value = false;
+}
+
+function toggleReducedTilePalette() {
+  reducedTilePalette.value = !reducedTilePalette.value;
+  drawMap();
 }
 
 function toggleMapPageLeftSidebar() {
@@ -1252,6 +1337,7 @@ function buildTerrainCanvas() {
     }
     return layer;
   });
+  reducedTerrainCanvases.value = buildReducedTerrainCanvases(map, defs, cells);
   const openSpaceScale = 2;
   planningOverlayCanvases.value = Array.from({ length: map.layers }, (_, floor) => {
     const overlaysForFloor = {};
@@ -1333,7 +1419,17 @@ function buildRasterLayers() {
     layer.width = map.width * tileRasterScale; layer.height = map.height * tileRasterScale;
     return [category, layer];
   })));
+  const reducedLayers = Array.from({ length: map.layers }, () => Object.fromEntries(categories.map((category) => {
+    const layer = document.createElement('canvas');
+    layer.width = map.width * tileRasterScale; layer.height = map.height * tileRasterScale;
+    return [category, layer];
+  })));
   const palette = data.palette;
+  const doorSprite = palette.find((entry) => /door|airlock/i.test(entry.def) && entry.sprite);
+  const windowSprite = palette.find((entry) => /window|glass/i.test(entry.def) && entry.sprite);
+  const objectSprite = palette.find((entry) => entry.category === 'structures' && entry.sprite && !/door|airlock|window|glass/i.test(entry.def))
+    || palette.find((entry) => entry.sprite && !/door|airlock|window|glass/i.test(entry.def));
+  const reducedFallbackColors = { doors: '#e6b75c', windows: '#68c9e8', objects: '#d0a45a' };
   for (let i = 0; i < values.length; i += 4) {
     const x = values[i], y = values[i + 1], layer = values[i + 2];
     const entry = palette[values[i + 3]];
@@ -1344,7 +1440,19 @@ function buildRasterLayers() {
     context.fillStyle = categoryColors[entry.category] || categoryColors.structures;
     context.fillRect(x * tileRasterScale, y * tileRasterScale, tileRasterScale, tileRasterScale);
   }
+  for (let i = 0; i < values.length; i += 4) {
+    const x = values[i], y = values[i + 1], layer = values[i + 2];
+    const entry = palette[values[i + 3]];
+    const categoryLayer = reducedLayers[layer]?.[entry?.category];
+    if (!categoryLayer) continue;
+    const isDoor = /door|airlock/i.test(entry.def);
+    const isWindow = /window|glass/i.test(entry.def);
+    const kind = isDoor ? 'doors' : isWindow ? 'windows' : 'objects';
+    const representative = isDoor ? doorSprite : isWindow ? windowSprite : objectSprite;
+    drawReducedSprite(categoryLayer.getContext('2d'), representative, x, y, reducedFallbackColors[kind]);
+  }
   rasterLayers.value = layers;
+  reducedRasterLayers.value = reducedLayers;
   updateMatches();
 }
 
@@ -1390,11 +1498,12 @@ function renderMap(targetCanvas, renderScale) {
   const floorIndex = selectedLayerIndex.value;
   ctx.fillStyle = '#19271d';
   ctx.fillRect(left, top, map.width * tile, map.height * tile);
-  if (overlays.terrain && terrainCanvases.value.length) {
+  const terrainLayers = reducedTilePalette.value ? reducedTerrainCanvases.value : terrainCanvases.value;
+  if (overlays.terrain && terrainLayers.length) {
     ctx.imageSmoothingEnabled = true;
     if (terrainLayerPresent.value[floorIndex]) {
       // Never substitute another floor's terrain when this floor has none.
-      ctx.drawImage(terrainCanvases.value[floorIndex], left, top, map.width * tile, map.height * tile);
+      ctx.drawImage(terrainLayers[floorIndex], left, top, map.width * tile, map.height * tile);
     }
   }
   drawPlanningOverlays(ctx, map, floorIndex, left, top, tile);
@@ -1406,7 +1515,8 @@ function renderMap(targetCanvas, renderScale) {
   ctx.imageSmoothingEnabled = true;
   const floors = [selectedLayerIndex.value];
   for (const floor of floors) for (const category of categoriesToShow) {
-    const layerCanvas = rasterLayers.value?.[floor]?.[category];
+    const sourceLayers = reducedTilePalette.value ? reducedRasterLayers.value : rasterLayers.value;
+    const layerCanvas = sourceLayers?.[floor]?.[category];
     if (layerCanvas) ctx.drawImage(layerCanvas, left, top, map.width * tile, map.height * tile);
   }
   if (queryKind.value) for (const item of matchingPlacements.value) {
@@ -3404,6 +3514,8 @@ onBeforeUnmount(() => {
 .map-page-left-sidebar-title { flex:0 0 auto; overflow:hidden; padding:3px 4px 14px; border-bottom:1px solid var(--color-border-section); color:#e4eee5; font-size:16px; font-weight:700; letter-spacing:-.2px; text-overflow:ellipsis; white-space:nowrap; }
 .map-page-planning-toggle { min-height:var(--height-control-action); flex:0 0 auto; justify-content:flex-start; margin:11px 0 3px; padding:0 var(--space-field); border:1px solid var(--color-border-control); border-radius:var(--radius-control); color:var(--color-text-secondary); background:var(--color-surface-control); font-size:11px; }
 .map-page-planning-toggle.planning-active { border-color:#89ce78; color:#c4f2b7; background:#263a29; }
+.map-page-palette-toggle { margin-top:0; }
+.map-page-palette-toggle.palette-active,.fit-button.palette-active { border-color:#89ce78; color:#c4f2b7; background:#263a29; }
 .map-page-planning-tools { flex-direction:column; align-items:stretch; gap:var(--space-control); margin:11px 0; }
 .map-page-planning-tools .planning-tool { width:100%; min-width:0; flex:0 0 auto; justify-content:flex-start; }
 .map-page-planning-tools .planning-tool :deep(.q-btn__content) { justify-content:flex-start; }
@@ -3700,7 +3812,7 @@ h1 { margin:6px 0 4px; color:#f0f5f0; font-size:22px; font-weight:650; letter-sp
   .plan-save-row { align-items:stretch; }
   .plan-save-row .plan-name-input,.plan-save-row > .q-btn { min-width:100%; flex:1 1 100%; }
   .fit-button { display:none; }
-  .fit-button.planning-toggle,.fit-button.map-page-toggle { display:flex; }
+  .fit-button.tile-palette-toggle,.fit-button.planning-toggle,.fit-button.map-page-toggle { display:flex; }
   .fit-button.map-page-toggle { order:1; width:100%; min-width:100%; min-height:var(--height-control-compact); flex:0 0 100%; justify-content:flex-start; padding:0 var(--space-field); }
   .fit-button.map-page-toggle :deep(.block) { display:block; }
   .statusbar { gap:var(--space-compact); font-size:7px; }

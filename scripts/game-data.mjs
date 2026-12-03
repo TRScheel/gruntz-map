@@ -12,6 +12,7 @@ const mapIds = ['BR135', 'LV376', 'LV759', 'LV976'];
 const mapCache = new Map();
 let atlasStatesPromise;
 let turfSmoothingPromise;
+let turfDiggingPromise;
 let turfDurabilityPromise;
 const atlasPngCache = new Map();
 const atlasScale = 2;
@@ -68,6 +69,46 @@ async function getTurfSmoothing() {
     });
   }
   return turfSmoothingPromise;
+}
+
+async function getTurfDigging() {
+  if (!turfDiggingPromise) {
+    turfDiggingPromise = (async () => {
+      const definitions = new Map();
+      for (const directory of [defsRoot, convertedDefsRoot]) {
+        for (const filename of (await readdir(directory)).filter((name) => name.endsWith('.xml'))) {
+          const xml = await readFile(path.join(directory, filename), 'utf8');
+          for (const [, tag, body] of xml.matchAll(/<Turf\b([^>]*)>([\s\S]*?)<\/Turf>/g)) {
+            const attributes = parseAttributes(tag);
+            if (!attributes.Id) continue;
+            const digTo = body.match(/<DigTo\b([^>]*)\/?\s*>/)?.[1];
+            definitions.set(attributes.Id, {
+              parent: attributes.Parent || '',
+              tool: digTo ? parseAttributes(digTo).Tool || '' : null,
+            });
+          }
+        }
+      }
+      const resolved = new Map();
+      const resolve = (id, seen = new Set()) => {
+        if (resolved.has(id)) return resolved.get(id);
+        const definition = definitions.get(id);
+        if (!definition || seen.has(id)) return 'none';
+        if (definition.tool !== null) {
+          const kind = definition.tool.toLowerCase() === 'picking' ? 'pickaxe' : 'trenchable';
+          resolved.set(id, kind);
+          return kind;
+        }
+        const nextSeen = new Set(seen).add(id);
+        const kind = definition.parent ? resolve(definition.parent, nextSeen) : 'none';
+        resolved.set(id, kind);
+        return kind;
+      };
+      for (const id of definitions.keys()) resolve(id);
+      return resolved;
+    })();
+  }
+  return turfDiggingPromise;
 }
 
 async function getTurfDurability() {
@@ -365,11 +406,12 @@ async function loadMap(id) {
   const promise = (async () => {
     const xml = await readFile(path.join(mapRoot, `${id}.xml`), 'utf8');
     const metadata = parseMapHeader(xml);
-    const turfSmoothing = await getTurfSmoothing();
+    const [turfSmoothing, turfDigging] = await Promise.all([getTurfSmoothing(), getTurfDigging()]);
     const turfDurability = await getTurfDurability();
     const terrainPalette = xmlElements(xml, 'TurfPalette', 'T').map((entry) => ({
       def: entry.Def || 'Unknown', icon: entry.Icon || '', state: entry.State || '', dir: Number(entry.Dir || 0),
       smoothing: turfSmoothing.get(entry.Def) || null,
+      digging: turfDigging.get(entry.Def) || 'none',
       durability: turfDurability.get(entry.Def) || null,
     }));
     const palette = xmlElements(xml, 'SpawnPalette', 'S').map((entry) => ({
