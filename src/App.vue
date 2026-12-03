@@ -3121,12 +3121,12 @@ onBeforeUnmount(() => {
 .map-page-planning-tools .planning-tool { width:100%; min-width:0; flex:0 0 auto; justify-content:flex-start; }
 .map-page-planning-tools .planning-tool :deep(.q-btn__content) { justify-content:flex-start; }
 .map-page-planning-tools .structure-picker,.map-page-planning-tools .explosive-picker { width:100%; min-width:100%; max-width:100%; }
-.map-page-planning-layer-row { flex-direction:column; flex-wrap:wrap; align-items:stretch; overflow:visible; padding:10px 8px; }
+.map-page-planning-layer-row { flex-direction:column; flex-wrap:wrap; align-items:stretch; overflow:visible; gap:10px; padding:16px 8px; }
 .map-page-planning-layer-row .plan-layer-list { flex-wrap:wrap; }
-.map-page-planning-layer-row .plan-layer-others { width:100%; }
-.map-page-planning-color-row { flex-direction:column; align-items:stretch; padding:10px 8px; border:1px solid #2b382d; border-radius:8px; background:#171e19; }
+.map-page-planning-layer-row .plan-layer-others,.map-page-planning-color-row .legend-toggle { width:100%; min-width:0; height:36px; min-height:36px; flex:0 0 36px; justify-content:flex-start; padding:0 10px; }
+.map-page-planning-layer-row .plan-layer-others :deep(.q-btn__content),.map-page-planning-color-row .legend-toggle :deep(.q-btn__content) { width:100%; justify-content:flex-start; }
+.map-page-planning-color-row { flex-direction:column; align-items:stretch; gap:10px; padding:16px 8px; border:1px solid #2b382d; border-radius:8px; background:#171e19; }
 .map-page-planning-color-row .planning-colors { width:100%; flex:0 0 auto; flex-wrap:wrap; }
-.map-page-planning-color-row .legend-toggle { width:100%; justify-content:flex-start; }
 .map-page-sidebar { position:fixed; z-index:20; top:0; right:0; bottom:0; display:flex; width:min(86vw,340px); flex-direction:column; overflow-x:hidden; overflow-y:auto; padding:calc(env(safe-area-inset-top) + 18px) 15px calc(env(safe-area-inset-bottom) + 18px); border-left:1px solid #3b4a3e; color:#e6eee8; background:#141b16f5; box-shadow:0 0 28px #0009; transform:translateX(102%); transition:transform .24s ease, visibility 0s linear .24s; visibility:hidden; pointer-events:none; }
 .map-page-sidebar.open { transform:translateX(0); transition:transform .24s ease; visibility:visible; pointer-events:auto; overscroll-behavior:contain; touch-action:pan-y; -webkit-overflow-scrolling:touch; }
 .map-page-sidebar-title { flex:0 0 auto; padding:3px 4px 14px; border-bottom:1px solid #303d33; color:#a7b5a9; font-size:10px; font-weight:800; letter-spacing:1px; }
