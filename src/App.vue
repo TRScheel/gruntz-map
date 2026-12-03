@@ -122,7 +122,7 @@
                 <q-list dense>
                   <q-item v-for="item in explosiveTypes" :key="item.id" v-close-popup clickable :active="selectedExplosive.id === item.id" @click="selectExplosive(item)">
                     <q-item-section avatar><span class="explosive-symbol" :style="{ '--explosive-color': drawingColor }">{{ item.symbol }}</span></q-item-section>
-                    <q-item-section>{{ item.label }}</q-item-section>
+                    <q-item-section><q-item-label>{{ item.label }}</q-item-label><q-item-label caption>{{ item.safetyRange }}-tile safety radius</q-item-label></q-item-section>
                   </q-item>
                   <q-separator dark />
                   <q-item clickable :active="showExplosiveBlastRadius" @click="showExplosiveBlastRadius = !showExplosiveBlastRadius">
@@ -336,7 +336,7 @@
               <q-list dense>
                 <q-item v-for="item in explosiveTypes" :key="item.id" v-close-popup clickable :active="selectedExplosive.id === item.id" @click="selectExplosive(item)">
                   <q-item-section avatar><span class="explosive-symbol" :style="{ '--explosive-color': drawingColor }">{{ item.symbol }}</span></q-item-section>
-                  <q-item-section>{{ item.label }}</q-item-section>
+                  <q-item-section><q-item-label>{{ item.label }}</q-item-label><q-item-label caption>{{ item.safetyRange }}-tile safety radius</q-item-label></q-item-section>
                 </q-item>
                 <q-separator dark />
                 <q-item clickable :active="showExplosiveBlastRadius" @click="showExplosiveBlastRadius = !showExplosiveBlastRadius">
@@ -792,9 +792,12 @@ const cursorTile = ref(null);
 const planningUndoHistory = reactive({});
 const planningRedoHistory = reactive({});
 const explosiveTypes = [
-  { id: 'c4', label: 'C4', symbol: 'C4', color: '#ff6b45' },
-  { id: 'fuel-cell', label: 'Fuel cell', symbol: 'FC', color: '#56d4ed' },
-  { id: 'landmine', label: 'Landmine', symbol: 'M', color: '#c38aff' },
+  { id: 'c4', label: 'C4', symbol: 'C4', color: '#ff6b45', safetyRange: 9 },
+  { id: 'fuel-cell', label: 'Fuel cell', symbol: 'FC', color: '#56d4ed', safetyRange: 9 },
+  { id: 'landmine', label: 'Landmine', symbol: 'M', color: '#c38aff', safetyRange: 9 },
+  { id: 'pavn-grenade', label: 'PAVN grenade', symbol: 'T6', color: '#67d48d', safetyRange: 4 },
+  { id: 'uscm-grenade', label: 'USCM grenade', symbol: 'M40', color: '#76a8ff', safetyRange: 9 },
+  { id: 'generic', label: 'Generic explosive', symbol: '?', color: '#e2e6df', safetyRange: 9 },
 ];
 const selectedExplosive = ref(explosiveTypes[0]);
 const showExplosiveBlastRadius = ref(true);
@@ -1674,7 +1677,7 @@ function drawPlanningAnnotation(ctx, annotation, left, top, tile, map = selected
     const centerX = left + (annotation.x + 0.5) * tile;
     const centerY = top + (annotation.y + 0.5) * tile;
     const bounds = [
-      { size: 9, fill: '#f4c95d', stroke: '#f4c95d', alpha: 0.055, dash: [Math.max(3, tile * 0.28), Math.max(2, tile * 0.18)] },
+      { size: explosive.safetyRange * 2 + 1, fill: '#f4c95d', stroke: '#f4c95d', alpha: 0.055, dash: [Math.max(3, tile * 0.28), Math.max(2, tile * 0.18)] },
       { width: 5, height: 3, fill: '#ff9f43', stroke: '#ff9f43', alpha: 0.12, dash: [Math.max(3, tile * 0.2), Math.max(2, tile * 0.14)] },
       { width: 3, height: 5, fill: '#ff9f43', stroke: '#ff9f43', alpha: 0.12, dash: [Math.max(3, tile * 0.2), Math.max(2, tile * 0.14)] },
       { size: 3, fill: '#ff5c55', stroke: '#ff5c55', alpha: 0.18, dash: [] },
@@ -2801,7 +2804,7 @@ function eraseAt(point) {
       ? item.points.some((sample) => Math.hypot(sample.x - point.x, sample.y - point.y) <= 1.5)
       : type === 'flag' ? Math.hypot(item.x - point.x, item.y - point.y) <= 2
         : type === 'edge' ? item.x === point.x && item.y === point.y
-          : type === 'explosive' ? Math.abs(item.x - point.x) <= 4 && Math.abs(item.y - point.y) <= 4
+          : type === 'explosive' ? Math.abs(item.x - point.x) <= (explosiveTypes.find((explosive) => explosive.id === item.explosiveType)?.safetyRange || 4) && Math.abs(item.y - point.y) <= (explosiveTypes.find((explosive) => explosive.id === item.explosiveType)?.safetyRange || 4)
             : point.x >= item.x && point.x < item.x + (type === 'structure' ? structures.find((entry) => entry.id === item.structureId)?.width || 1 : item.width)
               && point.y >= item.y && point.y < item.y + (type === 'structure' ? structures.find((entry) => entry.id === item.structureId)?.height || 1 : item.height);
     if (isFillAnnotation(item)) {
