@@ -18,7 +18,21 @@
         <div ref="stage" class="map-stage map-only-stage" @pointerdown="startPan" @pointermove="movePointer" @pointerup="endPan" @pointercancel="endPan" @contextmenu="preventMiddleContextMenu" @wheel.prevent="wheelZoom" @pointerleave="leaveMap">
           <canvas ref="canvas" aria-label="Map canvas" />
         </div>
-        <aside id="map-right-sidebar" class="map-page-sidebar" :class="{ open: mapPageSidebarOpen }" :aria-hidden="!mapPageSidebarOpen" aria-label="Map selection and overlays">
+        <div
+          v-if="mapPageSidebarOpen && mapSidebarNeedsBackdrop"
+          class="map-page-sidebar-backdrop"
+          aria-hidden="true"
+          @pointerdown.stop.prevent
+          @pointermove.stop.prevent
+          @pointerup.stop.prevent
+          @pointercancel.stop.prevent
+          @wheel.stop.prevent
+          @touchstart.stop.prevent
+          @touchmove.stop.prevent
+          @touchend.stop.prevent
+          @click.stop="mapPageSidebarOpen = false"
+        />
+        <aside id="map-right-sidebar" class="map-page-sidebar" :class="{ open: mapPageSidebarOpen }" :aria-hidden="!mapPageSidebarOpen" aria-label="Map selection and overlays" @pointerdown.stop @pointermove.stop @pointerup.stop @pointercancel.stop @wheel.stop @touchstart.stop @touchmove.stop @touchend.stop>
           <div class="map-page-sidebar-title">MAP &amp; OVERLAYS</div>
           <section class="map-page-sidebar-section">
             <div class="map-page-sidebar-heading">SELECT MAP</div>
@@ -34,6 +48,24 @@
               <span class="map-page-choice-name">{{ map.name }}</span>
               <span class="map-page-choice-size">{{ map.width }} × {{ map.height }}</span>
             </button>
+          </section>
+          <section class="map-page-sidebar-section">
+            <div class="map-page-sidebar-heading">SEARCH MAP</div>
+            <q-input
+              v-model="query"
+              dense
+              dark
+              outlined
+              clearable
+              class="map-page-sidebar-search"
+              input-class="map-page-sidebar-search-input"
+              placeholder="Try “cash”, “fuel”, or “tool”"
+              aria-label="Search map objects"
+              @clear="clearSearch"
+              @keyup.enter="applyQuery"
+            >
+              <template #append><q-btn round dense flat icon="search" aria-label="Search map" @click="applyQuery" /></template>
+            </q-input>
           </section>
           <section class="map-page-sidebar-section">
             <div class="map-page-sidebar-heading">OVERLAYS</div>
@@ -458,6 +490,8 @@ const sourceFolder = ref('');
 const sourceLabel = ref('LOCAL INSTALL');
 const mapOnlyPage = ref(window.location.pathname.replace(/\/+$/, '') === '/map');
 const mapPageSidebarOpen = ref(false);
+const mapSidebarViewportWidth = ref(window.innerWidth);
+const mapSidebarNeedsBackdrop = computed(() => mapSidebarViewportWidth.value < Math.min(mapSidebarViewportWidth.value * 0.86, 340) * 5);
 const query = ref('');
 const appliedQuery = ref('');
 const queryKind = ref('');
@@ -2531,6 +2565,7 @@ async function syncMapPageFromLocation() {
 function preventMiddleContextMenu(event) {
   if (event.button === 1) event.preventDefault();
 }
+function updateMapSidebarViewportWidth() { mapSidebarViewportWidth.value = window.innerWidth; }
 function eraseAt(point) {
   const strokes = activeStrokes.value;
   let index = -1;
@@ -2808,6 +2843,7 @@ watch(overlays, (preferences) => {
 onMounted(() => {
   window.addEventListener('keydown', handlePlanningHistoryKeydown);
   window.addEventListener('popstate', syncMapPageFromLocation);
+  window.addEventListener('resize', updateMapSidebarViewportWidth);
   resizeObserver = new ResizeObserver(drawMap);
   if (stage.value) resizeObserver.observe(stage.value);
   loadData();
@@ -2816,6 +2852,7 @@ onBeforeUnmount(() => {
   resizeObserver?.disconnect();
   window.removeEventListener('keydown', handlePlanningHistoryKeydown);
   window.removeEventListener('popstate', syncMapPageFromLocation);
+  window.removeEventListener('resize', updateMapSidebarViewportWidth);
 });
 </script>
 
@@ -2825,11 +2862,17 @@ onBeforeUnmount(() => {
 .map-only-page { width:100vw; height:100dvh; min-height:100dvh; padding:0; overflow:hidden; background:#101811; }
 .map-only-stage { position:fixed; z-index:1; inset:0; width:100vw; height:100dvh; min-height:0; touch-action:none; background:#101811; }
 .map-only-stage canvas { touch-action:none; }
+.map-page-sidebar-backdrop { position:fixed; z-index:10; inset:0; background:#0508068c; backdrop-filter:blur(5px); -webkit-backdrop-filter:blur(5px); touch-action:none; }
 .map-page-sidebar { position:fixed; z-index:20; top:0; right:0; bottom:0; display:flex; width:min(86vw,340px); flex-direction:column; overflow-x:hidden; overflow-y:auto; padding:calc(env(safe-area-inset-top) + 18px) 15px calc(env(safe-area-inset-bottom) + 18px); border-left:1px solid #3b4a3e; color:#e6eee8; background:#141b16f5; box-shadow:0 0 28px #0009; transform:translateX(102%); transition:transform .24s ease, visibility 0s linear .24s; visibility:hidden; pointer-events:none; }
-.map-page-sidebar.open { transform:translateX(0); transition:transform .24s ease; visibility:visible; pointer-events:auto; }
+.map-page-sidebar.open { transform:translateX(0); transition:transform .24s ease; visibility:visible; pointer-events:auto; overscroll-behavior:contain; touch-action:pan-y; -webkit-overflow-scrolling:touch; }
 .map-page-sidebar-title { flex:0 0 auto; padding:3px 4px 14px; border-bottom:1px solid #303d33; color:#a7b5a9; font-size:10px; font-weight:800; letter-spacing:1px; }
 .map-page-sidebar-section { display:flex; flex:0 0 auto; flex-direction:column; padding:14px 2px; border-bottom:1px solid #303d33; }
 .map-page-sidebar-heading { margin:0 3px 9px; color:#89978d; font-size:9px; font-weight:800; letter-spacing:.8px; }
+.map-page-sidebar-search { color:#e6eee8; }
+.map-page-sidebar-search :deep(.q-field__control) { min-height:42px; border-radius:6px; background:#1a231d; }
+.map-page-sidebar-search :deep(.q-field__native),.map-page-sidebar-search :deep(.q-field__input) { color:#f3f7f3; }
+.map-page-sidebar-search :deep(.q-field__native::placeholder) { color:#849187; opacity:1; }
+.map-page-sidebar-search :deep(.q-field__append .q-btn) { color:#c4d2c6; }
 .map-page-choice { display:grid; grid-template-columns:1fr auto; gap:4px 8px; width:100%; margin:2px 0; padding:9px 9px; border:1px solid transparent; border-radius:6px; color:#c6d1c8; background:transparent; cursor:pointer; text-align:left; }
 .map-page-choice:hover { background:#1b251d; }
 .map-page-choice.active { border-color:#34503a; background:#1d2a20; }
@@ -2839,10 +2882,11 @@ onBeforeUnmount(() => {
 .map-page-sidebar .overlay-toggle { min-height:33px; color:#c5d0c7; font-size:11px; }
 .map-page-sidebar .overlay-toggle :deep(.q-toggle__label) { font-size:11px; }
 .map-page-sidebar .overlay-subset { margin-left:15px; }
-.map-page-sidebar-toggle { position:fixed; z-index:21; top:50%; right:10px; display:grid; width:48px; height:48px; place-items:center; padding:0; border:1px solid #8cc77f; border-radius:50%; color:#e8f5e7; background:#1c2a20ed; box-shadow:0 2px 14px #0009; transform:translateY(-50%); cursor:pointer; transition:right .24s ease, background .15s ease; }
+.map-page-sidebar-toggle { position:fixed; z-index:21; top:50%; right:-24px; display:grid; width:48px; height:48px; place-items:center; padding:0; border:1px solid #8cc77f; border-radius:50%; color:#e8f5e7; background:#1c2a20ed; box-shadow:0 2px 14px #0009; transform:translateY(-50%); cursor:pointer; transition:right .24s ease, background .15s ease; }
 .map-page-sidebar-toggle:hover { background:#2a3b2d; }
 .map-page-sidebar-toggle.open { right:calc(min(86vw,340px) - 24px); }
 .map-page-sidebar-toggle .q-icon { font-size:27px; }
+.map-page-sidebar-toggle:not(.open) .q-icon { transform:translateX(-9px); }
 .topbar { background: #151b17; border-bottom: 1px solid #28332b; }
 .toolbar-inner { height: 58px; padding: 0 22px; }
 .brand-mark { display:grid; place-items:center; width:29px; height:29px; border-radius:8px; background:#78c76f; color:#112015; font-weight:900; font-size:16px; }
