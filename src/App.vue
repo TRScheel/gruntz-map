@@ -3008,7 +3008,7 @@ onBeforeUnmount(() => {
 .map-page-planning-layer-row { flex-direction:column; flex-wrap:wrap; align-items:stretch; overflow:visible; }
 .map-page-planning-layer-row .plan-layer-list { flex-wrap:wrap; }
 .map-page-planning-layer-row .plan-layer-others { width:100%; }
-.map-page-planning-color-row { flex-direction:column; align-items:stretch; }
+.map-page-planning-color-row { flex-direction:column; align-items:stretch; padding:8px; border:1px solid #2b382d; border-radius:8px; background:#171e19; }
 .map-page-planning-color-row .planning-colors { width:100%; flex:0 0 auto; flex-wrap:wrap; }
 .map-page-planning-color-row .legend-toggle { width:100%; justify-content:flex-start; }
 .map-page-sidebar { position:fixed; z-index:20; top:0; right:0; bottom:0; display:flex; width:min(86vw,340px); flex-direction:column; overflow-x:hidden; overflow-y:auto; padding:calc(env(safe-area-inset-top) + 18px) 15px calc(env(safe-area-inset-bottom) + 18px); border-left:1px solid #3b4a3e; color:#e6eee8; background:#141b16f5; box-shadow:0 0 28px #0009; transform:translateX(102%); transition:transform .24s ease, visibility 0s linear .24s; visibility:hidden; pointer-events:none; }
