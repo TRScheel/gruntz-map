@@ -3079,6 +3079,7 @@ onBeforeUnmount(() => {
 .map-only-stage canvas { touch-action:none; }
 .map-page-top-stack { position:fixed; z-index:8; top:calc(env(safe-area-inset-top) + 12px); left:50%; display:flex; flex-direction:column; align-items:center; gap:8px; transform:translateX(-50%); pointer-events:none; }
 .map-page-top-stack.with-legend { width:calc(100vw - 16px); align-items:stretch; }
+.map-page-top-stack.with-legend .map-page-top-controls { width:100%; justify-content:center; }
 .map-page-color-legend,.map-page-wall-legend { min-width:0; overflow:auto; padding:8px; border:1px solid #3b4a3e; border-radius:9px; color:#d8e1d9; background:#111812ed; box-shadow:0 3px 16px #0009; backdrop-filter:blur(10px); pointer-events:auto; }
 .map-page-legend-mobile { max-height:min(27dvh,190px); }
 .map-page-color-legend.map-page-legend-mobile { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px 10px; }
