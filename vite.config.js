@@ -11,7 +11,7 @@ export default defineConfig({
     quasar({ sassVariables: quasarVariables }),
   ],
   server: {
-    host: '127.0.0.1',
+    host: process.env.VITE_HOST || '127.0.0.1',
     proxy: { '/api': 'http://127.0.0.1:4179' },
   },
 });

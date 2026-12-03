@@ -4,6 +4,7 @@ import { getAtlasPagePng, getHealth, getMapDetails, getMaps, getPlacements, getT
 
 const apiPort = 4179;
 const vitePort = Number(process.env.PORT || 5173);
+const viteHost = process.env.VITE_HOST || '127.0.0.1';
 const api = createServer(async (request, response) => {
   response.setHeader('Access-Control-Allow-Origin', 'http://127.0.0.1:5173');
   try {
@@ -59,7 +60,7 @@ const api = createServer(async (request, response) => {
 });
 
 api.listen(apiPort, '127.0.0.1');
-const vite = spawn(process.execPath, ['node_modules/vite/bin/vite.js', '--host', '127.0.0.1', '--port', String(vitePort)], { stdio: 'inherit' });
+const vite = spawn(process.execPath, ['node_modules/vite/bin/vite.js', '--host', viteHost, '--port', String(vitePort)], { stdio: 'inherit' });
 const stop = () => {
   api.close();
   vite.kill('SIGTERM');
