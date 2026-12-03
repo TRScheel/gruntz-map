@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Allow adding multiple custom planning colors, each with its own saved category and tool labels.
 - Add a temporary `/icons` reference page with numbered icon and letter combinations for every structure, emplacement, and explosive, including recommended choices and alternatives.
 - Add PAVN Type 6, USCM M40, and generic explosive planning markers; use a 9-tile outer safety radius except for the PAVN grenade, which keeps the existing 9×9 safety zone.
 - Add a little vertical separation between the title, map/floor, and tile reference in phone PNG exports.

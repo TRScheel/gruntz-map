@@ -180,9 +180,9 @@
             <div class="planning-color-row map-page-planning-color-row" aria-label="Drawing color">
               <span class="plan-layer-heading">COLORS</span>
               <span class="planning-colors">
-                <button v-for="profile in drawingColors" :key="profile.id" type="button" class="planning-color" :class="{ selected: drawingColor === profile.color }" :style="{ '--swatch': profile.color }" :aria-label="`${profile.category || profile.color} drawing color; click again to edit its legend labels`" :aria-pressed="drawingColor === profile.color" :title="profile.category || 'Unnamed color'" @click="selectOrEditDrawingColor(profile)">{{ profile.category }}</button>
-                <button type="button" class="planning-color" :class="[{ selected: drawingColor === customDrawingColor }, { 'custom-color': !customDrawingProfile.category }]" :style="{ '--swatch': customDrawingColor }" :aria-label="`${customDrawingProfile.category || 'Custom'} drawing color; click again to edit its legend labels`" :aria-pressed="drawingColor === customDrawingColor" :title="customDrawingProfile.category || 'Choose custom color'" @click="selectCustomDrawingColor">{{ customDrawingProfile.category }}</button>
-                <input ref="customColorPicker" class="color-picker-input" type="color" :value="customDrawingColor" aria-label="Custom drawing color" @input="setCustomDrawingColor" />
+                <button v-for="profile in drawingPalette" :key="profile.id" type="button" class="planning-color" :class="{ selected: drawingColor === profile.color }" :style="{ '--swatch': profile.color }" :aria-label="`${profile.category || profile.color} drawing color; click again to edit its legend labels`" :aria-pressed="drawingColor === profile.color" :title="profile.category || 'Unnamed color'" @click="selectOrEditDrawingColor(profile)">{{ profile.category }}</button>
+                <button type="button" class="planning-color add-color" aria-label="Add drawing color" title="Add drawing color" @click="openCustomColorPicker">+</button>
+                <input ref="customColorPicker" class="color-picker-input" type="color" value="#ffffff" aria-label="New drawing color" @change="setCustomDrawingColor" />
               </span>
               <q-btn dense no-caps class="planning-tool legend-toggle" :class="{ 'tool-selected': showPlanningLegend }" :unelevated="showPlanningLegend" :aria-pressed="showPlanningLegend" label="Show legend" :title="showPlanningLegend ? 'Hide the planning legend' : 'Show the planning legend in the map viewport'" @click="showPlanningLegend = !showPlanningLegend; drawMap()" />
             </div>
@@ -396,9 +396,9 @@
 
           <div v-if="planningMode" class="planning-color-row" aria-label="Drawing color">
             <span class="planning-colors">
-              <button v-for="profile in drawingColors" :key="profile.id" type="button" class="planning-color" :class="{ selected: drawingColor === profile.color }" :style="{ '--swatch': profile.color }" :aria-label="`${profile.category || profile.color} drawing color; click again to edit its legend labels`" :aria-pressed="drawingColor === profile.color" :title="profile.category || 'Unnamed color'" @click="selectOrEditDrawingColor(profile)">{{ profile.category }}</button>
-              <button type="button" class="planning-color" :class="[{ selected: drawingColor === customDrawingColor }, { 'custom-color': !customDrawingProfile.category }]" :style="{ '--swatch': customDrawingColor }" :aria-label="`${customDrawingProfile.category || 'Custom'} drawing color; click again to edit its legend labels`" :aria-pressed="drawingColor === customDrawingColor" :title="customDrawingProfile.category || 'Choose custom color'" @click="selectCustomDrawingColor">{{ customDrawingProfile.category }}</button>
-              <input ref="customColorPicker" class="color-picker-input" type="color" :value="customDrawingColor" aria-label="Custom drawing color" @input="setCustomDrawingColor" />
+              <button v-for="profile in drawingPalette" :key="profile.id" type="button" class="planning-color" :class="{ selected: drawingColor === profile.color }" :style="{ '--swatch': profile.color }" :aria-label="`${profile.category || profile.color} drawing color; click again to edit its legend labels`" :aria-pressed="drawingColor === profile.color" :title="profile.category || 'Unnamed color'" @click="selectOrEditDrawingColor(profile)">{{ profile.category }}</button>
+              <button type="button" class="planning-color add-color" aria-label="Add drawing color" title="Add drawing color" @click="openCustomColorPicker">+</button>
+              <input ref="customColorPicker" class="color-picker-input" type="color" value="#ffffff" aria-label="New drawing color" @change="setCustomDrawingColor" />
             </span>
             <q-btn dense no-caps class="planning-tool legend-toggle" :class="{ 'tool-selected': showPlanningLegend }" :unelevated="showPlanningLegend" :aria-pressed="showPlanningLegend" label="Show legend" :title="showPlanningLegend ? 'Hide the planning legend' : 'Show the planning legend in the map viewport'" @click="showPlanningLegend = !showPlanningLegend; drawMap()" />
           </div>
@@ -556,7 +556,7 @@
         <q-card-section class="q-pt-none color-label-fields">
           <div class="color-category-field">
             <q-input v-model="colorLabelDraft.category" dense dark outlined maxlength="60" color="positive" label-color="grey-4" label="Category" />
-            <label v-if="colorLabelDraft.id === 'custom'" class="custom-color-label">Color <input type="color" :value="colorLabelDraft.color" aria-label="Custom planning color" @input="colorLabelDraft.color = $event.target.value" /></label>
+            <label v-if="isCustomDrawingProfile(colorLabelDraft.id)" class="custom-color-label">Color <input type="color" :value="colorLabelDraft.color" aria-label="Custom planning color" @input="colorLabelDraft.color = $event.target.value" /></label>
           </div>
           <q-input v-model="colorLabelDraft.freehand" dense dark outlined maxlength="80" color="positive" label-color="grey-4" label="Freehand label" :disable="!colorLabelDraft.category.trim()" />
           <q-input v-model="colorLabelDraft.edge" dense dark outlined maxlength="80" color="positive" label-color="grey-4" label="Edge label" :disable="!colorLabelDraft.category.trim()" />
@@ -758,26 +758,33 @@ const drawingPaletteDefaults = [
   { id: 'yellow', color: '#ffd166', category: 'Defense', labels: { freehand: 'Tank Trap', edge: 'Wood Barrier', fill: 'Dirt Trench' } },
   { id: 'blue', color: '#48cae4', category: 'Reinforced', labels: { freehand: 'Razor Wire', edge: 'Metal Barrier', fill: 'Concrete Trench' } },
   { id: 'purple', color: '#c77dff', category: 'Other', labels: { freehand: 'Path', edge: 'Metal Gate', fill: 'Fence' } },
-  { id: 'custom', color: '#ffffff', category: '', labels: { freehand: '', edge: '', fill: '' } },
 ];
 function readDrawingPalette() {
   try {
     const saved = JSON.parse(window.localStorage.getItem(drawingPaletteStorageKey) || '{}');
-    return drawingPaletteDefaults.map((defaults) => {
+    const profiles = drawingPaletteDefaults.map((defaults) => {
       const stored = saved?.[defaults.id] || {};
       return {
         ...defaults,
-        color: defaults.id === 'custom' && /^#[\da-f]{6}$/i.test(stored.color || '') ? stored.color : defaults.color,
+        color: defaults.color,
         category: typeof stored.category === 'string' ? stored.category.slice(0, 60) : defaults.category,
         labels: Object.fromEntries(Object.entries(defaults.labels).map(([tool, fallback]) => [
           tool, typeof stored.labels?.[tool] === 'string' ? stored.labels[tool].slice(0, 80) : fallback,
         ])),
       };
     });
+    const customProfiles = Object.entries(saved || {})
+      .filter(([id, profile]) => (id.startsWith('custom-') || id === 'custom') && profile && typeof profile === 'object' && /^#[\da-f]{6}$/i.test(profile.color || ''))
+      .map(([id, profile]) => ({
+        id: id === 'custom' ? 'custom-legacy' : id,
+        color: profile.color,
+        category: typeof profile.category === 'string' ? profile.category.slice(0, 60) : '',
+        labels: Object.fromEntries(['freehand', 'edge', 'fill'].map((tool) => [tool, typeof profile.labels?.[tool] === 'string' ? profile.labels[tool].slice(0, 80) : ''])),
+      }));
+    return [...profiles, ...customProfiles];
   } catch { return drawingPaletteDefaults.map((profile) => ({ ...profile, labels: { ...profile.labels } })); }
 }
 const drawingPalette = reactive(readDrawingPalette());
-const drawingColors = computed(() => drawingPalette.filter((profile) => profile.id !== 'custom'));
 const planningLegendEntries = computed(() => drawingPalette.filter((profile) => profile.category.trim()).map((profile) => ({
   ...profile,
   tools: ['freehand', 'edge', 'fill'].map((tool) => ({ tool, label: profile.labels[tool].trim() })).filter((item) => item.label),
@@ -788,8 +795,6 @@ const wallDurabilityLegendEntries = computed(() => (planningOverlayCanvases.valu
   label: level.kind === 'unbreakable' ? 'Unbreakable' : level.kind === 'unknown' ? 'HP unknown' : `${Math.round(level.healthCenti / 100).toLocaleString()} HP`,
 })));
 const mapPageWallLegendVisible = computed(() => planningMode.value && planningOverlays.wallOutlines && showPlanningLegend.value && wallDurabilityLegendEntries.value.length > 0);
-const customDrawingProfile = computed(() => drawingPalette.find((profile) => profile.id === 'custom'));
-const customDrawingColor = computed(() => customDrawingProfile.value.color);
 const customColorPicker = ref(null);
 const colorLabelsDialogOpen = ref(false);
 const colorLabelDraft = reactive({ id: '', color: '', category: '', freehand: '', edge: '', fill: '' });
@@ -1986,6 +1991,7 @@ function selectExplosive(explosive) {
   drawingTool.value = 'explosive';
   drawMap();
 }
+function isCustomDrawingProfile(id) { return typeof id === 'string' && id.startsWith('custom-'); }
 function openCustomColorPicker() { customColorPicker.value?.click(); }
 function persistDrawingPalette() {
   try {
@@ -2005,10 +2011,6 @@ function selectOrEditDrawingColor(profile) {
   if (drawingColor.value === profile.color) editDrawingColorLabels(profile);
   else drawingColor.value = profile.color;
 }
-function selectCustomDrawingColor() {
-  if (drawingColor.value === customDrawingColor.value) editDrawingColorLabels(customDrawingProfile.value);
-  else openCustomColorPicker();
-}
 function saveDrawingColorLabels() {
   const profile = drawingPalette.find((entry) => entry.id === colorLabelDraft.id);
   if (!profile) return;
@@ -2018,7 +2020,7 @@ function saveDrawingColorLabels() {
     edge: colorLabelDraft.edge.trim().slice(0, 80),
     fill: colorLabelDraft.fill.trim().slice(0, 80),
   } : { freehand: '', edge: '', fill: '' };
-  if (profile.id === 'custom' && /^#[\da-f]{6}$/i.test(colorLabelDraft.color)) {
+  if (isCustomDrawingProfile(profile.id) && /^#[\da-f]{6}$/i.test(colorLabelDraft.color)) {
     profile.color = colorLabelDraft.color;
     drawingColor.value = profile.color;
   }
@@ -2027,10 +2029,12 @@ function saveDrawingColorLabels() {
   drawMap();
 }
 function setCustomDrawingColor(event) {
-  customDrawingProfile.value.color = event.target.value;
-  drawingColor.value = event.target.value;
+  const id = `custom-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+  const profile = { id, color: event.target.value, category: '', labels: { freehand: '', edge: '', fill: '' } };
+  drawingPalette.push(profile);
+  drawingColor.value = profile.color;
   persistDrawingPalette();
-  if (!colorLabelsDialogOpen.value) editDrawingColorLabels(customDrawingProfile.value);
+  editDrawingColorLabels(profile);
 }
 function addEdgeAt(edge) {
   if (!edge) return;
@@ -3503,10 +3507,7 @@ h1 { margin:6px 0 4px; color:#f0f5f0; font-size:22px; font-weight:650; letter-sp
 .planning-colors { display:flex; min-width:0; flex:0 1 auto; flex-wrap:wrap; align-items:center; gap:var(--space-field); margin:0 var(--space-1); }
 .planning-color { display:grid; min-width:30px; height:30px; place-items:center; padding:0 var(--space-2); border:1px solid var(--swatch); border-radius:var(--radius-control); color:#000; background:var(--swatch); font-size:10px; font-weight:800; white-space:nowrap; cursor:pointer; }
 .planning-color.selected { outline:2px solid var(--color-white); outline-offset:2px; box-shadow:0 0 0 4px var(--color-positive-glow-soft); }
-.custom-color { position:relative; }
-.custom-color::before,.custom-color::after { position:absolute; top:50%; left:50%; border-radius:1px; background:#000; content:""; transform:translate(-50%,-50%); }
-.custom-color::before { width:9px; height:2px; }
-.custom-color::after { width:2px; height:9px; }
+.planning-color.add-color { min-width:30px; padding:0; border-color:var(--color-border-control); color:var(--color-white); background:var(--color-surface-control); font-size:18px; }
 .color-picker-input { position:absolute; width:1px; height:1px; overflow:hidden; opacity:0; pointer-events:none; }
 .structure-picker,.explosive-picker { padding-right:0; }
 .structure-picker { width:190px; min-width:190px; max-width:190px; }
