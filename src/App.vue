@@ -889,6 +889,8 @@ const categories = ['structures', 'vegetation', 'details', 'items', 'cash'];
 const categoryColors = { structures: '#799986', vegetation: '#164d30', details: '#687d70', items: '#cfb56c', cash: '#ffca66' };
 const tileRasterScale = 4;
 const maxZoom = 32;
+const mapPageMaxZoom = 48;
+function maxZoomForCurrentPage() { return mapOnlyPage.value ? mapPageMaxZoom : maxZoom; }
 const defaultOpenLayer = 2;
 
 const layerOptions = computed(() => Array.from({ length: selectedMap.value?.layers || 4 }, (_, index) => index + 1));
@@ -1856,7 +1858,7 @@ function restoreMapCameraAnchor(anchor) {
   if (!anchor || !box || !map || box.width < 10 || box.height < 10) return;
   const fitTile = mapFitTile(box, map);
   if (fitTile <= 0) return;
-  zoom.value = Math.max(mapOnlyPage.value ? 1 : 0.55, Math.min(maxZoom, anchor.tileSize / fitTile));
+  zoom.value = Math.max(mapOnlyPage.value ? 1 : 0.55, Math.min(maxZoomForCurrentPage(), anchor.tileSize / fitTile));
   const tile = fitTile * zoom.value;
   const baseLeft = (box.width - map.width * tile) / 2;
   const baseTop = (box.height - map.height * tile) / 2;
@@ -2724,7 +2726,7 @@ function updatePinchZoom() {
   const distance = Math.max(1, Math.hypot(second.x - first.x, second.y - first.y));
   const midpointX = (first.x + second.x) / 2 - box.left;
   const midpointY = (first.y + second.y) / 2 - box.top;
-  const nextZoom = Math.max(mapOnlyPage.value ? 1 : 0.55, Math.min(maxZoom, pinchGesture.zoom * distance / pinchGesture.distance));
+  const nextZoom = Math.max(mapOnlyPage.value ? 1 : 0.55, Math.min(maxZoomForCurrentPage(), pinchGesture.zoom * distance / pinchGesture.distance));
   const fitTile = mapFitTile(box, map);
   const nextTile = fitTile * nextZoom;
   zoom.value = nextZoom;
@@ -2856,7 +2858,7 @@ function saveFlag() {
 }
 function leaveMap() { cursorPosition.value = ''; hoverTile.value = null; cursorTile.value = null; edgePreview.value = null; if (planningMode.value && ['structure', 'edge', 'explosive'].includes(drawingTool.value)) drawMap(); }
 function zoomBy(factor) {
-  zoom.value = Math.max(mapOnlyPage.value ? 1 : 0.55, Math.min(maxZoom, zoom.value * factor));
+  zoom.value = Math.max(mapOnlyPage.value ? 1 : 0.55, Math.min(maxZoomForCurrentPage(), zoom.value * factor));
   if (mapOnlyPage.value && zoom.value === 1) { pan.x = 0; pan.y = 0; }
   drawMap();
 }
@@ -2865,7 +2867,7 @@ function wheelZoom(event) {
   const map = selectedMap.value;
   const layout = box && mapLayout(box);
   if (!box || !map || !layout || layout.tile <= 0) return;
-  const nextZoom = Math.max(mapOnlyPage.value ? 1 : 0.55, Math.min(maxZoom, zoom.value * (event.deltaY < 0 ? 1.12 : 0.9)));
+  const nextZoom = Math.max(mapOnlyPage.value ? 1 : 0.55, Math.min(maxZoomForCurrentPage(), zoom.value * (event.deltaY < 0 ? 1.12 : 0.9)));
   if (nextZoom === zoom.value) return;
 
   const cursorX = event.clientX - box.left;
