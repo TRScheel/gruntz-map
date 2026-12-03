@@ -32,7 +32,7 @@
           >{{ layer }}</button>
         </nav>
         <div
-          v-if="mapPageSidebarOpen && mapSidebarNeedsBackdrop"
+          v-if="(mapPageSidebarOpen || mapPageLeftSidebarOpen) && mapSidebarNeedsBackdrop"
           class="map-page-sidebar-backdrop"
           aria-hidden="true"
           @pointerdown.stop.prevent
@@ -43,8 +43,105 @@
           @touchstart.stop.prevent
           @touchmove.stop.prevent
           @touchend.stop.prevent
-          @click.stop="mapPageSidebarOpen = false"
+          @click.stop="mapPageSidebarOpen = false; mapPageLeftSidebarOpen = false"
         />
+        <aside id="map-left-sidebar" class="map-page-left-sidebar" :class="{ open: mapPageLeftSidebarOpen }" :aria-hidden="!mapPageLeftSidebarOpen" aria-label="Map and planning tools" @pointerdown.stop @pointermove.stop @pointerup.stop @pointercancel.stop @wheel.stop @touchstart.stop @touchmove.stop @touchend.stop>
+          <div class="map-page-left-sidebar-title">{{ hasCurrentMapPlan ? activePlanName : (selectedMap?.name || 'Loading map…') }}</div>
+          <q-btn
+            dense
+            no-caps
+            :unelevated="planningMode"
+            :icon="planningMode ? 'draw' : 'edit'"
+            :label="planningMode ? 'Exit planning mode' : 'Planning mode'"
+            class="map-page-planning-toggle"
+            :class="{ 'planning-active': planningMode }"
+            :aria-pressed="planningMode"
+            @click="planningMode = !planningMode"
+          />
+          <template v-if="planningMode">
+            <div class="planning-tools map-page-planning-tools" aria-label="Planning drawing tools">
+              <q-btn dense no-caps icon="folder_open" label="Plans" class="planning-tool" @click="openPlanLibrary" />
+              <q-btn-dropdown dense no-caps :unelevated="activePlanningOverlayCount > 0" :aria-pressed="activePlanningOverlayCount > 0" icon="layers" :label="`Overlays · ${activePlanningOverlayCount}`" content-class="planning-dropdown-menu" class="planning-tool overlay-picker" :class="{ 'tool-selected': activePlanningOverlayCount > 0 }">
+                <q-list dense>
+                  <q-item clickable :disable="selectedLayerIndex < 1 || !terrain" :active="planningOverlays.openSpaceBelow" @click="togglePlanningOverlay('openSpaceBelow')">
+                    <q-item-section avatar><q-icon :name="planningOverlays.openSpaceBelow ? 'check_box' : 'check_box_outline_blank'" /></q-item-section>
+                    <q-item-section><q-item-label>Open space below</q-item-label><q-item-label caption>Highlight open terrain on the floor below</q-item-label></q-item-section>
+                  </q-item>
+                  <q-item clickable :disable="!terrain" :active="planningOverlays.wallOutlines" @click="togglePlanningOverlay('wallOutlines')">
+                    <q-item-section avatar><q-icon :name="planningOverlays.wallOutlines ? 'check_box' : 'check_box_outline_blank'" /></q-item-section>
+                    <q-item-section><q-item-label>Wall strength</q-item-label><q-item-label caption>More black bands means weaker walls; solid magenta is strongest</q-item-label></q-item-section>
+                  </q-item>
+                </q-list>
+              </q-btn-dropdown>
+              <q-btn dense no-caps :unelevated="drawingTool === 'draw'" :aria-pressed="drawingTool === 'draw'" icon="edit" label="Freehand" class="planning-tool ink-tool" :class="{ 'tool-selected': drawingTool === 'draw' }" :style="{ '--drawing-color': drawingColor }" @click="drawingTool = 'draw'" />
+              <q-btn dense no-caps :unelevated="drawingTool === 'edge'" :aria-pressed="drawingTool === 'edge'" icon="border_outer" label="Edge" class="planning-tool ink-tool" :class="{ 'tool-selected': drawingTool === 'edge' }" :style="{ '--drawing-color': drawingColor }" @click="drawingTool = 'edge'" />
+              <q-btn dense no-caps :unelevated="drawingTool === 'fill'" :aria-pressed="drawingTool === 'fill'" icon="format_color_fill" label="Fill" class="planning-tool ink-tool" :class="{ 'tool-selected': drawingTool === 'fill' }" :style="{ '--drawing-color': drawingColor }" @click="drawingTool = 'fill'" />
+              <q-btn dense no-caps :unelevated="drawingTool === 'flag'" :aria-pressed="drawingTool === 'flag'" icon="flag" label="Flag" class="planning-tool flag-tool" :class="{ 'tool-selected': drawingTool === 'flag' }" :style="{ '--drawing-color': drawingColor }" @click="drawingTool = 'flag'" />
+              <q-btn-dropdown split dense no-caps :unelevated="drawingTool === 'structure'" :aria-pressed="drawingTool === 'structure'" icon="foundation" :label="selectedStructure.label" title="Place the selected structure; use the arrow to choose a structure" content-class="planning-dropdown-menu" class="planning-tool structure-picker ink-tool" :class="{ 'tool-selected': drawingTool === 'structure' }" :style="{ '--drawing-color': drawingColor }" @click="drawingTool = 'structure'">
+                <q-list dense>
+                  <q-item v-for="structure in structures" :key="structure.id" v-close-popup clickable :active="selectedStructure.id === structure.id" @click="selectStructure(structure)">
+                    <q-item-section avatar><span class="structure-symbol" :class="{ 'emplacement-symbol': structure.kind === 'emplacement' }" :style="{ '--structure-color': drawingColor }">{{ structure.symbol }}</span></q-item-section>
+                    <q-item-section><q-item-label>{{ structure.label }}</q-item-label><q-item-label caption>{{ structure.kind === 'emplacement' ? `${structure.range}-tile range · ${structure.arc}° arc` : `${structure.width} × ${structure.height} tiles` }}</q-item-label></q-item-section>
+                  </q-item>
+                </q-list>
+              </q-btn-dropdown>
+              <q-btn-dropdown v-if="selectedStructure.kind === 'emplacement'" dense no-caps :unelevated="drawingTool === 'structure'" icon="navigation" :label="`Facing · ${emplacementFacingLabel}`" content-class="planning-dropdown-menu" class="planning-tool facing-picker" :class="{ 'tool-selected': drawingTool === 'structure' }">
+                <q-list dense>
+                  <q-item v-for="direction in facingDirections" :key="direction.value" v-close-popup clickable :active="emplacementFacing === direction.value" @click="emplacementFacing = direction.value; drawMap()">
+                    <q-item-section avatar><q-icon :name="direction.icon" /></q-item-section>
+                    <q-item-section>{{ direction.label }}</q-item-section>
+                  </q-item>
+                </q-list>
+              </q-btn-dropdown>
+              <q-btn-dropdown split dense no-caps :unelevated="drawingTool === 'explosive'" :aria-pressed="drawingTool === 'explosive'" icon="crisis_alert" :label="`Explosive · ${selectedExplosive.label}`" title="Place the selected explosive with the planning zones" content-class="planning-dropdown-menu" class="planning-tool explosive-picker ink-tool" :class="{ 'tool-selected': drawingTool === 'explosive' }" :style="{ '--drawing-color': drawingColor }" @click="drawingTool = 'explosive'">
+                <q-list dense>
+                  <q-item v-for="item in explosiveTypes" :key="item.id" v-close-popup clickable :active="selectedExplosive.id === item.id" @click="selectExplosive(item)">
+                    <q-item-section avatar><span class="explosive-symbol" :style="{ '--explosive-color': drawingColor }">{{ item.symbol }}</span></q-item-section>
+                    <q-item-section>{{ item.label }}</q-item-section>
+                  </q-item>
+                  <q-separator dark />
+                  <q-item clickable :active="showExplosiveBlastRadius" @click="showExplosiveBlastRadius = !showExplosiveBlastRadius">
+                    <q-item-section avatar><q-icon :name="showExplosiveBlastRadius ? 'check_box' : 'check_box_outline_blank'" /></q-item-section>
+                    <q-item-section><q-item-label>Show blast radius</q-item-label><q-item-label caption>Include the planning zones around the marker</q-item-label></q-item-section>
+                  </q-item>
+                </q-list>
+              </q-btn-dropdown>
+              <q-btn dense no-caps text-color="white" :unelevated="drawingTool === 'erase'" :aria-pressed="drawingTool === 'erase'" icon="backspace" label="Erase" title="Erase a planning mark" class="planning-tool erase-tool" :class="{ 'tool-selected': drawingTool === 'erase' }" @click="drawingTool = 'erase'" />
+              <q-btn dense flat no-caps icon="undo" label="Undo" class="planning-tool" :disable="!canUndoPlanning" @click="undoStroke" />
+              <q-btn dense flat no-caps icon="redo" label="Redo" class="planning-tool" :disable="!canRedoPlanning" @click="redoStroke" />
+              <q-btn dense flat no-caps icon="delete_outline" label="Clear" title="Clear marks on this planning layer" class="planning-tool" :disable="!activeStrokes.length" @click="clearConfirmOpen = true" />
+            </div>
+
+            <div class="planning-layer-row map-page-planning-layer-row" aria-label="Plan drawing layers">
+              <span class="plan-layer-heading">PLAN LAYERS</span>
+              <div class="plan-layer-list" role="group" aria-label="Select a plan drawing layer">
+                <div v-for="planLayer in planDrawingLayers" :key="planLayer" class="plan-layer-control" :class="{ 'layer-hidden': !isPlanLayerVisible(planLayer) }">
+                  <button type="button" class="plan-layer-select" :class="{ selected: selectedPlanDrawingLayer === planLayer }" :aria-pressed="selectedPlanDrawingLayer === planLayer" :title="`Select and show only plan layer ${planLayer}`" @click="selectAndSoloPlanLayer(planLayer)">{{ planLayer }}</button>
+                  <button type="button" class="plan-layer-visibility" :class="{ 'layer-hidden': !isPlanLayerVisible(planLayer) }" :disabled="selectedPlanDrawingLayer === planLayer" :aria-label="selectedPlanDrawingLayer === planLayer ? `Plan layer ${planLayer} is always visible` : `${isPlanLayerVisible(planLayer) ? 'Hide' : 'Show'} plan layer ${planLayer}`" :aria-pressed="isPlanLayerVisible(planLayer)" :title="selectedPlanDrawingLayer === planLayer ? `Selected layer ${planLayer} is always visible` : `${isPlanLayerVisible(planLayer) ? 'Hide' : 'Show'} plan layer ${planLayer}`" @click="togglePlanLayerVisibility(planLayer)"><q-icon :name="isPlanLayerVisible(planLayer) ? 'visibility' : 'visibility_off'" /></button>
+                </div>
+              </div>
+              <q-btn dense no-caps class="planning-tool plan-layer-others" :unelevated="planLayerButtonSelected" :aria-pressed="planLayerButtonSelected" :class="{ 'tool-selected': planLayerButtonSelected }" :label="hideOtherLayersMode ? 'Hide other layers' : 'Show other layers'" :title="hideOtherLayersMode ? 'Show every plan layer' : 'Hide every plan layer except the selected layer'" @click="toggleOtherPlanLayers" />
+            </div>
+
+            <div class="planning-color-row map-page-planning-color-row" aria-label="Drawing color">
+              <span class="planning-colors">
+                <button v-for="profile in drawingColors" :key="profile.id" type="button" class="planning-color" :class="{ selected: drawingColor === profile.color }" :style="{ '--swatch': profile.color }" :aria-label="`${profile.category || profile.color} drawing color; click again to edit its legend labels`" :aria-pressed="drawingColor === profile.color" :title="profile.category || 'Unnamed color'" @click="selectOrEditDrawingColor(profile)">{{ profile.category }}</button>
+                <button type="button" class="planning-color" :class="[{ selected: drawingColor === customDrawingColor }, { 'custom-color': !customDrawingProfile.category }]" :style="{ '--swatch': customDrawingColor }" :aria-label="`${customDrawingProfile.category || 'Custom'} drawing color; click again to edit its legend labels`" :aria-pressed="drawingColor === customDrawingColor" :title="customDrawingProfile.category || 'Choose custom color'" @click="selectCustomDrawingColor">{{ customDrawingProfile.category }}</button>
+                <input ref="customColorPicker" class="color-picker-input" type="color" :value="customDrawingColor" aria-label="Custom drawing color" @input="setCustomDrawingColor" />
+              </span>
+              <q-btn dense no-caps class="planning-tool legend-toggle" :class="{ 'tool-selected': showPlanningLegend }" :unelevated="showPlanningLegend" :aria-pressed="showPlanningLegend" label="Show legend" :title="showPlanningLegend ? 'Hide the planning legend' : 'Show the planning legend in the map viewport'" @click="showPlanningLegend = !showPlanningLegend; drawMap()" />
+            </div>
+          </template>
+        </aside>
+        <button
+          type="button"
+          class="map-page-left-sidebar-toggle"
+          :class="{ open: mapPageLeftSidebarOpen }"
+          :aria-expanded="mapPageLeftSidebarOpen"
+          aria-controls="map-left-sidebar"
+          :aria-label="mapPageLeftSidebarOpen ? 'Close map and planning sidebar' : 'Open map and planning sidebar'"
+          @click.stop="toggleMapPageLeftSidebar"
+        ><q-icon :name="mapPageLeftSidebarOpen ? 'chevron_left' : 'chevron_right'" /></button>
         <aside id="map-right-sidebar" class="map-page-sidebar" :class="{ open: mapPageSidebarOpen }" :aria-hidden="!mapPageSidebarOpen" aria-label="Map selection and overlays" @pointerdown.stop @pointermove.stop @pointerup.stop @pointercancel.stop @wheel.stop @touchstart.stop @touchmove.stop @touchend.stop>
           <div class="map-page-sidebar-title">MAP &amp; OVERLAYS</div>
           <section class="map-page-sidebar-section">
@@ -101,7 +198,7 @@
           :aria-expanded="mapPageSidebarOpen"
           aria-controls="map-right-sidebar"
           :aria-label="mapPageSidebarOpen ? 'Close map and overlay sidebar' : 'Open map and overlay sidebar'"
-          @click.stop="mapPageSidebarOpen = !mapPageSidebarOpen"
+          @click.stop="toggleMapPageRightSidebar"
         ><q-icon :name="mapPageSidebarOpen ? 'chevron_right' : 'chevron_left'" /></button>
       </q-page>
       <q-page v-else class="workspace-page">
@@ -340,7 +437,6 @@
       </q-page>
     </q-page-container>
 
-    <template v-if="!mapOnlyPage">
     <q-dialog v-model="flagDialogOpen" persistent @hide="flagDraft = null">
       <q-card class="flag-dialog">
         <q-card-section>
@@ -476,8 +572,6 @@
     </q-dialog>
     <input ref="planFileInput" class="plan-file-input" type="file" accept="application/json,.json" @change="importPlanFile" />
     <input ref="folderFileInput" class="plan-file-input" type="file" accept="application/json,.json" @change="importFolderFile" />
-    </template>
-
   </q-layout>
 </template>
 
@@ -503,6 +597,7 @@ const sourceFolder = ref('');
 const sourceLabel = ref('LOCAL INSTALL');
 const mapOnlyPage = ref(window.location.pathname.replace(/\/+$/, '') === '/map');
 const mapPageSidebarOpen = ref(false);
+const mapPageLeftSidebarOpen = ref(false);
 const mapSidebarViewportWidth = ref(window.innerWidth);
 const mapSidebarNeedsBackdrop = computed(() => mapSidebarViewportWidth.value < Math.min(mapSidebarViewportWidth.value * 0.86, 340) * 5);
 const query = ref('');
@@ -859,6 +954,18 @@ function selectMapPageFloor(floor) {
   if (selectedMap.value) params.set('map', selectedMap.value.id);
   params.set('floor', String(floor));
   window.history.replaceState(window.history.state, '', `/map?${params.toString()}`);
+}
+
+function toggleMapPageRightSidebar() {
+  const open = !mapPageSidebarOpen.value;
+  mapPageSidebarOpen.value = open;
+  if (open) mapPageLeftSidebarOpen.value = false;
+}
+
+function toggleMapPageLeftSidebar() {
+  const open = !mapPageLeftSidebarOpen.value;
+  mapPageLeftSidebarOpen.value = open;
+  if (open) mapPageSidebarOpen.value = false;
 }
 
 function terrainColor(def) {
@@ -2889,6 +2996,21 @@ onBeforeUnmount(() => {
 .map-page-floor-button:hover { color:#e3ece4; background:#202921; }
 .map-page-floor-button.selected { border-color:#4a6a4e; color:#c8f2bd; background:#2a3a2b; }
 .map-page-sidebar-backdrop { position:fixed; z-index:10; inset:0; background:#0508068c; backdrop-filter:blur(5px); -webkit-backdrop-filter:blur(5px); touch-action:none; }
+.map-page-left-sidebar { position:fixed; z-index:20; top:0; bottom:0; left:0; display:flex; width:min(86vw,340px); flex-direction:column; overflow-x:hidden; overflow-y:auto; padding:calc(env(safe-area-inset-top) + 18px) 15px calc(env(safe-area-inset-bottom) + 18px); border-right:1px solid #3b4a3e; color:#e6eee8; background:#141b16f5; box-shadow:0 0 28px #0009; transform:translateX(-102%); transition:transform .24s ease, visibility 0s linear .24s; visibility:hidden; pointer-events:none; }
+.map-page-left-sidebar.open { transform:translateX(0); transition:transform .24s ease; visibility:visible; pointer-events:auto; overscroll-behavior:contain; touch-action:pan-y; -webkit-overflow-scrolling:touch; }
+.map-page-left-sidebar-title { flex:0 0 auto; overflow:hidden; padding:3px 4px 14px; border-bottom:1px solid #303d33; color:#e4eee5; font-size:16px; font-weight:700; letter-spacing:-.2px; text-overflow:ellipsis; white-space:nowrap; }
+.map-page-planning-toggle { min-height:40px; flex:0 0 auto; justify-content:flex-start; margin:11px 0 3px; padding:0 10px; border:1px solid #3b4b3f; border-radius:6px; color:#d4ded6; background:#202a22; font-size:11px; }
+.map-page-planning-toggle.planning-active { border-color:#89ce78; color:#c4f2b7; background:#263a29; }
+.map-page-planning-tools { flex-direction:column; align-items:stretch; gap:6px; margin:11px 0; }
+.map-page-planning-tools .planning-tool { width:100%; min-width:0; flex:0 0 auto; justify-content:flex-start; }
+.map-page-planning-tools .planning-tool :deep(.q-btn__content) { justify-content:flex-start; }
+.map-page-planning-tools .structure-picker,.map-page-planning-tools .explosive-picker { width:100%; min-width:100%; max-width:100%; }
+.map-page-planning-layer-row { flex-direction:column; flex-wrap:wrap; align-items:stretch; overflow:visible; }
+.map-page-planning-layer-row .plan-layer-list { flex-wrap:wrap; }
+.map-page-planning-layer-row .plan-layer-others { width:100%; }
+.map-page-planning-color-row { flex-direction:column; align-items:stretch; }
+.map-page-planning-color-row .planning-colors { width:100%; flex:0 0 auto; flex-wrap:wrap; }
+.map-page-planning-color-row .legend-toggle { width:100%; justify-content:flex-start; }
 .map-page-sidebar { position:fixed; z-index:20; top:0; right:0; bottom:0; display:flex; width:min(86vw,340px); flex-direction:column; overflow-x:hidden; overflow-y:auto; padding:calc(env(safe-area-inset-top) + 18px) 15px calc(env(safe-area-inset-bottom) + 18px); border-left:1px solid #3b4a3e; color:#e6eee8; background:#141b16f5; box-shadow:0 0 28px #0009; transform:translateX(102%); transition:transform .24s ease, visibility 0s linear .24s; visibility:hidden; pointer-events:none; }
 .map-page-sidebar.open { transform:translateX(0); transition:transform .24s ease; visibility:visible; pointer-events:auto; overscroll-behavior:contain; touch-action:pan-y; -webkit-overflow-scrolling:touch; }
 .map-page-sidebar-title { flex:0 0 auto; padding:3px 4px 14px; border-bottom:1px solid #303d33; color:#a7b5a9; font-size:10px; font-weight:800; letter-spacing:1px; }
@@ -2913,6 +3035,11 @@ onBeforeUnmount(() => {
 .map-page-sidebar-toggle.open { right:calc(min(86vw,340px) - 24px); }
 .map-page-sidebar-toggle .q-icon { font-size:27px; }
 .map-page-sidebar-toggle:not(.open) .q-icon { transform:translateX(-9px); }
+.map-page-left-sidebar-toggle { position:fixed; z-index:21; top:50%; left:-24px; display:grid; width:48px; height:48px; place-items:center; padding:0; border:1px solid #8cc77f; border-radius:50%; color:#e8f5e7; background:#1c2a20ed; box-shadow:0 2px 14px #0009; transform:translateY(-50%); cursor:pointer; transition:left .24s ease, background .15s ease; }
+.map-page-left-sidebar-toggle:hover { background:#2a3b2d; }
+.map-page-left-sidebar-toggle.open { left:calc(min(86vw,340px) - 24px); }
+.map-page-left-sidebar-toggle .q-icon { font-size:27px; }
+.map-page-left-sidebar-toggle:not(.open) .q-icon { transform:translateX(9px); }
 .topbar { background: #151b17; border-bottom: 1px solid #28332b; }
 .toolbar-inner { height: 58px; padding: 0 22px; }
 .brand-mark { display:grid; place-items:center; width:29px; height:29px; border-radius:8px; background:#78c76f; color:#112015; font-weight:900; font-size:16px; }
