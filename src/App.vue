@@ -144,6 +144,42 @@
           :aria-label="mapPageLeftSidebarOpen ? 'Close map and planning sidebar' : 'Open map and planning sidebar'"
           @click.stop="toggleMapPageLeftSidebar"
         ><q-icon :name="mapPageLeftSidebarOpen ? 'chevron_left' : 'chevron_right'" /></button>
+        <q-btn
+          v-if="planningMode"
+          round
+          dense
+          :unelevated="drawingTool === 'pan'"
+          :color="drawingTool === 'pan' ? 'positive' : 'dark'"
+          text-color="white"
+          icon="pan_tool"
+          class="map-page-thumb-tool map-page-thumb-pan"
+          :class="{ active: drawingTool === 'pan', shifted: !mapSidebarNeedsBackdrop && mapPageLeftSidebarOpen }"
+          aria-label="Toggle map panning"
+          title="Pan the map"
+          @click.stop="toggleMapPagePan"
+        />
+        <q-btn
+          v-if="planningMode"
+          round
+          dense
+          color="dark"
+          text-color="white"
+          :icon="selectedMapPageDrawingTool.icon"
+          class="map-page-thumb-tool map-page-thumb-current-tool"
+          :class="{ shifted: !mapSidebarNeedsBackdrop && mapPageSidebarOpen }"
+          :style="{ '--drawing-color': drawingColor }"
+          aria-label="Choose planning drawing tool"
+          title="Choose planning drawing tool"
+        >
+          <q-menu anchor="top right" self="bottom right" class="planning-dropdown-menu">
+            <q-list dense>
+              <q-item v-for="tool in mapPageDrawingTools" :key="tool.id" v-close-popup clickable :active="selectedMapPageDrawingTool.id === tool.id" @click="drawingTool = tool.id">
+                <q-item-section avatar><q-icon :name="tool.icon" /></q-item-section>
+                <q-item-section>{{ tool.label }}</q-item-section>
+              </q-item>
+            </q-list>
+          </q-menu>
+        </q-btn>
         <aside id="map-right-sidebar" class="map-page-sidebar" :class="{ open: mapPageSidebarOpen }" :aria-hidden="!mapPageSidebarOpen" aria-label="Map selection and overlays" @pointerdown.stop @pointermove.stop @pointerup.stop @pointercancel.stop @wheel.stop @touchstart.stop @touchmove.stop @touchend.stop>
           <div class="map-page-sidebar-title">MAP &amp; OVERLAYS</div>
           <section class="map-page-sidebar-section">
@@ -664,6 +700,17 @@ function readPlanningOverlayPreferences() {
 const planningOverlays = reactive(readPlanningOverlayPreferences());
 const activePlanningOverlayCount = computed(() => Object.values(planningOverlays).filter(Boolean).length);
 const drawingTool = ref('draw');
+const rememberedPlanningTool = ref('draw');
+const mapPageDrawingTools = [
+  { id: 'draw', label: 'Freehand', icon: 'edit' },
+  { id: 'edge', label: 'Edge', icon: 'border_outer' },
+  { id: 'fill', label: 'Fill', icon: 'format_color_fill' },
+  { id: 'flag', label: 'Flag', icon: 'flag' },
+  { id: 'structure', label: 'Structure', icon: 'foundation' },
+  { id: 'explosive', label: 'Explosive', icon: 'crisis_alert' },
+  { id: 'erase', label: 'Erase', icon: 'backspace' },
+];
+const selectedMapPageDrawingTool = computed(() => mapPageDrawingTools.find((tool) => tool.id === (drawingTool.value === 'pan' ? rememberedPlanningTool.value : drawingTool.value)) || mapPageDrawingTools[0]);
 const drawingColor = ref('#ff6b6b');
 const drawingPaletteStorageKey = 'gruntz-mapper-drawing-color-labels';
 const drawingPaletteDefaults = [
@@ -968,6 +1015,14 @@ function toggleMapPageLeftSidebar() {
   const open = !mapPageLeftSidebarOpen.value;
   mapPageLeftSidebarOpen.value = open;
   if (open) mapPageSidebarOpen.value = false;
+}
+
+function toggleMapPagePan() {
+  if (drawingTool.value === 'pan') drawingTool.value = rememberedPlanningTool.value;
+  else {
+    rememberedPlanningTool.value = drawingTool.value;
+    drawingTool.value = 'pan';
+  }
 }
 
 function terrainColor(def) {
@@ -2943,6 +2998,9 @@ async function loadData() {
 }
 
 watch([selectedLayer, visibleLandmarks, zoom, queryKind, rasterLayers, matchingPlacements], drawMap);
+watch(drawingTool, (tool) => {
+  if (tool !== 'pan') rememberedPlanningTool.value = tool;
+});
 watch(mapOnlyPage, async () => {
   await nextTick();
   resizeObserver?.disconnect();
@@ -3040,6 +3098,14 @@ onBeforeUnmount(() => {
 .map-page-sidebar-toggle.open { right:calc(min(86vw,340px) - 24px); }
 .map-page-sidebar-toggle .q-icon { font-size:27px; }
 .map-page-sidebar-toggle:not(.open) .q-icon { transform:translateX(-9px); }
+.map-page-thumb-tool { position:fixed; z-index:8; bottom:calc(env(safe-area-inset-bottom) + 18px); display:grid; width:54px; height:54px; border:1px solid #789477; border-radius:50%; background:#1b281fef; box-shadow:0 3px 15px #000a; transition:left .22s ease, right .22s ease, background .15s ease; }
+.map-page-thumb-pan { left:16px; }
+.map-page-thumb-pan.shifted { left:calc(min(86vw,340px) + 16px); }
+.map-page-thumb-current-tool { right:16px; }
+.map-page-thumb-current-tool.shifted { right:calc(min(86vw,340px) + 16px); }
+.map-page-thumb-tool :deep(.q-icon) { font-size:24px; }
+.map-page-thumb-pan.active { border-color:#c2f3b7; color:#fff; background:#397c43; box-shadow:0 0 0 2px #a4e79255; }
+.map-page-thumb-current-tool :deep(.q-icon) { color:var(--drawing-color, #e6eee8); }
 .map-page-left-sidebar-toggle { position:fixed; z-index:21; top:50%; left:-24px; display:grid; width:48px; height:48px; place-items:center; padding:0; border:1px solid #8cc77f; border-radius:50%; color:#e8f5e7; background:#1c2a20ed; box-shadow:0 2px 14px #0009; transform:translateY(-50%); cursor:pointer; transition:left .24s ease, background .15s ease; }
 .map-page-left-sidebar-toggle:hover { background:#2a3b2d; }
 .map-page-left-sidebar-toggle.open { left:calc(min(86vw,340px) - 24px); }
