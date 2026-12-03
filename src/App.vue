@@ -440,14 +440,19 @@ function drawWallDurabilityCell(ctx, x, y, size, durability) {
   ctx.beginPath(); ctx.rect(x, y, size, size); ctx.clip();
   ctx.fillStyle = wallOverlayColor;
   ctx.fillRect(x, y, size, size);
-  const bands = durability.bands || 0;
-  if (bands) {
-    ctx.fillStyle = '#080b09';
-    const gap = size / bands;
-    const bandWidth = Math.min(gap * 0.78, size * (0.2 + 0.12 * (bands - 1)));
-    for (let band = 0; band < bands; band++) {
-      const bandX = x + gap * (band + 0.5) - bandWidth / 2;
-      ctx.fillRect(bandX, y, bandWidth, size);
+  const rank = durability.rank || 0;
+  const dashes = rank ? rank + 1 : 0;
+  if (dashes) {
+    ctx.strokeStyle = '#080b09';
+    ctx.lineCap = 'butt';
+    const spacing = size * 2 / dashes;
+    ctx.lineWidth = Math.min(spacing * 0.42, Math.max(1, size * (0.08 + rank * 0.025)));
+    const firstStripe = (Math.floor((x + y) / spacing) + 0.5) * spacing;
+    for (let stripe = firstStripe; stripe < x + y + size * 2; stripe += spacing) {
+      ctx.beginPath();
+      ctx.moveTo(x, stripe - x);
+      ctx.lineTo(x + size, stripe - x - size);
+      ctx.stroke();
     }
   }
   ctx.restore();
@@ -874,7 +879,7 @@ function buildTerrainCanvas() {
       mapWallTypes.set(wallDurabilityKey(durability), durability);
     }
     const rankedWallTypes = [...mapWallTypes.values()].sort(compareWallStrength);
-    const bandsByType = new Map(rankedWallTypes.map((durability, index) => [wallDurabilityKey(durability), index]));
+    const rankByType = new Map(rankedWallTypes.map((durability, index) => [wallDurabilityKey(durability), index]));
     const wallDurabilityLevels = new Map();
     for (let i = 0; i < cellCount; i++) {
       const terrainIndex = cells[floor * cellCount + i];
@@ -884,7 +889,7 @@ function buildTerrainCanvas() {
       const y = Math.floor(i / map.width) * wallOverlayScale;
       const baseDurability = getWallDurabilityInfo(terrainDef.durability);
       const key = wallDurabilityKey(baseDurability);
-      const durability = { ...baseDurability, bands: bandsByType.get(key) || 0 };
+      const durability = { ...baseDurability, rank: rankByType.get(key) || 0 };
       if (!wallDurabilityLevels.has(key)) wallDurabilityLevels.set(key, durability);
       drawWallDurabilityCell(wallContext, x, y, wallOverlayScale, durability);
     }
@@ -1046,6 +1051,8 @@ function renderMap(targetCanvas, renderScale) {
     }
   }
 
+  drawWallStrengthOverlay(ctx, map, floorIndex, left, top, tile);
+
   for (const planLayer of planDrawingLayers) {
     if (!isPlanLayerVisible(planLayer)) continue;
     const annotations = annotationsForPlanLayer(planLayer);
@@ -1169,7 +1176,16 @@ function drawPlanningOverlays(ctx, map, floorIndex, left, top, tile) {
   ctx.save();
   ctx.imageSmoothingEnabled = false;
   if (planningOverlays.openSpaceBelow) ctx.drawImage(overlaysForFloor.openSpaceBelow, left, top, width, height);
-  if (planningOverlays.wallOutlines) ctx.drawImage(overlaysForFloor.wallOutlines, left, top, width, height);
+  ctx.restore();
+}
+
+function drawWallStrengthOverlay(ctx, map, floorIndex, left, top, tile) {
+  if (!planningMode.value || !planningOverlays.wallOutlines) return;
+  const layer = planningOverlayCanvases.value[floorIndex]?.wallOutlines;
+  if (!layer) return;
+  ctx.save();
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(layer, left, top, map.width * tile, map.height * tile);
   ctx.restore();
 }
 
