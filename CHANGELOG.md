@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Add a Reduced tile palette mode to the home and full-map views, using consistent representative sprites for walls, doors, windows, trenching classes, and placed objects.
+- Use the simplified tile palette by default in the home and full-map views, with shared representative sprites for walls, doors, windows, trenching classes, and placed objects.
 - Add a red Delete color action to custom color dialogs; deleting the active custom color falls back to the first standard color.
 - Set the default blue edge label to Concrete Palisade and the purple edge label to Metal Barrier, including a one-time update for saved default labels.
 - Include the enabled planning color legend and wall strength legend in desktop full-map PNG exports, positioned in the lower-right and lower-left corners respectively.
