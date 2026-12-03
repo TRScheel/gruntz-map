@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Set the default blue edge label to Concrete Palisade and the purple edge label to Metal Barrier, including a one-time update for saved default labels.
 - Include the enabled planning color legend and wall strength legend in desktop full-map PNG exports, positioned in the lower-right and lower-left corners respectively.
 - Allow adding multiple custom planning colors, each with its own saved category and tool labels.
 - Add a temporary `/icons` reference page with numbered icon and letter combinations for every structure, emplacement, and explosive, including recommended choices and alternatives.

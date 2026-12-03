@@ -753,11 +753,12 @@ const mapPageDrawingTools = [
 const selectedMapPageDrawingTool = computed(() => mapPageDrawingTools.find((tool) => tool.id === (drawingTool.value === 'pan' || drawingTool.value === 'erase' ? rememberedPlanningTool.value : drawingTool.value)) || mapPageDrawingTools[0]);
 const drawingColor = ref('#ff6b6b');
 const drawingPaletteStorageKey = 'gruntz-mapper-drawing-color-labels';
+const drawingPaletteVersionStorageKey = 'gruntz-mapper-drawing-color-labels-version';
 const drawingPaletteDefaults = [
   { id: 'red', color: '#ff6b6b', category: 'Structure', labels: { freehand: 'Barbed Wire', edge: 'Sandbags', fill: 'Built Wall' } },
   { id: 'yellow', color: '#ffd166', category: 'Defense', labels: { freehand: 'Tank Trap', edge: 'Wood Barrier', fill: 'Dirt Trench' } },
-  { id: 'blue', color: '#48cae4', category: 'Reinforced', labels: { freehand: 'Razor Wire', edge: 'Metal Barrier', fill: 'Concrete Trench' } },
-  { id: 'purple', color: '#c77dff', category: 'Other', labels: { freehand: 'Path', edge: 'Metal Gate', fill: 'Fence' } },
+  { id: 'blue', color: '#48cae4', category: 'Reinforced', labels: { freehand: 'Razor Wire', edge: 'Concrete Palisade', fill: 'Concrete Trench' } },
+  { id: 'purple', color: '#c77dff', category: 'Other', labels: { freehand: 'Path', edge: 'Metal Barrier', fill: 'Fence' } },
 ];
 function readDrawingPalette() {
   try {
@@ -781,6 +782,13 @@ function readDrawingPalette() {
         category: typeof profile.category === 'string' ? profile.category.slice(0, 60) : '',
         labels: Object.fromEntries(['freehand', 'edge', 'fill'].map((tool) => [tool, typeof profile.labels?.[tool] === 'string' ? profile.labels[tool].slice(0, 80) : ''])),
       }));
+    if (window.localStorage.getItem(drawingPaletteVersionStorageKey) !== '2') {
+      const blueProfile = profiles.find((profile) => profile.id === 'blue');
+      const purpleProfile = profiles.find((profile) => profile.id === 'purple');
+      if (blueProfile.labels.edge === 'Metal Barrier') blueProfile.labels.edge = 'Concrete Palisade';
+      if (purpleProfile.labels.edge === 'Metal Gate') purpleProfile.labels.edge = 'Metal Barrier';
+      window.localStorage.setItem(drawingPaletteVersionStorageKey, '2');
+    }
     return [...profiles, ...customProfiles];
   } catch { return drawingPaletteDefaults.map((profile) => ({ ...profile, labels: { ...profile.labels } })); }
 }
