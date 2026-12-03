@@ -162,24 +162,17 @@
           v-if="planningMode"
           round
           dense
-          color="dark"
+          :unelevated="drawingTool !== 'pan'"
+          :color="drawingTool !== 'pan' ? 'positive' : 'dark'"
           text-color="white"
           :icon="selectedMapPageDrawingTool.icon"
           class="map-page-thumb-tool map-page-thumb-current-tool"
-          :class="{ shifted: !mapSidebarNeedsBackdrop && mapPageSidebarOpen }"
+          :class="{ active: drawingTool !== 'pan', shifted: !mapSidebarNeedsBackdrop && mapPageSidebarOpen }"
           :style="{ '--drawing-color': drawingColor }"
-          aria-label="Choose planning drawing tool"
-          title="Choose planning drawing tool"
-        >
-          <q-menu anchor="top right" self="bottom right" class="planning-dropdown-menu">
-            <q-list dense>
-              <q-item v-for="tool in mapPageDrawingTools" :key="tool.id" v-close-popup clickable :active="selectedMapPageDrawingTool.id === tool.id" @click="drawingTool = tool.id">
-                <q-item-section avatar><q-icon :name="tool.icon" /></q-item-section>
-                <q-item-section>{{ tool.label }}</q-item-section>
-              </q-item>
-            </q-list>
-          </q-menu>
-        </q-btn>
+          :aria-label="`Use ${selectedMapPageDrawingTool.label} tool`"
+          :title="`Use ${selectedMapPageDrawingTool.label} tool`"
+          @click.stop="activateMapPageDrawingTool"
+        />
         <aside id="map-right-sidebar" class="map-page-sidebar" :class="{ open: mapPageSidebarOpen }" :aria-hidden="!mapPageSidebarOpen" aria-label="Map selection and overlays" @pointerdown.stop @pointermove.stop @pointerup.stop @pointercancel.stop @wheel.stop @touchstart.stop @touchmove.stop @touchend.stop>
           <div class="map-page-sidebar-title">MAP &amp; OVERLAYS</div>
           <section class="map-page-sidebar-section">
@@ -1023,6 +1016,10 @@ function toggleMapPagePan() {
     rememberedPlanningTool.value = drawingTool.value;
     drawingTool.value = 'pan';
   }
+}
+
+function activateMapPageDrawingTool() {
+  drawingTool.value = rememberedPlanningTool.value;
 }
 
 function terrainColor(def) {
@@ -3105,6 +3102,7 @@ onBeforeUnmount(() => {
 .map-page-thumb-current-tool.shifted { right:calc(min(86vw,340px) + 16px); }
 .map-page-thumb-tool :deep(.q-icon) { font-size:24px; }
 .map-page-thumb-pan.active { border-color:#c2f3b7; color:#fff; background:#397c43; box-shadow:0 0 0 2px #a4e79255; }
+.map-page-thumb-current-tool.active { border-color:#c2f3b7; color:#fff; background:#397c43; box-shadow:0 0 0 2px #a4e79255; }
 .map-page-thumb-current-tool :deep(.q-icon) { color:var(--drawing-color, #e6eee8); }
 .map-page-left-sidebar-toggle { position:fixed; z-index:21; top:50%; left:-24px; display:grid; width:48px; height:48px; place-items:center; padding:0; border:1px solid #8cc77f; border-radius:50%; color:#e8f5e7; background:#1c2a20ed; box-shadow:0 2px 14px #0009; transform:translateY(-50%); cursor:pointer; transition:left .24s ease, background .15s ease; }
 .map-page-left-sidebar-toggle:hover { background:#2a3b2d; }
