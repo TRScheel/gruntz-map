@@ -18,22 +18,33 @@
         <div ref="stage" class="map-stage map-only-stage" @pointerdown="startPan" @pointermove="movePointer" @pointerup="endPan" @pointercancel="endPan" @contextmenu="preventMiddleContextMenu" @wheel.prevent="wheelZoom" @pointerleave="leaveMap">
           <canvas ref="canvas" aria-label="Map canvas" />
         </div>
-        <div class="map-page-top-controls">
-          <q-btn v-if="planningMode" round dense flat icon="undo" class="map-page-history-button" aria-label="Undo planning action" title="Undo" :disable="!canUndoPlanning" @click="undoStroke" />
-          <nav class="map-page-floor-selector" aria-label="Map floor">
-            <span class="map-page-floor-label">FLOOR</span>
-            <button
-              v-for="layer in layerOptions"
-              :key="layer"
-              type="button"
-              class="map-page-floor-button"
-              :class="{ selected: selectedLayer === layer }"
-              :aria-pressed="selectedLayer === layer"
-              :aria-label="`Show floor ${layer}`"
-              @click="selectMapPageFloor(layer)"
-            >{{ layer }}</button>
-          </nav>
-          <q-btn v-if="planningMode" round dense flat icon="redo" class="map-page-history-button" aria-label="Redo planning action" title="Redo" :disable="!canRedoPlanning" @click="redoStroke" />
+        <div class="map-page-top-stack" :class="{ 'with-legend': mapSidebarNeedsBackdrop && planningMode && showPlanningLegend && planningLegendEntries.length }">
+          <section v-if="mapSidebarNeedsBackdrop && planningMode && showPlanningLegend && planningLegendEntries.length" class="map-page-planning-legend" aria-label="Planning color legend">
+            <div v-for="entry in planningLegendEntries" :key="entry.id" class="map-page-legend-category">
+              <div class="map-page-legend-category-title" :title="titleCaseLegendName(entry.category)"><i :style="{ backgroundColor: entry.color }" /><span>{{ titleCaseLegendName(entry.category) }}</span></div>
+              <div v-for="item in entry.tools" :key="item.tool" class="map-page-legend-item" :title="titleCaseLegendName(item.label)">
+                <span class="map-page-legend-sample" :class="`sample-${item.tool}`" :style="{ '--legend-color': entry.color }"><i /></span>
+                <span>{{ titleCaseLegendName(item.label) }}</span>
+              </div>
+            </div>
+          </section>
+          <div class="map-page-top-controls">
+            <q-btn v-if="planningMode" round dense flat icon="undo" class="map-page-history-button" aria-label="Undo planning action" title="Undo" :disable="!canUndoPlanning" @click="undoStroke" />
+            <nav class="map-page-floor-selector" aria-label="Map floor">
+              <span class="map-page-floor-label">FLOOR</span>
+              <button
+                v-for="layer in layerOptions"
+                :key="layer"
+                type="button"
+                class="map-page-floor-button"
+                :class="{ selected: selectedLayer === layer }"
+                :aria-pressed="selectedLayer === layer"
+                :aria-label="`Show floor ${layer}`"
+                @click="selectMapPageFloor(layer)"
+              >{{ layer }}</button>
+            </nav>
+            <q-btn v-if="planningMode" round dense flat icon="redo" class="map-page-history-button" aria-label="Redo planning action" title="Redo" :disable="!canRedoPlanning" @click="redoStroke" />
+          </div>
         </div>
         <div
           v-if="(mapPageSidebarOpen || mapPageLeftSidebarOpen) && mapSidebarNeedsBackdrop"
@@ -747,6 +758,10 @@ function readDrawingPalette() {
 }
 const drawingPalette = reactive(readDrawingPalette());
 const drawingColors = computed(() => drawingPalette.filter((profile) => profile.id !== 'custom'));
+const planningLegendEntries = computed(() => drawingPalette.filter((profile) => profile.category.trim()).map((profile) => ({
+  ...profile,
+  tools: ['freehand', 'edge', 'fill'].map((tool) => ({ tool, label: profile.labels[tool].trim() })).filter((item) => item.label),
+})));
 const customDrawingProfile = computed(() => drawingPalette.find((profile) => profile.id === 'custom'));
 const customDrawingColor = computed(() => customDrawingProfile.value.color);
 const customColorPicker = ref(null);
@@ -1413,10 +1428,8 @@ function drawWallDurabilityLegend(ctx, viewportWidth, viewportHeight, floorIndex
 
 function drawPlanningLegend(ctx, viewportWidth, viewportHeight) {
   if (!planningMode.value || !showPlanningLegend.value) return;
-  const entries = drawingPalette.filter((profile) => profile.category.trim()).map((profile) => ({
-    ...profile,
-    tools: ['freehand', 'edge', 'fill'].map((tool) => ({ tool, label: profile.labels[tool].trim() })).filter((item) => item.label),
-  }));
+  if (mapOnlyPage.value && mapSidebarNeedsBackdrop.value) return;
+  const entries = planningLegendEntries.value;
   if (!entries.length) return;
   const padding = 9;
   const panelWidth = Math.min(270, viewportWidth - 20);
@@ -3073,7 +3086,22 @@ onBeforeUnmount(() => {
 .map-only-page { width:100vw; height:100dvh; min-height:100dvh; padding:0; overflow:hidden; background:#101811; }
 .map-only-stage { position:fixed; z-index:1; inset:0; width:100vw; height:100dvh; min-height:0; touch-action:none; background:#101811; }
 .map-only-stage canvas { touch-action:none; }
-.map-page-top-controls { position:fixed; z-index:8; top:calc(env(safe-area-inset-top) + 12px); left:50%; display:flex; align-items:center; gap:9px; transform:translateX(-50%); }
+.map-page-top-stack { position:fixed; z-index:8; top:calc(env(safe-area-inset-top) + 12px); left:50%; display:flex; flex-direction:column; align-items:center; gap:8px; transform:translateX(-50%); pointer-events:none; }
+.map-page-top-stack.with-legend { width:calc(100vw - 16px); align-items:stretch; }
+.map-page-planning-legend { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px 10px; max-height:min(32dvh,220px); overflow:auto; padding:8px; border:1px solid #3b4a3e; border-radius:9px; color:#d8e1d9; background:#111812ed; box-shadow:0 3px 16px #0009; backdrop-filter:blur(10px); pointer-events:auto; }
+.map-page-legend-category { min-width:0; overflow:hidden; }
+.map-page-legend-category-title,.map-page-legend-item { display:flex; min-width:0; align-items:center; gap:6px; overflow:hidden; white-space:nowrap; }
+.map-page-legend-category-title { margin-bottom:2px; color:#f0f4ef; font-size:10px; font-weight:800; }
+.map-page-legend-category-title i { width:8px; height:8px; flex:0 0 8px; border-radius:2px; }
+.map-page-legend-category-title span { min-width:0; overflow:hidden; text-overflow:ellipsis; }
+.map-page-legend-item { height:16px; color:#d8e1d9; font-size:9px; }
+.map-page-legend-item > span:last-child { min-width:0; overflow:hidden; text-overflow:ellipsis; }
+.map-page-legend-sample { position:relative; display:block; width:18px; height:10px; flex:0 0 18px; overflow:hidden; }
+.map-page-legend-sample.sample-freehand::before { position:absolute; inset:4px 0 auto; height:2px; border-radius:2px; background:var(--legend-color); content:''; transform:rotate(-12deg); }
+.map-page-legend-sample.sample-edge { border:1px solid #819086; border-radius:2px; }
+.map-page-legend-sample.sample-edge::before { position:absolute; right:0; bottom:0; left:0; height:2px; background:var(--legend-color); content:''; }
+.map-page-legend-sample.sample-fill { border:1px solid var(--legend-color); background:color-mix(in srgb, var(--legend-color) 55%, transparent); }
+.map-page-top-controls { display:flex; align-items:center; gap:9px; pointer-events:auto; }
 .map-page-floor-selector { display:flex; align-items:center; gap:4px; padding:5px 8px; border:1px solid #3b4a3e; border-radius:9px; background:#111812e8; box-shadow:0 3px 16px #0009; backdrop-filter:blur(10px); }
 .map-page-floor-label { padding:0 4px; color:#8e9d91; font-size:8px; font-weight:800; letter-spacing:.7px; }
 .map-page-history-button { width:36px; min-width:36px; height:36px; border:1px solid #3b4a3e; border-radius:50%; color:#bdcbbf; background:#111812e8; box-shadow:0 3px 12px #0008; }
