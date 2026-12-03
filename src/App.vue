@@ -110,7 +110,6 @@
                   </q-item>
                 </q-list>
               </q-btn-dropdown>
-              <q-btn dense no-caps text-color="white" :unelevated="drawingTool === 'erase'" :aria-pressed="drawingTool === 'erase'" icon="backspace" label="Erase" title="Erase a planning mark" class="planning-tool erase-tool" :class="{ 'tool-selected': drawingTool === 'erase' }" @click="drawingTool = 'erase'" />
               <q-btn dense flat no-caps icon="delete_outline" label="Clear" title="Clear marks on this planning layer" class="planning-tool" :disable="!activeStrokes.length" @click="clearConfirmOpen = true" />
             </div>
 
@@ -154,6 +153,7 @@
           icon="pan_tool"
           class="map-page-thumb-tool map-page-thumb-pan"
           :class="{ active: drawingTool === 'pan', shifted: !mapSidebarNeedsBackdrop && mapPageLeftSidebarOpen }"
+          :aria-pressed="drawingTool === 'pan'"
           aria-label="Toggle map panning"
           title="Pan the map"
           @click.stop="toggleMapPagePan"
@@ -162,13 +162,29 @@
           v-if="planningMode"
           round
           dense
-          :unelevated="drawingTool !== 'pan'"
-          :color="drawingTool !== 'pan' ? 'positive' : 'dark'"
+          :unelevated="drawingTool === 'erase'"
+          :color="drawingTool === 'erase' ? 'positive' : 'dark'"
+          text-color="white"
+          icon="backspace"
+          class="map-page-thumb-tool map-page-thumb-erase"
+          :class="{ active: drawingTool === 'erase', shifted: !mapSidebarNeedsBackdrop && mapPageSidebarOpen }"
+          :aria-pressed="drawingTool === 'erase'"
+          aria-label="Toggle erase tool"
+          title="Erase planning marks"
+          @click.stop="toggleMapPageErase"
+        />
+        <q-btn
+          v-if="planningMode"
+          round
+          dense
+          :unelevated="drawingTool !== 'pan' && drawingTool !== 'erase'"
+          :color="drawingTool !== 'pan' && drawingTool !== 'erase' ? 'positive' : 'dark'"
           text-color="white"
           :icon="selectedMapPageDrawingTool.icon"
           class="map-page-thumb-tool map-page-thumb-current-tool"
-          :class="{ active: drawingTool !== 'pan', shifted: !mapSidebarNeedsBackdrop && mapPageSidebarOpen }"
+          :class="{ active: drawingTool !== 'pan' && drawingTool !== 'erase', shifted: !mapSidebarNeedsBackdrop && mapPageSidebarOpen }"
           :style="{ '--drawing-color': drawingColor }"
+          :aria-pressed="drawingTool !== 'pan' && drawingTool !== 'erase'"
           :aria-label="`Use ${selectedMapPageDrawingTool.label} tool`"
           :title="`Use ${selectedMapPageDrawingTool.label} tool`"
           @click.stop="activateMapPageDrawingTool"
@@ -701,9 +717,8 @@ const mapPageDrawingTools = [
   { id: 'flag', label: 'Flag', icon: 'flag' },
   { id: 'structure', label: 'Structure', icon: 'foundation' },
   { id: 'explosive', label: 'Explosive', icon: 'crisis_alert' },
-  { id: 'erase', label: 'Erase', icon: 'backspace' },
 ];
-const selectedMapPageDrawingTool = computed(() => mapPageDrawingTools.find((tool) => tool.id === (drawingTool.value === 'pan' ? rememberedPlanningTool.value : drawingTool.value)) || mapPageDrawingTools[0]);
+const selectedMapPageDrawingTool = computed(() => mapPageDrawingTools.find((tool) => tool.id === (drawingTool.value === 'pan' || drawingTool.value === 'erase' ? rememberedPlanningTool.value : drawingTool.value)) || mapPageDrawingTools[0]);
 const drawingColor = ref('#ff6b6b');
 const drawingPaletteStorageKey = 'gruntz-mapper-drawing-color-labels';
 const drawingPaletteDefaults = [
@@ -1013,8 +1028,16 @@ function toggleMapPageLeftSidebar() {
 function toggleMapPagePan() {
   if (drawingTool.value === 'pan') drawingTool.value = rememberedPlanningTool.value;
   else {
-    rememberedPlanningTool.value = drawingTool.value;
+    if (drawingTool.value !== 'erase') rememberedPlanningTool.value = drawingTool.value;
     drawingTool.value = 'pan';
+  }
+}
+
+function toggleMapPageErase() {
+  if (drawingTool.value === 'erase') drawingTool.value = rememberedPlanningTool.value;
+  else {
+    if (drawingTool.value !== 'pan') rememberedPlanningTool.value = drawingTool.value;
+    drawingTool.value = 'erase';
   }
 }
 
@@ -2996,7 +3019,7 @@ async function loadData() {
 
 watch([selectedLayer, visibleLandmarks, zoom, queryKind, rasterLayers, matchingPlacements], drawMap);
 watch(drawingTool, (tool) => {
-  if (tool !== 'pan') rememberedPlanningTool.value = tool;
+  if (tool !== 'pan' && tool !== 'erase') rememberedPlanningTool.value = tool;
 });
 watch(mapOnlyPage, async () => {
   await nextTick();
@@ -3098,10 +3121,14 @@ onBeforeUnmount(() => {
 .map-page-thumb-tool { position:fixed; z-index:8; bottom:calc(env(safe-area-inset-bottom) + 18px); display:grid; width:54px; height:54px; border:1px solid #789477; border-radius:50%; background:#1b281fef; box-shadow:0 3px 15px #000a; transition:left .22s ease, right .22s ease, background .15s ease; }
 .map-page-thumb-pan { left:16px; }
 .map-page-thumb-pan.shifted { left:calc(min(86vw,340px) + 16px); }
+.map-page-thumb-erase { right:16px; bottom:calc(env(safe-area-inset-bottom) + 80px); }
+.map-page-thumb-erase.shifted { right:calc(min(86vw,340px) + 16px); }
+.map-page-thumb-erase :deep(.q-icon) { color:#fff; }
 .map-page-thumb-current-tool { right:16px; }
 .map-page-thumb-current-tool.shifted { right:calc(min(86vw,340px) + 16px); }
 .map-page-thumb-tool :deep(.q-icon) { font-size:24px; }
 .map-page-thumb-pan.active { border-color:#c2f3b7; color:#fff; background:#397c43; box-shadow:0 0 0 2px #a4e79255; }
+.map-page-thumb-erase.active { border-color:#c2f3b7; color:#fff; background:#397c43; box-shadow:0 0 0 2px #a4e79255; }
 .map-page-thumb-current-tool.active { border-color:#c2f3b7; color:#fff; background:#397c43; box-shadow:0 0 0 2px #a4e79255; }
 .map-page-thumb-current-tool :deep(.q-icon) { color:var(--drawing-color, #e6eee8); }
 .map-page-left-sidebar-toggle { position:fixed; z-index:21; top:50%; left:-24px; display:grid; width:48px; height:48px; place-items:center; padding:0; border:1px solid #8cc77f; border-radius:50%; color:#e8f5e7; background:#1c2a20ed; box-shadow:0 2px 14px #0009; transform:translateY(-50%); cursor:pointer; transition:left .24s ease, background .15s ease; }
