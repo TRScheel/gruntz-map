@@ -143,6 +143,7 @@
             </div>
 
             <div class="planning-color-row map-page-planning-color-row" aria-label="Drawing color">
+              <span class="plan-layer-heading">COLORS</span>
               <span class="planning-colors">
                 <button v-for="profile in drawingColors" :key="profile.id" type="button" class="planning-color" :class="{ selected: drawingColor === profile.color }" :style="{ '--swatch': profile.color }" :aria-label="`${profile.category || profile.color} drawing color; click again to edit its legend labels`" :aria-pressed="drawingColor === profile.color" :title="profile.category || 'Unnamed color'" @click="selectOrEditDrawingColor(profile)">{{ profile.category }}</button>
                 <button type="button" class="planning-color" :class="[{ selected: drawingColor === customDrawingColor }, { 'custom-color': !customDrawingProfile.category }]" :style="{ '--swatch': customDrawingColor }" :aria-label="`${customDrawingProfile.category || 'Custom'} drawing color; click again to edit its legend labels`" :aria-pressed="drawingColor === customDrawingColor" :title="customDrawingProfile.category || 'Choose custom color'" @click="selectCustomDrawingColor">{{ customDrawingProfile.category }}</button>
