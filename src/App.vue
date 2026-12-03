@@ -3350,8 +3350,8 @@ h1 { margin:6px 0 4px; color:#f0f5f0; font-size:22px; font-weight:650; letter-sp
 .inspector-section { padding:13px 13px 12px; }
 .section-title { display:flex; align-items:center; justify-content:space-between; margin-bottom:10px; color:var(--color-text-muted); font-size:8px; }
 .section-count { color:#849086; font:9px 'IBM Plex Mono',monospace; letter-spacing:0; }
-.overlay-toggle { min-height:28px; color:var(--color-text-soft); font-size:10px; }
-.overlay-toggle :deep(.q-toggle__label) { font-size:10px; }
+.overlay-toggle { min-height:33px; color:var(--color-text-soft); font-size:11px; }
+.overlay-toggle :deep(.q-toggle__label) { font-size:11px; }
 .overlay-subset { margin:1px 0 2px 15px; padding-left:7px; border-left:1px solid #354438; }
 .results-section { min-height:112px; }
 .result-summary { display:flex; align-items:center; gap:var(--space-field); }
