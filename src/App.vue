@@ -1,6 +1,6 @@
 <template>
   <q-layout view="hHh Lpr lFf" class="app-layout" :class="{ 'map-only-mode': mapOnlyPage }">
-    <q-header v-if="!mapOnlyPage" class="topbar">
+    <q-header v-if="!mapOnlyPage && !iconsPage" class="topbar">
       <q-toolbar class="toolbar-inner">
         <div class="brand-mark">G</div>
         <div class="brand-word">gruntz<span>mapper</span></div>
@@ -14,7 +14,39 @@
     </q-header>
 
     <q-page-container>
-      <q-page v-if="mapOnlyPage" class="map-only-page">
+      <q-page v-if="iconsPage" class="icons-page">
+        <header class="icons-page-header">
+          <div>
+            <div class="eyebrow">TEMPORARY REFERENCE</div>
+            <h1>Planning icon options</h1>
+            <p>Each numbered item shows a recommended icon combination first (.1), followed by alternatives. Tell me which numbers to use, such as “1.1 and 2.3.”</p>
+          </div>
+          <a class="icons-back-link" href="/">Back to mapper</a>
+        </header>
+        <section v-for="group in iconGalleryGroups" :key="group.title" class="icon-gallery-group">
+          <h2>{{ group.title }}</h2>
+          <article v-for="item in group.items" :key="item.id" class="icon-gallery-item">
+            <header class="icon-gallery-item-heading">
+              <h3>{{ item.number }}. {{ item.label }}</h3>
+              <span v-if="item.kind === 'emplacement'">Gun · {{ item.range }}-tile range · {{ item.arc }}° arc</span>
+              <span v-else-if="item.width && item.height">{{ item.width }} × {{ item.height }} tiles</span>
+              <span v-else>{{ item.safetyRange }}-tile safety radius</span>
+            </header>
+            <div class="icon-gallery-options">
+              <div v-for="(option, optionIndex) in item.iconOptions" :key="`${item.id}-${optionIndex}`" class="icon-gallery-option" :class="{ recommended: optionIndex === 0 }">
+                <span class="icon-gallery-option-number">{{ item.number }}.{{ optionIndex + 1 }}<b v-if="optionIndex === 0">RECOMMENDED</b></span>
+                <div class="icon-gallery-mark" :class="{ 'letter-only': !option.icon }">
+                  <q-icon v-if="option.icon" :name="option.icon" />
+                  <span v-if="option.letters" class="icon-gallery-letters">{{ option.letters }}</span>
+                </div>
+                <div class="icon-gallery-combination"><code>{{ option.icon || 'No icon' }}</code><span>+</span><strong>{{ option.letters || 'no letters' }}</strong></div>
+                <div v-if="option.note" class="icon-gallery-option-note">{{ option.note }}</div>
+              </div>
+            </div>
+          </article>
+        </section>
+      </q-page>
+      <q-page v-else-if="mapOnlyPage" class="map-only-page">
         <div ref="stage" class="map-stage map-only-stage" @pointerdown="startPan" @pointermove="movePointer" @pointerup="endPan" @pointercancel="endPan" @contextmenu="preventMiddleContextMenu" @wheel.prevent="wheelZoom" @pointerleave="leaveMap">
           <canvas ref="canvas" aria-label="Map canvas" />
         </div>
@@ -643,6 +675,7 @@ const loadError = ref('');
 const sourceFolder = ref('');
 const sourceLabel = ref('LOCAL INSTALL');
 const mapOnlyPage = ref(window.location.pathname.replace(/\/+$/, '') === '/map');
+const iconsPage = ref(window.location.pathname.replace(/\/+$/, '') === '/icons');
 const mapPageSidebarOpen = ref(false);
 const mapPageLeftSidebarOpen = ref(false);
 const mapSidebarViewportWidth = ref(window.innerWidth);
@@ -796,7 +829,7 @@ const explosiveTypes = [
   { id: 'fuel-cell', label: 'Fuel cell', symbol: 'FC', color: '#56d4ed', safetyRange: 9 },
   { id: 'landmine', label: 'Landmine', symbol: 'M', color: '#c38aff', safetyRange: 9 },
   { id: 'pavn-grenade', label: 'PAVN grenade', symbol: 'T6', color: '#67d48d', safetyRange: 4 },
-  { id: 'uscm-grenade', label: 'USCM grenade', symbol: 'M40', color: '#76a8ff', safetyRange: 9 },
+  { id: 'uscm-grenade', label: 'USCM grenade', symbol: 'US', color: '#76a8ff', safetyRange: 9 },
   { id: 'generic', label: 'Generic explosive', symbol: '?', color: '#e2e6df', safetyRange: 9 },
 ];
 const selectedExplosive = ref(explosiveTypes[0]);
@@ -825,6 +858,46 @@ const structures = [
   { id: 'emplacement-flamer', label: 'Flamethrower turret', symbol: 'FL', width: 1, height: 1, kind: 'emplacement', range: 10, arc: 140, color: '#f28c5b' },
   { id: 'emplacement-sentry', label: 'Sentry', symbol: 'S', width: 1, height: 1, kind: 'emplacement', range: 8, arc: 90, color: '#7fcbd0' },
 ];
+const iconGalleryDesigns = {
+  bunker: [{ icon: 'fort', letters: 'B' }, { icon: 'shield', letters: 'B' }, { icon: 'foundation', letters: 'HB' }],
+  'bunker-large': [{ icon: 'fort', letters: 'LB' }, { icon: 'shield', letters: 'L' }, { icon: 'foundation', letters: 'B+' }],
+  pillbox: [{ icon: 'security', letters: 'PB' }, { icon: 'shield', letters: 'PB' }, { icon: 'door_front', letters: 'P' }],
+  helipad: [{ icon: 'flight', letters: 'H' }, { icon: 'helicopter', letters: 'H' }, { icon: 'local_airport', letters: 'HP' }],
+  'helipad-long': [{ icon: 'flight_takeoff', letters: 'LH' }, { icon: 'flight', letters: 'LP' }, { icon: 'helicopter', letters: 'L' }],
+  'helipad-long-turned': [{ icon: 'rotate_90_degrees_cw', letters: 'HT' }, { icon: 'flight_takeoff', letters: 'HR' }, { icon: 'flight', letters: 'T' }],
+  'tent-command': [{ icon: 'flag', letters: 'CT' }, { icon: 'outlined_flag', letters: 'C' }, { icon: 'camping', letters: 'CT' }],
+  'tent-medical': [{ icon: 'medical_services', letters: 'MT' }, { icon: 'medical_information', letters: 'M' }, { icon: 'health_and_safety', letters: 'T' }],
+  'tent-engineering': [{ icon: 'construction', letters: 'ET' }, { icon: 'engineering', letters: 'E' }, { icon: 'build', letters: 'T' }],
+  'tent-big': [{ icon: 'camping', letters: 'BT' }, { icon: 'tent', letters: 'B' }, { icon: 'house', letters: 'T' }],
+  'tent-workshop': [{ icon: 'home_repair_service', letters: 'EW' }, { icon: 'build', letters: 'W' }, { icon: 'construction', letters: 'T' }],
+  'tent-ward': [{ icon: 'local_hospital', letters: 'MW' }, { icon: 'emergency', letters: 'M' }, { icon: 'medical_services', letters: 'W' }],
+  'tent-mess-hall': [{ icon: 'restaurant', letters: 'MH' }, { icon: 'food_bank', letters: 'M' }, { icon: 'dinner_dining', letters: 'H' }],
+  'tent-supply': [{ icon: 'warehouse', letters: 'SD' }, { icon: 'inventory_2', letters: 'S' }, { icon: 'local_shipping', letters: 'D' }],
+  'tent-requisitions': [{ icon: 'inventory_2', letters: 'RT' }, { icon: 'storefront', letters: 'R' }, { icon: 'point_of_sale', letters: 'Q' }],
+  'tent-mess': [{ icon: 'dinner_dining', letters: 'MS' }, { icon: 'restaurant', letters: 'M' }, { icon: 'soup_kitchen', letters: 'T' }],
+  'tent-engineering-large': [{ icon: 'engineering', letters: 'LE' }, { icon: 'construction', letters: 'L' }, { icon: 'build', letters: 'E' }],
+  'tent-medical-large': [{ icon: 'emergency', letters: 'LM' }, { icon: 'medical_services', letters: 'L' }, { icon: 'local_hospital', letters: 'M' }],
+  'emplacement-m2': [{ icon: 'my_location', letters: 'M2' }, { icon: 'gps_fixed', letters: 'M2' }, { icon: 'navigation', letters: 'M2' }],
+  'emplacement-m60': [{ icon: 'gps_fixed', letters: 'M60' }, { icon: 'my_location', letters: 'M60' }, { icon: 'adjust', letters: 'M60' }],
+  'emplacement-flamer': [{ icon: 'local_fire_department', letters: 'FL' }, { icon: 'whatshot', letters: 'FL' }, { icon: 'fireplace', letters: 'F' }],
+  'emplacement-sentry': [{ icon: 'radar', letters: 'S' }, { icon: 'crisis_alert', letters: 'S' }, { icon: 'security', letters: 'S' }],
+  c4: [{ icon: 'dangerous', letters: 'C4' }, { icon: 'crisis_alert', letters: 'C4' }, { icon: 'warning', letters: 'C4' }],
+  'fuel-cell': [{ icon: 'battery_charging_full', letters: 'FC' }, { icon: 'propane_tank', letters: 'FC' }, { icon: 'ev_station', letters: 'F' }],
+  landmine: [{ icon: 'warning', letters: 'M' }, { icon: 'report_problem', letters: 'M' }, { icon: 'dangerous', letters: 'M' }],
+  'pavn-grenade': [{ icon: 'sports_baseball', letters: 'T6' }, { icon: 'military_tech', letters: 'T6' }, { icon: 'dangerous', letters: 'T6' }],
+  'uscm-grenade': [{ icon: 'military_tech', letters: 'US' }, { icon: 'sports_baseball', letters: 'US' }, { icon: 'warning', letters: 'US' }],
+  generic: [{ icon: 'help_outline', letters: '?' }, { icon: 'circle', letters: '?' }, { icon: 'crisis_alert', letters: '?' }],
+};
+const iconGalleryGroups = computed(() => {
+  const items = [
+    ...structures.map((item, index) => ({ ...item, number: index + 1, iconOptions: iconGalleryDesigns[item.id] })),
+    ...explosiveTypes.map((item, index) => ({ ...item, number: structures.length + index + 1, iconOptions: iconGalleryDesigns[item.id] })),
+  ];
+  return [
+    { title: 'Structures and emplacements', items: items.slice(0, structures.length) },
+    { title: 'Explosives', items: items.slice(structures.length) },
+  ];
+});
 const selectedStructure = ref(structures[0]);
 const facingDirections = [
   { value: 'north', label: 'North', icon: 'north' },
@@ -2776,7 +2849,9 @@ async function openMapPage() {
 }
 
 async function syncMapPageFromLocation() {
-  const isMapPage = window.location.pathname.replace(/\/+$/, '') === '/map';
+  const pathname = window.location.pathname.replace(/\/+$/, '');
+  const isMapPage = pathname === '/map';
+  iconsPage.value = pathname === '/icons';
   if (isMapPage && maps.value.length) {
     const params = new URLSearchParams(window.location.search);
     const requestedMap = maps.value.find((map) => map.id === params.get('map'));
@@ -3230,6 +3305,30 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .app-layout { background: var(--color-app-background); color: var(--color-text-primary); }
+.icons-page { width:min(1160px,100%); min-height:100dvh; margin:0 auto; padding:clamp(16px,4vw,42px); background:var(--color-app-background); }
+.icons-page-header { display:flex; align-items:flex-start; justify-content:space-between; gap:24px; margin-bottom:34px; padding-bottom:22px; border-bottom:1px solid var(--color-border-subtle); }
+.icons-page-header h1 { margin:5px 0 8px; color:var(--color-text-primary); font-size:clamp(25px,4vw,38px); }
+.icons-page-header p { max-width:680px; margin:0; color:var(--color-text-soft); font-size:13px; line-height:1.55; }
+.icons-back-link { flex:0 0 auto; padding:9px 13px; border:1px solid var(--color-border-control); border-radius:var(--radius-control); color:#dce7de; background:var(--color-surface-control); font-size:12px; text-decoration:none; }
+.icons-back-link:hover { border-color:#65815f; color:#efffeb; }
+.icon-gallery-group { display:flex; flex-direction:column; gap:12px; margin:0 0 32px; }
+.icon-gallery-group > h2 { margin:0; color:#b7d9ac; font-size:19px; }
+.icon-gallery-item { padding:14px; border:1px solid var(--color-border-subtle); border-radius:var(--radius-panel); background:var(--color-surface-panel); }
+.icon-gallery-item-heading { display:flex; align-items:baseline; justify-content:space-between; gap:12px; margin-bottom:12px; }
+.icon-gallery-item-heading h3 { margin:0; color:var(--color-text-primary); font-size:14px; }
+.icon-gallery-item-heading > span { color:var(--color-text-muted); font-size:10px; text-align:right; }
+.icon-gallery-options { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:9px; }
+.icon-gallery-option { display:grid; min-width:0; grid-template-columns:44px minmax(0,1fr); align-items:center; gap:4px 10px; padding:9px; border:1px solid #354238; border-radius:var(--radius-card); background:#151d17; }
+.icon-gallery-option.recommended { border-color:#64885c; background:#1c2a1e; box-shadow:inset 0 0 0 1px #38583a; }
+.icon-gallery-option-number { display:flex; grid-column:1 / -1; align-items:center; gap:8px; color:#bdc9bf; font:700 10px 'IBM Plex Mono',monospace; }
+.icon-gallery-option-number b { color:#9dd78e; font:800 8px 'IBM Plex Mono',monospace; letter-spacing:.6px; }
+.icon-gallery-mark { position:relative; display:grid; width:42px; height:42px; place-items:center; border:1px solid #536557; border-radius:10px; color:#e7f1e7; background:#253329; }
+.icon-gallery-mark > .q-icon { font-size:27px; }
+.icon-gallery-letters { position:absolute; right:-5px; bottom:-5px; display:grid; min-width:21px; height:19px; place-items:center; padding:0 3px; border:1px solid #96bb89; border-radius:6px; color:#101811; background:#c0e5b4; font:900 9px 'IBM Plex Mono',monospace; }
+.icon-gallery-combination { display:flex; min-width:0; align-items:center; flex-wrap:wrap; gap:4px; color:#aebbb0; font-size:10px; }
+.icon-gallery-combination code { overflow-wrap:anywhere; color:#c5d7c3; font-size:9px; }
+.icon-gallery-combination strong { color:#f0f5ef; font:800 10px 'IBM Plex Mono',monospace; }
+.icon-gallery-option-note { grid-column:1 / -1; color:var(--color-text-muted); font-size:9px; }
 .map-only-mode { width:100vw; height:100dvh; min-height:100dvh; overflow:hidden; background:var(--color-map-background); }
 .map-only-page { width:100vw; height:100dvh; min-height:100dvh; padding:0; overflow:hidden; background:var(--color-map-background); }
 .map-only-stage { position:fixed; z-index:1; inset:0; width:100vw; height:100dvh; min-height:0; touch-action:none; background:var(--color-map-background); }
@@ -3580,5 +3679,11 @@ h1 { margin:6px 0 4px; color:#f0f5f0; font-size:22px; font-weight:650; letter-sp
   .statusbar { gap:var(--space-compact); font-size:7px; }
   .toolbar-inner { padding:0 12px; }
   .crumb,.toolbar-separator { display:none; }
+}
+@media (max-width: 600px) {
+  .icons-page-header { flex-direction:column; }
+  .icon-gallery-options { grid-template-columns:1fr; }
+  .icon-gallery-item-heading { align-items:flex-start; flex-direction:column; gap:4px; }
+  .icon-gallery-item-heading > span { text-align:left; }
 }
 </style>
