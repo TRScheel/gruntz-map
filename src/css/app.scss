@@ -1,8 +1,62 @@
+@use './quasar.variables' as theme;
+
 @import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Inter:wght@400;500;600;700;800&display=swap');
 
+:root {
+  --color-app-background: #{theme.$dark};
+  --color-map-background: #101811;
+  --color-surface-panel: #151c17;
+  --color-surface-card: #171e19;
+  --color-surface-control: #202a22;
+  --color-surface-floating: #111812e8;
+  --color-surface-dialog: #1a231d;
+  --color-text-primary: #e6eee8;
+  --color-text-secondary: #d4ded6;
+  --color-text-soft: #c5d0c7;
+  --color-text-muted: #89978d;
+  --color-border-subtle: #2a372d;
+  --color-border-divider: #28332b;
+  --color-border-section: #303d33;
+  --color-border-control: #3b4b3f;
+  --color-positive: #{theme.$positive};
+  --color-positive-selected: #397c43;
+  --color-positive-outline: #c2f3b7;
+  --color-positive-glow: #a4e79255;
+  --color-positive-glow-soft: #ffffff35;
+  --color-wall-strength: #ff42c8;
+  --color-white: #fff;
+  --shadow-overlay: #0009;
+
+  --space-1: 4px;
+  --space-compact: 5px;
+  --space-control: 6px;
+  --space-inline: 7px;
+  --space-2: 8px;
+  --space-field: 10px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --radius-xs: 2px;
+  --radius-control: 6px;
+  --radius-card: 8px;
+  --radius-panel: 9px;
+  --radius-circle: 50%;
+  --height-control-compact: 36px;
+  --height-control-dense: 32px;
+  --height-control-action: 40px;
+  --height-toolbar: 48px;
+  --size-control-thumb: 54px;
+  --size-floor-button-compact: 27px;
+  --size-floor-button-touch: 34px;
+  --size-sidebar-toggle: 48px;
+  --sidebar-max-width: 340px;
+  --sidebar-width: min(86vw, var(--sidebar-max-width));
+  --motion-standard: .24s;
+  --motion-quick: .15s;
+}
+
 * { box-sizing: border-box; }
-body { margin: 0; min-width: 360px; background: #101411; font-family: Inter, sans-serif; }
+body { margin: 0; min-width: 360px; background: var(--color-app-background); font-family: Inter, sans-serif; }
 button, input { font: inherit; }
-.q-separator--dark { background: #2b372e; }
+.q-separator--dark { background: var(--color-border-subtle); }
 .q-toggle__inner { color: #47544a; }
-.q-toggle__inner--truthy { color: #8ed783; }
+.q-toggle__inner--truthy { color: var(--color-positive); }
