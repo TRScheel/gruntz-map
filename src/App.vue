@@ -18,21 +18,23 @@
         <div ref="stage" class="map-stage map-only-stage" @pointerdown="startPan" @pointermove="movePointer" @pointerup="endPan" @pointercancel="endPan" @contextmenu="preventMiddleContextMenu" @wheel.prevent="wheelZoom" @pointerleave="leaveMap">
           <canvas ref="canvas" aria-label="Map canvas" />
         </div>
-        <nav class="map-page-floor-selector" aria-label="Map floor">
-          <q-btn round dense flat icon="undo" class="map-page-history-button" aria-label="Undo planning action" title="Undo" :disable="!canUndoPlanning" @click="undoStroke" />
-          <span class="map-page-floor-label">FLOOR</span>
-          <button
-            v-for="layer in layerOptions"
-            :key="layer"
-            type="button"
-            class="map-page-floor-button"
-            :class="{ selected: selectedLayer === layer }"
-            :aria-pressed="selectedLayer === layer"
-            :aria-label="`Show floor ${layer}`"
-            @click="selectMapPageFloor(layer)"
-          >{{ layer }}</button>
-          <q-btn round dense flat icon="redo" class="map-page-history-button" aria-label="Redo planning action" title="Redo" :disable="!canRedoPlanning" @click="redoStroke" />
-        </nav>
+        <div class="map-page-top-controls">
+          <q-btn v-if="planningMode" round dense flat icon="undo" class="map-page-history-button" aria-label="Undo planning action" title="Undo" :disable="!canUndoPlanning" @click="undoStroke" />
+          <nav class="map-page-floor-selector" aria-label="Map floor">
+            <span class="map-page-floor-label">FLOOR</span>
+            <button
+              v-for="layer in layerOptions"
+              :key="layer"
+              type="button"
+              class="map-page-floor-button"
+              :class="{ selected: selectedLayer === layer }"
+              :aria-pressed="selectedLayer === layer"
+              :aria-label="`Show floor ${layer}`"
+              @click="selectMapPageFloor(layer)"
+            >{{ layer }}</button>
+          </nav>
+          <q-btn v-if="planningMode" round dense flat icon="redo" class="map-page-history-button" aria-label="Redo planning action" title="Redo" :disable="!canRedoPlanning" @click="redoStroke" />
+        </div>
         <div
           v-if="(mapPageSidebarOpen || mapPageLeftSidebarOpen) && mapSidebarNeedsBackdrop"
           class="map-page-sidebar-backdrop"
@@ -2990,9 +2992,10 @@ onBeforeUnmount(() => {
 .map-only-page { width:100vw; height:100dvh; min-height:100dvh; padding:0; overflow:hidden; background:#101811; }
 .map-only-stage { position:fixed; z-index:1; inset:0; width:100vw; height:100dvh; min-height:0; touch-action:none; background:#101811; }
 .map-only-stage canvas { touch-action:none; }
-.map-page-floor-selector { position:fixed; z-index:8; top:calc(env(safe-area-inset-top) + 12px); left:50%; display:flex; align-items:center; gap:4px; padding:5px 8px; border:1px solid #3b4a3e; border-radius:9px; background:#111812e8; box-shadow:0 3px 16px #0009; backdrop-filter:blur(10px); transform:translateX(-50%); }
+.map-page-top-controls { position:fixed; z-index:8; top:calc(env(safe-area-inset-top) + 12px); left:50%; display:flex; align-items:center; gap:9px; transform:translateX(-50%); }
+.map-page-floor-selector { display:flex; align-items:center; gap:4px; padding:5px 8px; border:1px solid #3b4a3e; border-radius:9px; background:#111812e8; box-shadow:0 3px 16px #0009; backdrop-filter:blur(10px); }
 .map-page-floor-label { padding:0 4px; color:#8e9d91; font-size:8px; font-weight:800; letter-spacing:.7px; }
-.map-page-history-button { width:34px; min-width:34px; height:34px; color:#bdcbbf; }
+.map-page-history-button { width:36px; min-width:36px; height:36px; border:1px solid #3b4a3e; border-radius:50%; color:#bdcbbf; background:#111812e8; box-shadow:0 3px 12px #0008; }
 .map-page-history-button:disabled { color:#59665c !important; }
 .map-page-floor-button { min-width:34px; height:34px; border:1px solid transparent; border-radius:6px; color:#aab7ac; background:transparent; font-size:12px; font-weight:700; cursor:pointer; }
 .map-page-floor-button:hover { color:#e3ece4; background:#202921; }
