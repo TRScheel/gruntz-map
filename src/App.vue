@@ -71,7 +71,7 @@
                 </q-item>
                 <q-item clickable :disable="!terrain" :active="planningOverlays.wallOutlines" @click="togglePlanningOverlay('wallOutlines')">
                   <q-item-section avatar><q-icon :name="planningOverlays.wallOutlines ? 'check_box' : 'check_box_outline_blank'" /></q-item-section>
-                  <q-item-section><q-item-label>Outline walls</q-item-label><q-item-label caption>Mark wall tiles on this floor</q-item-label></q-item-section>
+                  <q-item-section><q-item-label>Wall strength</q-item-label><q-item-label caption>Magenta hatch density shows HP; crosshatch means unbreakable</q-item-label></q-item-section>
                 </q-item>
               </q-list>
             </q-btn-dropdown>
@@ -153,7 +153,7 @@
               borderless
               clearable
               class="map-search"
-              placeholder="Try “cash”, “items”, or “Spacecash”"
+              placeholder="Try “cash”, “fuel”, or “tool”"
               aria-label="Search map objects"
               @keyup.enter="applyQuery"
             >
@@ -414,6 +414,37 @@ const searchAllLayers = ref(false);
 const planningMode = ref(false);
 const planningOverlayStorageKey = 'gruntz-mapper-planning-overlays';
 const planningOverlayDefaults = { openSpaceBelow: false, wallOutlines: false };
+const wallOverlayColor = '#ff42c8';
+const wallOverlayScale = 8;
+const wallHealthLevelsCenti = [150000, 300000, 900000, 1200000, 2000000];
+
+function getWallDurabilityInfo(durability) {
+  if (durability?.healthCenti != null) {
+    const rank = wallHealthLevelsCenti.findIndex((health) => durability.healthCenti <= health) + 1 || wallHealthLevelsCenti.length;
+    return { kind: 'breakable', healthCenti: durability.healthCenti, rank };
+  }
+  return durability?.damageDefined ? { kind: 'unknown', rank: wallHealthLevelsCenti.length } : { kind: 'unbreakable', rank: wallHealthLevelsCenti.length + 1 };
+}
+
+function drawWallDurabilityCell(ctx, x, y, size, durability) {
+  ctx.save();
+  ctx.beginPath(); ctx.rect(x, y, size, size); ctx.clip();
+  ctx.fillStyle = durability.kind === 'unbreakable' ? 'rgba(255, 66, 200, .25)' : 'rgba(255, 66, 200, .12)';
+  ctx.fillRect(x, y, size, size);
+  ctx.strokeStyle = wallOverlayColor;
+  ctx.lineWidth = Math.max(0.8, size / 8);
+  const spacing = Math.max(3, size / (durability.rank + 1));
+  for (let offset = -size; offset < size * 2; offset += spacing) {
+    ctx.beginPath(); ctx.moveTo(x + offset, y + size); ctx.lineTo(x + offset + size, y); ctx.stroke();
+    if (durability.kind === 'unbreakable') {
+      ctx.beginPath(); ctx.moveTo(x + offset, y); ctx.lineTo(x + offset + size, y + size); ctx.stroke();
+    }
+  }
+  ctx.strokeStyle = 'rgba(255, 185, 239, .95)';
+  ctx.lineWidth = Math.max(1, size / 6);
+  ctx.strokeRect(x + ctx.lineWidth / 2, y + ctx.lineWidth / 2, size - ctx.lineWidth, size - ctx.lineWidth);
+  ctx.restore();
+}
 function readPlanningOverlayPreferences() {
   try {
     const saved = JSON.parse(window.localStorage.getItem(planningOverlayStorageKey) || 'null');
@@ -806,15 +837,17 @@ function buildTerrainCanvas() {
     }
     return layer;
   });
-  const overlayScale = 2;
+  const openSpaceScale = 2;
   planningOverlayCanvases.value = Array.from({ length: map.layers }, (_, floor) => {
     const overlaysForFloor = {};
-    for (const name of ['openSpaceBelow', 'wallOutlines']) {
-      const layer = document.createElement('canvas');
-      layer.width = map.width * overlayScale;
-      layer.height = map.height * overlayScale;
-      overlaysForFloor[name] = layer;
-    }
+    const belowLayer = document.createElement('canvas');
+    belowLayer.width = map.width * openSpaceScale;
+    belowLayer.height = map.height * openSpaceScale;
+    overlaysForFloor.openSpaceBelow = belowLayer;
+    const wallLayer = document.createElement('canvas');
+    wallLayer.width = map.width * wallOverlayScale;
+    wallLayer.height = map.height * wallOverlayScale;
+    overlaysForFloor.wallOutlines = wallLayer;
     const belowContext = overlaysForFloor.openSpaceBelow.getContext('2d');
     if (floor > 0) {
       belowContext.fillStyle = 'rgba(255, 83, 104, 0.38)';
@@ -822,21 +855,28 @@ function buildTerrainCanvas() {
       for (let i = 0; i < cellCount; i++) {
         const terrainIndex = cells[belowOffset + i];
         if (terrainIndex === 0xffff || !/^Turf\.Open\./i.test(defs[terrainIndex]?.def || '')) continue;
-        belowContext.fillRect((i % map.width) * overlayScale, Math.floor(i / map.width) * overlayScale, overlayScale, overlayScale);
+        belowContext.fillRect((i % map.width) * openSpaceScale, Math.floor(i / map.width) * openSpaceScale, openSpaceScale, openSpaceScale);
       }
     }
     const wallContext = overlaysForFloor.wallOutlines.getContext('2d');
-    wallContext.fillStyle = 'rgba(234, 255, 176, 0.92)';
+    const wallDurabilityLevels = new Map();
     for (let i = 0; i < cellCount; i++) {
       const terrainIndex = cells[floor * cellCount + i];
-      if (terrainIndex === 0xffff || !/^Turf\.Closed\.Wall\./i.test(defs[terrainIndex]?.def || '')) continue;
-      const x = (i % map.width) * overlayScale;
-      const y = Math.floor(i / map.width) * overlayScale;
-      wallContext.fillRect(x, y, overlayScale, 1);
-      wallContext.fillRect(x, y + overlayScale - 1, overlayScale, 1);
-      wallContext.fillRect(x, y, 1, overlayScale);
-      wallContext.fillRect(x + overlayScale - 1, y, 1, overlayScale);
+      const terrainDef = defs[terrainIndex];
+      if (terrainIndex === 0xffff || !/^Turf\.Closed\.Wall\./i.test(terrainDef?.def || '')) continue;
+      const x = (i % map.width) * wallOverlayScale;
+      const y = Math.floor(i / map.width) * wallOverlayScale;
+      const durability = getWallDurabilityInfo(terrainDef.durability);
+      const key = durability.kind === 'breakable' ? `health:${durability.healthCenti}` : durability.kind;
+      if (!wallDurabilityLevels.has(key)) wallDurabilityLevels.set(key, durability);
+      drawWallDurabilityCell(wallContext, x, y, wallOverlayScale, durability);
     }
+    overlaysForFloor.wallDurabilityLevels = [...wallDurabilityLevels.values()].sort((a, b) => {
+      if (a.kind === 'breakable' && b.kind === 'breakable') return a.healthCenti - b.healthCenti;
+      if (a.kind === 'breakable') return -1;
+      if (b.kind === 'breakable') return 1;
+      return a.kind.localeCompare(b.kind);
+    });
     return overlaysForFloor;
   });
 }
@@ -936,7 +976,7 @@ function renderMap(targetCanvas, renderScale) {
   ctx.lineWidth = 1;
   ctx.strokeRect(left, top, map.width * tile, map.height * tile);
 
-  const categoriesToShow = queryKind.value ? categories : categories.filter((category) => category === 'cash' ? overlays.items : overlays[category]);
+  const categoriesToShow = categories.filter((category) => category === 'cash' ? overlays.items : overlays[category]);
   ctx.imageSmoothingEnabled = true;
   const floors = [selectedLayerIndex.value];
   for (const floor of floors) for (const category of categoriesToShow) {
@@ -944,6 +984,8 @@ function renderMap(targetCanvas, renderScale) {
     if (layerCanvas) ctx.drawImage(layerCanvas, left, top, map.width * tile, map.height * tile);
   }
   if (queryKind.value) for (const item of matchingPlacements.value) {
+    const category = mapData.value?.palette?.[item.paletteIndex]?.category;
+    if (!(category === 'cash' ? overlays.items : overlays[category])) continue;
     const x = left + (item.x + 0.5) * tile, y = top + (item.y + 0.5) * tile;
     ctx.fillStyle = '#ff4d5e';
     ctx.beginPath(); ctx.arc(x, y, Math.max(2.2, tile * 0.7), 0, Math.PI * 2); ctx.fill();
@@ -1006,7 +1048,36 @@ function renderMap(targetCanvas, renderScale) {
   if (planningMode.value && drawingTool.value === 'explosive' && cursorTile.value) {
     drawPlanningAnnotation(ctx, { type: 'explosive', ...cursorTile.value, explosiveType: selectedExplosive.value.id, color: drawingColor.value, showBlastRadius: showExplosiveBlastRadius.value, preview: true }, left, top, tile, map);
   }
+  drawWallDurabilityLegend(ctx, box.width, box.height, floorIndex);
   drawPlanningLegend(ctx, box.width, box.height);
+}
+
+function drawWallDurabilityLegend(ctx, viewportWidth, viewportHeight, floorIndex) {
+  if (!planningMode.value || !planningOverlays.wallOutlines) return;
+  const levels = planningOverlayCanvases.value[floorIndex]?.wallDurabilityLevels || [];
+  if (!levels.length) return;
+  const padding = 9, rowHeight = 21, panelWidth = 154;
+  const panelHeight = padding * 2 + 17 + levels.length * rowHeight;
+  const x = 10, y = viewportHeight - panelHeight - 10;
+  ctx.save();
+  ctx.fillStyle = 'rgba(12, 18, 13, .92)';
+  ctx.strokeStyle = 'rgba(255, 66, 200, .8)';
+  ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.roundRect(x, y, panelWidth, panelHeight, 6); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#f5d8ed';
+  ctx.font = '700 10px Inter, sans-serif';
+  ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+  ctx.fillText('Wall health', x + padding, y + padding + 7);
+  levels.forEach((level, index) => {
+    const swatchSize = 14;
+    const sy = y + padding + 17 + index * rowHeight + (rowHeight - swatchSize) / 2;
+    drawWallDurabilityCell(ctx, x + padding, sy, swatchSize, level);
+    const label = level.kind === 'unbreakable' ? 'Unbreakable' : level.kind === 'unknown' ? 'HP unknown' : `${Math.round(level.healthCenti / 100).toLocaleString()} HP`;
+    ctx.fillStyle = '#e5e9e5';
+    ctx.font = '500 9px Inter, sans-serif';
+    ctx.fillText(label, x + padding + swatchSize + 7, sy + swatchSize / 2);
+  });
+  ctx.restore();
 }
 
 function drawPlanningLegend(ctx, viewportWidth, viewportHeight) {
@@ -2430,6 +2501,13 @@ async function loadData() {
 }
 
 watch([selectedLayer, visibleLandmarks, zoom, queryKind, rasterLayers, matchingPlacements], drawMap);
+watch(query, (value) => {
+  if (value.trim()) return;
+  appliedQuery.value = '';
+  queryKind.value = '';
+  searchAllLayers.value = false;
+  matchingPlacements.value = [];
+});
 watch(planningMode, async () => {
   const anchor = captureMapCameraAnchor();
   await nextTick();

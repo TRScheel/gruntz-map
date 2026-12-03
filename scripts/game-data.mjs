@@ -12,6 +12,7 @@ const mapIds = ['BR135', 'LV376', 'LV759', 'LV976'];
 const mapCache = new Map();
 let atlasStatesPromise;
 let turfSmoothingPromise;
+let turfDurabilityPromise;
 const atlasPngCache = new Map();
 const atlasScale = 2;
 
@@ -67,6 +68,48 @@ async function getTurfSmoothing() {
     });
   }
   return turfSmoothingPromise;
+}
+
+async function getTurfDurability() {
+  if (!turfDurabilityPromise) {
+    turfDurabilityPromise = (async () => {
+      const definitions = new Map();
+      for (const directory of [defsRoot, convertedDefsRoot]) {
+        for (const filename of (await readdir(directory)).filter((name) => name.endsWith('.xml'))) {
+          const xml = await readFile(path.join(directory, filename), 'utf8');
+          for (const [, tag, body] of xml.matchAll(/<Turf\b([^>]*)>([\s\S]*?)<\/Turf>/g)) {
+            const attributes = parseAttributes(tag);
+            if (!attributes.Id) continue;
+            const damageTag = body.match(/<Damage\b([^>]*)\/?\s*>/)?.[1];
+            const healthCenti = damageTag && parseAttributes(damageTag).HealthCenti;
+            definitions.set(attributes.Id, {
+              parent: attributes.Parent || '',
+              damageDefined: Boolean(damageTag),
+              healthCenti: healthCenti && Number.isFinite(Number(healthCenti)) ? Number(healthCenti) : null,
+            });
+          }
+        }
+      }
+      const resolved = new Map();
+      const resolve = (id, seen = new Set()) => {
+        if (resolved.has(id)) return resolved.get(id);
+        if (seen.has(id)) return null;
+        seen.add(id);
+        const definition = definitions.get(id);
+        if (!definition) return null;
+        const parent = definition.parent ? resolve(definition.parent, seen) : null;
+        const value = {
+          damageDefined: definition.damageDefined || Boolean(parent?.damageDefined),
+          healthCenti: definition.healthCenti ?? parent?.healthCenti ?? null,
+        };
+        resolved.set(id, value);
+        return value;
+      };
+      for (const id of definitions.keys()) resolve(id);
+      return resolved;
+    })();
+  }
+  return turfDurabilityPromise;
 }
 
 async function attachSprite(entry) {
@@ -323,9 +366,11 @@ async function loadMap(id) {
     const xml = await readFile(path.join(mapRoot, `${id}.xml`), 'utf8');
     const metadata = parseMapHeader(xml);
     const turfSmoothing = await getTurfSmoothing();
+    const turfDurability = await getTurfDurability();
     const terrainPalette = xmlElements(xml, 'TurfPalette', 'T').map((entry) => ({
       def: entry.Def || 'Unknown', icon: entry.Icon || '', state: entry.State || '', dir: Number(entry.Dir || 0),
       smoothing: turfSmoothing.get(entry.Def) || null,
+      durability: turfDurability.get(entry.Def) || null,
     }));
     const palette = xmlElements(xml, 'SpawnPalette', 'S').map((entry) => ({
       def: entry.Def || 'Unknown',
