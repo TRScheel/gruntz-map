@@ -39,7 +39,8 @@
                     backgroundColor: feature.access ? doorAccessColors[feature.access] : terrainColors[feature.color],
                     color: feature.color === 'platform' ? '#f3f7ee' : '#101811',
                   }">
-                    <i v-if="symbol === 'ladder-mark'" class="map-icon-ladder"><b /></i>
+                    <canvas v-if="feature.id === 'manhole'" :ref="(el) => drawCoveredLadderPreview(el, size, symbol)" class="map-icon-preview" />
+                    <i v-else-if="symbol === 'ladder-mark'" class="map-icon-ladder"><b /></i>
                     <i v-else-if="symbol === 'gate-bar'" class="map-icon-gate-bar" />
                     <i v-else-if="symbol === 'gate-segments'" class="map-icon-gate-segments">
                       <b v-for="segment in feature.span" :key="segment" />
@@ -695,7 +696,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, shallowRef, watch } from 'vue';
 import { Notify } from 'quasar';
 import { mapIconGroups } from './map-icon-options.js';
-import { collectFenceBars, collectFixtureSymbols, collectOpeningBars, drawFixtureBars, drawFixtureSymbols, fixtureIconId } from './map-fixture-icons.js';
+import { collectFenceBars, collectFixtureSymbols, collectOpeningBars, drawCoveredLadder, drawFixtureBars, drawFixtureSymbols, fixtureIconId } from './map-fixture-icons.js';
 
 const maps = shallowRef([]);
 const selectedMap = shallowRef(null);
@@ -1097,6 +1098,16 @@ const terrainColors = {
   door: '#d7a94f', openDoor: '#baa371', window: '#5d9aaa', counter: '#978879',
 };
 const doorAccessColors = { unlocked: '#76ac60', unknown: '#c7b963', controlled: '#c88752', locked: '#c36060' };
+
+function drawCoveredLadderPreview(canvas, size, symbol) {
+  if (!canvas) return;
+  const scale = window.devicePixelRatio || 1;
+  canvas.width = canvas.height = Math.round(size * scale);
+  const context = canvas.getContext('2d');
+  context.translate(canvas.width / 2, canvas.height / 2);
+  context.fillStyle = '#101811';
+  drawCoveredLadder(context, canvas.width, symbol);
+}
 
 function reducedTerrainKind(entry) {
   const def = entry?.def || '';
@@ -3596,6 +3607,7 @@ onBeforeUnmount(() => {
 .map-icon-option { display:grid; grid-template-rows:auto 1fr auto; align-items:center; gap:8px; padding:10px; background:var(--color-app-background); color:var(--color-text-primary); }
 .map-icon-samples { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
 .map-icon-tile { display:grid; place-items:center; width:calc(var(--tile-size) * var(--tile-span)); height:calc(var(--tile-size) * var(--tile-rows)); font-size:calc(var(--tile-size) * .78); }
+.map-icon-preview { width:100%; height:100%; }
 .map-icon-gate-bar { position:relative; width:92%; height:.75em; border-inline:.13em solid currentColor; }
 .map-icon-gate-bar::before { position:absolute; inset-inline:0; top:40%; height:20%; background:currentColor; content:''; }
 .map-icon-gate-segments { display:flex; justify-content:space-around; width:100%; }

@@ -2,7 +2,7 @@ import { recommendedMapIcons } from './map-icon-options.js';
 
 export function fixtureIconId(kind, entry, width) {
   if (kind === 'inflatableWall') return 'inflatable';
-  if (kind === 'manhole') return 'ladder';
+  if (kind === 'manhole') return 'manhole';
   if (kind === 'stairs' || kind === 'ladder' || kind === 'elevator') return kind;
   if (kind !== 'door' && kind !== 'openDoor') return null;
   if (entry.doorAccess === 'locked') return 'locked';
@@ -186,6 +186,47 @@ export function collectFixtureSymbols(tiles, mapWidth) {
   return symbols;
 }
 
+function drawLadderMark(ctx, tile, x = 0, y = 0) {
+  const thickness = tile * 0.06, halfWidth = tile * 0.18, halfHeight = tile * 0.28;
+  ctx.fillRect(x - halfWidth, y - halfHeight, thickness, halfHeight * 2);
+  ctx.fillRect(x + halfWidth - thickness, y - halfHeight, thickness, halfHeight * 2);
+  for (const rung of [-0.17, 0, 0.17]) ctx.fillRect(x - halfWidth, y + tile * rung, halfWidth * 2, thickness);
+}
+
+export function drawCoveredLadder(ctx, tile, symbol) {
+  drawLadderMark(ctx, tile * 0.83, -tile * 0.2);
+  ctx.save();
+  ctx.scale(tile, tile);
+  ctx.strokeStyle = ctx.fillStyle;
+  ctx.lineWidth = 0.06;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.beginPath();
+  if (symbol === 'crowbar') {
+    ctx.moveTo(0.03, 0.19);
+    ctx.lineTo(0.1, 0.26);
+    ctx.lineTo(0.34, -0.13);
+    ctx.quadraticCurveTo(0.42, -0.28, 0.27, -0.29);
+    ctx.lineTo(0.21, -0.21);
+  } else if (symbol === 'manhole-cover') {
+    ctx.ellipse(0.21, 0, 0.18, 0.13, 0, 0, Math.PI * 2);
+    ctx.moveTo(0.14, 0);
+    ctx.lineTo(0.28, 0);
+  } else {
+    ctx.moveTo(0.04, 0.15);
+    ctx.lineTo(0.04, -0.04);
+    ctx.arc(0.21, -0.04, 0.17, Math.PI, 0);
+    ctx.lineTo(0.38, 0.15);
+    ctx.closePath();
+    ctx.moveTo(0.16, -0.04);
+    ctx.lineTo(0.16, 0.15);
+    ctx.moveTo(0.26, -0.04);
+    ctx.lineTo(0.26, 0.15);
+  }
+  ctx.stroke();
+  ctx.restore();
+}
+
 export function drawFixtureSymbols(ctx, symbols, { left, top, tile }, box, renderScale) {
   // At overview scale the solid tile colors are easier to read.
   if (tile * renderScale < 14 || !symbols?.length) return;
@@ -207,11 +248,10 @@ export function drawFixtureSymbols(ctx, symbols, { left, top, tile }, box, rende
       ctx.fillRect(-length / 2, -thickness / 2, length, thickness);
       ctx.fillRect(-length / 2, -tile * 0.29, thickness, tile * 0.58);
       ctx.fillRect(length / 2 - thickness, -tile * 0.29, thickness, tile * 0.58);
+    } else if (id === 'manhole') {
+      drawCoveredLadder(ctx, tile, symbol);
     } else if (symbol === 'ladder-mark') {
-      const thickness = tile * 0.06, halfWidth = tile * 0.18, halfHeight = tile * 0.28;
-      ctx.fillRect(-halfWidth, -halfHeight, thickness, halfHeight * 2);
-      ctx.fillRect(halfWidth - thickness, -halfHeight, thickness, halfHeight * 2);
-      for (const rung of [-0.17, 0, 0.17]) ctx.fillRect(-halfWidth, tile * rung, halfWidth * 2, thickness);
+      drawLadderMark(ctx, tile);
     } else {
       if (vertical && ['double', 'cargo', 'elevatorDoor'].includes(id)) ctx.rotate(Math.PI / 2);
       ctx.fillText(symbol, 0, 0);

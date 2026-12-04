@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add a crowbar beside covered manhole ladders and show three design options in the map icon gallery.
+
 - Show tile coordinates in the full-map view on hover or tap. Click or tap to inspect the terrain and placed objects.
 - Draw fixtures that start broken with faded, split bars and slash any map icon they use. Popped inflatable walls and rickety ladders keep the floor visible beneath their slashed icons.
 - Render solid shuttle parts as walls, including where they sit on top of passable flooring.
