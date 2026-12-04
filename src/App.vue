@@ -92,6 +92,7 @@
       <q-page v-else-if="mapOnlyPage" class="map-only-page">
         <div ref="stage" class="map-stage map-only-stage" @pointerdown="startPan" @pointermove="movePointer" @pointerup="endPan" @pointercancel="endPan" @contextmenu="preventMiddleContextMenu" @wheel.prevent="wheelZoom" @pointerleave="leaveMap">
           <canvas ref="canvas" aria-label="Map canvas" />
+          <canvas ref="markerCanvas" class="marker-canvas" aria-hidden="true" />
         </div>
         <div class="map-page-top-stack" :class="{ 'with-legend': mapSidebarNeedsBackdrop && (mapPageColorLegendVisible || mapPageWallLegendVisible) }">
           <section v-if="mapSidebarNeedsBackdrop && mapPageColorLegendVisible" class="map-page-color-legend map-page-legend-mobile" aria-label="Planning color legend">
@@ -477,6 +478,7 @@
               </div>
               <div ref="stage" class="map-stage" :class="{ 'planning-canvas': planningMode }" @pointerdown="startPan" @pointermove="movePointer" @pointerup="endPan" @pointercancel="endPan" @contextmenu="preventMiddleContextMenu" @wheel.prevent="wheelZoom" @pointerleave="leaveMap" @click="inspectTile">
                 <canvas ref="canvas" aria-label="Map placement canvas" />
+                <canvas ref="markerCanvas" class="marker-canvas" aria-hidden="true" />
                 <div v-if="hoverTile" class="tile-highlight" :style="hoverTile" />
                 <div class="north-mark"><span>N</span><q-icon name="north" /></div>
                 <div v-if="loadError" class="map-error"><q-icon name="error_outline" /> {{ loadError }}</div>
@@ -987,6 +989,10 @@ const planNames = reactive(readPlanNames());
 const planLayerSettings = reactive(readPlanLayerSettings());
 const stage = ref(null);
 const canvas = ref(null);
+const markerCanvas = ref(null);
+const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+let markerFrame = 0;
+let markerPulseView = null;
 const cursorPosition = ref('');
 const hoverTile = ref(null);
 const suppressInspect = ref(false);
@@ -1268,6 +1274,9 @@ function applyQuery() {
     overlays.items = true;
   } else { queryKind.value = 'name'; }
   updateMatches();
+  if (queryKind.value === 'name' && matchingPlacements.value.some(({ paletteIndex }) => (
+    isItemPlacement(mapData.value?.palette?.[paletteIndex])
+  ))) overlays.items = true;
 }
 
 function clearSearch() {
@@ -1349,7 +1358,73 @@ function updateMatches() {
 }
 
 function drawMap() {
-  renderMap(canvas.value, window.devicePixelRatio || 1);
+  const scale = window.devicePixelRatio || 1;
+  const view = renderMap(canvas.value, scale);
+  syncMarkerPulse(view, scale);
+}
+
+function projectMapMarkers({ tile, left, top }, box) {
+  const markers = [];
+  const add = (x, y, color, name, search = false) => {
+    x = left + (Math.floor(x) + 0.5) * tile;
+    y = top + (Math.floor(y) + 0.5) * tile;
+    const radius = Math.max(search ? 2.6 : 2.2, Math.min(search ? 5 : 4, tile * 0.3));
+    if (x < -20 || y < -20 || x > box.width + 20 || y > box.height + 20) return;
+    markers.push({ x, y, color, name, radius });
+  };
+
+  for (const landmark of visibleLandmarks.value) {
+    const color = landmark.kind === 'extraction' ? '#ff9d7a' : landmark.kind === 'spawn' ? '#f2ca72' : '#80d5ed';
+    add(landmark.x, landmark.y, color, landmark.name);
+  }
+  const markedTiles = new Set();
+  for (const item of matchingPlacements.value) {
+    const entry = mapData.value?.palette?.[item.paletteIndex];
+    if (item.layer !== selectedLayerIndex.value || (isItemPlacement(entry) ? !overlays.items : !overlays.terrain)) continue;
+    const key = item.y * selectedMap.value.width + item.x;
+    if (markedTiles.has(key)) continue;
+    markedTiles.add(key);
+    add(item.x, item.y, '#ff4d5e', null, true);
+  }
+  return markers;
+}
+
+function syncMarkerPulse(view, scale) {
+  cancelAnimationFrame(markerFrame);
+  markerFrame = 0;
+  markerPulseView = null;
+  const layer = markerCanvas.value;
+  if (!layer) return;
+  const context = layer.getContext('2d');
+  context.setTransform(1, 0, 0, 1, 0, 0);
+  context.clearRect(0, 0, layer.width, layer.height);
+  if (!view?.markers.length || reducedMotion.matches) return;
+  const width = Math.round(view.box.width * scale);
+  const height = Math.round(view.box.height * scale);
+  if (layer.width !== width) layer.width = width;
+  if (layer.height !== height) layer.height = height;
+  context.setTransform(scale, 0, 0, scale, 0, 0);
+  markerPulseView = { ...view, layer, context };
+  markerFrame = requestAnimationFrame(drawMarkerPulse);
+}
+
+function drawMarkerPulse(time) {
+  markerFrame = 0;
+  const view = markerPulseView;
+  if (!view || view.layer !== markerCanvas.value || reducedMotion.matches) return;
+  const { context, box, markers } = view;
+  const phase = (time % 1500) / 1500;
+  context.clearRect(0, 0, box.width, box.height);
+  context.globalAlpha = 0.75 * (1 - phase);
+  context.lineWidth = 1.5;
+  for (const { x, y, color, radius } of markers) {
+    context.strokeStyle = color;
+    context.beginPath();
+    context.arc(x, y, radius + 1 + phase * 6, 0, Math.PI * 2);
+    context.stroke();
+  }
+  context.globalAlpha = 1;
+  markerFrame = requestAnimationFrame(drawMarkerPulse);
 }
 
 function renderMap(targetCanvas, renderScale) {
@@ -1369,9 +1444,8 @@ function renderMap(targetCanvas, renderScale) {
   if (!selectedMap.value) return;
 
   const map = selectedMap.value;
-  const tile = mapFitTile(box, map) * zoom.value;
-  const left = (box.width - map.width * tile) / 2 + pan.x;
-  const top = (box.height - map.height * tile) / 2 + pan.y;
+  const layout = mapLayout(box);
+  const { tile, left, top } = layout;
   const floorIndex = selectedLayerIndex.value;
   ctx.fillStyle = '#19271d';
   ctx.fillRect(left, top, map.width * tile, map.height * tile);
@@ -1384,22 +1458,15 @@ function renderMap(targetCanvas, renderScale) {
   if (overlays.items && itemLayer) {
     ctx.drawImage(itemLayer, left, top, map.width * tile, map.height * tile);
   }
-  for (const item of matchingPlacements.value) {
-    const entry = mapData.value?.palette?.[item.paletteIndex];
-    if (isItemPlacement(entry) ? !overlays.items : !overlays.terrain) continue;
-    ctx.fillStyle = '#ff4d5e';
-    ctx.fillRect(left + item.x * tile, top + item.y * tile, tile, tile);
-  }
-
-  for (const landmark of visibleLandmarks.value) {
-    const color = landmark.kind === 'extraction' ? '#ff9d7a' : landmark.kind === 'spawn' ? '#f2ca72' : '#80d5ed';
-    const x = left + Math.floor(landmark.x) * tile;
-    const y = top + Math.floor(landmark.y) * tile;
+  const markers = projectMapMarkers(layout, box);
+  for (const { x, y, color, name, radius } of markers) {
     ctx.fillStyle = color;
-    ctx.fillRect(x, y, tile, tile);
-    if (tile >= 3.4) {
+    ctx.beginPath();
+    ctx.arc(x, y, radius, 0, Math.PI * 2);
+    ctx.fill();
+    if (name && tile >= 3.4) {
       ctx.font = `600 ${Math.max(10, Math.min(13, tile * 2.1))}px Inter, sans-serif`;
-      ctx.fillText(landmark.name, x + tile * 2, y);
+      ctx.fillText(name, x + tile * 1.5, y - tile * 0.5);
     }
   }
 
@@ -1430,6 +1497,7 @@ function renderMap(targetCanvas, renderScale) {
   }
   drawWallDurabilityLegend(ctx, box.width, box.height, floorIndex);
   drawPlanningLegend(ctx, box.width, box.height);
+  return { box, markers };
 }
 
 function drawWallDurabilityLegend(ctx, viewportWidth, viewportHeight, floorIndex, includeMapPageExport = false) {
@@ -3272,6 +3340,7 @@ watch(overlays, (preferences) => {
   catch { /* Keep overlay controls usable when browser storage is unavailable. */ }
 }, { deep: true });
 onMounted(() => {
+  reducedMotion.addEventListener('change', drawMap);
   window.addEventListener('keydown', handlePlanningHistoryKeydown);
   window.addEventListener('popstate', syncMapPageFromLocation);
   window.addEventListener('resize', updateMapSidebarViewportWidth);
@@ -3280,6 +3349,8 @@ onMounted(() => {
   if (!mapIconsPage.value) loadData();
 });
 onBeforeUnmount(() => {
+  reducedMotion.removeEventListener('change', drawMap);
+  cancelAnimationFrame(markerFrame);
   resizeObserver?.disconnect();
   window.removeEventListener('keydown', handlePlanningHistoryKeydown);
   window.removeEventListener('popstate', syncMapPageFromLocation);
@@ -3581,6 +3652,10 @@ h1 { margin:6px 0 4px; color:#f0f5f0; font-size:22px; font-weight:650; letter-sp
 .map-stage { position:relative; min-height:310px; flex:1; overflow:hidden; touch-action:none; cursor:crosshair; background:var(--color-map-background); }
 .map-stage:active { cursor:grabbing; }
 .map-stage canvas { position:absolute; inset:0; display:block; }
+.map-stage .marker-canvas { width:100%; height:100%; pointer-events:none; }
+@media (prefers-reduced-motion: reduce) {
+  .map-stage .marker-canvas { display:none; }
+}
 .map-stage.planning-canvas,.map-stage.planning-canvas:active { cursor:crosshair; }
 .map-stage.planning-pan,.map-stage.planning-pan:active { cursor:grab; }
 .map-stage.planning-pan:active { cursor:grabbing; }
