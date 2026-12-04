@@ -65,12 +65,14 @@ function addRow(groups, id, label, row) {
   const { slug, ...comparison } = row;
   const key = JSON.stringify(comparison);
   const previous = rows.get(key);
-  if (previous) previous.variants++;
-  else rows.set(key, { slug, ...comparison, variants: 1 });
+  if (previous) previous.variantSlugs.push(slug);
+  else rows.set(key, { slug, ...comparison, variantSlugs: [slug] });
 }
 
 function groupList(groups) {
-  return [...groups.values()].map(({ id, label, rows }) => ({ id, label, rows: [...rows.values()] }));
+  return [...groups.values()].map(({ id, label, rows }) => ({
+    id, label, rows: [...rows.values()].map((row) => ({ ...row, variants: row.variantSlugs.length })),
+  }));
 }
 
 export function createItemComparisons(catalog, definitions, parseAttributes) {

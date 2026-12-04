@@ -10,6 +10,9 @@
 - Show C4 as an alias for plastic explosives and match it in the item catalog search.
 - Show the source game build in the attribution footer on each page and at the bottom of the map viewer’s left sidebar.
 - Add Equipment and Weapons pages with sortable comparison tables by equipment slot and weapon type.
+- Filter each comparison column independently. Select an item's matching count to compare distinct items with the same stats on the current page.
+- Find related variants at the top of an item's detail page.
+- Use comparison cards with collapsible filters on smaller screens.
 - Shade the full hull footprint of valid Little Bird, Huey, and Cobra landings in dark blue. Each north–south or east–west option checks tail clearance and open sky in both headings.
 - Check the full tail-rotor hitbox for every helicopter, including tiles beyond the game's landing mask.
 - Add Safe and Clearable buttons to the Aircraft overlay. Clearable shows where a helicopter could land after blocking props are removed and labels that assumption on the map.
