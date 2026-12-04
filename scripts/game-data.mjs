@@ -19,6 +19,7 @@ let modePointReferencesPromise;
 let aircraftProfilesPromise;
 const atlasPngCache = new Map();
 const atlasScale = 2;
+const gameTilePixels = 32;
 
 const attribute = (tag, name) => tag.match(new RegExp(`\\b${name}="([^"]*)"`))?.[1] ?? '';
 
@@ -31,6 +32,22 @@ function xmlElements(xml, section, itemTag) {
 
 function parseAttributes(tag) {
   return Object.fromEntries([...tag.matchAll(/([\w]+)="([^"]*)"/g)].map(([, key, value]) => [key, value]));
+}
+
+function tailRotorTiles(box, frame) {
+  const left = Number(box.X) - Number(frame?.OriginX);
+  const top = Number(box.Y) - Number(frame?.OriginY);
+  const width = Number(box.Width), height = Number(box.Height);
+  if (![left, top, width, height].every(Number.isFinite) || width <= 0 || height <= 0) return [];
+  // Collision boxes use sprite pixels. Include each tile the box overlaps,
+  // using the frame origin to align it with the top-left tile of the hull.
+  const tiles = [];
+  for (let y = Math.floor(top / gameTilePixels); y < Math.ceil((top + height) / gameTilePixels); y++) {
+    for (let x = Math.floor(left / gameTilePixels); x < Math.ceil((left + width) / gameTilePixels); x++) {
+      tiles.push([x, y]);
+    }
+  }
+  return tiles;
 }
 
 function getAircraftProfiles() {
@@ -48,12 +65,22 @@ function getAircraftProfiles() {
       const hull = hulls.get(def);
       const width = Number(hull?.Width), height = Number(hull?.Height);
       if (!Number.isInteger(width) || !Number.isInteger(height) || width < 1 || height < 1) return [];
+      const body = vehicles.get(def) || '';
+      const frames = new Map([...body.matchAll(/<Frame\s+([^>]+)>/g)].map(([, tag]) => {
+        const frame = parseAttributes(tag);
+        return [frame.Heading, frame];
+      }));
+      const tailBoxes = xmlElements(body, 'Collision', 'Box').filter(({ Part }) => Part === 'TailRotor');
       const clearance = {};
-      for (const { Heading, X, Y, Rows } of xmlElements(vehicles.get(def) || '', 'Clearance', 'Tiles')) {
+      for (const { Heading, X, Y, Rows } of xmlElements(body, 'Clearance', 'Tiles')) {
         const x = Number(X), y = Number(Y);
         if (!Number.isInteger(x) || !Number.isInteger(y) || !/^[.#]+(?:\|[.#]+)*$/.test(Rows || '')) continue;
-        clearance[Heading] = Rows.split('|').flatMap((row, dy) =>
+        const tail = tailBoxes.filter((box) => box.Heading === Heading)
+          .flatMap((box) => tailRotorTiles(box, frames.get(Heading)));
+        if (!tail.length) continue;
+        const landing = Rows.split('|').flatMap((row, dy) =>
           Array.from(row).flatMap((tile, dx) => tile === '#' ? [[x + dx, y + dy]] : []));
+        clearance[Heading] = [...new Map([...landing, ...tail].map((tile) => [tile.join(','), tile])).values()];
       }
       if (!['North', 'South', 'East', 'West'].every((heading) => clearance[heading]?.length)) return [];
       return [{ id, label, width, height, clearance }];
