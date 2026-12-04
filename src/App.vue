@@ -1,6 +1,6 @@
 <template>
   <q-layout view="hHh Lpr lFf" class="app-layout" :class="{ 'map-only-mode': mapOnlyPage }">
-    <q-header v-if="!mapOnlyPage && !iconsPage" class="topbar">
+    <q-header v-if="!mapOnlyPage && !iconsPage && !mapIconsPage" class="topbar">
       <q-toolbar class="toolbar-inner">
         <div class="brand-mark">G</div>
         <div class="brand-word">gruntz<span>mapper</span></div>
@@ -14,7 +14,49 @@
     </q-header>
 
     <q-page-container>
-      <q-page v-if="iconsPage" class="icons-page">
+      <q-page v-if="mapIconsPage" class="icons-page">
+        <header class="icons-page-header">
+          <div>
+            <h1>Map icon options</h1>
+            <p>Compare each symbol at 32 and 16 pixels per tile. Option .1 is the recommendation. Use the option numbers to refer to your picks.</p>
+          </div>
+          <a class="icons-back-link" href="/">Back to mapper</a>
+        </header>
+        <section v-for="group in mapIconGroups" :key="group.title" class="icon-gallery-group">
+          <h2>{{ group.title }}</h2>
+          <article v-for="feature in group.features" :key="feature.number" class="icon-gallery-item">
+            <header class="icon-gallery-item-heading">
+              <h3>{{ feature.number }}. {{ feature.label }}</h3>
+            </header>
+            <div class="icon-gallery-options">
+              <div v-for="([symbol, label], index) in feature.options" :key="symbol" class="map-icon-option">
+                <span class="icon-gallery-option-number">{{ feature.number }}.{{ index + 1 }}<b v-if="index === 0">RECOMMENDED</b></span>
+                <div class="map-icon-samples" aria-hidden="true">
+                  <span v-for="size in [32, 16]" :key="size" class="map-icon-tile" :style="{
+                    '--tile-size': size + 'px',
+                    '--tile-span': feature.span || 1,
+                    '--tile-rows': feature.rows || 1,
+                    backgroundColor: feature.hazardLetter ? 'var(--color-map-background)' : feature.access ? doorAccessColors[feature.access] : terrainColors[feature.color],
+                    color: feature.hazardLetter ? hazardColor : '#101811',
+                  }">
+                    <span v-if="feature.hazardLetter && index === 0" class="map-hazard-preview" :class="symbol">{{ feature.hazardLetter }}</span>
+                    <canvas v-else-if="feature.id === 'manhole'" :ref="(el) => drawCoveredLadderPreview(el, size, symbol)" class="map-icon-preview" />
+                    <i v-else-if="symbol === 'ladder-mark'" class="map-icon-ladder"><b /></i>
+                    <i v-else-if="symbol === 'gate-bar'" class="map-icon-gate-bar" />
+                    <i v-else-if="symbol === 'gate-segments'" class="map-icon-gate-segments">
+                      <b v-for="segment in feature.span" :key="segment" />
+                    </i>
+                    <strong v-else-if="/^[A-Z$]+$/.test(symbol)">{{ symbol }}</strong>
+                    <q-icon v-else :name="symbol" />
+                  </span>
+                </div>
+                <span>{{ label }}</span>
+              </div>
+            </div>
+          </article>
+        </section>
+      </q-page>
+      <q-page v-else-if="iconsPage" class="icons-page">
         <header class="icons-page-header">
           <div>
             <div class="eyebrow">TEMPORARY REFERENCE</div>
@@ -49,9 +91,11 @@
       <q-page v-else-if="mapOnlyPage" class="map-only-page">
         <div ref="stage" class="map-stage map-only-stage" @pointerdown="startPan" @pointermove="movePointer" @pointerup="endPan" @pointercancel="endPan" @contextmenu="preventMiddleContextMenu" @wheel.prevent="wheelZoom" @pointerleave="leaveMap">
           <canvas ref="canvas" aria-label="Map canvas" />
+          <canvas ref="markerCanvas" class="marker-canvas" aria-hidden="true" />
+          <div v-if="hoverTile" class="tile-highlight" :style="hoverTile" />
         </div>
-        <div class="map-page-top-stack" :class="{ 'with-legend': mapSidebarNeedsBackdrop && (mapPageColorLegendVisible || mapPageWallLegendVisible) }">
-          <section v-if="mapSidebarNeedsBackdrop && mapPageColorLegendVisible" class="map-page-color-legend map-page-legend-mobile" aria-label="Planning color legend">
+        <div class="map-page-top-stack" :class="{ 'with-legend': mapSidebarNeedsBackdrop && (colorLegendVisible || wallLegendVisible) }">
+          <section v-if="mapSidebarNeedsBackdrop && colorLegendVisible" class="map-page-color-legend map-page-legend-mobile" aria-label="Planning color legend">
             <div v-for="entry in planningLegendEntries" :key="entry.id" class="map-page-legend-category">
               <div class="map-page-legend-category-title" :title="titleCaseLegendName(entry.category)"><i :style="{ backgroundColor: entry.color }" /><span>{{ titleCaseLegendName(entry.category) }}</span></div>
               <div v-for="item in entry.tools" :key="item.tool" class="map-page-legend-item" :title="titleCaseLegendName(item.label)">
@@ -60,10 +104,11 @@
               </div>
             </div>
           </section>
-          <section v-if="mapSidebarNeedsBackdrop && mapPageWallLegendVisible" class="map-page-wall-legend map-page-legend-mobile" aria-label="Wall strength legend">
+          <section v-if="mapSidebarNeedsBackdrop && wallLegendVisible" class="map-page-wall-legend map-page-legend-mobile" aria-label="Wall strength legend">
             <div class="map-page-wall-legend-title">WALL STRENGTH</div>
-            <div v-for="level in wallDurabilityLegendEntries" :key="wallDurabilityKey(level)" class="map-page-wall-legend-item" :title="level.label">
-              <i class="map-page-wall-swatch" :class="{ striped: level.rank }" :style="{ '--wall-rank': level.rank }" />
+            <div v-for="level in wallDurabilityLegendEntries" :key="level.label" class="map-page-wall-legend-item" :title="level.label">
+              <canvas :ref="(el) => drawWallDurabilitySwatch(el, level)" class="map-page-wall-swatch" aria-hidden="true" />
+              <canvas v-if="wallAboveVisible" :ref="(el) => drawWallDurabilitySwatch(el, level, wallAbovePalette)" class="map-page-wall-swatch" aria-hidden="true" />
               <span>{{ level.label }}</span>
             </div>
           </section>
@@ -87,6 +132,7 @@
           <div v-if="planningMode" class="map-page-plan-layer-indicator" role="group" aria-label="Plan layer visibility" aria-live="polite">
             <span v-for="planLayer in planDrawingLayers" :key="planLayer" role="img" class="map-page-plan-layer-status" :class="{ selected: selectedPlanDrawingLayer === planLayer, faded: !isPlanLayerVisible(planLayer) }" :aria-current="selectedPlanDrawingLayer === planLayer ? 'true' : undefined" :aria-label="`Plan layer ${planLayer}: ${selectedPlanDrawingLayer === planLayer ? 'selected' : isPlanLayerVisible(planLayer) ? 'visible' : 'hidden'}`" :title="`Plan layer ${planLayer}: ${selectedPlanDrawingLayer === planLayer ? 'selected' : isPlanLayerVisible(planLayer) ? 'visible' : 'hidden'}`">{{ planLayer }}</span>
           </div>
+          <div v-if="cursorPosition" class="coordinate-readout map-page-coordinate-readout">{{ cursorPosition }}</div>
         </div>
         <div
           v-if="(mapPageSidebarOpen || mapPageLeftSidebarOpen) && mapSidebarNeedsBackdrop"
@@ -117,16 +163,13 @@
           />
           <template v-if="planningMode">
             <div class="planning-tools map-page-planning-tools" aria-label="Planning drawing tools">
+              <q-btn dense no-caps icon="note_add" label="New" title="Start a new plan" class="planning-tool new-plan-button" :disable="!mapData" @click="requestNewPlan" />
               <q-btn dense no-caps icon="folder_open" label="Load / Save" title="Load a saved plan or manage your plan folders" class="planning-tool" @click="openPlanLibrary" />
               <q-btn-dropdown dense no-caps :unelevated="activePlanningOverlayCount > 0" :aria-pressed="activePlanningOverlayCount > 0" icon="layers" :label="`Overlays · ${activePlanningOverlayCount}`" content-class="planning-dropdown-menu" class="planning-tool overlay-picker" :class="{ 'tool-selected': activePlanningOverlayCount > 0 }">
                 <q-list dense>
-                  <q-item clickable :disable="selectedLayerIndex < 1 || !terrain" :active="planningOverlays.openSpaceBelow" @click="togglePlanningOverlay('openSpaceBelow')">
-                    <q-item-section avatar><q-icon :name="planningOverlays.openSpaceBelow ? 'check_box' : 'check_box_outline_blank'" /></q-item-section>
-                    <q-item-section><q-item-label>Open space below</q-item-label><q-item-label caption>Highlight open terrain on the floor below</q-item-label></q-item-section>
-                  </q-item>
-                  <q-item clickable :disable="!terrain" :active="planningOverlays.wallOutlines" @click="togglePlanningOverlay('wallOutlines')">
-                    <q-item-section avatar><q-icon :name="planningOverlays.wallOutlines ? 'check_box' : 'check_box_outline_blank'" /></q-item-section>
-                    <q-item-section><q-item-label>Wall strength</q-item-label><q-item-label caption>More black bands means weaker walls; solid magenta is strongest</q-item-label></q-item-section>
+                  <q-item v-for="option in planningOverlayOptions" :key="option.key" clickable :disable="!planningOverlaySource(option)" :active="planningOverlays[option.key]" @click="togglePlanningOverlay(option.key)">
+                    <q-item-section avatar><q-icon :name="planningOverlays[option.key] ? 'check_box' : 'check_box_outline_blank'" /></q-item-section>
+                    <q-item-section><q-item-label>{{ option.label }}</q-item-label><q-item-label caption>{{ option.description }}</q-item-label></q-item-section>
                   </q-item>
                 </q-list>
               </q-btn-dropdown>
@@ -184,7 +227,8 @@
                 <button type="button" class="planning-color add-color" aria-label="Add drawing color" title="Add drawing color" @click="openCustomColorPicker">+</button>
                 <input ref="customColorPicker" class="color-picker-input" type="color" value="#ffffff" aria-label="New drawing color" @change="setCustomDrawingColor" />
               </span>
-              <q-btn dense no-caps class="planning-tool legend-toggle" :class="{ 'tool-selected': showPlanningLegend }" :unelevated="showPlanningLegend" :aria-pressed="showPlanningLegend" label="Show legend" :title="showPlanningLegend ? 'Hide the planning legend' : 'Show the planning legend in the map viewport'" @click="showPlanningLegend = !showPlanningLegend; drawMap()" />
+              <q-btn dense no-caps class="planning-tool legend-toggle colors-legend-toggle" :class="{ 'tool-selected': showColorsLegend }" :unelevated="showColorsLegend" :aria-pressed="showColorsLegend" label="Show colors legend" @click="showColorsLegend = !showColorsLegend; drawMap()" />
+              <q-btn dense no-caps class="planning-tool legend-toggle wall-legend-toggle" :class="{ 'tool-selected': showWallLegend }" :unelevated="showWallLegend" :aria-pressed="showWallLegend" label="Show wall legend" @click="showWallLegend = !showWallLegend; drawMap()" />
             </div>
           </template>
           <q-btn dense no-caps icon="image" label="Export PNG" class="planning-tool map-page-planning-export" @click="exportPng" />
@@ -199,10 +243,11 @@
           @click.stop="toggleMapPageLeftSidebar"
         ><q-icon :name="mapPageLeftSidebarOpen ? 'chevron_left' : 'chevron_right'" /></button>
         <div v-if="planningMode" class="map-page-bottom-left" :class="{ shifted: !mapSidebarNeedsBackdrop && mapPageLeftSidebarOpen }">
-          <section v-if="!mapSidebarNeedsBackdrop && mapPageWallLegendVisible" class="map-page-wall-legend map-page-legend-wide" aria-label="Wall strength legend">
+          <section v-if="!mapSidebarNeedsBackdrop && wallLegendVisible" class="map-page-wall-legend map-page-legend-wide" aria-label="Wall strength legend">
             <div class="map-page-wall-legend-title">WALL STRENGTH</div>
-            <div v-for="level in wallDurabilityLegendEntries" :key="wallDurabilityKey(level)" class="map-page-wall-legend-item" :title="level.label">
-              <i class="map-page-wall-swatch" :class="{ striped: level.rank }" :style="{ '--wall-rank': level.rank }" />
+            <div v-for="level in wallDurabilityLegendEntries" :key="level.label" class="map-page-wall-legend-item" :title="level.label">
+              <canvas :ref="(el) => drawWallDurabilitySwatch(el, level)" class="map-page-wall-swatch" aria-hidden="true" />
+              <canvas v-if="wallAboveVisible" :ref="(el) => drawWallDurabilitySwatch(el, level, wallAbovePalette)" class="map-page-wall-swatch" aria-hidden="true" />
               <span>{{ level.label }}</span>
             </div>
           </section>
@@ -213,7 +258,7 @@
             <q-btn round dense :unelevated="drawingTool === 'erase'" :color="drawingTool === 'erase' ? 'positive' : 'dark'" text-color="white" icon="backspace" class="map-page-thumb-tool map-page-thumb-erase" :class="{ active: drawingTool === 'erase' }" :aria-pressed="drawingTool === 'erase'" aria-label="Toggle erase tool" title="Erase planning marks" @click.stop="toggleMapPageErase" />
             <q-btn round dense :unelevated="drawingTool !== 'pan' && drawingTool !== 'erase'" :color="drawingTool !== 'pan' && drawingTool !== 'erase' ? 'positive' : 'dark'" text-color="white" :icon="selectedMapPageDrawingTool.icon" class="map-page-thumb-tool map-page-thumb-current-tool" :class="{ active: drawingTool !== 'pan' && drawingTool !== 'erase' }" :style="{ '--drawing-color': drawingColor }" :aria-pressed="drawingTool !== 'pan' && drawingTool !== 'erase'" :aria-label="`Use ${selectedMapPageDrawingTool.label} tool`" :title="`Use ${selectedMapPageDrawingTool.label} tool`" @click.stop="activateMapPageDrawingTool" />
           </div>
-          <section v-if="!mapSidebarNeedsBackdrop && mapPageColorLegendVisible" class="map-page-color-legend map-page-legend-wide" aria-label="Planning color legend">
+          <section v-if="!mapSidebarNeedsBackdrop && colorLegendVisible" class="map-page-color-legend map-page-legend-wide" aria-label="Planning color legend">
             <div v-for="entry in planningLegendEntries" :key="entry.id" class="map-page-legend-category">
               <div class="map-page-legend-category-title" :title="titleCaseLegendName(entry.category)"><i :style="{ backgroundColor: entry.color }" /><span>{{ titleCaseLegendName(entry.category) }}</span></div>
               <div v-for="item in entry.tools" :key="item.tool" class="map-page-legend-item" :title="titleCaseLegendName(item.label)">
@@ -223,8 +268,8 @@
             </div>
           </section>
         </div>
-        <aside id="map-right-sidebar" class="map-page-sidebar" :class="{ open: mapPageSidebarOpen }" :aria-hidden="!mapPageSidebarOpen" aria-label="Map selection and overlays" @pointerdown.stop @pointermove.stop @pointerup.stop @pointercancel.stop @wheel.stop @touchstart.stop @touchmove.stop @touchend.stop>
-          <div class="map-page-sidebar-title">MAP &amp; OVERLAYS</div>
+        <aside id="map-right-sidebar" class="map-page-sidebar" :class="{ open: mapPageSidebarOpen }" :aria-hidden="!mapPageSidebarOpen" aria-label="Map tools" @pointerdown.stop @pointermove.stop @pointerup.stop @pointercancel.stop @wheel.stop @touchstart.stop @touchmove.stop @touchend.stop>
+          <div class="map-page-sidebar-title">MAP TOOLS</div>
           <section class="map-page-sidebar-section">
             <div class="map-page-sidebar-heading">SELECT MAP</div>
             <button
@@ -259,16 +304,34 @@
             </q-input>
           </section>
           <section class="map-page-sidebar-section">
-            <div class="map-page-sidebar-heading">OVERLAYS</div>
-            <q-toggle v-model="overlays.terrain" dense color="positive" label="Map terrain" class="overlay-toggle" />
-            <q-toggle v-model="overlays.structures" dense color="positive" label="Structures & props" class="overlay-toggle" />
-            <q-toggle v-model="overlays.vegetation" dense color="positive" label="Vegetation & terrain props" class="overlay-toggle" />
-            <q-toggle v-model="overlays.details" dense color="positive" label="Decals & small details" class="overlay-toggle" />
-            <q-toggle v-model="overlays.items" dense color="warning" label="Items" class="overlay-toggle" />
-            <q-toggle v-model="overlays.landmarks" dense color="info" label="Named locations" class="overlay-toggle" />
+            <div class="map-page-sidebar-heading">MAP VISIBILITY</div>
+            <q-toggle v-model="overlays.terrain" dense color="positive" label="Map Terrain" class="overlay-toggle" />
+            <q-toggle :model-value="overlays.search && recentSearches.length > 0" :disable="!recentSearches.length" @update:model-value="overlays.search = $event" dense label="Search" class="overlay-toggle search-visibility-toggle" :style="{ '--search-toggle-color': searchColors[0] }" />
+            <div v-if="recentSearches.length" class="overlay-subset">
+              <q-toggle v-for="(color, index) in searchColors" :key="index" :model-value="recentSearches[index]?.enabled ?? false"
+                :disable="!overlays.search || !recentSearches[index]" dense :label="recentSearches[index]?.term || 'Not set'" :title="recentSearches[index]?.term"
+                class="overlay-toggle search-visibility-toggle search-slot-toggle" :style="{ '--search-toggle-color': color }"
+                @update:model-value="setSearchEnabled(index, $event)" />
+            </div>
+            <q-toggle v-model="overlays.hazards" dense label="Hazards" title="Estimated open-ground danger. L = Low, M = Medium, H = High." class="overlay-toggle hazards-visibility-toggle" />
+            <div v-if="overlays.hazards" class="overlay-subset">
+              <q-toggle v-for="{ level, label } in hazardOverlayLevels" :key="level" :model-value="!overlays.hazardsMerged && overlays[`hazardLevel${level}`]"
+                @update:model-value="setHazardLevel(level, $event)"
+                dense :label="label" class="overlay-toggle hazards-visibility-toggle hazard-level-toggle" />
+              <q-toggle v-model="overlays.hazardsMerged" dense label="Merged" class="overlay-toggle hazards-visibility-toggle hazard-merged-toggle" />
+            </div>
+            <q-toggle v-model="overlays.props" dense label="Props" class="overlay-toggle props-visibility-toggle" />
+            <div v-if="overlays.props" class="overlay-subset">
+              <q-toggle v-model="overlays.blockingProps" dense label="Blocking" class="overlay-toggle blocking-props-toggle" />
+              <q-toggle v-model="overlays.hoverObstacles" dense label="Hover Obstacles" class="overlay-toggle hover-obstacles-toggle" />
+              <q-toggle v-model="overlays.vegetation" dense label="Vegetation" class="overlay-toggle vegetation-props-toggle" />
+              <q-toggle v-model="overlays.otherProps" dense label="Other" class="overlay-toggle other-props-toggle" />
+            </div>
+            <q-toggle :model-value="planningOverlayVisible" :disable="!hasCurrentMapPlan" dense label="Planning" class="overlay-toggle planning-overlay-toggle" @update:model-value="setPlanningOverlay" />
+            <q-toggle v-model="overlays.landmarks" dense color="info" label="Named Locations" class="overlay-toggle" />
             <div v-if="overlays.landmarks" class="overlay-subset">
-              <q-toggle v-model="overlays.spawnLocations" dense color="warning" label="Spawn locations" class="overlay-toggle" />
-              <q-toggle v-model="overlays.extractionLocations" dense color="negative" label="Extraction locations" class="overlay-toggle" />
+              <q-toggle v-for="{ key, label, color } in landmarkOverlayOptions" :key="key"
+                v-model="overlays[key]" dense :color="color" :label="label" class="overlay-toggle" />
             </div>
           </section>
         </aside>
@@ -278,7 +341,7 @@
           :class="{ open: mapPageSidebarOpen }"
           :aria-expanded="mapPageSidebarOpen"
           aria-controls="map-right-sidebar"
-          :aria-label="mapPageSidebarOpen ? 'Close map and overlay sidebar' : 'Open map and overlay sidebar'"
+          :aria-label="mapPageSidebarOpen ? 'Close map tools' : 'Open map tools'"
           @click.stop="toggleMapPageRightSidebar"
         ><q-icon :name="mapPageSidebarOpen ? 'chevron_right' : 'chevron_left'" /></button>
       </q-page>
@@ -330,17 +393,14 @@
           </section>
 
           <div v-if="planningMode" class="planning-tools" aria-label="Planning drawing tools">
+            <q-btn dense no-caps icon="note_add" label="New" title="Start a new plan" class="planning-tool new-plan-button" :disable="!mapData" @click="requestNewPlan" />
             <q-btn dense no-caps icon="folder_open" label="Load / Save" title="Load a saved plan or manage your plan folders" class="planning-tool" @click="openPlanLibrary" />
             <q-btn dense no-caps :unelevated="drawingTool === 'pan'" :aria-pressed="drawingTool === 'pan'" icon="pan_tool" label="Pan" class="planning-tool" :class="{ 'tool-selected': drawingTool === 'pan' }" @click="drawingTool = 'pan'" />
             <q-btn-dropdown dense no-caps :unelevated="activePlanningOverlayCount > 0" :aria-pressed="activePlanningOverlayCount > 0" icon="layers" :label="`Overlays · ${activePlanningOverlayCount}`" content-class="planning-dropdown-menu" class="planning-tool overlay-picker" :class="{ 'tool-selected': activePlanningOverlayCount > 0 }">
               <q-list dense>
-                <q-item clickable :disable="selectedLayerIndex < 1 || !terrain" :active="planningOverlays.openSpaceBelow" @click="togglePlanningOverlay('openSpaceBelow')">
-                  <q-item-section avatar><q-icon :name="planningOverlays.openSpaceBelow ? 'check_box' : 'check_box_outline_blank'" /></q-item-section>
-                  <q-item-section><q-item-label>Open space below</q-item-label><q-item-label caption>Highlight open terrain on the floor below</q-item-label></q-item-section>
-                </q-item>
-                <q-item clickable :disable="!terrain" :active="planningOverlays.wallOutlines" @click="togglePlanningOverlay('wallOutlines')">
-                  <q-item-section avatar><q-icon :name="planningOverlays.wallOutlines ? 'check_box' : 'check_box_outline_blank'" /></q-item-section>
-                  <q-item-section><q-item-label>Wall strength</q-item-label><q-item-label caption>More black bands means weaker walls; solid magenta is strongest</q-item-label></q-item-section>
+                <q-item v-for="option in planningOverlayOptions" :key="option.key" clickable :disable="!planningOverlaySource(option)" :active="planningOverlays[option.key]" @click="togglePlanningOverlay(option.key)">
+                  <q-item-section avatar><q-icon :name="planningOverlays[option.key] ? 'check_box' : 'check_box_outline_blank'" /></q-item-section>
+                  <q-item-section><q-item-label>{{ option.label }}</q-item-label><q-item-label caption>{{ option.description }}</q-item-label></q-item-section>
                 </q-item>
               </q-list>
             </q-btn-dropdown>
@@ -400,7 +460,8 @@
               <button type="button" class="planning-color add-color" aria-label="Add drawing color" title="Add drawing color" @click="openCustomColorPicker">+</button>
               <input ref="customColorPicker" class="color-picker-input" type="color" value="#ffffff" aria-label="New drawing color" @change="setCustomDrawingColor" />
             </span>
-            <q-btn dense no-caps class="planning-tool legend-toggle" :class="{ 'tool-selected': showPlanningLegend }" :unelevated="showPlanningLegend" :aria-pressed="showPlanningLegend" label="Show legend" :title="showPlanningLegend ? 'Hide the planning legend' : 'Show the planning legend in the map viewport'" @click="showPlanningLegend = !showPlanningLegend; drawMap()" />
+            <q-btn dense no-caps class="planning-tool legend-toggle colors-legend-toggle" :class="{ 'tool-selected': showColorsLegend }" :unelevated="showColorsLegend" :aria-pressed="showColorsLegend" label="Show colors legend" @click="showColorsLegend = !showColorsLegend; drawMap()" />
+            <q-btn dense no-caps class="planning-tool legend-toggle wall-legend-toggle" :class="{ 'tool-selected': showWallLegend }" :unelevated="showWallLegend" :aria-pressed="showWallLegend" label="Show wall legend" @click="showWallLegend = !showWallLegend; drawMap()" />
           </div>
 
           <section class="layer-toolbar" aria-label="Map layer controls">
@@ -441,15 +502,15 @@
               </div>
               <div ref="stage" class="map-stage" :class="{ 'planning-canvas': planningMode }" @pointerdown="startPan" @pointermove="movePointer" @pointerup="endPan" @pointercancel="endPan" @contextmenu="preventMiddleContextMenu" @wheel.prevent="wheelZoom" @pointerleave="leaveMap" @click="inspectTile">
                 <canvas ref="canvas" aria-label="Map placement canvas" />
+                <canvas ref="markerCanvas" class="marker-canvas" aria-hidden="true" />
                 <div v-if="hoverTile" class="tile-highlight" :style="hoverTile" />
                 <div class="north-mark"><span>N</span><q-icon name="north" /></div>
                 <div v-if="loadError" class="map-error"><q-icon name="error_outline" /> {{ loadError }}</div>
-                <div v-if="selectedMap && !visiblePlacementCount" class="empty-map">No matching placements on this floor.</div>
                 <div class="map-scale"><span />{{ scaleLabel }}</div>
               </div>
               <div class="map-card-bottom">
-                <span><i class="legend-dot terrain-dot" />Map terrain</span>
-                <span><i class="legend-dot structures-dot" />Placed objects</span>
+                <span><i class="legend-dot terrain-dot" />Map Terrain</span>
+                <span><i class="legend-dot search-dot" />Search results</span>
                 <span><i class="legend-dot landmark-dot" />Named locations</span>
                 <span><i class="legend-dot spawn-dot" />Spawns</span>
                 <span><i class="legend-dot extraction-dot" />Extracts</span>
@@ -458,16 +519,34 @@
 
             <aside class="inspector">
               <section class="inspector-section">
-                <div class="section-title"><span>OVERLAYS</span><span class="section-count">{{ activeOverlayCount }} ON</span></div>
-                <q-toggle v-model="overlays.terrain" dense color="positive" label="Map terrain" class="overlay-toggle" />
-                <q-toggle v-model="overlays.structures" dense color="positive" label="Structures & props" class="overlay-toggle" />
-                <q-toggle v-model="overlays.vegetation" dense color="positive" label="Vegetation & terrain props" class="overlay-toggle" />
-                <q-toggle v-model="overlays.details" dense color="positive" label="Decals & small details" class="overlay-toggle" />
-                <q-toggle v-model="overlays.items" dense color="warning" label="Items" class="overlay-toggle" />
-                <q-toggle v-model="overlays.landmarks" dense color="info" label="Named locations" class="overlay-toggle" />
+                <div class="section-title"><span>MAP VISIBILITY</span><span class="section-count">{{ activeOverlayCount }} ON</span></div>
+                <q-toggle v-model="overlays.terrain" dense color="positive" label="Map Terrain" class="overlay-toggle" />
+                <q-toggle :model-value="overlays.search && recentSearches.length > 0" :disable="!recentSearches.length" @update:model-value="overlays.search = $event" dense label="Search" class="overlay-toggle search-visibility-toggle" :style="{ '--search-toggle-color': searchColors[0] }" />
+                <div v-if="recentSearches.length" class="overlay-subset">
+                  <q-toggle v-for="(color, index) in searchColors" :key="index" :model-value="recentSearches[index]?.enabled ?? false"
+                    :disable="!overlays.search || !recentSearches[index]" dense :label="recentSearches[index]?.term || 'Not set'" :title="recentSearches[index]?.term"
+                    class="overlay-toggle search-visibility-toggle search-slot-toggle" :style="{ '--search-toggle-color': color }"
+                    @update:model-value="setSearchEnabled(index, $event)" />
+                </div>
+                <q-toggle v-model="overlays.hazards" dense label="Hazards" title="Estimated open-ground danger. L = Low, M = Medium, H = High." class="overlay-toggle hazards-visibility-toggle" />
+                <div v-if="overlays.hazards" class="overlay-subset">
+                  <q-toggle v-for="{ level, label } in hazardOverlayLevels" :key="level" :model-value="!overlays.hazardsMerged && overlays[`hazardLevel${level}`]"
+                    @update:model-value="setHazardLevel(level, $event)"
+                    dense :label="label" class="overlay-toggle hazards-visibility-toggle hazard-level-toggle" />
+                  <q-toggle v-model="overlays.hazardsMerged" dense label="Merged" class="overlay-toggle hazards-visibility-toggle hazard-merged-toggle" />
+                </div>
+                <q-toggle v-model="overlays.props" dense label="Props" class="overlay-toggle props-visibility-toggle" />
+                <div v-if="overlays.props" class="overlay-subset">
+                  <q-toggle v-model="overlays.blockingProps" dense label="Blocking" class="overlay-toggle blocking-props-toggle" />
+                  <q-toggle v-model="overlays.hoverObstacles" dense label="Hover Obstacles" class="overlay-toggle hover-obstacles-toggle" />
+                  <q-toggle v-model="overlays.vegetation" dense label="Vegetation" class="overlay-toggle vegetation-props-toggle" />
+                  <q-toggle v-model="overlays.otherProps" dense label="Other" class="overlay-toggle other-props-toggle" />
+                </div>
+                <q-toggle :model-value="planningOverlayVisible" :disable="!hasCurrentMapPlan" dense label="Planning" class="overlay-toggle planning-overlay-toggle" @update:model-value="setPlanningOverlay" />
+                <q-toggle v-model="overlays.landmarks" dense color="info" label="Named Locations" class="overlay-toggle" />
                 <div v-if="overlays.landmarks" class="overlay-subset">
-                  <q-toggle v-model="overlays.spawnLocations" dense color="warning" label="Spawn locations" class="overlay-toggle" />
-                  <q-toggle v-model="overlays.extractionLocations" dense color="negative" label="Extraction locations" class="overlay-toggle" />
+                  <q-toggle v-for="{ key, label, color } in landmarkOverlayOptions" :key="key"
+                    v-model="overlays[key]" dense :color="color" :label="label" class="overlay-toggle" />
                 </div>
               </section>
 
@@ -507,7 +586,6 @@
 
           <footer class="statusbar">
             <span><i class="status-dot" /> DATA LOADED FROM {{ sourceLabel }}</span>
-            <span>{{ visiblePlacementCount.toLocaleString() }} visible placements</span>
             <span>Source: Content/Core/Maps + Defs/Spawns.*.xml</span>
           </footer>
           <footer class="attribution-footer">
@@ -566,6 +644,19 @@
           <q-btn v-if="isCustomDrawingProfile(colorLabelDraft.id)" flat label="Delete color" color="negative" class="q-mr-auto" @click="deleteDrawingColor" />
           <q-btn flat label="Cancel" color="grey-5" v-close-popup />
           <q-btn unelevated label="Save labels" color="positive" @click="saveDrawingColorLabels" />
+        </q-card-actions>
+      </q-card>
+    </q-dialog>
+
+    <q-dialog v-model="newPlanConfirmOpen">
+      <q-card class="plan-name-dialog">
+        <q-card-section>
+          <div class="text-h6">Start a new plan?</div>
+          <div class="text-caption text-grey-5">Your current plan has unsaved changes. Starting a new plan will discard those changes.</div>
+        </q-card-section>
+        <q-card-actions align="right">
+          <q-btn flat label="Cancel" color="grey-5" v-close-popup />
+          <q-btn unelevated no-caps label="Discard and start new" color="negative" @click="startNewPlan" />
         </q-card-actions>
       </q-card>
     </q-dialog>
@@ -650,6 +741,15 @@
         </q-card-actions>
       </q-card>
     </q-dialog>
+    <Teleport v-if="stage" :to="stage">
+      <Transition name="search-callout">
+        <div v-if="searchCallout" class="search-item-callout" :style="searchCallout.style" role="status">
+          <ul>
+            <li v-for="[name, count] in searchCallout.items" :key="name">{{ name }}<template v-if="count > 1"> ({{ count }})</template></li>
+          </ul>
+        </div>
+      </Transition>
+    </Teleport>
     <input ref="planFileInput" class="plan-file-input" type="file" accept="application/json,.json" @change="importPlanFile" />
     <input ref="folderFileInput" class="plan-file-input" type="file" accept="application/json,.json" @change="importFolderFile" />
   </q-layout>
@@ -658,6 +758,9 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, shallowRef, watch } from 'vue';
 import { Notify } from 'quasar';
+import { mapIconGroups } from './map-icon-options.js';
+import { collectFenceBars, collectFixtureSymbols, collectOpeningBars, drawCoveredLadder, drawFixtureBars, drawFixtureSymbols, fixtureIconId, isGlassDoor } from './map-fixture-icons.js';
+import { mergeHazardBoundaries } from './map-hazard-boundaries.js';
 
 const maps = shallowRef([]);
 const selectedMap = shallowRef(null);
@@ -665,11 +768,17 @@ const mapData = shallowRef(null);
 const placements = shallowRef(null);
 const terrain = shallowRef(null);
 const terrainCanvases = shallowRef([]);
+const blockingPropsByFloor = shallowRef([]);
+const hoverObstaclesByFloor = shallowRef([]);
+const vegetationByFloor = shallowRef([]);
+const otherPropsByFloor = shallowRef([]);
+const atmLandmarks = shallowRef([]);
+let blockingPropsCache = null;
+let vegetationCache = null;
+const wallDetailCanvases = shallowRef([]);
+const fixtureSymbols = shallowRef([]);
+const fixtureBars = shallowRef([]);
 const planningOverlayCanvases = shallowRef([]);
-const terrainLayerPresent = shallowRef([]);
-const atlasPages = shallowRef(new Map());
-const rasterLayers = shallowRef(null);
-const matchingPlacements = shallowRef([]);
 // The UI and map metadata use game floor numbers (1–4); GMAP layer arrays are zero-based.
 const selectedLayer = ref(1);
 const loadError = ref('');
@@ -677,58 +786,106 @@ const sourceFolder = ref('');
 const sourceLabel = ref('LOCAL INSTALL');
 const mapOnlyPage = ref(window.location.pathname.replace(/\/+$/, '') === '/map');
 const iconsPage = ref(window.location.pathname.replace(/\/+$/, '') === '/icons');
+const mapIconsPage = ref(window.location.pathname.replace(/\/+$/, '') === '/map-icons');
 const mapPageSidebarOpen = ref(false);
 const mapPageLeftSidebarOpen = ref(false);
 const mapSidebarViewportWidth = ref(window.innerWidth);
 const mapSidebarNeedsBackdrop = computed(() => mapSidebarViewportWidth.value < Math.min(mapSidebarViewportWidth.value * 0.86, 340) * 5);
 const query = ref('');
 const appliedQuery = ref('');
-const queryKind = ref('');
+const searchColors = ['#ff4d5e', '#ff9749', '#ffda57'];
+const searchHistoryStorageKey = 'gruntz-mapper-search-history';
+const recentSearches = ref(readRecentSearches());
+const hoveredSearchCallout = shallowRef(null);
+const pinnedSearchCallout = shallowRef(null);
+const searchCallout = computed(projectSearchCallout);
+let searchCalloutTimer;
+const queryKind = computed(() => appliedQuery.value ? searchKind(appliedQuery.value) : '');
 const planningMode = ref(false);
+const showPlanOverlay = ref(false);
 const planningOverlayStorageKey = 'gruntz-mapper-planning-overlays';
-const planningOverlayDefaults = { openSpaceBelow: false, wallOutlines: false };
-const wallOverlayColor = '#ff42c8';
-const wallOverlayScale = 8;
+const wallAboveOption = { key: 'wallAbove', offset: 1, label: 'Wall above', description: 'Highlight walls and their strength on the floor above' };
+const planningOverlayOptions = [
+  { key: 'openSpaceBelow', offset: -1, label: 'Open space below', description: 'Highlight open terrain on the floor below' },
+  { key: 'openSpaceAbove', offset: 1, label: 'Open space above', description: 'Highlight open sky and gaps on the floor above' },
+  { key: 'floorAbove', offset: 1, label: 'Floor above', description: 'Highlight floor and solid ground on the floor above' },
+  wallAboveOption,
+];
+const planningOverlayDefaults = Object.fromEntries(planningOverlayOptions.map(({ key }) => [key, false]));
+const tileDetailScale = 10;
+const terrainWallPalette = { fill: '#758477', hatch: '#4e6054', border: '#b0bfb2' };
+const wallAbovePalette = { fill: '#e29042', hatch: '#8d431b', border: '#ffd4a0' };
+const unratedWall = {};
+let wallAboveCache = null;
+const wallBorderFraction = 1 / 5;
+const wallHatchCounts = new Map([
+  [2000000, 2],
+  [1200000, 3],
+  [900000, 4],
+  [300000, 5],
+  [150000, 6],
+]);
+const weakestWallHatchCount = Math.max(...wallHatchCounts.values());
+const unbreakableWall = { label: 'Unbreakable', bordered: true };
+const wallDurabilityLegendEntries = [
+  unbreakableWall,
+  ...Array.from(wallHatchCounts, ([healthCenti, dashes]) => ({
+    label: `${(healthCenti / 100).toLocaleString()} HP`, dashes,
+  })),
+];
 
-function getWallDurabilityInfo(durability) {
-  if (durability?.healthCenti != null) return { kind: 'breakable', healthCenti: durability.healthCenti };
-  return durability?.damageDefined ? { kind: 'unknown', healthCenti: null } : { kind: 'unbreakable', healthCenti: null };
-}
-
-function wallDurabilityKey(durability) {
-  return durability.kind === 'breakable' ? `health:${durability.healthCenti}` : durability.kind;
-}
-
-function compareWallStrength(a, b) {
-  if (a.kind === 'unbreakable') return b.kind === 'unbreakable' ? 0 : -1;
-  if (b.kind === 'unbreakable') return 1;
-  if (a.kind === 'unknown') return b.kind === 'unknown' ? 0 : 1;
-  if (b.kind === 'unknown') return -1;
-  return b.healthCenti - a.healthCenti;
-}
-
-function drawWallDurabilityCell(ctx, x, y, size, durability) {
+function drawTileHatches(ctx, x, y, size, dashes, color, phase = 0.5) {
   ctx.save();
   ctx.beginPath(); ctx.rect(x, y, size, size); ctx.clip();
-  ctx.fillStyle = wallOverlayColor;
-  ctx.fillRect(x, y, size, size);
-  const rank = durability.rank || 0;
-  const dashes = rank ? rank + 1 : 0;
-  if (dashes) {
-    ctx.strokeStyle = '#080b09';
-    ctx.lineCap = 'butt';
-    const spacing = size * 2 / dashes;
-    ctx.lineWidth = Math.min(spacing * 0.42, Math.max(1, size * (0.08 + rank * 0.025)));
-    const firstStripe = (Math.floor((x + y) / spacing) + 0.5) * spacing;
-    for (let stripe = firstStripe; stripe < x + y + size * 2; stripe += spacing) {
-      ctx.beginPath();
-      ctx.moveTo(x, stripe - x);
-      ctx.lineTo(x + size, stripe - x - size);
-      ctx.stroke();
-    }
+  ctx.strokeStyle = color;
+  ctx.lineCap = 'butt';
+  const spacing = size * 2 / dashes;
+  ctx.lineWidth = Math.min(spacing * 0.32, size * (0.09 + (dashes - 2) * 0.012));
+  // Use the same phase across neighboring tiles so the stripes meet at their edges.
+  const edge = ctx.lineWidth;
+  const first = (Math.ceil((x + y - edge) / spacing - phase) + phase) * spacing;
+  ctx.beginPath();
+  for (let stripe = first; stripe < x + y + size * 2 + edge; stripe += spacing) {
+    ctx.moveTo(x - edge, stripe - x + edge);
+    ctx.lineTo(x + size + edge, stripe - x - size - edge);
+  }
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawWallDurabilitySample(ctx, x, y, size, level, palette) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.fillStyle = palette.fill;
+  ctx.fillRect(0, 0, size, size);
+  if (level.bordered) {
+    const border = size * wallBorderFraction;
+    ctx.strokeStyle = palette.border;
+    ctx.lineWidth = border;
+    ctx.strokeRect(border / 2, border / 2, size - border, size - border);
+  } else {
+    drawTileHatches(ctx, 0, 0, size, level.dashes, palette.hatch);
   }
   ctx.restore();
 }
+
+function drawWallDurabilitySwatch(canvas, level, palette = terrainWallPalette) {
+  if (!canvas) return;
+  const size = 14;
+  const pixels = Math.round(size * (window.devicePixelRatio || 1));
+  canvas.width = canvas.height = pixels;
+  const context = canvas.getContext('2d');
+  context.scale(pixels / size, pixels / size);
+  drawWallDurabilitySample(context, 0, 0, size, level, palette);
+}
+
+function drawWallLegendSamples(ctx, x, y, size, gap, level) {
+  drawWallDurabilitySample(ctx, x, y, size, level, terrainWallPalette);
+  if (!wallAboveVisible.value) return x + size + gap;
+  drawWallDurabilitySample(ctx, x + size + gap, y, size, level, wallAbovePalette);
+  return x + (size + gap) * 2;
+}
+
 function readPlanningOverlayPreferences() {
   try {
     const saved = JSON.parse(window.localStorage.getItem(planningOverlayStorageKey) || 'null');
@@ -740,7 +897,9 @@ function readPlanningOverlayPreferences() {
   }
 }
 const planningOverlays = reactive(readPlanningOverlayPreferences());
-const activePlanningOverlayCount = computed(() => Object.values(planningOverlays).filter(Boolean).length);
+const activePlanningOverlayOptions = computed(() => planningOverlayOptions.filter((option) => planningOverlays[option.key] && planningOverlaySource(option)));
+const activePlanningOverlayCount = computed(() => activePlanningOverlayOptions.value.length);
+const wallAboveVisible = computed(() => activePlanningOverlayOptions.value.includes(wallAboveOption));
 const drawingTool = ref('draw');
 const rememberedPlanningTool = ref('draw');
 const mapPageDrawingTools = [
@@ -755,6 +914,9 @@ const selectedMapPageDrawingTool = computed(() => mapPageDrawingTools.find((tool
 const drawingColor = ref('#ff6b6b');
 const drawingPaletteStorageKey = 'gruntz-mapper-drawing-color-labels';
 const drawingPaletteVersionStorageKey = 'gruntz-mapper-drawing-color-labels-version';
+const blockingPropColor = '#ed85ac';
+const propHatchColor = '#963d63';
+const blockingPropTile = { climbable: 1, solid: 2 };
 const drawingPaletteDefaults = [
   { id: 'red', color: '#ff6b6b', category: 'Structure', labels: { freehand: 'Barbed Wire', edge: 'Sandbags', fill: 'Built Wall' } },
   { id: 'yellow', color: '#ffd166', category: 'Defense', labels: { freehand: 'Tank Trap', edge: 'Wood Barrier', fill: 'Dirt Trench' } },
@@ -798,16 +960,13 @@ const planningLegendEntries = computed(() => drawingPalette.filter((profile) => 
   ...profile,
   tools: ['freehand', 'edge', 'fill'].map((tool) => ({ tool, label: profile.labels[tool].trim() })).filter((item) => item.label),
 })));
-const mapPageColorLegendVisible = computed(() => planningMode.value && showPlanningLegend.value && planningLegendEntries.value.length > 0);
-const wallDurabilityLegendEntries = computed(() => (planningOverlayCanvases.value[selectedLayerIndex.value]?.wallDurabilityLevels || []).map((level) => ({
-  ...level,
-  label: level.kind === 'unbreakable' ? 'Unbreakable' : level.kind === 'unknown' ? 'HP unknown' : `${Math.round(level.healthCenti / 100).toLocaleString()} HP`,
-})));
-const mapPageWallLegendVisible = computed(() => planningMode.value && planningOverlays.wallOutlines && showPlanningLegend.value && wallDurabilityLegendEntries.value.length > 0);
+const colorLegendVisible = computed(() => planningMode.value && showColorsLegend.value && planningLegendEntries.value.length > 0);
+const wallLegendVisible = computed(() => planningMode.value && showWallLegend.value);
 const customColorPicker = ref(null);
 const colorLabelsDialogOpen = ref(false);
 const colorLabelDraft = reactive({ id: '', color: '', category: '', freehand: '', edge: '', fill: '' });
-const showPlanningLegend = ref(false);
+const showColorsLegend = ref(false);
+const showWallLegend = ref(false);
 const edgeAxis = ref(null);
 const edgeStartPosition = ref(null);
 const edgeLastPosition = ref(null);
@@ -818,6 +977,7 @@ const planDrawingLayers = Array.from({ length: 9 }, (_, index) => index + 1);
 const defaultPlanLayerVisibility = Object.fromEntries(planDrawingLayers.map((layer) => [layer, true]));
 const planLibraryStorageKey = 'gruntz-mapper-plan-library';
 const planLibraryOpen = ref(false);
+const newPlanConfirmOpen = ref(false);
 const planNameDialogOpen = ref(false);
 const planNameDraft = ref('');
 const planNameStorageKey = 'gruntz-mapper-plan-names';
@@ -959,7 +1119,12 @@ const planDrawings = reactive(readPlanDrawings());
 const planNames = reactive(readPlanNames());
 const planLayerSettings = reactive(readPlanLayerSettings());
 const stage = ref(null);
+const stageSize = shallowRef(null);
 const canvas = ref(null);
+const markerCanvas = ref(null);
+const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+let markerFrame = 0;
+let markerPulseView = null;
 const cursorPosition = ref('');
 const hoverTile = ref(null);
 const suppressInspect = ref(false);
@@ -970,21 +1135,52 @@ const activeTouchPointers = new Map();
 const touchGestureSnapshots = new Map();
 let pinchGesture = null;
 const overlayStorageKey = 'gruntz-mapper-overlays';
-const overlayDefaults = { terrain: true, structures: true, vegetation: false, details: false, items: false, landmarks: true, spawnLocations: true, extractionLocations: true };
+const hazardOverlayLevels = [
+  { level: 1, label: 'Low', mergedScale: 0.75 },
+  { level: 2, label: 'Medium', mergedScale: 1 },
+  { level: 3, label: 'High', mergedScale: 1.35 },
+];
+const landmarkOverlayOptions = [
+  { key: 'spawnLocations', label: 'Spawn Locations', color: 'warning' },
+  { key: 'extractionLocations', label: 'Extraction Locations', color: 'negative' },
+  { key: 'loiterLocations', label: 'Loiter Locations', color: 'light-blue-3' },
+  { key: 'atmLocations', label: 'ATMs', color: 'light-blue-3' },
+];
+const overlayDefaults = {
+  terrain: true, search: false, hazards: false, hazardsMerged: false, props: false, blockingProps: true, hoverObstacles: true, vegetation: false, otherProps: false, landmarks: true,
+  ...Object.fromEntries(hazardOverlayLevels.map(({ level }) => [`hazardLevel${level}`, true])),
+  ...Object.fromEntries(landmarkOverlayOptions.map(({ key }) => [key, true])),
+};
+const skyBlue = '#87cefa';
+const hazardColor = '#c58aff';
+const landmarkColors = { loiter: skyBlue, atm: skyBlue, extraction: '#ff9d7a', spawn: '#f2ca72', named: '#80d5ed' };
+const hazardHighlightColor = '#e6c2ff';
+const hoveredHazardBubble = shallowRef(null);
+const pinnedHazardBubble = shallowRef(null);
+
+function landmarkKind(landmark) {
+  if (landmark.kind === 'loiter' || /(?:^|\.)Loiter(?:\.|$)/i.test(landmark.id)) return 'loiter';
+  return landmark.kind;
+}
 function readOverlayPreferences() {
   try {
     const saved = JSON.parse(window.localStorage.getItem(overlayStorageKey) || 'null');
     return Object.fromEntries(Object.entries(overlayDefaults).map(([name, fallback]) => [
-      name, typeof saved?.[name] === 'boolean' ? saved[name] : fallback,
+      name, typeof saved?.[name] === 'boolean' ? saved[name] : name === 'search' && typeof saved?.items === 'boolean' ? saved.items : fallback,
     ]));
   } catch {
     return { ...overlayDefaults };
   }
 }
 const overlays = reactive(readOverlayPreferences());
+function setHazardLevel(level, enabled) {
+  if (overlays.hazardsMerged) {
+    for (const option of hazardOverlayLevels) overlays[`hazardLevel${option.level}`] = option.level === level;
+    overlays.hazardsMerged = false;
+  }
+  overlays[`hazardLevel${level}`] = enabled;
+}
 let resizeObserver;
-const categories = ['structures', 'vegetation', 'details', 'items', 'cash'];
-const tileRasterScale = 4;
 const maxZoom = 32;
 const mapPageMaxZoom = 48;
 function maxZoomForCurrentPage() { return mapOnlyPage.value ? mapPageMaxZoom : maxZoom; }
@@ -992,6 +1188,9 @@ const defaultOpenLayer = 2;
 
 const layerOptions = computed(() => Array.from({ length: selectedMap.value?.layers || 4 }, (_, index) => index + 1));
 const selectedLayerIndex = computed(() => selectedLayer.value - 1);
+const floorHazardBoundaries = computed(() => mergeHazardBoundaries(
+  mapData.value?.hazardsByFloor?.[selectedLayerIndex.value] || [], selectedMap.value?.width,
+));
 const activeDrawingKey = computed(() => selectedMap.value ? `${selectedMap.value.id}:${selectedLayer.value}` : '');
 const selectedPlanDrawingLayer = computed({
   get: () => selectedMap.value ? getPlanLayerSettings(selectedMap.value.id).selected : 5,
@@ -1020,94 +1219,147 @@ const planEntriesForLibrary = computed(() => selectedPlanFolder.value
   ? selectedPlanFolder.value.plans.map((plan) => ({ ...plan, folderName: selectedPlanFolder.value.name }))
   : planFolders.value.flatMap((folder) => folder.plans.map((plan) => ({ ...plan, folderName: folder.name }))));
 const cashTypes = computed(() => (mapData.value?.cashTypes || []).map((type) => ({ ...type, name: type.name.replace('Obj.Item.', '').replaceAll('.', ' · ') })));
-const visiblePlacementCount = computed(() => {
-  if (!selectedMap.value) return 0;
-  const counts = selectedMap.value.countsByLayer[selectedLayerIndex.value] || {};
-  return categories.reduce((n, category) => n + (category === 'cash' ? (overlays.items ? counts.cash || 0 : 0) : (overlays[category] ? counts[category] || 0 : 0)), 0);
+const searchResults = computed(collectSearchResults);
+const visibleSearchResults = computed(() => {
+  if (!overlays.search) return [];
+  return searchResults.value
+    .map((result, index) => ({ ...result, color: searchColors[index], enabled: recentSearches.value[index]?.enabled }))
+    .filter(({ enabled }) => enabled);
 });
-const resultCount = computed(() => matchingPlacements.value.length);
+const resultCount = computed(() => searchResults.value.find(({ key }) => key === normalizeSearchTerm(appliedQuery.value))?.count || 0);
 const visibleLandmarks = computed(() => {
   if (!selectedMap.value || !overlays.landmarks) return [];
-  return (mapData.value?.landmarks || []).filter((landmark) => landmark.layers.includes(selectedLayer.value)
-    && (landmark.kind !== 'spawn' || overlays.spawnLocations)
-    && (landmark.kind !== 'extraction' || overlays.extractionLocations));
+  const enabled = { spawn: overlays.spawnLocations, extraction: overlays.extractionLocations, loiter: overlays.loiterLocations, atm: overlays.atmLocations };
+  return [...(mapData.value?.landmarks || []), ...atmLandmarks.value].filter((landmark) => {
+    if (!landmark.layers.includes(selectedLayer.value)) return false;
+    const kind = landmarkKind(landmark);
+    return enabled[kind] !== false;
+  });
 });
-const activeOverlayCount = computed(() => Object.entries(overlays).filter(([name, enabled]) => enabled
-  && (!['spawnLocations', 'extractionLocations'].includes(name) || overlays.landmarks)).length);
+const planningOverlayVisible = computed(() => showPlanOverlay.value && (hasCurrentMapPlan.value || planningMode.value));
+const activeOverlayCount = computed(() => [overlays.terrain, overlays.search && recentSearches.value.length > 0, overlays.hazards, overlays.props, planningOverlayVisible.value, overlays.landmarks].filter(Boolean).length);
 const queryKindLabel = computed(() => ({ cash: 'CASH', items: 'ITEMS', name: 'FILTER' })[queryKind.value] || '');
 const scaleLabel = computed(() => `${Math.max(1, Math.round(zoom.value * 100))}%`);
 
-async function loadAtlasPages(data) {
-  const entries = [...data.palette, ...data.terrainPalette];
-  const pages = [...new Set(entries.map((entry) => entry.sprite?.page).filter(Number.isInteger))];
-  const loaded = await Promise.all(pages.map(async (page) => {
-    const image = new Image();
-    image.src = `/api/atlas/${page}.png`;
-    try { await image.decode(); return [page, image]; }
-    catch { return null; }
-  }));
-  return new Map(loaded.filter(Boolean));
+const terrainColors = {
+  void: '#101811', wall: terrainWallPalette.fill, water: '#3979bd', creek: '#61a8cf', lava: '#bc4739',
+  inflatableWall: '#7d8f86',
+  dirt: '#92704c', rock: '#a38456', floor: '#465649', road: '#565a5a',
+  jungle: '#4b673a', jungleMud: '#596341',
+  stairs: '#8c8a70', ladder: '#a98c63', manhole: '#8e997c', platform: '#62696b',
+  elevator: '#cbd1ca',
+  door: '#d7a94f', openDoor: '#baa371', window: '#5d9aaa', counter: '#978879',
+};
+const doorAccessColors = { unlocked: '#76ac60', unknown: '#c7b963', controlled: '#c88752', locked: '#c36060' };
+const tileEdgesByDirection = ['south', 'north', 'east', 'west'];
+
+function offsetTileEdge({ dir, pixelX, pixelY }) {
+  const offset = dir < 2 ? pixelY : pixelX;
+  const inward = dir % 2 === 0 ? -offset : offset;
+  // Snap from the facing edge to the opposite edge if the placement crosses
+  // the midpoint of its 32-pixel tile.
+  return inward > 16 ? dir ^ 1 : dir;
 }
 
-function drawReducedSprite(context, entry, x, y, fallbackColor) {
-  const sprite = entry?.sprite;
-  const page = sprite && atlasPages.value.get(sprite.page);
-  if (!page) {
-    context.fillStyle = fallbackColor;
-    context.fillRect(x * tileRasterScale + 1, y * tileRasterScale + 1, tileRasterScale - 2, tileRasterScale - 2);
-    return;
-  }
-  const sourceScale = 2;
-  const sx = sprite.x / sourceScale, sy = sprite.y / sourceScale;
-  const sw = sprite.width / sourceScale, sh = sprite.height / sourceScale;
-  const inset = 0.35;
-  const size = tileRasterScale - inset * 2;
-  const scale = Math.min(size / sw, size / sh);
-  const dw = sw * scale, dh = sh * scale;
-  context.drawImage(page, sx, sy, sw, sh,
-    x * tileRasterScale + (tileRasterScale - dw) / 2,
-    y * tileRasterScale + (tileRasterScale - dh) / 2,
-    dw, dh);
+function drawCoveredLadderPreview(canvas, size, symbol) {
+  if (!canvas) return;
+  const scale = window.devicePixelRatio || 1;
+  canvas.width = canvas.height = Math.round(size * scale);
+  const context = canvas.getContext('2d');
+  context.translate(canvas.width / 2, canvas.height / 2);
+  context.fillStyle = '#101811';
+  drawCoveredLadder(context, canvas.width, symbol);
 }
 
 function reducedTerrainKind(entry) {
   const def = entry?.def || '';
-  if (/door|airlock/i.test(def)) return 'door';
-  if (/window|glass/i.test(def)) return 'window';
-  if (/^Turf\.Closed\.Wall\./i.test(def)) return 'wall';
-  if (entry?.digging === 'pickaxe') return 'pickaxe';
-  if (entry?.digging === 'trenchable') return 'trenchable';
-  return 'untrenchable';
+  if (!entry || /^(?:Turf\.OpenSpace|Turf\.Closed\.Cordon)(?:\.|$)/i.test(def)) return 'void';
+  if (/^Turf\.Closed\./i.test(def)) return 'wall';
+  if (/^Turf\.Open\..*(?:River|Water)/i.test(def)) return 'water';
+  if (/^Turf\.Open\..*HotLava/i.test(def)) return 'lava';
+  if (/\.(?:RampTop|RampBottom|Stairs)(?:\.|$)/i.test(def)) return 'stairs';
+  if (/\.(?:Street|Road|Asphalt)(?:\.|$)/i.test(def)) return 'road';
+  if (entry.digging === 'pickaxe') return 'rock';
+  if (entry.digging === 'trenchable' || /\.(?:Dirt|Mud|Sand\w*)(?:\.|$)/i.test(def)) return 'dirt';
+  return 'floor';
+}
+
+function reducedTerrainColor(map, entry, kind = reducedTerrainKind(entry)) {
+  if ((map.id === 'BR135' || map.id === 'LV976')
+    && /^Turf\.Open\.(?:AutoTurf\.StrataGrass|VineFloor)(?:\.|$)/i.test(entry?.def || '')) {
+    return terrainColors[/\.Layer0Mud/i.test(entry.def) ? 'jungleMud' : 'jungle'];
+  }
+  return terrainColors[kind];
+}
+
+function mapFixtureKind(entry) {
+  const def = entry?.def || '';
+  if (def === 'Structure.Elevator.Marker') return 'elevator';
+  if (entry?.solidShuttlePart) return 'wall';
+  if (!/^Obj\.Structure\./i.test(def)) return null;
+  if (def === 'Obj.Structure.Water.Creek') return 'creek';
+  if (/\.Sign\.|DoorControl|DoorDisplay|DoorButton|DoorConsole/i.test(def)) return null;
+  if (/^Obj\.Structure\.(?:Machinery\.Door|Inflatable\.(?:Popped\.)?Door|Fence\..*\.Door|Prop\..*\.ElevatorDoor)(?:\.|$)/i.test(def)) {
+    return /(?:^|\.)Open(?:\.|$)|OpenShutters/i.test(def) || /^(?:door_)?open$/i.test(entry.state) ? 'openDoor' : 'door';
+  }
+  if (/\.(?:Window|WindowFrame)(?:\.|$)/i.test(def)) return 'window';
+  if (/^Obj\.Structure\.Inflatable(?:\.|$)/i.test(def)) return 'inflatableWall';
+  if (/^Obj\.Structure\.(?:Prop\.)?Fence(?:\.|$)/i.test(def)) return 'fence';
+  if (/^Obj\.Structure\.Barricade\.(?:Handrail|Sandbags|Wooden|Deployable)(?:\.|$)/i.test(def)) return 'edgeBarrier';
+  if (def === 'Obj.Structure.Girder.Broken') return 'girder';
+  if (def === 'Obj.Structure.Prop.BrokenLadder') return 'ladder';
+  if (/^Obj\.Structure\.Manhole$/i.test(def)) return 'manhole';
+  if (/^Obj\.Structure\.(?:Ladder|Manhole\.Open)(?:\.|$)/i.test(def)) return 'ladder';
+  if (/^Obj\.Structure\.Stairs(?:\.|$)/i.test(def)) return 'stairs';
+  if (/^Obj\.Structure\.(?:Platform|Catwalk)(?:\.|$)/i.test(def)) return 'platform';
+  if (/^Obj\.Structure\.(?:Counter|Surface\.Counter)(?:\.|$)/i.test(def)) return 'counter';
+  return null;
+}
+
+function mapFixtureIsBroken(kind, { def, state }) {
+  if (!kind) return false;
+  // Map palettes can select a broken sprite state on the intact fence definition.
+  return /\.(?:Broken|Popped|Shattered|Destroyed|WindowFrame|BrokenLadder)(?:\.|$)/i.test(def)
+    || /^(?:(?:special_)?brokenfence\d*|brokendoor\d*|(?:wall|door)_popped(?:_black)?)$/i.test(state);
+}
+
+function createTileLayer(map, scale = 1) {
+  const layer = document.createElement('canvas');
+  layer.width = map.width * scale;
+  layer.height = map.height * scale;
+  return layer;
+}
+
+function doorSpan(entry) {
+  const width = entry.doorWidth || (/\.MultiTile\./i.test(entry.def) ? 2 : 1);
+  // Opposite sides of a dropship use different facing values, but both
+  // crew hatches run north from the placed tile along the hull.
+  if (/\.Dropshipside\./i.test(entry.def)) return { width, east: false };
+  // Placed airlocks with directions 0/1 extend north and 2/3 extend east.
+  // The three-tile dropship blast door can also use a wide default frame.
+  const wideDefault = entry.dir === 0 && width > 2 && entry.sprite?.width > entry.sprite?.height;
+  return { width, east: entry.dir >= 2 || wideDefault };
 }
 
 function buildReducedTerrainCanvases(map, defs, cells) {
-  const representatives = {
-    wall: defs.find((entry) => /^Turf\.Closed\.Wall\./i.test(entry.def) && entry.sprite),
-    door: defs.find((entry) => /door|airlock/i.test(entry.def) && entry.sprite),
-    window: defs.find((entry) => /window|glass/i.test(entry.def) && entry.sprite),
-    trenchable: defs.find((entry) => entry.digging === 'trenchable' && entry.sprite),
-    pickaxe: defs.find((entry) => entry.digging === 'pickaxe' && entry.sprite),
-    untrenchable: defs.find((entry) => entry.digging === 'none' && entry.sprite),
-  };
-  const fallbackColors = { wall: '#a8e9b8', door: '#e6b75c', window: '#68c9e8', trenchable: '#8b6942', pickaxe: '#bd8d50', untrenchable: '#355544' };
+  const tiles = defs.map((entry) => {
+    const kind = reducedTerrainKind(entry);
+    return { color: reducedTerrainColor(map, entry, kind), wall: kind === 'wall' };
+  });
   const cellCount = map.width * map.height;
   return Array.from({ length: map.layers }, (_, floor) => {
-    const layer = document.createElement('canvas');
-    layer.width = map.width * tileRasterScale;
-    layer.height = map.height * tileRasterScale;
-    const context = layer.getContext('2d');
-    context.fillStyle = '#071610';
-    context.fillRect(0, 0, layer.width, layer.height);
+    const ground = createTileLayer(map);
+    const fixtures = createTileLayer(map);
+    const groundContext = ground.getContext('2d');
+    const fixtureContext = fixtures.getContext('2d');
     const floorOffset = floor * cellCount;
     for (let i = 0; i < cellCount; i++) {
-      const index = cells[floorOffset + i];
-      if (index === 0xffff) continue;
-      const x = i % map.width, y = Math.floor(i / map.width);
-      const entry = defs[index];
-      const kind = reducedTerrainKind(entry);
-      drawReducedSprite(context, representatives[kind] || entry, x, y, fallbackColors[kind]);
+      const tile = tiles[cells[floorOffset + i]];
+      const context = tile?.wall ? fixtureContext : groundContext;
+      context.fillStyle = tile?.color || terrainColors.void;
+      context.fillRect(i % map.width, Math.floor(i / map.width), 1, 1);
     }
-    return layer;
+    return { ground, fixtures };
   });
 }
 
@@ -1117,15 +1369,21 @@ async function selectMap(map) {
   placements.value = null;
   terrain.value = null;
   terrainCanvases.value = [];
+  blockingPropsByFloor.value = [];
+  hoverObstaclesByFloor.value = [];
+  vegetationByFloor.value = [];
+  otherPropsByFloor.value = [];
+  atmLandmarks.value = [];
+  blockingPropsCache = null;
+  vegetationCache = null;
+  wallDetailCanvases.value = [];
+  fixtureSymbols.value = [];
+  fixtureBars.value = [];
   planningOverlayCanvases.value = [];
-  terrainLayerPresent.value = [];
-  atlasPages.value = new Map();
-  rasterLayers.value = null;
-  matchingPlacements.value = [];
+  wallAboveCache = null;
   selectedLayer.value = Math.min(defaultOpenLayer, map?.layers || defaultOpenLayer);
   query.value = '';
   appliedQuery.value = '';
-  queryKind.value = '';
   zoom.value = 1;
   pan.x = 0;
   pan.y = 0;
@@ -1135,11 +1393,10 @@ async function selectMap(map) {
     ]);
     if (!detailsResponse.ok || !placementResponse.ok || !terrainResponse.ok) throw new Error('Could not load map data');
     mapData.value = await detailsResponse.json();
-    atlasPages.value = await loadAtlasPages(mapData.value);
     placements.value = new Uint16Array(await placementResponse.arrayBuffer());
     terrain.value = new Uint16Array(await terrainResponse.arrayBuffer());
     buildTerrainCanvas();
-    buildRasterLayers();
+    paintMapPlacements();
     await nextTick(drawMap);
   } catch (error) { loadError.value = error.message; }
 }
@@ -1195,136 +1452,956 @@ function activateMapPageDrawingTool() {
 function buildTerrainCanvas() {
   const map = selectedMap.value, defs = mapData.value?.terrainPalette, cells = terrain.value;
   if (!map || !defs || !cells) return;
-  const cellCount = map.width * map.height;
-  terrainLayerPresent.value = Array.from({ length: map.layers }, (_, floor) => {
-    for (let i = floor * cellCount; i < (floor + 1) * cellCount; i++) if (cells[i] !== 0xffff) return true;
-    return false;
-  });
   terrainCanvases.value = buildReducedTerrainCanvases(map, defs, cells);
-  const openSpaceScale = 2;
-  planningOverlayCanvases.value = Array.from({ length: map.layers }, (_, floor) => {
-    const overlaysForFloor = {};
-    const belowLayer = document.createElement('canvas');
-    belowLayer.width = map.width * openSpaceScale;
-    belowLayer.height = map.height * openSpaceScale;
-    overlaysForFloor.openSpaceBelow = belowLayer;
-    const wallLayer = document.createElement('canvas');
-    wallLayer.width = map.width * wallOverlayScale;
-    wallLayer.height = map.height * wallOverlayScale;
-    overlaysForFloor.wallOutlines = wallLayer;
-    const belowContext = overlaysForFloor.openSpaceBelow.getContext('2d');
-    if (floor > 0) {
-      belowContext.fillStyle = 'rgba(255, 83, 104, 0.38)';
-      const belowOffset = (floor - 1) * cellCount;
-      for (let i = 0; i < cellCount; i++) {
-        const terrainIndex = cells[belowOffset + i];
-        if (terrainIndex === 0xffff || !/^Turf\.Open\./i.test(defs[terrainIndex]?.def || '')) continue;
-        belowContext.fillRect((i % map.width) * openSpaceScale, Math.floor(i / map.width) * openSpaceScale, openSpaceScale, openSpaceScale);
+}
+
+function buildWallLookups(map, defs, cells, wallOverrides) {
+  const wallTypes = defs.map((entry) => {
+    if (reducedTerrainKind(entry) !== 'wall') return null;
+    if (entry.durability?.damageDefined === false) return unbreakableWall;
+    const dashes = wallHatchCounts.get(entry.durability?.healthCenti);
+    return dashes ? { dashes } : unratedWall;
+  });
+  const { width, height } = map;
+  return wallOverrides.map((overrides, floor) => (x, y) => {
+    if (x < 0 || x >= width || y < 0 || y >= height) return null;
+    const key = y * width + x;
+    return overrides.has(key) ? overrides.get(key) : wallTypes[cells[floor * width * height + key]];
+  });
+}
+
+function buildWallCanvas(map, wallAt, palette, fillWalls = false) {
+  const { width, height } = map;
+  const size = tileDetailScale;
+  const layer = createTileLayer(map, size);
+  const border = size * wallBorderFraction;
+  const ctx = layer.getContext('2d');
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const wall = wallAt(x, y);
+      if (!wall) continue;
+      const left = x * size, top = y * size;
+      if (fillWalls) {
+        ctx.fillStyle = palette.fill;
+        ctx.fillRect(left, top, size, size);
+      }
+      if (wall.dashes) drawTileHatches(ctx, left, top, size, wall.dashes, palette.hatch);
+      if (!wall.bordered) continue;
+      ctx.fillStyle = palette.border;
+      const north = wallAt(x, y - 1)?.bordered;
+      const south = wallAt(x, y + 1)?.bordered;
+      const west = wallAt(x - 1, y)?.bordered;
+      const east = wallAt(x + 1, y)?.bordered;
+      if (!north) ctx.fillRect(left, top, size, border);
+      if (!south) ctx.fillRect(left, top + size - border, size, border);
+      if (!west) ctx.fillRect(left, top, border, size);
+      if (!east) ctx.fillRect(left + size - border, top, border, size);
+      // Join the border through concave corners without marking shared internal edges.
+      if (north && west && !wallAt(x - 1, y - 1)?.bordered) ctx.fillRect(left, top, border, border);
+      if (north && east && !wallAt(x + 1, y - 1)?.bordered) ctx.fillRect(left + size - border, top, border, border);
+      if (south && west && !wallAt(x - 1, y + 1)?.bordered) ctx.fillRect(left, top + size - border, border, border);
+      if (south && east && !wallAt(x + 1, y + 1)?.bordered) ctx.fillRect(left + size - border, top + size - border, border, border);
+    }
+  }
+  return layer;
+}
+
+function getBlockingPropsLayer(map, floor) {
+  const tiles = blockingPropsByFloor.value[floor];
+  if (!tiles) return null;
+  if (blockingPropsCache?.tiles === tiles) return blockingPropsCache.layer;
+  const size = tileDetailScale;
+  const layer = tiles.some(Boolean) ? createTileLayer(map, size) : null;
+  if (layer) {
+    const ctx = layer.getContext('2d');
+    ctx.fillStyle = blockingPropColor;
+    for (let i = 0; i < tiles.length; i++) {
+      if (!tiles[i]) continue;
+      const x = (i % map.width) * size, y = Math.floor(i / map.width) * size;
+      ctx.fillRect(x, y, size, size);
+      if (tiles[i] === blockingPropTile.climbable) {
+        // A quarter-period offset keeps the three lines clear of tile corners.
+        drawTileHatches(ctx, x, y, size, 3, propHatchColor, 0.25);
       }
     }
-    const wallContext = overlaysForFloor.wallOutlines.getContext('2d');
-    const mapWallTypes = new Map();
-    for (let index = 0; index < cells.length; index++) {
-      const terrainDef = defs[cells[index]];
-      if (!/^Turf\.Closed\.Wall\./i.test(terrainDef?.def || '')) continue;
-      const durability = getWallDurabilityInfo(terrainDef.durability);
-      mapWallTypes.set(wallDurabilityKey(durability), durability);
+  }
+  blockingPropsCache = { tiles, layer };
+  return layer;
+}
+
+function drawCenteredPropMarkers(ctx, tiles, mapWidth, { left, top, tile }, box, { circle = false, isCovered } = {}) {
+  if (!tiles?.size) return;
+  const radius = tile / 3;
+  ctx.fillStyle = blockingPropColor;
+  ctx.beginPath();
+  for (const key of tiles) {
+    if (isCovered?.(key)) continue;
+    const x = left + (key % mapWidth + 0.5) * tile;
+    const y = top + (Math.floor(key / mapWidth) + 0.5) * tile;
+    if (x + radius < 0 || x - radius > box.width || y + radius < 0 || y - radius > box.height) continue;
+    if (circle) {
+      ctx.moveTo(x + radius, y);
+      ctx.arc(x, y, radius, 0, Math.PI * 2);
+    } else {
+      ctx.rect(x - radius, y - radius, radius * 2, radius * 2);
     }
-    const rankedWallTypes = [...mapWallTypes.values()].sort(compareWallStrength);
-    const rankByType = new Map(rankedWallTypes.map((durability, index) => [wallDurabilityKey(durability), index]));
-    const wallDurabilityLevels = new Map();
-    for (let i = 0; i < cellCount; i++) {
-      const terrainIndex = cells[floor * cellCount + i];
-      const terrainDef = defs[terrainIndex];
-      if (terrainIndex === 0xffff || !/^Turf\.Closed\.Wall\./i.test(terrainDef?.def || '')) continue;
-      const x = (i % map.width) * wallOverlayScale;
-      const y = Math.floor(i / map.width) * wallOverlayScale;
-      const baseDurability = getWallDurabilityInfo(terrainDef.durability);
-      const key = wallDurabilityKey(baseDurability);
-      const durability = { ...baseDurability, rank: rankByType.get(key) || 0 };
-      if (!wallDurabilityLevels.has(key)) wallDurabilityLevels.set(key, durability);
-      drawWallDurabilityCell(wallContext, x, y, wallOverlayScale, durability);
-    }
-    overlaysForFloor.wallDurabilityLevels = [...wallDurabilityLevels.values()].sort(compareWallStrength);
-    return overlaysForFloor;
+  }
+  ctx.fill();
+}
+
+function getVegetationLayer(map, floor) {
+  const tiles = vegetationByFloor.value[floor];
+  if (!tiles?.size) return null;
+  if (vegetationCache?.tiles === tiles) return vegetationCache.layer;
+  const size = tileDetailScale;
+  const stamp = createTileLayer({ width: 1, height: 1 }, size);
+  const stampContext = stamp.getContext('2d');
+  stampContext.fillStyle = blockingPropColor;
+  stampContext.fillRect(0, 0, size, size);
+  // With six lines, each full tile repeats the same phase across its edges.
+  drawTileHatches(stampContext, 0, 0, size, weakestWallHatchCount, propHatchColor);
+  const layer = createTileLayer(map, size);
+  const ctx = layer.getContext('2d');
+  for (const key of tiles) {
+    ctx.drawImage(stamp, (key % map.width) * size, Math.floor(key / map.width) * size);
+  }
+  vegetationCache = { tiles, layer };
+  return layer;
+}
+
+function buildPlanningOverlayCanvases(map, defs, cells, wallLookups, surfaceOverrides) {
+  const { width, height } = map;
+  const cellCount = width * height;
+  const terrainTypes = defs.map((entry) => {
+    if (/^Turf\.OpenSpace(?:\.|$)/i.test(entry.def || '')) return 'sky';
+    if (!/^Turf\.Open\./i.test(entry.def || '')) return null;
+    return ['water', 'lava'].includes(reducedTerrainKind(entry)) ? 'liquid' : 'floor';
   });
+  return wallLookups.map((wallAt, floor) => {
+    const openSpaceBelow = createTileLayer(map);
+    const openSpaceAbove = createTileLayer(map);
+    const floorAbove = createTileLayer(map);
+    const belowContext = openSpaceBelow.getContext('2d');
+    const skyContext = openSpaceAbove.getContext('2d');
+    const floorContext = floorAbove.getContext('2d');
+    const surfaces = surfaceOverrides[floor];
+    belowContext.fillStyle = 'rgba(255, 83, 104, 0.38)';
+    skyContext.fillStyle = 'rgba(138, 207, 255, 0.45)';
+    floorContext.fillStyle = 'rgba(163, 226, 153, 0.45)';
+    for (let i = 0; i < cellCount; i++) {
+      const terrainType = terrainTypes[cells[floor * cellCount + i]];
+      const x = i % width, y = Math.floor(i / width);
+      if (terrainType === 'floor' || terrainType === 'liquid') belowContext.fillRect(x, y, 1, 1);
+      if (wallAt(x, y)) continue;
+      const surface = surfaces.get(i) || terrainType;
+      if (surface === 'sky') skyContext.fillRect(x, y, 1, 1);
+      if (surface === 'floor') floorContext.fillRect(x, y, 1, 1);
+    }
+    return { openSpaceBelow, openSpaceAbove, floorAbove, wallAt };
+  });
+}
+
+function normalizeSearchTerm(value) {
+  const key = value.toLowerCase().trim();
+  if (key === 'c4' || /^explosive\s*-\s*plastic$/.test(key)) return 'explosive.plastic';
+  return key;
+}
+
+function searchKind(value) {
+  if (/cash|money|moneybag|spacecash|credit/i.test(value)) return 'cash';
+  if (/item|weapon|medical|gear|supply/i.test(value)) return 'items';
+  return 'name';
+}
+
+function readRecentSearches() {
+  try {
+    const saved = JSON.parse(window.localStorage.getItem(searchHistoryStorageKey) || '[]');
+    if (!Array.isArray(saved)) return [];
+    const ranked = new Map();
+    for (const hit of saved) {
+      const term = typeof hit?.term === 'string' ? hit.term.trim() : '';
+      const key = normalizeSearchTerm(term);
+      if (!key || ranked.has(key)) continue;
+      ranked.set(key, { key, term, enabled: hit.enabled !== false });
+      if (ranked.size === searchColors.length) break;
+    }
+    return [...ranked.values()];
+  } catch { return []; }
 }
 
 function applyQuery() {
-  appliedQuery.value = String(query.value || '').trim();
-  const value = appliedQuery.value.toLowerCase();
-  if (!value) { queryKind.value = ''; }
-  else if (/cash|money|moneybag|spacecash|credit/.test(value)) {
-    queryKind.value = 'cash';
-    overlays.items = true;
-  } else if (/item|weapon|medical|gear|supply/.test(value)) {
-    queryKind.value = 'items';
-    overlays.items = true;
-  } else { queryKind.value = 'name'; }
-  updateMatches();
+  const term = String(query.value || '').trim();
+  if (!term) {
+    clearSearch();
+    return;
+  }
+  const key = normalizeSearchTerm(term);
+  appliedQuery.value = term;
+  recentSearches.value = [{ key, term, enabled: true }, ...recentSearches.value.filter((search) => search.key !== key)]
+    .slice(0, searchColors.length);
+  overlays.search = true;
+}
+
+function setSearchEnabled(index, enabled) {
+  const search = recentSearches.value[index];
+  if (search) search.enabled = enabled;
 }
 
 function clearSearch() {
+  const key = normalizeSearchTerm(appliedQuery.value);
+  const search = recentSearches.value.find((entry) => entry.key === key);
+  if (search) search.enabled = false;
   query.value = '';
   appliedQuery.value = '';
-  queryKind.value = '';
-  matchingPlacements.value = [];
-  drawMap();
 }
 
-function buildRasterLayers() {
+function paintMapPlacements() {
   const map = selectedMap.value;
   const data = mapData.value;
   const values = placements.value;
   if (!map || !data || !values) return;
-  const layers = Array.from({ length: map.layers }, () => Object.fromEntries(categories.map((category) => {
-    const layer = document.createElement('canvas');
-    layer.width = map.width * tileRasterScale; layer.height = map.height * tileRasterScale;
-    return [category, layer];
-  })));
-  const palette = data.palette;
-  const doorSprite = palette.find((entry) => /door|airlock/i.test(entry.def) && entry.sprite);
-  const windowSprite = palette.find((entry) => /window|glass/i.test(entry.def) && entry.sprite);
-  const objectSprite = palette.find((entry) => entry.category === 'structures' && entry.sprite && !/door|airlock|window|glass/i.test(entry.def))
-    || palette.find((entry) => entry.sprite && !/door|airlock|window|glass/i.test(entry.def));
-  const reducedFallbackColors = { doors: '#e6b75c', windows: '#68c9e8', objects: '#d0a45a' };
+  const terrainContexts = terrainCanvases.value.map(({ ground, fixtures }) => ({
+    ground: ground.getContext('2d'),
+    fixtures: fixtures.getContext('2d'),
+  }));
+  const cells = terrain.value;
+  const floorSize = map.width * map.height;
+  const propTiles = Array.from({ length: map.layers }, () => new Uint8Array(floorSize));
+  const hoverObstacleTiles = Array.from({ length: map.layers }, () => new Set());
+  const vegetationTiles = Array.from({ length: map.layers }, () => new Set());
+  const otherPropTiles = Array.from({ length: map.layers }, () => new Set());
+  const atms = new Map();
+  const terrainAt = (floor, x, y) => data.terrainPalette[cells[floor * floorSize + y * map.width + x]];
+  const isOpenSpace = (floor, x, y) => /^Turf\.OpenSpace(?:\.|$)/i.test(terrainAt(floor, x, y)?.def || '');
+  const fixtureKinds = data.palette.map((entry) => {
+    const kind = mapFixtureKind(entry);
+    const vegetation = /^Obj\.Structure\.Flora\./i.test(entry.def);
+    const atm = /^Obj\.Structure\.Machinery\.Atm(?:\.|$)/i.test(entry.def);
+    const otherProp = !kind && !vegetation && !atm && !entry.hoverObstacle && !entry.blockingPropFootprint && !isItemPlacement(entry)
+      && /^(?:Obj\.Structure\.|Structure\.Elevator\.Button\.)/i.test(entry.def)
+      && !/^Obj\.Structure\.(?:Blocker|Roof|PlatformDecoration)(?:\.|$)|\.Hidden(?:\.|$)/i.test(entry.def)
+      && Boolean(entry.icon) && !entry.icon.startsWith('icons/landmarks.');
+    return { kind, broken: mapFixtureIsBroken(kind, entry), vegetation, otherProp, atm };
+  });
+  const fixtures = [];
+  const fenceTiles = Array.from({ length: map.layers }, () => new Map());
+  const edgeBars = Array.from({ length: map.layers }, () => new Map());
+  const windowTiles = Array.from({ length: map.layers }, () => new Map());
+  const glassDoorEdges = Array.from({ length: map.layers }, () => new Map());
+  const addEdgeBar = (x, y, floor, direction, color, dashed, iconId) => {
+    const edge = tileEdgesByDirection[direction];
+    if (edge) edgeBars[floor].set((y * map.width + x) * 4 + direction, { x, y, edge, color, fraction: 1 / 5, dashed, iconId });
+  };
+  const elevatorStops = new Map();
   for (let i = 0; i < values.length; i += 4) {
-    const x = values[i], y = values[i + 1], layer = values[i + 2];
-    const entry = palette[values[i + 3]];
-    const categoryLayer = layers[layer]?.[entry?.category];
-    if (!categoryLayer) continue;
-    const isDoor = /door|airlock/i.test(entry.def);
-    const isWindow = /window|glass/i.test(entry.def);
-    const kind = isDoor ? 'doors' : isWindow ? 'windows' : 'objects';
-    const representative = isDoor ? doorSprite : isWindow ? windowSprite : objectSprite;
-    drawReducedSprite(categoryLayer.getContext('2d'), representative, x, y, reducedFallbackColors[kind]);
+    const x = values[i], y = values[i + 1], floor = values[i + 2], paletteIndex = values[i + 3];
+    const entry = data.palette[paletteIndex];
+    const { kind, broken, vegetation, otherProp, atm } = fixtureKinds[paletteIndex];
+    const key = y * map.width + x;
+    if (entry.hoverObstacle) hoverObstacleTiles[floor].add(key);
+    if (vegetation) vegetationTiles[floor].add(key);
+    if (otherProp) otherPropTiles[floor].add(key);
+    if (atm) {
+      const id = `atm:${floor}:${key}`;
+      atms.set(id, { id, kind: 'atm', name: 'ATM', x, y, layers: [floor + 1] });
+    }
+    const footprint = entry.blockingPropFootprint;
+    if (!kind && footprint) {
+      const type = footprint.climbable ? blockingPropTile.climbable : blockingPropTile.solid;
+      const tiles = propTiles[floor];
+      // The placed tile is the southwest corner of the definition's footprint.
+      for (let row = Math.max(0, y - footprint.height + 1); row <= y; row++) {
+        for (let column = x; column < Math.min(map.width, x + footprint.width); column++) {
+          const key = row * map.width + column;
+          // A prop that prevents climbing takes precedence when footprints overlap.
+          tiles[key] = Math.max(tiles[key], type);
+        }
+      }
+    }
+    if (entry.linkId && (entry.elevatorDoor || /^Structure\.Elevator\.Button\.Level(?:\.|$)/i.test(entry.def))) {
+      if (!elevatorStops.has(entry.linkId)) elevatorStops.set(entry.linkId, new Set());
+      elevatorStops.get(entry.linkId).add(floor);
+    }
+    if (kind === 'fence' || /^Obj\.Structure\.Fence\./i.test(entry?.def || '')) {
+      fenceTiles[floor]?.set(y * map.width + x, { x, y, dir: entry.dir, family: entry.fenceFamily, gate: kind !== 'fence', broken });
+      if (kind === 'fence') continue;
+    }
+    if (kind === 'edgeBarrier') {
+      const direction = offsetTileEdge(entry);
+      const nextX = x + (direction === 2 ? 1 : direction === 3 ? -1 : 0);
+      const nextY = y + (direction === 0 ? 1 : direction === 1 ? -1 : 0);
+      const withinMap = nextX >= 0 && nextX < map.width && nextY >= 0 && nextY < map.height;
+      if (!withinMap || !isOpenSpace(floor, x, y) || !isOpenSpace(floor, nextX, nextY)) {
+        addEdgeBar(x, y, floor, direction, '#b8ac70', true);
+      }
+      continue;
+    }
+    if (kind) {
+      if (kind === 'window') {
+        if (!windowTiles[floor].has(key)) windowTiles[floor].set(key, new Set());
+        if (/^Obj\.Structure\.Window(?:\.Reinforced)?$/i.test(entry.def)) {
+          windowTiles[floor].get(key).add(offsetTileEdge(entry));
+        }
+      }
+      if (isGlassDoor(entry)) {
+        const direction = offsetTileEdge(entry);
+        if (tileEdgesByDirection[direction]) {
+          if (!glassDoorEdges[floor].has(key)) glassDoorEdges[floor].set(key, new Set());
+          glassDoorEdges[floor].get(key).add(direction);
+        }
+      }
+      const priority = kind === 'door' ? 3 : kind === 'window' ? 2 : kind === 'platform' ? 0 : kind === 'creek' ? -1
+        : kind === 'elevator' ? 0.5 : kind === 'manhole' ? 1.5 : 1;
+      fixtures.push({ x, y, floor, entry, kind, broken, priority, elevatorHome: kind === 'elevator' });
+    }
   }
-  rasterLayers.value = layers;
-  updateMatches();
+
+  // Carriage markers describe the footprint on its starting floor. Linked
+  // landing doors and call buttons mark the floors that use the same shaft.
+  for (const carriage of fixtures.filter(({ elevatorHome }) => elevatorHome)) {
+    for (const floor of elevatorStops.get(carriage.entry.linkId) || []) {
+      if (floor === carriage.floor) continue;
+      fixtures.push({ ...carriage, floor, elevatorHome: false });
+    }
+  }
+
+  // Place openings over platforms and keep windows visible under open shutters.
+  fixtures.sort((a, b) => a.priority - b.priority);
+  const iconTiles = Array.from({ length: map.layers }, () => new Map());
+  const openingTiles = Array.from({ length: map.layers }, () => new Map());
+  const wallFixtures = Array.from({ length: map.layers }, () => new Set());
+  const wallOverrides = Array.from({ length: map.layers }, () => new Map());
+  const surfaceOverrides = Array.from({ length: map.layers }, () => new Map());
+  for (const { x, y, floor, entry, kind, broken, elevatorHome } of fixtures) {
+    const contexts = terrainContexts[floor];
+    if (!contexts || (kind === 'platform' && reducedTerrainKind(terrainAt(floor, x, y)) === 'wall')) continue;
+    const isDoor = kind === 'door' || kind === 'openDoor';
+    const glassDoor = isDoor && isGlassDoor(entry);
+    const { width, east } = isDoor ? doorSpan(entry) : { width: 1, east: false };
+    const direction = glassDoor ? offsetTileEdge(entry) : null;
+    const glassAxis = tileEdgesByDirection[direction] ? direction < 2 : null;
+    const id = fixtureIconId(kind, entry, width);
+    const fixture = { east };
+    const fixturePaintsGround = kind === 'platform' || kind === 'elevator' || kind === 'creek';
+    const color = glassDoor ? terrainColors.window
+      : isDoor ? (broken ? doorAccessColors.unlocked : doorAccessColors[entry.doorAccess] || doorAccessColors.unknown)
+      : terrainColors[kind === 'girder' ? 'wall' : kind];
+    const paintTile = (column, row) => {
+      const key = row * map.width + column;
+      // Keep lone wall-run doors centered. Use the recorded edge for the
+      // secure artwork and for doors sharing a tile with a pane or rail.
+      const edgeMounted = glassAxis != null && (glassDoorEdges[floor].get(key)?.size > 1
+        || /^(?:left|right)secure/i.test(entry.state)
+        || windowTiles[floor].has(key) || tileEdgesByDirection.some((_, index) => edgeBars[floor].has(key * 4 + index)));
+      if (kind === 'wall' || (kind === 'inflatableWall' && !broken)) wallFixtures[floor].add(key);
+      else wallFixtures[floor].delete(key);
+      const turf = terrainAt(floor, column, row);
+      const terrainKind = reducedTerrainKind(turf);
+      const floorBelow = /^Turf\.Open\./i.test(turf?.def || '') && !['water', 'lava', 'void'].includes(terrainKind);
+      const opening = isDoor || kind === 'window' || kind === 'girder';
+      if (opening) {
+        const previous = openingTiles[floor].get(key);
+        const perpendicular = edgeMounted && previous?.edgeMounted && previous.east !== glassAxis;
+        openingTiles[floor].set(key, {
+          x: column, y: row, kind, entry, color, floorBelow, broken, edgeMounted,
+          east: width > 1 ? east : perpendicular ? null : glassAxis,
+        });
+      } else {
+        openingTiles[floor].delete(key);
+      }
+      if (!broken || opening) {
+        const showsUnderlyingTerrain = opening && (floorBelow || broken || edgeMounted);
+        if (showsUnderlyingTerrain) wallOverrides[floor].delete(key);
+        // Dense shuttle parts have no damage definition and can sit on walkable turf.
+        else if (entry.solidShuttlePart) wallOverrides[floor].set(key, unbreakableWall);
+        else wallOverrides[floor].set(key, wallFixtures[floor].has(key) ? unratedWall : null);
+        if (kind === 'platform' || kind === 'elevator' || kind === 'stairs') surfaceOverrides[floor].set(key, 'floor');
+        else if (kind === 'creek') surfaceOverrides[floor].set(key, 'liquid');
+        const paintGround = showsUnderlyingTerrain ? terrainKind !== 'wall' : fixturePaintsGround;
+        const context = paintGround ? contexts.ground : contexts.fixtures;
+        const otherContext = paintGround ? contexts.fixtures : contexts.ground;
+        otherContext.clearRect(column, row, 1, 1);
+        context.fillStyle = showsUnderlyingTerrain ? reducedTerrainColor(map, turf, terrainKind) : color;
+        context.fillRect(column, row, 1, 1);
+      }
+      if (edgeMounted) addEdgeBar(column, row, floor, direction, color, broken, id);
+      if (id && !edgeMounted) iconTiles[floor].set(key, { x: column, y: row, entry, id, fixture, broken, elevatorHome });
+      else iconTiles[floor].delete(key);
+    };
+    paintTile(x, y);
+    for (let step = 1; step < width; step++) {
+      const nextX = x + (east ? step : 0), nextY = y - (east ? 0 : step);
+      if (nextX >= map.width || nextY < 0) break;
+      const next = terrainAt(floor, nextX, nextY);
+      if (!next || reducedTerrainKind(next) === 'wall') break;
+      paintTile(nextX, nextY);
+    }
+  }
+  blockingPropsByFloor.value = propTiles;
+  hoverObstaclesByFloor.value = hoverObstacleTiles;
+  vegetationByFloor.value = vegetationTiles;
+  otherPropsByFloor.value = otherPropTiles;
+  atmLandmarks.value = [...atms.values()];
+  const wallLookups = buildWallLookups(map, data.terrainPalette, cells, wallOverrides);
+  wallDetailCanvases.value = wallLookups.map((wallAt) => buildWallCanvas(map, wallAt, terrainWallPalette));
+  planningOverlayCanvases.value = buildPlanningOverlayCanvases(map, data.terrainPalette, cells, wallLookups, surfaceOverrides);
+  const hasStairs = (floor, key, x, y) => iconTiles[floor]?.get(key)?.id === 'stairs'
+    || reducedTerrainKind(terrainAt(floor, x, y)) === 'stairs';
+  fixtureSymbols.value = iconTiles.map((layer, floor) => {
+    const symbols = collectFixtureSymbols(layer, map.width);
+    for (const [key, directions] of windowTiles[floor]) {
+      const opening = openingTiles[floor].get(key);
+      if (!opening?.edgeMounted) continue;
+      for (const direction of directions) {
+        if (edgeBars[floor].has(key * 4 + direction)) continue;
+        addEdgeBar(opening.x, opening.y, floor, direction, terrainColors.window, false);
+      }
+    }
+    for (const { x, y, edge, iconId, dashed } of edgeBars[floor].values()) {
+      if (iconId) symbols.push({ x, y, width: 1, height: 1, id: iconId, edge, broken: dashed });
+    }
+    for (let key = 0; key < floorSize; key++) {
+      const x = key % map.width, y = Math.floor(key / map.width);
+      if (!isOpenSpace(floor, x, y) || layer.has(key)) continue;
+      const above = hasStairs(floor + 1, key, x, y);
+      const below = hasStairs(floor - 1, key, x, y);
+      if (!above && !below) continue;
+      const stairArrow = above ? (below ? 'height' : 'north') : 'south';
+      symbols.push({ x, y, width: 1, height: 1, id: 'stairs', stairArrow });
+    }
+    return symbols;
+  });
+  fixtureBars.value = fenceTiles.map((layer, floor) => {
+    const isWall = (x, y) => wallFixtures[floor].has(y * map.width + x)
+      || /^Turf\.Closed\./i.test(terrainAt(floor, x, y)?.def || '');
+    return [
+      ...collectFenceBars(layer, map, isWall),
+      ...edgeBars[floor].values(),
+      ...collectOpeningBars(openingTiles[floor], layer, map, isWall),
+    ];
+  });
 }
 
-function updateMatches() {
+function isItemPlacement(entry) {
+  return entry?.category === 'items' || entry?.category === 'cash';
+}
+
+function searchItemName(candidate, spacecash) {
+  if (spacecash) return spacecash[1] ? `$${spacecash[1]} spacecash` : 'Spacecash';
+  const name = candidate.name || candidate.def.split('.').at(-1).replace(/([a-z])([A-Z])/g, '$1 $2');
+  return name.charAt(0).toUpperCase() + name.slice(1);
+}
+
+function collectSearchResults() {
+  const results = recentSearches.value.map(({ key }) => ({ key, kind: searchKind(key), count: 0, tiles: new Map() }));
   const values = placements.value;
-  if (!values || !mapData.value || !queryKind.value) { matchingPlacements.value = []; return; }
-  const needle = appliedQuery.value.toLowerCase();
-  const palette = mapData.value.palette;
-  const matches = [];
+  const data = mapData.value;
+  const map = selectedMap.value;
+  if (!results.length || !values || !data || !map) return results;
+  const paletteMatches = data.palette.map((entry) => {
+    const searchable = [...(entry.startingContents || [])];
+    if (isItemPlacement(entry) || mapFixtureKind(entry)) {
+      searchable.push({ def: entry.def, name: entry.name, category: entry.category, count: 1 });
+    }
+    if (!searchable.length) return null;
+    const totals = new Map();
+    for (const candidate of searchable) {
+      const name = `${candidate.def} ${candidate.category}`.toLowerCase();
+      const matches = results.filter(({ key, kind }) => (
+        kind === 'cash' ? candidate.category === 'cash' : kind === 'items' ? isItemPlacement(candidate) : name.includes(key)
+      ));
+      if (!matches.length) continue;
+      const spacecash = candidate.def.match(/^Obj\.Item\.Spacecash(?:\.C(\d+)|\.[^.]+)?$/i);
+      const itemName = searchItemName(candidate, spacecash);
+      for (const search of matches) {
+        if (!totals.has(search)) totals.set(search, { count: 0, cashValue: 0, spacecashCount: 0, items: new Map() });
+        const total = totals.get(search);
+        total.items.set(itemName, (total.items.get(itemName) || 0) + candidate.count);
+        total.count += candidate.count;
+        if (spacecash) {
+          total.spacecashCount += candidate.count;
+          total.cashValue += Number(spacecash[1] || 0) * candidate.count;
+        }
+      }
+    }
+    return totals.size ? totals : null;
+  });
+  const floor = selectedLayerIndex.value;
   for (let i = 0; i < values.length; i += 4) {
-    const layer = values[i + 2], entry = palette[values[i + 3]];
-    if (!entry || layer !== selectedLayerIndex.value) continue;
-    const match = queryKind.value === 'cash' ? entry.category === 'cash'
-      : queryKind.value === 'items' ? entry.category === 'items' || entry.category === 'cash'
-        : `${entry.def} ${entry.category}`.toLowerCase().includes(needle);
-    if (match) matches.push({ x: values[i], y: values[i + 1], layer, paletteIndex: values[i + 3] });
+    if (values[i + 2] !== floor) continue;
+    const entry = paletteMatches[values[i + 3]];
+    if (!entry) continue;
+    const key = values[i + 1] * map.width + values[i];
+    for (const [search, total] of entry) {
+      search.count += total.count;
+      let tile = search.tiles.get(key);
+      if (!tile) {
+        tile = { count: 0, cashValue: 0, spacecashCount: 0, items: new Map() };
+        search.tiles.set(key, tile);
+      }
+      for (const [name, count] of total.items) {
+        tile.items.set(name, (tile.items.get(name) || 0) + count);
+      }
+      tile.count += total.count;
+      tile.spacecashCount += total.spacecashCount;
+      tile.cashValue += total.cashValue;
+    }
   }
-  matchingPlacements.value = matches;
+  return results;
+}
+
+const searchDotOffsets = [
+  [],
+  [[0, 0]],
+  [[-0.19, 0], [0.19, 0]],
+  [[0, -0.18], [-0.19, 0.18], [0.19, 0.18]],
+];
+
+function searchDotGeometry(x, y, tile, index, count) {
+  const [dx, dy] = searchDotOffsets[count][index];
+  return { x: x + dx * tile, y: y + dy * tile, radius: tile * (count === 1 ? 0.25 : 0.17) };
+}
+
+function searchCalloutAt(event, position, box, layout) {
+  if (!position || !visibleSearchResults.value.length || !layout || layout.tile <= 0) return null;
+  const tileKey = position.y * selectedMap.value.width + position.x;
+  const hits = visibleSearchResults.value.filter(({ tiles }) => tiles.has(tileKey));
+  const { tile, left, top } = layout;
+  const centerX = left + (position.x + 0.5) * tile;
+  const centerY = top + (position.y + 0.5) * tile;
+  const pointerX = event.clientX - box.left;
+  const pointerY = event.clientY - box.top;
+  let nearest = null;
+  let nearestDistance = Infinity;
+  for (const [index, hit] of hits.entries()) {
+    const dot = searchDotGeometry(centerX, centerY, tile, index, hits.length);
+    const distance = Math.hypot(pointerX - dot.x, pointerY - dot.y);
+    const hitRadius = Math.max(dot.radius, event.pointerType === 'touch' ? 14 : 5);
+    if (distance > hitRadius || distance >= nearestDistance) continue;
+    nearest = { hit, dot };
+    nearestDistance = distance;
+  }
+  if (!nearest) return null;
+  const { hit, dot } = nearest;
+  const sideInset = Math.min(128, box.width / 2);
+  return {
+    id: `${tileKey}:${hit.key}`,
+    items: hit.tiles.get(tileKey).items,
+    color: hit.color,
+    x: (dot.x - left) / tile,
+    y: (dot.y - top) / tile,
+    radiusScale: dot.radius / tile,
+    above: dot.y > box.height / 2,
+    alignment: dot.x < sideInset ? '0%' : dot.x > box.width - sideInset ? '-100%' : '-50%',
+  };
+}
+
+function projectSearchCallout() {
+  const hit = hoveredSearchCallout.value || pinnedSearchCallout.value;
+  const box = stageSize.value;
+  const layout = box && mapLayout(box);
+  if (!hit || !layout || layout.tile <= 0) return null;
+  const { left, top, tile } = layout;
+  const x = left + hit.x * tile;
+  const y = top + hit.y * tile;
+  if (x < 0 || x > box.width || y < 0 || y > box.height) return null;
+  const offset = Math.max(12, hit.radiusScale * tile + 6);
+  return {
+    items: hit.items,
+    style: {
+      color: hit.color,
+      left: `${x}px`,
+      transform: `translateX(${hit.alignment})`,
+      [hit.above ? 'bottom' : 'top']: `${(hit.above ? box.height - y : y) + offset}px`,
+    },
+  };
+}
+
+function clearSearchCallout() {
+  clearTimeout(searchCalloutTimer);
+  hoveredSearchCallout.value = null;
+  pinnedSearchCallout.value = null;
+}
+
+function pinSearchCallout(event, position) {
+  const box = stage.value?.getBoundingClientRect();
+  const callout = box && searchCalloutAt(event, position, box, mapLayout(box));
+  clearSearchCallout();
+  if (!callout) return false;
+  pinnedSearchCallout.value = callout;
+  searchCalloutTimer = setTimeout(() => {
+    pinnedSearchCallout.value = null;
+  }, 3000);
+  return true;
 }
 
 function drawMap() {
-  renderMap(canvas.value, window.devicePixelRatio || 1);
+  const scale = window.devicePixelRatio || 1;
+  const view = renderMap(canvas.value, scale);
+  syncMarkerPulse(view, scale);
 }
 
-function renderMap(targetCanvas, renderScale) {
+function mergedHazardIconSize(tile, level) {
+  return Math.max(22, tile * 2.5) * hazardOverlayLevels[level - 1].mergedScale;
+}
+
+function hitsHazardIcon(level, dx, dy, size, padding) {
+  if (level === 1) return Math.hypot(dx, dy) <= size * 0.47 + padding;
+  if (level === 2) return Math.abs(dx) + Math.abs(dy) <= size / 2 + padding;
+  const halfWidth = (dy + size * 0.52) / 1.84;
+  return dy >= -size * 0.52 - padding && dy <= size * 0.4 + padding
+    && Math.abs(dx) <= Math.max(0, halfWidth) + padding;
+}
+
+function hazardBubbleAt(event, includeArea = false) {
+  if (!overlays.hazards || !overlays.hazardsMerged) return null;
+  const box = stage.value?.getBoundingClientRect();
+  const layout = box && mapLayout(box);
+  if (!layout || layout.tile <= 0) return null;
+  const { tile, left, top } = layout;
+  const x = (event.clientX - box.left - left) / tile;
+  const y = (event.clientY - box.top - top) / tile;
+  const padding = (event.pointerType === 'touch' ? 6 : 3) / tile;
+  let iconHit = null;
+  let areaHit = null;
+  let nearest = Infinity;
+  for (const bubble of floorHazardBoundaries.value) {
+    const dx = x - bubble.center.x;
+    const dy = y - bubble.center.y;
+    const iconSize = mergedHazardIconSize(tile, bubble.level) / tile;
+    if (hitsHazardIcon(bubble.level, dx, dy, iconSize, padding)) {
+      const distance = Math.hypot(dx, dy);
+      if (distance < nearest) {
+        iconHit = bubble;
+        nearest = distance;
+      }
+    }
+    if (includeArea && !areaHit && bubble.circles.some((circle) => Math.hypot(x - circle.x, y - circle.y) <= circle.radius)) {
+      areaHit = bubble;
+    }
+  }
+  return iconHit || areaHit;
+}
+
+function projectHazards({ tile, left, top }, box) {
+  const rings = [];
+  const icons = [];
+  if (!overlays.hazards) return { rings, icons };
+  const merged = overlays.hazardsMerged;
+  const size = Math.max(9, tile * 0.94);
+  const isVisible = (x, y, margin) => x >= -margin && x <= box.width + margin && y >= -margin && y <= box.height + margin;
+  for (const bubble of floorHazardBoundaries.value) {
+    const { level, center, circles } = bubble;
+    if (!merged && !overlays[`hazardLevel${level}`]) continue;
+    const emphasized = merged && (bubble === hoveredHazardBubble.value || bubble === pinnedHazardBubble.value);
+    for (const { x, y, radius, boundary } of circles) {
+      const screenX = left + x * tile;
+      const screenY = top + y * tile;
+      const reach = radius * tile;
+      if ((boundary.length || emphasized) && isVisible(screenX, screenY, reach)) {
+        rings.push({ x: screenX, y: screenY, reach, boundary, emphasized });
+      }
+      if (!merged && isVisible(screenX, screenY, size)) icons.push({ x: screenX, y: screenY, level, size });
+    }
+    if (merged) {
+      const bubbleSize = mergedHazardIconSize(tile, level);
+      const x = left + center.x * tile;
+      const y = top + center.y * tile;
+      if (isVisible(x, y, bubbleSize)) icons.push({ x, y, level, size: bubbleSize, emphasized });
+    }
+  }
+  return { rings, icons };
+}
+
+function traceHazardBoundaries(ctx, hazards) {
+  ctx.beginPath();
+  for (const { x, y, reach, boundary } of hazards) {
+    for (const [start, end] of boundary) {
+      ctx.moveTo(x + Math.cos(start) * reach, y + Math.sin(start) * reach);
+      ctx.arc(x, y, reach, start, end);
+    }
+  }
+}
+
+function drawHazardRings(ctx, hazards) {
+  const emphasized = hazards.filter((hazard) => hazard.emphasized);
+  ctx.save();
+  if (emphasized.length) {
+    ctx.fillStyle = hazardColor;
+    ctx.globalAlpha = 0.24;
+    ctx.beginPath();
+    // One nonzero fill gives the union a consistent tint even where circles overlap.
+    for (const { x, y, reach } of emphasized) {
+      ctx.moveTo(x + reach, y);
+      ctx.arc(x, y, reach, 0, Math.PI * 2);
+      ctx.closePath();
+    }
+    ctx.fill();
+  }
+  ctx.globalAlpha = 0.68;
+  ctx.strokeStyle = hazardColor;
+  ctx.lineWidth = 1.25;
+  ctx.setLineDash([5, 4]);
+  traceHazardBoundaries(ctx, hazards.filter((hazard) => !hazard.emphasized));
+  ctx.stroke();
+  if (emphasized.length) {
+    ctx.globalAlpha = 1;
+    ctx.strokeStyle = hazardHighlightColor;
+    ctx.lineWidth = 2.5;
+    ctx.setLineDash([]);
+    traceHazardBoundaries(ctx, emphasized);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function traceHazardIcon(ctx, { x, y, size, level }) {
+  ctx.beginPath();
+  if (level === 1) {
+    ctx.arc(x, y, size * 0.47, 0, Math.PI * 2);
+  } else if (level === 2) {
+    ctx.moveTo(x, y - size / 2);
+    ctx.lineTo(x + size / 2, y);
+    ctx.lineTo(x, y + size / 2);
+    ctx.lineTo(x - size / 2, y);
+  } else {
+    ctx.moveTo(x, y - size * 0.52);
+    ctx.lineTo(x + size / 2, y + size * 0.4);
+    ctx.lineTo(x - size / 2, y + size * 0.4);
+  }
+  ctx.closePath();
+}
+
+function drawHazardIcons(ctx, hazards) {
+  ctx.save();
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.lineJoin = 'round';
+  for (const hazard of hazards) {
+    const { x, y, size, level, emphasized } = hazard;
+    traceHazardIcon(ctx, hazard);
+    ctx.lineWidth = emphasized ? 3 : 1.5;
+    ctx.strokeStyle = '#22162e';
+    ctx.fillStyle = emphasized ? hazardHighlightColor : hazardColor;
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = ctx.strokeStyle;
+    ctx.font = `${emphasized ? 900 : 800} ${Math.max(6, Math.floor(size * (emphasized ? 0.56 : 0.48)))}px system-ui, sans-serif`;
+    ctx.fillText(hazardOverlayLevels[level - 1].label[0], x, level === 3 ? y + size * 0.16 : y);
+  }
+  ctx.restore();
+}
+
+function projectMapMarkers({ tile, left, top }, box) {
+  const markers = new Map();
+  const { width } = selectedMap.value;
+  const radius = tile / 2;
+  const loiterRadius = 6 * tile;
+  const extractionRadius = 5 * tile;
+  const markerAt = (key, zoneRadius = 0) => {
+    const x = left + (key % width + 0.5) * tile;
+    const y = top + (Math.floor(key / width) + 0.5) * tile;
+    const margin = Math.max(zoneRadius, radius) + 20;
+    if (x < -margin || y < -margin || x > box.width + margin || y > box.height + margin) return null;
+    if (!markers.has(key)) markers.set(key, { x, y, radius, labels: [], searchDots: [] });
+    return markers.get(key);
+  };
+
+  for (const landmark of visibleLandmarks.value) {
+    const { x, y, name } = landmark;
+    const kind = landmarkKind(landmark);
+    const zoneRadius = kind === 'loiter' ? loiterRadius : kind === 'extraction' ? extractionRadius : 0;
+    const marker = markerAt(Math.floor(y) * width + Math.floor(x), zoneRadius);
+    if (!marker) continue;
+    if (kind === 'loiter') {
+      marker.loiter = { x: left + (x + 0.5) * tile, y: top + (y + 0.5) * tile, radius: loiterRadius, name };
+      continue;
+    }
+    const color = landmarkColors[kind] || landmarkColors.named;
+    if (name) marker.labels.push({ name, color });
+    marker.color ??= color;
+    if (kind === 'extraction') {
+      marker.extraction = { x: marker.x, y: marker.y, radius: extractionRadius };
+      marker.color = color;
+    }
+  }
+  for (const { color, kind, tiles } of visibleSearchResults.value) {
+    for (const [key, { count, cashValue, spacecashCount }] of tiles) {
+      const marker = markerAt(key);
+      if (!marker) continue;
+      const value = kind === 'cash' ? cashValue || (spacecashCount === 1 ? 1 : 0) : count;
+      const label = value ? (kind === 'cash' ? `$${value}` : String(value)) : '';
+      marker.searchDots.push({ color, label });
+    }
+  }
+
+  // Keep every search color visible when several searches hit the same tile.
+  for (const marker of markers.values()) {
+    const dots = marker.searchDots;
+    dots.forEach((dot, index) => {
+      Object.assign(dot, searchDotGeometry(marker.x, marker.y, tile, index, dots.length));
+    });
+  }
+  return [...markers.values()];
+}
+
+function drawLocationRings(ctx, markers) {
+  ctx.save();
+  ctx.lineWidth = 2;
+  ctx.setLineDash([6, 4]);
+  for (const marker of markers) {
+    for (const kind of ['loiter', 'extraction']) {
+      const zone = marker[kind];
+      if (!zone) continue;
+      ctx.strokeStyle = landmarkColors[kind];
+      ctx.beginPath();
+      ctx.arc(zone.x, zone.y, zone.radius, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+  }
+  ctx.restore();
+}
+
+function drawSearchLabels(ctx, markers, renderScale) {
+  ctx.save();
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#f3f7ee';
+  ctx.shadowColor = '#000c';
+  ctx.shadowBlur = 1.5 * renderScale;
+  ctx.shadowOffsetY = renderScale;
+  for (const { searchDots } of markers) {
+    for (const { x, y, label, radius } of searchDots) {
+      const fontSize = Math.floor(radius * 1.08);
+      if (fontSize < 10 || !label) continue;
+      ctx.font = `700 ${fontSize}px system-ui, sans-serif`;
+      ctx.fillText(label, x, y);
+    }
+  }
+  ctx.restore();
+}
+
+function drawSearchResults(ctx, markers, renderScale) {
+  for (const { searchDots } of markers) {
+    for (const { x, y, color, radius } of searchDots) {
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.arc(x, y, radius, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  drawSearchLabels(ctx, markers, renderScale);
+}
+
+function drawMapMarkerLabels(ctx, markers, tile, box, renderScale) {
+  if (tile < 3.4) return;
+  const fontSize = Math.max(10, Math.min(13, tile * 2.1)) + 2;
+  const rowHeight = fontSize + 4;
+  const placed = [];
+  ctx.save();
+  ctx.font = `600 ${fontSize}px Inter, sans-serif`;
+  ctx.textBaseline = 'middle';
+  ctx.shadowColor = '#000';
+  ctx.shadowBlur = 4 * renderScale;
+  ctx.shadowOffsetY = 1.5 * renderScale;
+
+  ctx.textAlign = 'center';
+  ctx.fillStyle = landmarkColors.loiter;
+  for (const { loiter } of markers) {
+    if (!loiter?.name) continue;
+    const { x, y, radius, name } = loiter;
+    const width = ctx.measureText(name).width;
+    const below = y + radius + 5;
+    const above = y - radius - 5 - rowHeight;
+    const top = below + rowHeight > box.height && above >= 0 ? above : below;
+    ctx.fillText(name, x, top + rowHeight / 2);
+    placed.push({ left: x - width / 2, right: x + width / 2, top, bottom: top + rowHeight });
+  }
+  placed.sort((a, b) => a.bottom - b.bottom);
+  ctx.textAlign = 'left';
+
+  for (const { x, y, radius, labels } of markers) {
+    if (!labels.length) continue;
+    const width = Math.max(...labels.map(({ name }) => ctx.measureText(name).width));
+    const height = labels.length * rowHeight;
+    const rightSide = x + radius + 5;
+    const left = rightSide + width <= box.width ? rightSide : Math.max(2, x - radius - 5 - width);
+    let top = Math.max(0, Math.min(y - rowHeight / 2, box.height - height));
+    for (const previous of placed) {
+      if (left < previous.right + 4 && left + width + 4 > previous.left
+        && top < previous.bottom && top + height > previous.top) top = previous.bottom;
+    }
+    placed.push({ left, right: left + width, top, bottom: top + height });
+    placed.sort((a, b) => a.bottom - b.bottom);
+    labels.forEach(({ name, color }, row) => {
+      ctx.fillStyle = color;
+      ctx.fillText(name, left, top + (row + 0.5) * rowHeight);
+    });
+  }
+  ctx.restore();
+}
+
+function syncMarkerPulse(view, scale) {
+  cancelAnimationFrame(markerFrame);
+  markerFrame = 0;
+  markerPulseView = null;
+  const layer = markerCanvas.value;
+  if (!layer) return;
+  const context = layer.getContext('2d');
+  context.setTransform(1, 0, 0, 1, 0, 0);
+  context.clearRect(0, 0, layer.width, layer.height);
+  const markers = view?.markers.filter(({ color, searchDots }) => color || searchDots.length);
+  if (!markers?.length || reducedMotion.matches) return;
+  const width = Math.round(view.box.width * scale);
+  const height = Math.round(view.box.height * scale);
+  if (layer.width !== width) layer.width = width;
+  if (layer.height !== height) layer.height = height;
+  context.setTransform(scale, 0, 0, scale, 0, 0);
+  const namedMarkers = markers.filter(({ color }) => color);
+  const hazardMasks = view.hazardIcons.filter(({ x, y, size }) => namedMarkers.some((marker) =>
+    Math.hypot(x - marker.x, y - marker.y) <= size + marker.radius + 8));
+  markerPulseView = { ...view, markers, hazardMasks, layer, context };
+  markerFrame = requestAnimationFrame(drawMarkerPulse);
+}
+
+function drawMarkerPulse(time) {
+  markerFrame = 0;
+  const view = markerPulseView;
+  if (!view || view.layer !== markerCanvas.value || reducedMotion.matches) return;
+  const { context, box, markers, hazardMasks } = view;
+  const phase = (time % 1500) / 1500;
+  context.clearRect(0, 0, box.width, box.height);
+  context.globalAlpha = 0.75 * (1 - phase);
+  context.lineWidth = 1.5;
+  function drawPulse({ x, y, color, radius }) {
+    if (!color) return;
+    context.strokeStyle = color;
+    context.beginPath();
+    context.arc(x, y, radius + 1 + phase * 6, 0, Math.PI * 2);
+    context.stroke();
+  }
+  for (const marker of markers) drawPulse(marker);
+  if (hazardMasks.length) {
+    // Keep the named-location pulses behind the static hazard icons.
+    context.save();
+    context.globalCompositeOperation = 'destination-out';
+    context.globalAlpha = 1;
+    for (const hazard of hazardMasks) {
+      traceHazardIcon(context, hazard);
+      context.lineWidth = hazard.emphasized ? 3 : 1.5;
+      context.fill();
+      context.stroke();
+    }
+    context.restore();
+  }
+  for (const { searchDots } of markers) {
+    for (const dot of searchDots) drawPulse(dot);
+  }
+  context.globalAlpha = 1;
+  markerFrame = requestAnimationFrame(drawMarkerPulse);
+}
+
+function renderMap(targetCanvas, renderScale, { includeLegends = true } = {}) {
   const el = targetCanvas;
   const box = stage.value?.getBoundingClientRect();
   if (!el || !box || box.width < 10 || box.height < 10) return;
@@ -1334,137 +2411,128 @@ function renderMap(targetCanvas, renderScale) {
   el.style.height = `${box.height}px`;
   const ctx = el.getContext('2d');
   ctx.setTransform(renderScale, 0, 0, renderScale, 0, 0);
+  // Keep the edges of the pre-rendered tile colors sharp when zooming or exporting.
+  ctx.imageSmoothingEnabled = false;
   ctx.fillStyle = '#101811';
   ctx.fillRect(0, 0, box.width, box.height);
   if (!selectedMap.value) return;
 
   const map = selectedMap.value;
-  const tile = mapFitTile(box, map) * zoom.value;
-  const left = (box.width - map.width * tile) / 2 + pan.x;
-  const top = (box.height - map.height * tile) / 2 + pan.y;
+  const layout = mapLayout(box);
+  const { tile, left, top } = layout;
   const floorIndex = selectedLayerIndex.value;
   ctx.fillStyle = '#19271d';
   ctx.fillRect(left, top, map.width * tile, map.height * tile);
-  if (overlays.terrain && terrainCanvases.value.length) {
-    ctx.imageSmoothingEnabled = true;
-    if (terrainLayerPresent.value[floorIndex]) {
-      // Never substitute another floor's terrain when this floor has none.
-      ctx.drawImage(terrainCanvases.value[floorIndex], left, top, map.width * tile, map.height * tile);
-    }
+  const terrainLayers = overlays.terrain ? terrainCanvases.value[floorIndex] : null;
+  if (terrainLayers) ctx.drawImage(terrainLayers.ground, left, top, map.width * tile, map.height * tile);
+  if (overlays.props && overlays.vegetation) {
+    const vegetationLayer = getVegetationLayer(map, floorIndex);
+    if (vegetationLayer) ctx.drawImage(vegetationLayer, left, top, map.width * tile, map.height * tile);
   }
-  drawPlanningOverlays(ctx, map, floorIndex, left, top, tile);
-  ctx.strokeStyle = '#70836f';
-  ctx.lineWidth = 1;
-  ctx.strokeRect(left, top, map.width * tile, map.height * tile);
+  if (overlays.props && overlays.hoverObstacles) {
+    drawCenteredPropMarkers(ctx, hoverObstaclesByFloor.value[floorIndex], map.width, layout, box, { circle: true });
+  }
+  if (overlays.props && overlays.blockingProps) {
+    const blockingPropsLayer = getBlockingPropsLayer(map, floorIndex);
+    if (blockingPropsLayer) ctx.drawImage(blockingPropsLayer, left, top, map.width * tile, map.height * tile);
+  }
+  if (terrainLayers) {
+    ctx.drawImage(terrainLayers.fixtures, left, top, map.width * tile, map.height * tile);
+    const wallDetails = wallDetailCanvases.value[floorIndex];
+    if (wallDetails) ctx.drawImage(wallDetails, left, top, map.width * tile, map.height * tile);
+  }
+  if (overlays.props && overlays.otherProps) {
+    const blocking = overlays.blockingProps ? blockingPropsByFloor.value[floorIndex] : null;
+    const hover = overlays.hoverObstacles ? hoverObstaclesByFloor.value[floorIndex] : null;
+    const vegetation = overlays.vegetation ? vegetationByFloor.value[floorIndex] : null;
+    drawCenteredPropMarkers(ctx, otherPropsByFloor.value[floorIndex], map.width, layout, box, {
+      isCovered: (key) => blocking?.[key] || hover?.has(key) || vegetation?.has(key),
+    });
+  }
+  if (terrainLayers) {
+    drawFixtureBars(ctx, fixtureBars.value[floorIndex], layout, box);
+    drawFixtureSymbols(ctx, fixtureSymbols.value[floorIndex], layout, box, renderScale);
+  }
+  drawPlanningOverlays(ctx, map, left, top, tile);
+  const { rings: hazardRings, icons: hazardIcons } = projectHazards(layout, box);
+  const hasHazards = hazardRings.length || hazardIcons.length;
+  if (hazardRings.length) drawHazardRings(ctx, hazardRings);
+  const markers = projectMapMarkers(layout, box);
+  drawLocationRings(ctx, markers);
+  for (const { x, y, color, radius } of markers) {
+    if (!color) continue;
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.arc(x, y, radius, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  if (!hasHazards) drawSearchResults(ctx, markers, renderScale);
+  drawMapMarkerLabels(ctx, markers, tile, box, renderScale);
 
-  const categoriesToShow = categories.filter((category) => category === 'cash' ? overlays.items : overlays[category]);
-  ctx.imageSmoothingEnabled = true;
-  const floors = [selectedLayerIndex.value];
-  for (const floor of floors) for (const category of categoriesToShow) {
-    const layerCanvas = rasterLayers.value?.[floor]?.[category];
-    if (layerCanvas) ctx.drawImage(layerCanvas, left, top, map.width * tile, map.height * tile);
-  }
-  if (queryKind.value) for (const item of matchingPlacements.value) {
-    const category = mapData.value?.palette?.[item.paletteIndex]?.category;
-    if (!(category === 'cash' ? overlays.items : overlays[category])) continue;
-    const x = left + (item.x + 0.5) * tile, y = top + (item.y + 0.5) * tile;
-    ctx.fillStyle = '#ff4d5e';
-    ctx.beginPath(); ctx.arc(x, y, Math.max(2.2, tile * 0.7), 0, Math.PI * 2); ctx.fill();
-    ctx.strokeStyle = '#5b1420'; ctx.lineWidth = 1; ctx.stroke();
-  }
-
-  if (overlays.landmarks) {
-    for (const landmark of visibleLandmarks.value) {
-      const x = left + (landmark.x + 0.5) * tile;
-      const y = top + (landmark.y + 0.5) * tile;
-      const landmarkColor = landmark.kind === 'extraction' ? '#ff9d7a' : landmark.kind === 'spawn' ? '#f2ca72' : '#80d5ed';
-      ctx.strokeStyle = landmarkColor;
-      ctx.lineWidth = Math.max(1, tile * 0.12);
-      ctx.fillStyle = landmark.kind === 'extraction' ? '#35221d' : landmark.kind === 'spawn' ? '#332d1c' : '#132a32';
-      ctx.beginPath();
-      ctx.arc(x, y, Math.max(2.2, tile * 1.05), 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-      if (tile >= 3.4) {
-        ctx.font = `600 ${Math.max(10, Math.min(13, tile * 2.1))}px Inter, sans-serif`;
-        ctx.fillStyle = landmarkColor;
-        ctx.fillText(landmark.name, x + tile * 1.5, y - tile * 1.1);
+  if (planningOverlayVisible.value) {
+    for (const planLayer of planDrawingLayers) {
+      if (!isPlanLayerVisible(planLayer)) continue;
+      const annotations = annotationsForPlanLayer(planLayer);
+      const fillDraft = planLayer === selectedPlanDrawingLayer.value && drawDraft.value?.type === 'rect' && drawDraft.value.tool === 'fill'
+        ? drawDraft.value
+        : null;
+      for (const region of getPlanLayerFillRegions(map, planLayer, fillDraft)) drawPlanningAnnotation(ctx, region, left, top, tile);
+      for (const annotation of annotations) {
+        if (isFillAnnotation(annotation)) continue;
+        drawPlanningAnnotation(ctx, annotation, left, top, tile);
       }
     }
-  }
-
-  if (tile > 10) {
-    ctx.strokeStyle = 'rgba(187, 211, 185, .08)';
-    ctx.lineWidth = 1;
-    for (let x = 0; x <= map.width; x++) {
-      const sx = left + x * tile;
-      ctx.beginPath(); ctx.moveTo(sx, top); ctx.lineTo(sx, top + map.height * tile); ctx.stroke();
+    if (drawDraft.value && !(drawDraft.value.type === 'rect' && drawDraft.value.tool === 'fill')) drawPlanningAnnotation(ctx, drawDraft.value, left, top, tile);
+    if (planningMode.value && drawingTool.value === 'edge' && edgePreview.value) {
+      drawPlanningAnnotation(ctx, { type: 'edge', ...edgePreview.value, color: drawingColor.value, preview: true }, left, top, tile);
     }
-    for (let y = 0; y <= map.height; y++) {
-      const sy = top + y * tile;
-      ctx.beginPath(); ctx.moveTo(left, sy); ctx.lineTo(left + map.width * tile, sy); ctx.stroke();
+    if (planningMode.value && drawingTool.value === 'structure' && cursorTile.value) {
+      const bounds = structureBounds(cursorTile.value, selectedStructure.value);
+      drawPlanningAnnotation(ctx, { type: 'structure', ...bounds, structureId: selectedStructure.value.id, direction: emplacementFacing.value, color: drawingColor.value, preview: true }, left, top, tile);
+    }
+    if (planningMode.value && drawingTool.value === 'explosive' && cursorTile.value) {
+      drawPlanningAnnotation(ctx, { type: 'explosive', ...cursorTile.value, explosiveType: selectedExplosive.value.id, color: drawingColor.value, showBlastRadius: showExplosiveBlastRadius.value, preview: true }, left, top, tile, map);
     }
   }
-
-  drawWallStrengthOverlay(ctx, map, floorIndex, left, top, tile);
-
-  for (const planLayer of planDrawingLayers) {
-    if (!isPlanLayerVisible(planLayer)) continue;
-    const annotations = annotationsForPlanLayer(planLayer);
-    const fillDraft = planLayer === selectedPlanDrawingLayer.value && drawDraft.value?.type === 'rect' && drawDraft.value.tool === 'fill'
-      ? drawDraft.value
-      : null;
-    for (const region of getPlanLayerFillRegions(map, planLayer, fillDraft)) drawPlanningAnnotation(ctx, region, left, top, tile);
-    for (const annotation of annotations) {
-      if (isFillAnnotation(annotation)) continue;
-      drawPlanningAnnotation(ctx, annotation, left, top, tile);
-    }
+  if (includeLegends) {
+    drawWallDurabilityLegend(ctx, box.height);
+    drawPlanningLegend(ctx, box.width, box.height);
   }
-  if (drawDraft.value && !(drawDraft.value.type === 'rect' && drawDraft.value.tool === 'fill')) drawPlanningAnnotation(ctx, drawDraft.value, left, top, tile);
-  if (planningMode.value && drawingTool.value === 'edge' && edgePreview.value) {
-    drawPlanningAnnotation(ctx, { type: 'edge', ...edgePreview.value, color: drawingColor.value, preview: true }, left, top, tile);
+  if (hasHazards) {
+    drawHazardIcons(ctx, hazardIcons);
+    drawSearchResults(ctx, markers, renderScale);
   }
-  if (planningMode.value && drawingTool.value === 'structure' && cursorTile.value) {
-    const bounds = structureBounds(cursorTile.value, selectedStructure.value);
-    drawPlanningAnnotation(ctx, { type: 'structure', ...bounds, structureId: selectedStructure.value.id, direction: emplacementFacing.value, color: drawingColor.value, preview: true }, left, top, tile);
-  }
-  if (planningMode.value && drawingTool.value === 'explosive' && cursorTile.value) {
-    drawPlanningAnnotation(ctx, { type: 'explosive', ...cursorTile.value, explosiveType: selectedExplosive.value.id, color: drawingColor.value, showBlastRadius: showExplosiveBlastRadius.value, preview: true }, left, top, tile, map);
-  }
-  drawWallDurabilityLegend(ctx, box.width, box.height, floorIndex);
-  drawPlanningLegend(ctx, box.width, box.height);
+  return { box, markers, hazardIcons };
 }
 
-function drawWallDurabilityLegend(ctx, viewportWidth, viewportHeight, floorIndex, includeMapPageExport = false) {
-  if ((mapOnlyPage.value && !includeMapPageExport) || !planningMode.value || !planningOverlays.wallOutlines || !showPlanningLegend.value) return;
-  const levels = planningOverlayCanvases.value[floorIndex]?.wallDurabilityLevels || [];
-  if (!levels.length) return;
+function drawWallDurabilityLegend(ctx, viewportHeight, includeMapPageExport = false) {
+  if ((mapOnlyPage.value && !includeMapPageExport) || !wallLegendVisible.value) return;
+  const levels = wallDurabilityLegendEntries;
   const padding = 9, rowHeight = 21, panelWidth = 154;
   const panelHeight = padding * 2 + 17 + levels.length * rowHeight;
   const x = 10, y = viewportHeight - panelHeight - 10;
   ctx.save();
   ctx.fillStyle = 'rgba(12, 18, 13, .92)';
-  ctx.strokeStyle = 'rgba(255, 66, 200, .8)';
+  ctx.strokeStyle = terrainColors.wall;
   ctx.lineWidth = 1;
   ctx.beginPath(); ctx.roundRect(x, y, panelWidth, panelHeight, 6); ctx.fill(); ctx.stroke();
-  ctx.fillStyle = '#f5d8ed';
+  ctx.fillStyle = '#d8e1d9';
   ctx.font = '700 10px Inter, sans-serif';
   ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
-  ctx.fillText('Wall health', x + padding, y + padding + 7);
+  ctx.fillText('Wall strength', x + padding, y + padding + 7);
   levels.forEach((level, index) => {
     const swatchSize = 14;
     const sy = y + padding + 17 + index * rowHeight + (rowHeight - swatchSize) / 2;
-    drawWallDurabilityCell(ctx, x + padding, sy, swatchSize, level);
-    const label = level.kind === 'unbreakable' ? 'Unbreakable' : level.kind === 'unknown' ? 'HP unknown' : `${Math.round(level.healthCenti / 100).toLocaleString()} HP`;
+    const labelX = drawWallLegendSamples(ctx, x + padding, sy, swatchSize, 6, level);
     ctx.fillStyle = '#e5e9e5';
     ctx.font = '500 9px Inter, sans-serif';
-    ctx.fillText(label, x + padding + swatchSize + 7, sy + swatchSize / 2);
+    ctx.fillText(level.label, labelX, sy + swatchSize / 2);
   });
   ctx.restore();
 }
 
 function drawPlanningLegend(ctx, viewportWidth, viewportHeight, includeMapPageExport = false, reservedBottom = 0) {
-  if ((mapOnlyPage.value && !includeMapPageExport) || !planningMode.value || !showPlanningLegend.value) return;
+  if ((mapOnlyPage.value && !includeMapPageExport) || !colorLegendVisible.value) return;
   const entries = planningLegendEntries.value;
   if (!entries.length) return;
   const padding = 9;
@@ -1519,26 +2587,31 @@ function titleCaseLegendName(value) {
   return value.trim().replace(/(^|[\s-])([a-z])/g, (_, separator, letter) => `${separator}${letter.toUpperCase()}`);
 }
 
-function drawPlanningOverlays(ctx, map, floorIndex, left, top, tile) {
-  if (!planningMode.value) return;
-  const overlaysForFloor = planningOverlayCanvases.value[floorIndex];
-  if (!overlaysForFloor) return;
-  const width = map.width * tile;
-  const height = map.height * tile;
-  ctx.save();
-  ctx.imageSmoothingEnabled = false;
-  if (planningOverlays.openSpaceBelow) ctx.drawImage(overlaysForFloor.openSpaceBelow, left, top, width, height);
-  ctx.restore();
+function setPlanningOverlay(visible) {
+  showPlanOverlay.value = visible;
+  if (!visible) planningMode.value = false;
 }
 
-function drawWallStrengthOverlay(ctx, map, floorIndex, left, top, tile) {
-  if (!planningMode.value || !planningOverlays.wallOutlines) return;
-  const layer = planningOverlayCanvases.value[floorIndex]?.wallOutlines;
-  if (!layer) return;
-  ctx.save();
-  ctx.imageSmoothingEnabled = false;
-  ctx.drawImage(layer, left, top, map.width * tile, map.height * tile);
-  ctx.restore();
+function planningOverlaySource(option) {
+  return planningOverlayCanvases.value[selectedLayerIndex.value + option.offset];
+}
+
+function drawPlanningOverlays(ctx, map, left, top, tile) {
+  if (!planningMode.value) return;
+  for (const option of activePlanningOverlayOptions.value) {
+    const source = planningOverlaySource(option);
+    let layer = source[option.key];
+    if (option === wallAboveOption) {
+      if (wallAboveCache?.source !== source) {
+        wallAboveCache = { source, layer: buildWallCanvas(map, source.wallAt, wallAbovePalette, true) };
+      }
+      layer = wallAboveCache.layer;
+    }
+    ctx.save();
+    ctx.globalAlpha = option === wallAboveOption ? 0.68 : 1;
+    ctx.drawImage(layer, left, top, map.width * tile, map.height * tile);
+    ctx.restore();
+  }
 }
 
 function togglePlanningOverlay(name) {
@@ -2122,6 +3195,53 @@ function makePlanDocument(name = activePlanName.value) {
   };
 }
 function makeLibraryId() { return `${Date.now()}-${Math.random().toString(36).slice(2, 9)}`; }
+function planContentKey(value) {
+  const document = validatePlanDocument(value);
+  for (const [floor, annotations] of Object.entries(document.floors)) {
+    if (!annotations.length) delete document.floors[floor];
+    else annotations.sort((a, b) => a.planLayer - b.planLayer);
+  }
+  return JSON.stringify(document);
+}
+
+function isCurrentPlanSaved() {
+  let current;
+  try { current = planContentKey(makePlanDocument()); }
+  catch { return false; }
+  return readPlanFolders().some((folder) => folder.plans.some((plan) => {
+    if (plan?.document?.mapId !== selectedMap.value.id) return false;
+    try { return planContentKey(plan.document) === current; }
+    catch { return false; }
+  }));
+}
+
+function requestNewPlan() {
+  if (!selectedMap.value) return;
+  if (hasCurrentMapPlan.value && !isCurrentPlanSaved()) {
+    newPlanConfirmOpen.value = true;
+    return;
+  }
+  startNewPlan();
+}
+
+function startNewPlan() {
+  const map = selectedMap.value;
+  if (!map) return;
+  persistPlanDocument({ mapId: map.id, floors: {} });
+  delete planNames[map.id];
+  delete planLayerSettings[map.id];
+  savePlanNames();
+  savePlanLayerSettings();
+  newPlanName.value = '';
+  newPlanConfirmOpen.value = false;
+  if (window.location.hash.startsWith('#plan=')) {
+    const url = new URL(window.location.href);
+    url.hash = '';
+    window.history.replaceState(window.history.state, '', url);
+  }
+  drawMap();
+}
+
 function openPlanLibrary() {
   if (selectedMap.value) newPlanName.value = activePlanName.value;
   planLibraryOpen.value = true;
@@ -2409,6 +3529,7 @@ async function loadPlanDocument(value) {
   planNames[map.id] = document.name;
   savePlanNames();
   newPlanName.value = document.name;
+  showPlanOverlay.value = true;
   drawMap();
 }
 async function loadSavedPlan(plan) {
@@ -2499,13 +3620,14 @@ function movePointer(event) {
   if (drag.active) {
     if (drag.kind === 'placeable') {
       const point = coordinateAt(event);
-      if (point) cursorTile.value = point;
+      if (point) updateTileReadout(point);
       if (Math.abs(event.clientX - drag.x) + Math.abs(event.clientY - drag.y) > 3) drag.moved = true;
       drawMap();
       return;
     }
     if (drag.kind === 'draw' && planningMode.value && drawingTool.value !== 'pan') {
       const point = coordinateAt(event);
+      if (mapOnlyPage.value) updateTileReadout(point);
       if (drawingTool.value === 'draw' && point) {
         const stroke = activeStrokes.value.at(-1);
         const last = stroke?.points.at(-1);
@@ -2526,46 +3648,70 @@ function movePointer(event) {
       return;
     }
     if (Math.abs(event.clientX - drag.x) + Math.abs(event.clientY - drag.y) > 3) drag.moved = true;
+    if (mapOnlyPage.value && drag.moved) updateTileReadout(null);
     pan.x = drag.originX + event.clientX - drag.x;
     pan.y = drag.originY + event.clientY - drag.y;
     hoverTile.value = null;
     drawMap();
     return;
   }
-  const tile = coordinateAt(event);
+  if (event.pointerType !== 'touch') hoveredHazardBubble.value = hazardBubbleAt(event);
   const position = mapPositionAt(event);
-  cursorTile.value = tile;
-  cursorPosition.value = tile ? `X ${tile.x}  /  Y ${tile.y}  /  FLOOR ${selectedLayer.value}` : '';
+  updateTileReadout(position);
   if (planningMode.value && ['structure', 'explosive'].includes(drawingTool.value)) drawMap();
   if (planningMode.value && drawingTool.value === 'edge') {
     edgePreview.value = position ? nearestEdge(position) : null;
     drawMap();
   }
-  if (tile) {
+  if (position) {
     const box = stage.value.getBoundingClientRect();
-    const { tile: size, left, top } = mapLayout(box);
-    hoverTile.value = { left: `${left + tile.x * size}px`, top: `${top + tile.y * size}px`, width: `${size}px`, height: `${size}px` };
-  } else hoverTile.value = null;
+    const layout = mapLayout(box);
+    const { tile: size, left, top } = layout;
+    if (event.pointerType !== 'touch') {
+      const callout = searchCalloutAt(event, position, box, layout);
+      if (callout?.id !== hoveredSearchCallout.value?.id) hoveredSearchCallout.value = callout;
+    }
+    hoverTile.value = { left: `${left + position.x * size}px`, top: `${top + position.y * size}px`, width: `${size}px`, height: `${size}px` };
+  } else {
+    hoveredSearchCallout.value = null;
+    hoverTile.value = null;
+  }
+}
+
+function updateTileReadout(tile) {
+  cursorTile.value = tile && { x: tile.x, y: tile.y };
+  cursorPosition.value = tile ? `X ${tile.x}  /  Y ${tile.y}  /  FLOOR ${selectedLayer.value}` : '';
 }
 
 function inspectTile(event) {
   if (planningMode.value) return;
   if (suppressInspect.value) { suppressInspect.value = false; return; }
-  const tile = coordinateAt(event);
-  if (!tile || !selectedMap.value) return;
+  showTileContents(coordinateAt(event));
+}
+
+function showTileContents(tile) {
+  const map = selectedMap.value;
+  if (!tile || !map || !mapData.value) return;
   const found = [];
   const values = placements.value || [];
   const palette = mapData.value?.palette || [];
   for (let i = 0; i < values.length; i += 4) if (values[i] === tile.x && values[i + 1] === tile.y && values[i + 2] === selectedLayerIndex.value) found.push(palette[values[i + 3]]?.def || 'Unknown');
-  const landmark = selectedMap.value.landmarks.find((item) => item.tiles.some((point) => point.x === tile.x && point.y === tile.y && point.layer === selectedLayer.value));
-  const lines = [`${selectedMap.value.id} · tile ${tile.x}, ${tile.y}`, `${found.length} placement${found.length === 1 ? '' : 's'} at this tile`, ...found.slice(0, 8).map((def) => def.replace('Obj.', '').replaceAll('.', ' · '))];
+  const landmark = map.landmarks.find((item) => item.tiles.some((point) => point.x === tile.x && point.y === tile.y && point.layer === selectedLayer.value));
+  const cell = (selectedLayerIndex.value * map.height + tile.y) * map.width + tile.x;
+  const turf = mapData.value.terrainPalette[terrain.value?.[cell]]?.def;
+  const lines = [`${map.id} · tile ${tile.x}, ${tile.y}`];
+  if (turf) lines.push(`Terrain: ${turf.replace(/^Turf\./, '').replaceAll('.', ' · ')}`);
+  lines.push(`${found.length} placement${found.length === 1 ? '' : 's'} at this tile`, ...found.slice(0, 8).map((def) => def.replace('Obj.', '').replaceAll('.', ' · ')));
   if (landmark) lines.push(`Location: ${landmark.name}`);
   window.navigator.clipboard?.writeText(`${selectedMap.value.id} ${tile.x},${tile.y},${selectedLayer.value}`).catch(() => {});
   Notify.create({ message: lines.join(' / '), timeout: 4000, position: 'bottom', color: 'dark' });
 }
 
 function startPan(event) {
+  hoveredSearchCallout.value = null;
+  hoveredHazardBubble.value = null;
   if (event.pointerType === 'touch') {
+    if (mapOnlyPage.value) updateTileReadout(null);
     activeTouchPointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
     if (pinchGesture) {
       stage.value?.setPointerCapture?.(event.pointerId);
@@ -2584,7 +3730,7 @@ function startPan(event) {
     const position = mapPositionAt(event);
     const point = position && { x: position.x, y: position.y };
     if (!point) return;
-    cursorTile.value = point;
+    updateTileReadout(point);
     if (drawingTool.value === 'flag') {
       flagName.value = '';
       flagDraft.value = point;
@@ -2714,6 +3860,21 @@ function endPan(event) {
     drag.active = false;
     return;
   }
+  if (drag.active && drag.kind === 'pan' && drag.button === 0
+    && event.type === 'pointerup' && event.button === 0 && !drag.moved
+    && Math.abs(event.clientX - drag.x) + Math.abs(event.clientY - drag.y) <= 3) {
+    const tile = coordinateAt(event);
+    updateTileReadout(tile);
+    if (pinSearchCallout(event, tile)) {
+      suppressInspect.value = !mapOnlyPage.value;
+    } else {
+      const bubble = hazardBubbleAt(event, true);
+      if (bubble) {
+        pinnedHazardBubble.value = pinnedHazardBubble.value === bubble ? null : bubble;
+        suppressInspect.value = !mapOnlyPage.value;
+      } else if (mapOnlyPage.value) showTileContents(tile);
+    }
+  }
   if (drag.active && drag.moved) suppressInspect.value = true;
   drag.active = false;
 }
@@ -2829,6 +3990,7 @@ async function syncMapPageFromLocation() {
   const pathname = window.location.pathname.replace(/\/+$/, '');
   const isMapPage = pathname === '/map';
   iconsPage.value = pathname === '/icons';
+  mapIconsPage.value = pathname === '/map-icons';
   if (isMapPage && maps.value.length) {
     const params = new URLSearchParams(window.location.search);
     const requestedMap = maps.value.find((map) => map.id === params.get('map'));
@@ -2838,6 +4000,7 @@ async function syncMapPageFromLocation() {
       selectedLayer.value = requestedFloor;
     }
   }
+  if (!iconsPage.value && !mapIconsPage.value && !maps.value.length) await loadData();
   if (isMapPage) planningMode.value = false;
   mapOnlyPage.value = isMapPage;
 }
@@ -2928,7 +4091,15 @@ function saveFlag() {
   addAnnotation({ type: 'flag', x: flagDraft.value.x, y: flagDraft.value.y, name: flagName.value.trim(), color: drawingColor.value });
   flagDialogOpen.value = false;
 }
-function leaveMap() { cursorPosition.value = ''; hoverTile.value = null; cursorTile.value = null; edgePreview.value = null; if (planningMode.value && ['structure', 'edge', 'explosive'].includes(drawingTool.value)) drawMap(); }
+function leaveMap(event) {
+  hoveredSearchCallout.value = null;
+  hoveredHazardBubble.value = null;
+  if (!mapOnlyPage.value || event.pointerType !== 'touch') cursorPosition.value = '';
+  hoverTile.value = null;
+  cursorTile.value = null;
+  edgePreview.value = null;
+  if (planningMode.value && ['structure', 'edge', 'explosive'].includes(drawingTool.value)) drawMap();
+}
 function zoomBy(factor) {
   zoom.value = Math.max(mapOnlyPage.value ? 1 : 0.55, Math.min(maxZoomForCurrentPage(), zoom.value * factor));
   if (mapOnlyPage.value && zoom.value === 1) { pan.x = 0; pan.y = 0; }
@@ -3036,8 +4207,8 @@ function drawExportTitle(context, exportCanvas, planName, map, floor, range) {
   context.restore();
 }
 function drawMobileExportLegends(context, exportCanvas) {
-  const colorEntries = mapPageColorLegendVisible.value ? planningLegendEntries.value : [];
-  const wallEntries = mapPageWallLegendVisible.value ? wallDurabilityLegendEntries.value : [];
+  const colorEntries = colorLegendVisible.value ? planningLegendEntries.value : [];
+  const wallEntries = wallLegendVisible.value ? wallDurabilityLegendEntries : [];
   if (!colorEntries.length && !wallEntries.length) return;
 
   const scale = exportCanvas.width / Math.max(1, stage.value?.clientWidth || exportCanvas.width);
@@ -3116,7 +4287,7 @@ function drawMobileExportLegends(context, exportCanvas) {
     const rows = Math.ceil(wallEntries.length / columns);
     const panelHeight = padding * 2 + headingHeight + rows * rowHeight;
     drawPanel(y, panelHeight);
-    context.fillStyle = '#f5d8ed';
+    context.fillStyle = '#d8e1d9';
     context.font = `700 ${titleSize}px Inter, sans-serif`;
     context.textAlign = 'left'; context.textBaseline = 'middle';
     context.fillText('Wall strength', margin + padding, y + padding + headingHeight / 2);
@@ -3126,10 +4297,10 @@ function drawMobileExportLegends(context, exportCanvas) {
       const x = margin + padding + column * columnWidth;
       const sampleSize = 12 * scale;
       const sampleY = y + padding + headingHeight + row * rowHeight + (rowHeight - sampleSize) / 2;
-      drawWallDurabilityCell(context, x, sampleY, sampleSize, level);
+      const labelX = drawWallLegendSamples(context, x, sampleY, sampleSize, 5 * scale, level);
       context.fillStyle = '#e5e9e5';
       context.font = `500 ${labelSize}px Inter, sans-serif`;
-      context.fillText(level.label, x + sampleSize + 5 * scale, sampleY + sampleSize / 2, columnWidth - sampleSize - 5 * scale);
+      context.fillText(level.label, labelX, sampleY + sampleSize / 2, columnWidth - (labelX - x));
     });
   }
   context.restore();
@@ -3184,7 +4355,7 @@ function exportPng() {
   const minimumExportTilePx = 32;
   const exportScale = Math.max(screenScale, minimumExportTilePx / layout.tile);
   const exportCanvas = document.createElement('canvas');
-  renderMap(exportCanvas, exportScale);
+  renderMap(exportCanvas, exportScale, { includeLegends: !mapSidebarNeedsBackdrop.value });
   const context = exportCanvas.getContext('2d');
   if (!context) return;
   if (mapSidebarNeedsBackdrop.value) {
@@ -3192,7 +4363,7 @@ function exportPng() {
     drawMobileExportMetadata(context, exportCanvas, planName, map, floor, range);
   } else {
     if (mapOnlyPage.value) {
-      drawWallDurabilityLegend(context, box.width, box.height, selectedLayerIndex.value, true);
+      drawWallDurabilityLegend(context, box.height, true);
       // Keep the footer coordinate badge clear while placing the plan legend
       // in the lower-right corner of the exported map.
       drawPlanningLegend(context, box.width, box.height, true, 38);
@@ -3241,7 +4412,17 @@ async function loadData() {
   }
 }
 
-watch([selectedLayer, visibleLandmarks, zoom, queryKind, rasterLayers, matchingPlacements], drawMap);
+watch([selectedLayer, visibleLandmarks, zoom, visibleSearchResults], drawMap);
+watch([hoveredHazardBubble, pinnedHazardBubble], drawMap);
+watch([selectedMap, selectedLayer, mapOnlyPage, () => overlays.hazards, () => overlays.hazardsMerged], () => {
+  hoveredHazardBubble.value = null;
+  pinnedHazardBubble.value = null;
+});
+watch([selectedMap, selectedLayer, mapOnlyPage, visibleSearchResults, planningMode], clearSearchCallout);
+watch(zoom, () => {
+  hoveredSearchCallout.value = null;
+  hoveredHazardBubble.value = null;
+});
 watch(drawingTool, (tool) => {
   if (tool !== 'pan' && tool !== 'erase') rememberedPlanningTool.value = tool;
 });
@@ -3255,13 +4436,25 @@ watch(query, (value) => {
   if (String(value || '').trim()) return;
   clearSearch();
 });
-watch(planningMode, async () => {
+watch(recentSearches, (searches) => {
+  try { window.localStorage.setItem(searchHistoryStorageKey, JSON.stringify(searches)); }
+  catch { /* Search history is still available in this session. */ }
+}, { deep: true });
+watch(showPlanOverlay, drawMap);
+watch(planningMode, async (enabled) => {
+  if (enabled) {
+    if (mapOnlyPage.value) drawingTool.value = 'pan';
+    showPlanOverlay.value = true;
+  }
   const anchor = captureMapCameraAnchor();
   await nextTick();
   restoreMapCameraAnchor(anchor);
   drawMap();
 });
-watch(selectedLayer, updateMatches);
+watch([selectedMap, selectedLayer, mapOnlyPage], () => {
+  updateTileReadout(null);
+  hoverTile.value = null;
+});
 watch(planningOverlays, (preferences) => {
   drawMap();
   try { window.localStorage.setItem(planningOverlayStorageKey, JSON.stringify(preferences)); }
@@ -3273,14 +4466,22 @@ watch(overlays, (preferences) => {
   catch { /* Keep overlay controls usable when browser storage is unavailable. */ }
 }, { deep: true });
 onMounted(() => {
+  document.fonts?.load('16px "Material Icons"').then(drawMap, () => {});
+  reducedMotion.addEventListener('change', drawMap);
   window.addEventListener('keydown', handlePlanningHistoryKeydown);
   window.addEventListener('popstate', syncMapPageFromLocation);
   window.addEventListener('resize', updateMapSidebarViewportWidth);
-  resizeObserver = new ResizeObserver(drawMap);
+  resizeObserver = new ResizeObserver(([entry]) => {
+    stageSize.value = { width: entry.contentRect.width, height: entry.contentRect.height };
+    drawMap();
+  });
   if (stage.value) resizeObserver.observe(stage.value);
-  loadData();
+  if (!mapIconsPage.value) loadData();
 });
 onBeforeUnmount(() => {
+  clearTimeout(searchCalloutTimer);
+  reducedMotion.removeEventListener('change', drawMap);
+  cancelAnimationFrame(markerFrame);
   resizeObserver?.disconnect();
   window.removeEventListener('keydown', handlePlanningHistoryKeydown);
   window.removeEventListener('popstate', syncMapPageFromLocation);
@@ -3314,6 +4515,33 @@ onBeforeUnmount(() => {
 .icon-gallery-combination code { overflow-wrap:anywhere; color:#c5d7c3; font-size:9px; }
 .icon-gallery-combination strong { color:#f0f5ef; font:800 10px 'IBM Plex Mono',monospace; }
 .icon-gallery-option-note { grid-column:1 / -1; color:var(--color-text-muted); font-size:9px; }
+.map-icon-option { display:grid; grid-template-rows:auto 1fr auto; align-items:center; gap:8px; padding:10px; background:var(--color-app-background); color:var(--color-text-primary); }
+.map-icon-samples { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+.map-icon-tile { display:grid; place-items:center; width:calc(var(--tile-size) * var(--tile-span)); height:calc(var(--tile-size) * var(--tile-rows)); font-size:calc(var(--tile-size) * .78); }
+.map-hazard-preview {
+  display:grid;
+  place-items:center;
+  box-sizing:border-box;
+  width:88%;
+  height:88%;
+  background:v-bind(hazardColor);
+  color:var(--color-map-background);
+  font:800 calc(var(--tile-size) * .44) / 1 system-ui, sans-serif;
+}
+.map-hazard-preview.circle-badge { border-radius:50%; }
+.map-hazard-preview.diamond-badge { clip-path:polygon(50% 0, 100% 50%, 50% 100%, 0 50%); }
+.map-hazard-preview.triangle-badge { clip-path:polygon(50% 0, 100% 100%, 0 100%); padding-top:calc(var(--tile-size) * .28); }
+.map-icon-preview { width:100%; height:100%; }
+.map-icon-gate-bar { position:relative; width:92%; height:.75em; border-inline:.13em solid currentColor; }
+.map-icon-gate-bar::before { position:absolute; inset-inline:0; top:40%; height:20%; background:currentColor; content:''; }
+.map-icon-gate-segments { display:flex; justify-content:space-around; width:100%; }
+.map-icon-gate-segments b { width:.65em; height:.36em; background:currentColor; }
+.map-icon-tile strong { font:800 calc(var(--tile-size) * .5) 'IBM Plex Mono',monospace; }
+.map-icon-ladder { position:relative; width:.46em; height:.72em; border-inline:.075em solid currentColor; }
+.map-icon-ladder::before,.map-icon-ladder::after,.map-icon-ladder b { position:absolute; inset-inline:0; height:.075em; background:currentColor; content:''; }
+.map-icon-ladder::before { top:15%; }
+.map-icon-ladder b { top:45%; }
+.map-icon-ladder::after { top:75%; }
 .map-only-mode { width:100vw; height:100dvh; min-height:100dvh; overflow:hidden; background:var(--color-map-background); }
 .map-only-page { width:100vw; height:100dvh; min-height:100dvh; padding:0; overflow:hidden; background:var(--color-map-background); }
 .map-only-stage { position:fixed; z-index:1; inset:0; width:100vw; height:100dvh; min-height:0; touch-action:none; background:var(--color-map-background); }
@@ -3340,11 +4568,10 @@ onBeforeUnmount(() => {
 .map-page-legend-sample.sample-edge { border:1px solid #819086; border-radius:var(--radius-xs); }
 .map-page-legend-sample.sample-edge::before { position:absolute; right:0; bottom:0; left:0; height:2px; background:var(--legend-color); content:''; }
 .map-page-legend-sample.sample-fill { border:1px solid var(--legend-color); background:color-mix(in srgb, var(--legend-color) 55%, transparent); }
-.map-page-wall-legend-title { margin-bottom:5px; color:#f5d8ed; font-size:9px; font-weight:800; letter-spacing:.55px; }
+.map-page-wall-legend-title { margin-bottom:5px; color:#d8e1d9; font-size:9px; font-weight:800; letter-spacing:.55px; }
 .map-page-wall-legend-item { display:flex; min-width:0; align-items:center; gap:var(--space-inline); height:18px; overflow:hidden; color:#e5e9e5; font-size:9px; white-space:nowrap; }
 .map-page-wall-legend-item span { min-width:0; overflow:hidden; text-overflow:ellipsis; }
-.map-page-wall-swatch { width:14px; height:14px; flex:0 0 14px; border:1px solid var(--color-wall-strength); background-color:var(--color-wall-strength); }
-.map-page-wall-swatch.striped { background-image:repeating-linear-gradient(120deg, transparent 0 calc(14px / (var(--wall-rank) + 1) - 1px), #080b09 calc(14px / (var(--wall-rank) + 1) - 1px) calc(14px / (var(--wall-rank) + 1))); }
+.map-page-wall-swatch { width:14px; height:14px; flex:0 0 14px; }
 .map-page-top-controls { display:flex; align-items:center; gap:9px; pointer-events:auto; }
 .map-page-floor-selector { display:flex; align-items:center; gap:var(--space-1); padding:5px var(--space-2); border:1px solid var(--color-border-control); border-radius:var(--radius-panel); background:var(--color-surface-floating); box-shadow:0 3px 16px var(--shadow-overlay); backdrop-filter:blur(10px); }
 .map-page-floor-label { padding:0 4px; color:#8e9d91; font-size:8px; font-weight:800; letter-spacing:.7px; }
@@ -3389,7 +4616,6 @@ onBeforeUnmount(() => {
 .map-page-choice-size { grid-column:2; grid-row:1 / span 2; align-self:center; color:#7c897f; font:9px 'IBM Plex Mono',monospace; }
 .map-page-sidebar .overlay-toggle { min-height:33px; color:var(--color-text-soft); font-size:11px; }
 .map-page-sidebar .overlay-toggle :deep(.q-toggle__label) { font-size:11px; }
-.map-page-sidebar .overlay-subset { margin-left:15px; }
 .map-page-sidebar-toggle { position:fixed; z-index:21; top:50%; right:-24px; display:grid; width:var(--size-sidebar-toggle); height:var(--size-sidebar-toggle); place-items:center; padding:0; border:1px solid #8cc77f; border-radius:var(--radius-circle); color:#e8f5e7; background:#1c2a20ed; box-shadow:0 2px 14px var(--shadow-overlay); transform:translateY(-50%); cursor:pointer; transition:right var(--motion-standard) ease, background var(--motion-quick) ease; }
 .map-page-sidebar-toggle:hover { background:#2a3b2d; }
 .map-page-sidebar-toggle.open { right:calc(var(--sidebar-width) - 24px); }
@@ -3568,17 +4794,42 @@ h1 { margin:6px 0 4px; color:#f0f5f0; font-size:22px; font-weight:650; letter-sp
 .map-card-title .q-icon { color:#92c782; font-size:15px; }
 .map-card-muted { color:#78857b; font-weight:400; }
 .coordinate-readout { color:#8ed783; font:600 9px 'IBM Plex Mono',monospace; letter-spacing:.25px; }
+.map-page-coordinate-readout { align-self:center; padding:var(--space-2) var(--space-control); border-radius:var(--radius-xs); background:var(--color-map-background); font-size:11px; white-space:nowrap; }
 .map-stage { position:relative; min-height:310px; flex:1; overflow:hidden; touch-action:none; cursor:crosshair; background:var(--color-map-background); }
 .map-stage:active { cursor:grabbing; }
 .map-stage canvas { position:absolute; inset:0; display:block; }
+.map-stage .marker-canvas { width:100%; height:100%; pointer-events:none; }
+@media (prefers-reduced-motion: reduce) {
+  .map-stage .marker-canvas { display:none; }
+}
 .map-stage.planning-canvas,.map-stage.planning-canvas:active { cursor:crosshair; }
 .map-stage.planning-pan,.map-stage.planning-pan:active { cursor:grab; }
 .map-stage.planning-pan:active { cursor:grabbing; }
-.tile-highlight { position:absolute; z-index:2; border:1px solid #e8ffd7; background:#bbef9b35; box-shadow:0 0 0 1px #18251dcc inset, 0 0 6px #c4f29b55; pointer-events:none; }
+.search-dot { background:v-bind('searchColors[0]'); }
+.tile-highlight { position:absolute; z-index:2; background:#bbef9b35; pointer-events:none; }
+.search-item-callout {
+  position:absolute;
+  z-index:3;
+  width:max-content;
+  max-width:min(240px, calc(100% - 16px));
+  padding:var(--space-control) var(--space-field);
+  border:1px solid currentColor;
+  border-radius:var(--radius-control);
+  background:var(--color-map-background);
+  font-size:14px;
+  font-weight:600;
+  overflow-wrap:anywhere;
+  pointer-events:none;
+}
+.search-item-callout ul { margin:0; padding-inline-start:var(--space-4); list-style:disc outside; }
+.search-callout-leave-active { transition:opacity 300ms ease-out; }
+.search-callout-leave-to { opacity:0; }
+@media (prefers-reduced-motion: reduce) {
+  .search-callout-leave-active { transition:none; }
+}
 .north-mark { position:absolute; top:12px; right:13px; display:flex; align-items:center; flex-direction:column; color:#bacabb; font-size:9px; font-weight:700; pointer-events:none; }
 .north-mark .q-icon { color:#87c47b; font-size:18px; }
 .map-error { position:absolute; top:15px; left:15px; display:flex; gap:var(--space-control); color:#ff9d89; font-size:11px; }
-.empty-map { position:absolute; top:50%; left:50%; transform:translate(-50%,-50%); color:#79877c; font-size:11px; pointer-events:none; }
 .map-scale { position:absolute; right:13px; bottom:13px; display:flex; align-items:center; gap:var(--space-compact); color:#9cab9d; font:10px 'IBM Plex Mono',monospace; }
 .map-scale span { display:block; width:23px; height:1px; background:#a8b8aa; }
 .map-card-bottom { height:var(--height-control-dense); flex-basis:var(--height-control-dense); justify-content:flex-start; gap:13px; border-top:1px solid #263128; border-bottom:0; color:#98a59a; font-size:9px; }
@@ -3593,8 +4844,18 @@ h1 { margin:6px 0 4px; color:#f0f5f0; font-size:22px; font-weight:650; letter-sp
 .section-title { display:flex; align-items:center; justify-content:space-between; margin-bottom:10px; color:var(--color-text-muted); font-size:8px; }
 .section-count { color:#849086; font:9px 'IBM Plex Mono',monospace; letter-spacing:0; }
 .overlay-toggle { min-height:33px; color:var(--color-text-soft); font-size:11px; }
+.overlay-subset { display:flex; flex-direction:column; margin-left:15px; padding-left:7px; border-left:1px solid var(--color-border-subtle); }
 .overlay-toggle :deep(.q-toggle__label) { font-size:11px; }
-.overlay-subset { margin:1px 0 2px 15px; padding-left:7px; border-left:1px solid #354438; }
+.search-visibility-toggle :deep(.q-toggle__inner--truthy) { color:var(--search-toggle-color); }
+.hazards-visibility-toggle :deep(.q-toggle__inner--truthy) { color:v-bind(hazardColor); }
+.search-slot-toggle { max-width:100%; }
+.search-slot-toggle :deep(.q-toggle__label) { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.props-visibility-toggle :deep(.q-toggle__inner--truthy),
+.blocking-props-toggle :deep(.q-toggle__inner--truthy),
+.hover-obstacles-toggle :deep(.q-toggle__inner--truthy),
+.vegetation-props-toggle :deep(.q-toggle__inner--truthy),
+.other-props-toggle :deep(.q-toggle__inner--truthy) { color:v-bind(blockingPropColor); }
+.planning-overlay-toggle :deep(.q-toggle__inner--truthy) { color:#a87954; }
 .results-section { min-height:112px; }
 .result-summary { display:flex; align-items:center; gap:var(--space-field); }
 .result-icon { display:grid; width:31px; height:31px; place-items:center; border:1px solid #66512a; border-radius:var(--radius-card); color:#ffd278; background:#342b1b; }

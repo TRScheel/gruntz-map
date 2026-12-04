@@ -2,6 +2,80 @@
 
 ## Unreleased
 
+- Add a purple Hazards toggle in both map views, with Low, Medium, and High visibility switches. Overlapping danger areas share a dashed outline and use the highest rating in the group to show the potential reach of a chain reaction.
+- Add a Merged hazard view that shows one large rating icon per danger area. Hover over an icon to highlight its area. Click an area to pin the highlight and click it again to clear it.
+- Use a circle with L for Low hazards, a diamond with M for Medium hazards, and a triangle with H for High hazards. Merged icons are sized by rating.
+- Preview distinct Low, Medium, and High hazard icons on the Map Icons page.
+- List matching item names as bullets in the search marker’s color, with a count for each item found more than once. Hover to see the list, or tap or click to keep it visible briefly.
+- Include fixed starting contents of toolboxes, lockers, crates, and equipment holders in search, including items nested inside them.
+- Treat `c4` and `explosive - plastic` as the same search.
+- Replace Items with a Search visibility switch and separate red, orange, and yellow markers for the three most recent searches.
+- Add ATMs under Named Locations. They appear as pulsing sky-blue markers on their floor.
+- Add an Other toggle under Props for furniture, controls, and remaining props. It draws centered pink squares two-thirds of a tile wide.
+- Add a Vegetation toggle under Props. It draws plants as pink tiles with the six diagonal lines used for the weakest walls.
+- Add a Hover Obstacles toggle under Props. It draws features such as trees and streetlights as solid pink circles two-thirds of a tile wide.
+- Mark climbable blocking props with three dark pink diagonal lines that align across shared tile edges.
+- Draw blocking props above the floor and beneath walls, doors, and other fixtures.
+- Show blocking props such as crates, barrels, vehicles, and floodlights as pink tiles under Map Visibility → Props → Blocking.
+- Recolor the Planning switch brown.
+- Call the right-hand display controls Map Visibility in both viewers.
+- Start in Pan when entering planning mode in the full-screen viewer.
+- Add planning overlays for open space, solid floors, and walls one floor above. Orange wall highlights use the same HP patterns as the wall legend.
+- Start a fresh plan from the planning tools, with a warning before discarding changes that aren’t saved in the plan library.
+- Show or hide drawings with the Planning overlay. Opening a plan or entering planning mode reveals them automatically.
+- Use a light inner border for unbreakable walls and solid shuttle parts. Breakable shuttle walls now show their 12,000 HP pattern.
+- Show wall strength directly on map terrain. Unbreakable walls share a dark inner outline, and breakable walls use the same diagonal pattern for each HP value across all maps. Toggle the wall and drawing color legends independently.
+- Match the full map's wall strength legend to the diagonal patterns shown on the map, and show the legend once in narrow PNG exports.
+- Draw fillable creeks in a lighter blue than ordinary water.
+- Give Khe Suong and Sorokyne Strata green jungle ground, with darker olive mud.
+
+- Center a small door icon over each glass-door edge bar and keep separate panes on the same tile visible. Glass doors in wall runs or at counters can keep their centered bars and icons.
+- Draw handrails, road barriers, and low barricades as dashed ochre bars, accounting for their placement offsets when choosing the edge.
+- Hide floating rails on edges with open space on both sides.
+- Include pickup deployable barriers in item searches.
+
+- Align door bars with their walls and keep parallel doors separate. Doors and shutters in the same wall opening can still form one continuous line.
+- Show light gray elevator platforms and an elevator icon on every floor they serve, with a small home icon on the starting floor.
+- Show translucent stair icons on open-space tiles directly above or below stairs, with an outlined arrow pointing toward the stair.
+
+- Keep adjacent fence runs separate when they belong to different connection families, including the three parallel barriers in Hybrisa.
+
+- Show item markers only for active search results, and let the Items toggle show or hide those matches.
+- Size the solid circles for item search results to half a tile across.
+- Label zoomed-in spacecash search dots with full amounts such as `$1000`, using slightly larger, uniform text and a subtle shadow.
+- Label a lone spacecash record without a denomination as `$1`.
+- Show how many items match a search on each tile when zoomed in. Cash searches still show dollar amounts.
+
+- Align isolated fence segments with nearby walls, including the vertical fence at Soro (131,93).
+
+- Add a crowbar beside covered manhole ladders and show three design options in the map icon gallery.
+
+- Show tile coordinates in the full-map view on hover or tap. Click or tap to inspect the terrain and placed objects.
+- Draw fixtures that start broken with faded, split bars and slash any map icon they use. Popped inflatable walls and rickety ladders keep the floor visible beneath their slashed icons.
+- Render solid shuttle parts as walls, including where they sit on top of passable flooring.
+
+- Let fence, door, and window bars turn at corners and connect to adjacent walls.
+- Show intact inflatable walls on the map with the inflatable icon when zoomed in.
+- Draw doors and gates as center-third bars and windows as thinner bars where the map defines floor underneath. Keep full squares where no floor is defined.
+- Show fences as thin yellow bars over the floor color, following fence runs and corners.
+- Mark crowbar-access manhole entrances with the ladder icon on a muted sage tile.
+- Show the chosen icons for doors, gates, stairs, ladders, and elevators when zoomed in. Long gates get one mark across their opening.
+- Focus the map icon gallery on doors, gates, stairs, ladders, and elevators, with previews sized for wide gates and hatches.
+- Draw a dashed five-tile radius around each pulsing extraction marker, centered on the site's anchor tile.
+- Size location and search circles to the tile. Enlarge location names, add a text shadow, and stack names that overlap.
+- Restore the spawn and extraction switches under Named Locations and add a Loiter switch. Show Loiter as a static sky-blue dashed ring with a six-tile radius.
+- Center the Loiter label below its ring, with room to flip above near the bottom of the view.
+- Show named locations and active search matches as small pulsing circles.
+- Keep dropship side hatches aligned with the hull on both sides of the ship.
+- Mute door access colors and align double doors and wider blast doors with their actual openings.
+- Color doors bright green for unlocked, yellow for uncertain, orange for controlled, and red for locked or welded. Use door behavior and control links to determine the color.
+- Add a temporary `/map-icons` gallery for comparing map feature symbols at two tile sizes.
+- Draw Map Terrain and built-in fixtures as solid grid squares and simplify the overlay controls to Map Terrain, Items, and Named Locations. Hide furniture, appliances, vegetation, and decals from the map.
+- Keep the simplified map tiles and structure marks sharp when zooming and exporting PNGs.
+- Classify door-window wall pieces as windows and door controls/buttons separately from doors in the simplified map view.
+- Keep airlock signs and popped inflatable doors from being drawn as actual doors in the simplified map view.
+- Render door, window-edge, and door-control markers at the map record's size and offset, draw doors/windows above overlapping props, and choose a full-tile airlock as the shared door symbol.
+- Keep water and lava from becoming generic terrain representatives, use neutral representative sprites for floors and walls, and prevent cached map data from surviving deployments.
 - Use the simplified tile palette by default in the home and full-map views, with shared representative sprites for walls, doors, windows, trenching classes, and placed objects.
 - Add a red Delete color action to custom color dialogs; deleting the active custom color falls back to the first standard color.
 - Set the default blue edge label to Concrete Palisade and the purple edge label to Metal Barrier, including a one-time update for saved default labels.

@@ -2,6 +2,7 @@ import { readFile, readdir } from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
 import { deflateSync, zstdDecompressSync } from 'node:zlib';
+import { createHazardLookup, mergeHazards } from './map-hazards.mjs';
 
 export const gameRoot = process.env.AHWOO_GAME_DIR || path.join(os.homedir(), 'Games/Ahwoo/Gruntz');
 const mapRoot = path.join(gameRoot, 'Content/Core/Maps');
@@ -13,6 +14,8 @@ const mapCache = new Map();
 let atlasStatesPromise;
 let turfDiggingPromise;
 let turfDurabilityPromise;
+let entityDefinitionsPromise;
+let modePointReferencesPromise;
 const atlasPngCache = new Map();
 const atlasScale = 2;
 
@@ -27,6 +30,128 @@ function xmlElements(xml, section, itemTag) {
 
 function parseAttributes(tag) {
   return Object.fromEntries([...tag.matchAll(/([\w]+)="([^"]*)"/g)].map(([, key, value]) => [key, value]));
+}
+
+function readInventoryComponents(components) {
+  return Object.fromEntries([...components.matchAll(/<(Storage|Container|SlotRoster)\b([^>]*?)(?:\/>|>([\s\S]*?)<\/\1>)/g)]
+    .map(([, kind, tag, contents = '']) => {
+      const attributes = parseAttributes(tag);
+      const children = kind === 'SlotRoster'
+        ? [...contents.matchAll(/<Slot\b([^>]+)>/g)].map(([, slot]) => attribute(slot, 'Prefill'))
+        : [...contents.matchAll(/<Prefill\b([^>]+)>/g)].map(([, prefill]) => attribute(prefill, 'Id'));
+      return [kind, { attributes, children: children.filter(Boolean), randomized: /<FillGroup\b/.test(contents) }];
+    }));
+}
+
+async function getEntityDefinitions() {
+  if (!entityDefinitionsPromise) {
+    entityDefinitionsPromise = (async () => {
+      const definitions = new Map();
+      for (const directory of [defsRoot, convertedDefsRoot]) {
+        for (const filename of (await readdir(directory)).filter((name) => name.endsWith('.xml'))) {
+          const xml = await readFile(path.join(directory, filename), 'utf8');
+          for (const [, tag, body] of xml.matchAll(/<Entity\b([^>]*?)(?:\/>|>([\s\S]*?)<\/Entity>)/g)) {
+            const entity = parseAttributes(tag);
+            if (!entity.Id) continue;
+            const components = (body || '').replace(/<!--[\s\S]*?-->/g, '');
+            const door = components.match(/<Door\s+([^>]+)>/)?.[1];
+            const weldable = components.match(/<Weldable\s+([^>]+)>/)?.[1];
+            const control = /<DoorControl\b/.test(components);
+            const shuttlePart = /^Obj\.Structure\.Shuttle\.Part\./i.test(entity.Id);
+            const fence = /^Obj\.Structure\.(?:Prop\.)?Fence(?:\.|$)/i.test(entity.Id);
+            const hoverObstacle = /<HoverObstacle\b/.test(components);
+            const blockingProp = /^Obj\.Structure\./i.test(entity.Id) && entity.Dense === 'true'
+              && entity.Border !== 'true' && entity.Hidden !== 'true' && !shuttlePart && !fence
+              && !/<(?:Door|DoorControl|EdgeJoin)\b/.test(components);
+            const junction = fence ? parseAttributes(components.match(/<Junction\s+([^>]+)>/)?.[1] || '') : {};
+            definitions.set(entity.Id, {
+              name: entity.Name?.replace(/^~/, '').trim(),
+              parent: entity.Parent,
+              inventory: readInventoryComponents(components),
+              hazardComponents: Object.fromEntries(
+                [...components.matchAll(/<(Explode|Fuse|CookOff|Activate|AmmoBox|Magazine|Fuel)\b([^>]*)>/g)]
+                  .map(([, kind, attributes]) => [kind, parseAttributes(attributes)]),
+              ),
+              door: door ? parseAttributes(door) : null,
+              tileWidth: Number(entity.TileWidth) || 1,
+              welded: weldable ? parseAttributes(weldable).Unweld === 'true' : false,
+              control,
+              solidShuttlePart: shuttlePart && entity.Dense === 'true',
+              fenceFamily: junction.Family || junction.Base,
+              hoverObstacle,
+              blockingPropFootprint: blockingProp ? {
+                width: Number(entity.FootprintWidth) || 1,
+                height: Number(entity.FootprintHeight) || 1,
+                climbable: /<Climb\b/.test(components),
+              } : null,
+            });
+          }
+        }
+      }
+      return definitions;
+    })();
+  }
+  return entityDefinitionsPromise;
+}
+
+function createStartingContentsLookup(definitions) {
+  const resolvedInventories = new Map();
+  const startingContents = new Map();
+
+  function resolveInventory(id, ancestors = new Set()) {
+    if (resolvedInventories.has(id)) return resolvedInventories.get(id);
+    const definition = definitions.get(id);
+    if (!definition || ancestors.has(id)) return {};
+    const inventory = { ...resolveInventory(definition.parent, new Set(ancestors).add(id)) };
+    for (const [kind, component] of Object.entries(definition.inventory)) {
+      const inherited = inventory[kind];
+      inventory[kind] = component.attributes.Merge === 'true' && inherited ? {
+        attributes: { ...inherited.attributes, ...component.attributes },
+        children: [...inherited.children, ...component.children],
+        randomized: inherited.randomized || component.randomized,
+      } : component;
+    }
+    resolvedInventories.set(id, inventory);
+    return inventory;
+  }
+
+  return (id) => {
+    if (startingContents.has(id)) return startingContents.get(id);
+    const found = new Map();
+    const ancestors = new Set();
+    function visit(container, nested) {
+      if (ancestors.has(container)) return;
+      ancestors.add(container);
+      for (const [kind, component] of Object.entries(resolveInventory(container))) {
+        // Loose Storage spawns filled only when opted in. Explicitly prefilled
+        // children can also be kits whose own prefills are part of the loadout.
+        if (component.randomized || (kind === 'Storage' && !nested && component.attributes.SpawnFill !== 'true')) continue;
+        for (const def of component.children) {
+          if (ancestors.has(def)) continue;
+          const count = found.get(def) || 0;
+          found.set(def, count + 1);
+          visit(def, true);
+        }
+      }
+      ancestors.delete(container);
+    }
+    visit(id, false);
+    const contents = [...found].map(([def, count]) => ({
+      def, count, name: definitions.get(def)?.name,
+      category: classify(def) === 'cash' ? 'cash' : 'items',
+    }));
+    startingContents.set(id, contents);
+    return contents;
+  };
+}
+
+function doorAccess(entry, definition, controlLinks) {
+  const door = definition?.door;
+  if (entry.Locked === 'true' || entry.Welded === 'true' || definition?.welded
+    || /(?:^|[._])(?:Locked|Welded)$/i.test(entry.Def || '')) return 'locked';
+  if (door?.Remote === 'true' || controlLinks.has(entry.LinkId)) return 'controlled';
+  if (entry.Locked === 'false' || (!entry.LinkId && door?.Open && door.Closed && door.BumpOpens !== 'false')) return 'unlocked';
+  return 'unknown';
 }
 
 async function getAtlasStates() {
@@ -238,21 +363,40 @@ function parseMapHeader(xml) {
 
 function classify(def) {
   if (/Obj\.Item\.Spacecash|Obj\.Item\.Moneybag/i.test(def)) return 'cash';
-  if (/^Obj\.Item\./i.test(def)) return 'items';
+  // The pickup barrier is stored under a machinery definition in the map.
+  if (/^Obj\.Item\./i.test(def) || /^Obj\.Structure\.Machinery\.Deployable\.Barrier$/i.test(def)) return 'items';
   if (/Obj\.Effect\.Decal|Obj\.Effect\./i.test(def)) return 'details';
   if (/Obj\.Structure\.Water\./i.test(def)) return 'water';
   if (/Flora|Grass|Plant|Tree|Vines|Mushroom|Reeds|Bush/i.test(def)) return 'vegetation';
   return 'structures';
 }
 
+function getModePointReferences() {
+  if (!modePointReferencesPromise) {
+    modePointReferencesPromise = (async () => {
+      const spawnIds = new Set();
+      const extractionSiteIds = new Set();
+      for (const filename of (await readdir(defsRoot)).filter((name) => /^GameModes(?:\..+)?\.xml$/i.test(name))) {
+        const xml = await readFile(path.join(defsRoot, filename), 'utf8');
+        for (const [, spawnId] of xml.matchAll(/<Spawn\b[^>]*\bDef="([^"]+)"/g)) spawnIds.add(spawnId);
+        for (const [, phaseTag, phaseBody] of xml.matchAll(/<Phase\b([^>]*)>([\s\S]*?)<\/Phase>/g)) {
+          if (attribute(phaseTag, 'Kind') !== 'Extraction') continue;
+          for (const [siteTag] of phaseBody.matchAll(/<Site\b[^>]*>/g)) {
+            const id = attribute(siteTag, 'Def');
+            if (id) extractionSiteIds.add(id);
+          }
+        }
+      }
+      return { spawnIds, extractionSiteIds };
+    })();
+  }
+  return modePointReferencesPromise;
+}
+
 async function parseLandmarks(id) {
   const landmarks = [];
   const seen = new Set();
-  const modeSpawnIds = new Set();
-  for (const filename of (await readdir(defsRoot)).filter((name) => /^GameModes\..+\.xml$/i.test(name))) {
-    const modeXml = await readFile(path.join(defsRoot, filename), 'utf8');
-    for (const [, spawnId] of modeXml.matchAll(/<Spawn\b[^>]*\bDef="([^"]+)"/g)) modeSpawnIds.add(spawnId);
-  }
+  const { spawnIds, extractionSiteIds } = await getModePointReferences();
   for (const source of ['Spawns', 'ModePoints']) {
     let xml;
     try {
@@ -263,13 +407,9 @@ async function parseLandmarks(id) {
     for (const [, spawnTag, body] of xml.matchAll(/<Spawn\b([^>]*)>([\s\S]*?)<\/Spawn>/g)) {
       const spawnId = attribute(spawnTag, 'Id');
       const name = attribute(spawnTag, 'Name') || spawnId;
-      const kind = source === 'Spawns'
-        ? 'spawn'
-        : /\.Mode\.Extraction|^Extraction\b/i.test(spawnId) || /^Extraction\b/i.test(name)
-          ? 'extraction'
-          : /\.(?:Spawn|Wave|Xeno)\./i.test(spawnId) || modeSpawnIds.has(spawnId)
-            ? 'spawn'
-            : null;
+      const kind = extractionSiteIds.has(spawnId) ? 'extraction'
+        : source === 'Spawns' || /\.(?:Spawn|Wave|Xeno)\./i.test(spawnId) || spawnIds.has(spawnId)
+          ? 'spawn' : null;
       if (!kind || seen.has(spawnId)) continue;
       const tiles = [...body.matchAll(/<Tile\b([^>]*)\/>/g)].map(([, tile]) => ({
         x: Number(attribute(tile, 'X')),
@@ -279,14 +419,15 @@ async function parseLandmarks(id) {
       }));
       if (!tiles.length) continue;
       seen.add(spawnId);
+      const anchor = kind === 'extraction' ? tiles[0] : null;
       landmarks.push({
         id: spawnId,
         name,
         kind,
         tiles,
-        layers: [...new Set(tiles.map((tile) => tile.layer))].sort((a, b) => a - b),
-        x: tiles.reduce((sum, tile) => sum + tile.x, 0) / tiles.length,
-        y: tiles.reduce((sum, tile) => sum + tile.y, 0) / tiles.length,
+        layers: anchor ? [anchor.layer] : [...new Set(tiles.map((tile) => tile.layer))].sort((a, b) => a - b),
+        x: anchor?.x ?? tiles.reduce((sum, tile) => sum + tile.x, 0) / tiles.length,
+        y: anchor?.y ?? tiles.reduce((sum, tile) => sum + tile.y, 0) / tiles.length,
       });
     }
   }
@@ -383,7 +524,8 @@ async function loadMap(id) {
       digging: turfDigging.get(entry.Def) || 'none',
       durability: turfDurability.get(entry.Def) || null,
     }));
-    const palette = xmlElements(xml, 'SpawnPalette', 'S').map((entry) => ({
+    const spawnEntries = xmlElements(xml, 'SpawnPalette', 'S');
+    const palette = spawnEntries.map((entry) => ({
       def: entry.Def || 'Unknown',
       category: classify(entry.Def || ''),
       icon: entry.Icon || '',
@@ -397,16 +539,62 @@ async function loadMap(id) {
     const grid = await readFile(path.join(mapRoot, metadata.grid));
     const decoded = decodeGrid(grid, { ...metadata, areaPalette }, palette, terrainPalette);
     const { placements, terrain } = decoded;
+    const entityDefinitions = await getEntityDefinitions();
+    const getStartingContents = createStartingContentsLookup(entityDefinitions);
+    const hazardFor = createHazardLookup(entityDefinitions);
+    const controlLinks = new Set();
+    const elevatorLinks = new Set();
+    for (let offset = 0; offset < placements.length; offset += 8) {
+      const entry = spawnEntries[placements.readUInt16LE(offset + 6)];
+      if (entry.LinkId && /^Structure\.Elevator\.(?:Button|Marker)(?:\.|$)/i.test(entry.Def)) {
+        elevatorLinks.add(entry.LinkId);
+      }
+      if (entry.LinkId && (entityDefinitions.get(entry.Def)?.control
+        || /^Structure\.Elevator\.Button(?:\.|$)/i.test(entry.Def))) controlLinks.add(entry.LinkId);
+    }
+    for (const [index, entry] of spawnEntries.entries()) {
+      const definition = entityDefinitions.get(entry.Def);
+      if (definition?.name) palette[index].name = definition.name;
+      const startingContents = getStartingContents(entry.Def);
+      if (startingContents.length) palette[index].startingContents = startingContents;
+      if (definition?.solidShuttlePart) palette[index].solidShuttlePart = true;
+      if (definition?.hoverObstacle) palette[index].hoverObstacle = true;
+      if (definition?.blockingPropFootprint && palette[index].category !== 'items') {
+        palette[index].blockingPropFootprint = definition.blockingPropFootprint;
+      }
+      if (/^Obj\.Structure\.(?:Prop\.)?Fence(?:\.|$)/i.test(entry.Def || '')) {
+        // A placed gate or fence prop may use the regular fence's family without its own junction.
+        const fenceDef = entry.Def.replace(/^Obj\.Structure\.Prop\./i, 'Obj.Structure.').replace(/\.(?:Door|Broken)(?:\..*)?$/i, '');
+        palette[index].fenceFamily = definition?.fenceFamily || entityDefinitions.get(fenceDef)?.fenceFamily
+          || entityDefinitions.get(`${fenceDef}.Broken`)?.fenceFamily || fenceDef;
+      }
+      if (entry.LinkId && /\.(?:Door|ElevatorDoor|Elevator\.Marker|Elevator\.Button\.Level)(?:\.|$)/i.test(entry.Def || '')) {
+        palette[index].linkId = entry.LinkId;
+      }
+      if (!/\.(?:Door|ElevatorDoor)(?:\.|$)/i.test(entry.Def || '')) continue;
+      palette[index].doorAccess = doorAccess(entry, definition, controlLinks);
+      if (definition?.tileWidth > 1) palette[index].doorWidth = definition.tileWidth;
+      if (elevatorLinks.has(entry.LinkId)) palette[index].elevatorDoor = true;
+    }
     const countsByLayer = Array.from({ length: metadata.layers }, () => ({
       structures: 0, vegetation: 0, details: 0, items: 0, cash: 0, water: 0,
     }));
     const cashTypes = new Map();
+    const paletteHazards = palette.map(({ def, startingContents = [] }) => startingContents
+      .reduce((hazard, item) => mergeHazards(hazard, hazardFor(item.def)), hazardFor(def)));
+    const floorHazards = countsByLayer.map(() => new Map());
     for (let offset = 0; offset < placements.length; offset += 8) {
       const layer = placements.readUInt16LE(offset + 4);
-      const entry = palette[placements.readUInt16LE(offset + 6)];
+      const paletteIndex = placements.readUInt16LE(offset + 6);
+      const entry = palette[paletteIndex];
       if (!entry || !countsByLayer[layer]) continue;
       countsByLayer[layer][entry.category]++;
       if (entry.category === 'cash') cashTypes.set(entry.def, (cashTypes.get(entry.def) || 0) + 1);
+      const hazard = paletteHazards[paletteIndex];
+      if (hazard) {
+        const key = placements.readUInt16LE(offset + 2) * metadata.width + placements.readUInt16LE(offset);
+        floorHazards[layer].set(key, mergeHazards(floorHazards[layer].get(key), hazard));
+      }
     }
     const landmarks = await parseLandmarks(id);
     return {
@@ -418,6 +606,7 @@ async function loadMap(id) {
       placements,
       landmarks,
       countsByLayer,
+      hazardsByFloor: floorHazards.map((hazards) => Array.from(hazards, ([key, hazard]) => ({ key, ...hazard }))),
       itemCount: placements.length / 8,
       cashCount: countsByLayer.reduce((sum, count) => sum + count.cash, 0),
       cashTypes: [...cashTypes].map(([name, count]) => ({ name, count })).sort((a, b) => b.count - a.count),
@@ -456,6 +645,7 @@ export async function getMapDetails(id) {
     ...summary(map),
     palette,
     terrainPalette,
+    hazardsByFloor: map.hazardsByFloor,
     cashTypes: map.cashTypes,
   };
 }
