@@ -29,22 +29,49 @@ export function collectFenceBars(tiles, mapWidth) {
       if (dir === 2 || dir === 3) north = south = true;
       else west = east = true;
     }
-    bars.push({ x, y, west, east, north, south });
+    bars.push({ x, y, west, east, north, south, color: '#c7b963', fraction: 1 / 5 });
   }
   return bars;
 }
 
-export function drawFenceBars(ctx, bars, { left, top, tile }, box) {
+export function collectOpeningBars(openings, fences, map, isWall) {
+  const bars = [];
+  for (const opening of openings.values()) {
+    const { x, y, kind, entry, color, floorBelow } = opening;
+    if (!floorBelow) continue;
+    const score = (column, row) => {
+      if (column < 0 || column >= map.width || row < 0 || row >= map.height) return 0;
+      const key = row * map.width + column;
+      const next = openings.get(key);
+      if (next && ((entry.linkId && next.entry.linkId === entry.linkId)
+        || (/\.Poddoor\./i.test(entry.def) && next.entry.def === entry.def))) return 3;
+      return next || fences.has(key) || isWall(column, row) ? 1 : 0;
+    };
+    const horizontal = score(x - 1, y) + score(x + 1, y);
+    const vertical = score(x, y - 1) + score(x, y + 1);
+    const frame = kind === 'window' ? entry.sprite : null;
+    const frameAxis = frame && Math.min(frame.width, frame.height) <= Math.max(frame.width, frame.height) * 0.65
+      ? frame.width > frame.height : null;
+    const east = opening.east ?? (horizontal === vertical ? frameAxis ?? entry.dir < 2 : horizontal > vertical);
+    bars.push({
+      x, y, color, fraction: kind === 'window' ? 1 / 5 : 1 / 3,
+      west: east, east, north: !east, south: !east,
+    });
+  }
+  return bars;
+}
+
+export function drawFixtureBars(ctx, bars, { left, top, tile }, box) {
   if (!bars?.length) return;
-  ctx.fillStyle = '#c7b963';
-  for (const { x, y, west, east, north, south } of bars) {
+  for (const { x, y, west, east, north, south, color, fraction } of bars) {
     const px = left + x * tile, py = top + y * tile;
     if (px > box.width || py > box.height || px + tile < 0 || py + tile < 0) continue;
-    const thickness = tile / 5;
-    if (west || east) ctx.fillRect(px + (west ? 0 : 0.4 * tile), py + 0.4 * tile,
-      tile * (west && east ? 1 : 0.6), thickness);
-    if (north || south) ctx.fillRect(px + 0.4 * tile, py + (north ? 0 : 0.4 * tile),
-      thickness, tile * (north && south ? 1 : 0.6));
+    ctx.fillStyle = color;
+    const thickness = tile * fraction, inset = (tile - thickness) / 2;
+    if (west || east) ctx.fillRect(px + (west ? 0 : inset), py + inset,
+      tile - (west && east ? 0 : inset), thickness);
+    if (north || south) ctx.fillRect(px + inset, py + (north ? 0 : inset),
+      thickness, tile - (north && south ? 0 : inset));
   }
 }
 

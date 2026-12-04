@@ -693,7 +693,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, shallowRef, watch } from 'vue';
 import { Notify } from 'quasar';
 import { mapIconGroups } from './map-icon-options.js';
-import { collectFenceBars, collectFixtureSymbols, drawFenceBars, drawFixtureSymbols, fixtureIconId } from './map-fixture-icons.js';
+import { collectFenceBars, collectFixtureSymbols, collectOpeningBars, drawFixtureBars, drawFixtureSymbols, fixtureIconId } from './map-fixture-icons.js';
 
 const maps = shallowRef([]);
 const selectedMap = shallowRef(null);
@@ -702,7 +702,7 @@ const placements = shallowRef(null);
 const terrain = shallowRef(null);
 const terrainCanvases = shallowRef([]);
 const fixtureSymbols = shallowRef([]);
-const fenceBars = shallowRef([]);
+const fixtureBars = shallowRef([]);
 const planningOverlayCanvases = shallowRef([]);
 const itemCanvases = shallowRef(null);
 const matchingPlacements = shallowRef([]);
@@ -1167,7 +1167,7 @@ async function selectMap(map) {
   terrain.value = null;
   terrainCanvases.value = [];
   fixtureSymbols.value = [];
-  fenceBars.value = [];
+  fixtureBars.value = [];
   planningOverlayCanvases.value = [];
   itemCanvases.value = null;
   matchingPlacements.value = [];
@@ -1355,6 +1355,7 @@ function paintMapPlacements() {
   const floorSize = map.width * map.height;
   const terrainAt = (floor, x, y) => data.terrainPalette[cells[floor * floorSize + y * map.width + x]];
   const iconTiles = Array.from({ length: map.layers }, () => new Map());
+  const openingTiles = Array.from({ length: map.layers }, () => new Map());
   for (const { x, y, floor, entry, kind } of fixtures) {
     const context = terrainContexts[floor];
     if (!context || (kind === 'platform' && reducedTerrainKind(terrainAt(floor, x, y)) === 'wall')) continue;
@@ -1362,14 +1363,26 @@ function paintMapPlacements() {
     const { width, east } = isDoor ? doorSpan(entry) : { width: 1, east: false };
     const id = fixtureIconId(kind, entry, width);
     const fixture = { east };
+    const color = isDoor ? doorAccessColors[entry.doorAccess] || doorAccessColors.unknown
+      : terrainColors[kind === 'elevator' ? 'platform' : kind];
     const paintTile = (column, row) => {
-      context.fillRect(column, row, 1, 1);
       const key = row * map.width + column;
+      const turf = terrainAt(floor, column, row);
+      const terrainKind = reducedTerrainKind(turf);
+      const floorBelow = /^Turf\.Open\./i.test(turf?.def || '') && !['water', 'lava', 'void'].includes(terrainKind);
+      const opening = isDoor || kind === 'window';
+      if (opening) {
+        openingTiles[floor].set(key, {
+          x: column, y: row, kind, entry, color, floorBelow, east: width > 1 ? east : null,
+        });
+      } else {
+        openingTiles[floor].delete(key);
+      }
+      context.fillStyle = opening && floorBelow ? terrainColors[terrainKind] : color;
+      context.fillRect(column, row, 1, 1);
       if (id) iconTiles[floor].set(key, { x: column, y: row, entry, id, fixture });
       else iconTiles[floor].delete(key);
     };
-    context.fillStyle = isDoor ? doorAccessColors[entry.doorAccess] || doorAccessColors.unknown
-      : terrainColors[kind === 'elevator' ? 'platform' : kind];
     paintTile(x, y);
     for (let step = 1; step < width; step++) {
       const nextX = x + (east ? step : 0), nextY = y - (east ? 0 : step);
@@ -1380,7 +1393,12 @@ function paintMapPlacements() {
     }
   }
   fixtureSymbols.value = iconTiles.map((layer) => collectFixtureSymbols(layer, map.width));
-  fenceBars.value = fenceTiles.map((layer) => collectFenceBars(layer, map.width));
+  fixtureBars.value = fenceTiles.map((layer, floor) => [
+    ...collectFenceBars(layer, map.width),
+    ...collectOpeningBars(openingTiles[floor], layer, map, (x, y) => (
+      /^Turf\.Closed\./i.test(terrainAt(floor, x, y)?.def || '')
+    )),
+  ]);
   itemCanvases.value = itemLayers;
   updateMatches();
 }
@@ -1586,7 +1604,7 @@ function renderMap(targetCanvas, renderScale) {
   const terrainLayer = terrainCanvases.value[floorIndex];
   if (overlays.terrain && terrainLayer) {
     ctx.drawImage(terrainLayer, left, top, map.width * tile, map.height * tile);
-    drawFenceBars(ctx, fenceBars.value[floorIndex], layout, box);
+    drawFixtureBars(ctx, fixtureBars.value[floorIndex], layout, box);
     drawFixtureSymbols(ctx, fixtureSymbols.value[floorIndex], layout, box, renderScale);
   }
   drawPlanningOverlays(ctx, map, floorIndex, left, top, tile);

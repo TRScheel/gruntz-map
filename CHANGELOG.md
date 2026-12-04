@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Draw doors and gates as center-third bars and windows as thinner bars where the map defines floor underneath. Keep full squares where no floor is defined.
 - Show fences as thin yellow bars over the floor color, following fence runs and corners.
 - Mark crowbar-access manhole entrances with the ladder icon on a muted sage tile.
 - Show the chosen icons for doors, gates, stairs, ladders, and elevators when zoomed in. Long gates get one mark across their opening.
