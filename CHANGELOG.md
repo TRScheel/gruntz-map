@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Classify door-window wall pieces as windows and door controls/buttons as objects in the simplified map view, avoiding false door markers and misleading gaps beside doors.
 - Keep water and lava from becoming generic terrain representatives, use neutral representative sprites for floors and walls, and prevent cached map data from surviving deployments.
 - Use the simplified tile palette by default in the home and full-map views, with shared representative sprites for walls, doors, windows, trenching classes, and placed objects.
 - Add a red Delete color action to custom color dialogs; deleting the active custom color falls back to the first standard color.

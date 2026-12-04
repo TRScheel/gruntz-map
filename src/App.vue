@@ -1072,14 +1072,22 @@ function drawReducedSprite(context, entry, x, y, fallbackColor) {
 
 function reducedTerrainKind(entry) {
   const def = entry?.def || '';
-  if (/door|airlock/i.test(def)) return 'door';
-  if (/window|glass/i.test(def)) return 'window';
   if (/^Turf\.Closed\.Wall\./i.test(def)) return 'wall';
   if (/^Turf\.Open\..*(?:River|Water)/i.test(def)) return 'water';
   if (/^Turf\.Open\..*HotLava/i.test(def)) return 'lava';
   if (entry?.digging === 'pickaxe') return 'pickaxe';
   if (entry?.digging === 'trenchable') return 'trenchable';
   return 'untrenchable';
+}
+
+function reducedStructureKind(entry) {
+  const def = entry?.def || '';
+  // Door.Window entries are wall-window pieces, while DoorControl/Brbutton
+  // entries are controls beside doors rather than doors themselves.
+  if (/(?:^|\.)Window(?:Frame)?(?:\.|$)|\.Door\.Window(?:\.|$)/i.test(def)) return 'window';
+  if (/DoorControl|DoorDisplay|DoorButton|DoorConsole|Sign\..*BulkheadDoor/i.test(def)) return 'object';
+  if (/Airlock|Poddoor|ElevatorDoor|MineralDoor|(?:^|\.)Door(?:\.|$)/i.test(def)) return 'door';
+  return 'object';
 }
 
 function buildReducedTerrainCanvases(map, defs, cells) {
@@ -1095,8 +1103,8 @@ function buildReducedTerrainCanvases(map, defs, cells) {
   const representatives = {
     wall: naturalWall || firstSprite((entry) => entry.def === 'Turf.Closed.Wall.StrataIce.Rock')
       || firstSprite((entry) => /^Turf\.Closed\.Wall\./i.test(entry.def)),
-    door: firstSprite((entry) => /door|airlock/i.test(entry.def)),
-    window: firstSprite((entry) => /window|glass/i.test(entry.def)),
+    door: firstSprite((entry) => reducedStructureKind(entry) === 'door'),
+    window: firstSprite((entry) => reducedStructureKind(entry) === 'window'),
     water: firstSprite((entry) => /^Turf\.Open\..*(?:River|Water)/i.test(entry.def)),
     lava: firstSprite((entry) => /^Turf\.Open\..*HotLava(?:\.|$)/i.test(entry.def)),
     trenchable: firstSprite((entry) => entry.digging === 'trenchable'),
@@ -1310,20 +1318,19 @@ function buildRasterLayers() {
     return [category, layer];
   })));
   const palette = data.palette;
-  const doorSprite = palette.find((entry) => /door|airlock/i.test(entry.def) && entry.sprite);
-  const windowSprite = palette.find((entry) => /window|glass/i.test(entry.def) && entry.sprite);
-  const objectSprite = palette.find((entry) => entry.category === 'structures' && entry.sprite && !/door|airlock|window|glass/i.test(entry.def))
-    || palette.find((entry) => entry.sprite && !/door|airlock|window|glass/i.test(entry.def));
+  const doorSprite = palette.find((entry) => entry.category === 'structures' && reducedStructureKind(entry) === 'door' && entry.sprite);
+  const windowSprite = palette.find((entry) => entry.category === 'structures' && reducedStructureKind(entry) === 'window' && entry.sprite);
+  const objectSprite = palette.find((entry) => entry.category === 'structures' && reducedStructureKind(entry) === 'object' && entry.sprite)
+    || palette.find((entry) => entry.sprite && reducedStructureKind(entry) === 'object');
   const reducedFallbackColors = { doors: '#e6b75c', windows: '#68c9e8', objects: '#d0a45a' };
   for (let i = 0; i < values.length; i += 4) {
     const x = values[i], y = values[i + 1], layer = values[i + 2];
     const entry = palette[values[i + 3]];
     const categoryLayer = layers[layer]?.[entry?.category];
     if (!categoryLayer) continue;
-    const isDoor = /door|airlock/i.test(entry.def);
-    const isWindow = /window|glass/i.test(entry.def);
-    const kind = isDoor ? 'doors' : isWindow ? 'windows' : 'objects';
-    const representative = isDoor ? doorSprite : isWindow ? windowSprite : objectSprite;
+    const structureKind = reducedStructureKind(entry);
+    const kind = structureKind === 'door' ? 'doors' : structureKind === 'window' ? 'windows' : 'objects';
+    const representative = structureKind === 'door' ? doorSprite : structureKind === 'window' ? windowSprite : objectSprite;
     drawReducedSprite(categoryLayer.getContext('2d'), representative, x, y, reducedFallbackColors[kind]);
   }
   rasterLayers.value = layers;
