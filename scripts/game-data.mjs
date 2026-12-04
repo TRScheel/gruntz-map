@@ -126,6 +126,8 @@ async function getEntityDefinitions() {
             const junction = fence ? parseAttributes(components.match(/<Junction\s+([^>]+)>/)?.[1] || '') : {};
             definitions.set(entity.Id, {
               name: entity.Name?.replace(/^~/, '').trim(),
+              displayName: attribute(components.match(/<DisplayName\b[^>]*>/)?.[0] || '', 'Text').replace(/^~/, '').trim(),
+              abstract: entity.Abstract === 'true',
               parent: entity.Parent,
               inventory: readInventoryComponents(components),
               hazardComponents: Object.fromEntries(
@@ -693,6 +695,89 @@ function summary(map) {
 
 export async function getMaps() {
   return Promise.all(mapIds.map(async (id) => summary(await loadMap(id))));
+}
+
+const itemFamilies = {
+  AmmoBox: ['Ammunition', 'Ammo boxes'],
+  AmmoCasing: ['Ammunition', 'Casings'],
+  AmmoHandful: ['Ammunition', 'Loose rounds'],
+  AmmoMagazine: ['Ammunition', 'Magazines'],
+  CasingPile: ['Ammunition', 'Casing piles'],
+  Attachable: ['Weapons', 'Attachments'],
+  Card: ['Cards and identification'],
+  Coin: ['Currency', 'Coins'],
+  Device: ['Devices'],
+  Explosive: ['Explosives'],
+  FuelCell: ['Power and fuel', 'Fuel cells'],
+  Moneybag: ['Currency', 'Money bags'],
+  ReagentContainer: ['Chemistry', 'Reagent containers'],
+  Spacecash: ['Currency', 'Spacecash'],
+  Stack: ['Supplies and materials'],
+  Tool: ['Tools'],
+  Weapon: ['Weapons'],
+};
+
+function itemCategoryLabel(segment) {
+  return segment
+    .replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2')
+    .replace(/([a-z])([A-Z])/g, '$1 $2');
+}
+
+function itemCategories(id) {
+  if (id === 'Obj.Structure.Machinery.Deployable.Barrier') return ['Deployables', 'Barriers'];
+  const [family, ...segments] = id.replace(/^Obj\.Item\./i, '').split('.');
+  const root = itemFamilies[family] || (segments.length ? [itemCategoryLabel(family)] : ['Miscellaneous']);
+  return [...root, ...segments.slice(0, -1).map(itemCategoryLabel)];
+}
+
+function itemDisplayName(name) {
+  const entities = { amp: '&', apos: "'", gt: '>', lt: '<', quot: '"' };
+  return name.replace(/&(?:amp|apos|gt|lt|quot);/g, (entity) => entities[entity.slice(1, -1)]);
+}
+
+export async function getItemCatalog() {
+  const [definitions, maps] = await Promise.all([getEntityDefinitions(), Promise.all(mapIds.map(loadMap))]);
+  const catalog = new Map();
+  const itemInheritance = new Map([['BaseItem', true]]);
+  function inheritsItem(id) {
+    const trail = new Set();
+    let parent = id;
+    while (parent && !itemInheritance.has(parent) && !trail.has(parent)) {
+      trail.add(parent);
+      parent = definitions.get(parent)?.parent;
+    }
+    const result = itemInheritance.get(parent) === true;
+    for (const part of trail) itemInheritance.set(part, result);
+    return result;
+  }
+  function collect(id) {
+    if (catalog.has(id)) return catalog.get(id);
+    const definition = definitions.get(id);
+    if (definition?.abstract || /^(?:test|testing)/i.test(id)) return null;
+    if (!['items', 'cash'].includes(classify(id)) && !inheritsItem(id)) return null;
+    const parent = definitions.get(definition?.parent);
+    const name = definition?.displayName || definition?.name || parent?.displayName || parent?.name
+      || itemCategoryLabel(id.split('.').at(-1));
+    const item = { id, name: itemDisplayName(name), categories: itemCategories(id), maps: [] };
+    catalog.set(id, item);
+    return item;
+  }
+  for (const id of definitions.keys()) collect(id);
+  for (const { metadata, placements, palette } of maps) {
+    const placed = new Set();
+    for (let offset = 0; offset < placements.length; offset += 8) placed.add(placements.readUInt16LE(offset + 6));
+    const present = new Set();
+    for (const index of placed) {
+      const entry = palette[index];
+      present.add(entry.def);
+      for (const { def } of entry.startingContents || []) present.add(def);
+    }
+    for (const id of present) collect(id)?.maps.push(metadata.id);
+  }
+  return {
+    maps: maps.map(({ metadata: { id, name } }) => ({ id, name })),
+    items: [...catalog.values()].sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id)),
+  };
 }
 
 export async function getMapDetails(id) {

@@ -1,7 +1,7 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { getAtlasPagePng, getMapDetails, getMaps, getPlacements, getTerrain } from './game-data.mjs';
+import { getAtlasPagePng, getItemCatalog, getMapDetails, getMaps, getPlacements, getTerrain } from './game-data.mjs';
 
 const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const apiRoot = path.join(projectRoot, 'dist', 'api');
@@ -11,8 +11,9 @@ const atlasRoot = path.join(apiRoot, 'atlas');
 await Promise.all([mkdir(mapRoot, { recursive: true }), mkdir(atlasRoot, { recursive: true })]);
 
 try {
-  const maps = await getMaps();
+  const [maps, catalog] = await Promise.all([getMaps(), getItemCatalog()]);
   await writeFile(path.join(apiRoot, 'maps.json'), JSON.stringify(maps));
+  await writeFile(path.join(apiRoot, 'items.json'), JSON.stringify(catalog));
   await writeFile(path.join(apiRoot, 'health.json'), JSON.stringify({ ok: true, sourceLabel: 'STATIC BUNDLE' }));
 
   for (const map of maps) {
