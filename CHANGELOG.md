@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Show wall strength directly on map terrain. Unbreakable walls share a dark inner outline, and breakable walls use the same diagonal pattern for each HP value across all maps. Toggle the wall and drawing color legends independently.
 - Match the full map's wall strength legend to the diagonal patterns shown on the map, and show the legend once in narrow PNG exports.
 - Draw fillable creeks in a lighter blue than ordinary water.
 - Give Khe Suong and Sorokyne Strata green jungle ground, with darker olive mud.
