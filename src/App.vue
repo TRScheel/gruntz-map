@@ -2094,14 +2094,14 @@ function projectHazards({ tile, left, top }, box) {
     const { level, center, circles } = bubble;
     if (!merged && !overlays[`hazardLevel${level}`]) continue;
     const emphasized = merged && (bubble === hoveredHazardBubble.value || bubble === pinnedHazardBubble.value);
-    for (const { x, y, radius, boundary } of circles) {
+    for (const { x, y, radius, level: tileLevel, boundary } of circles) {
       const screenX = left + x * tile;
       const screenY = top + y * tile;
       const reach = radius * tile;
       if ((boundary.length || emphasized) && isVisible(screenX, screenY, reach)) {
         rings.push({ x: screenX, y: screenY, reach, boundary, emphasized });
       }
-      if (!merged && isVisible(screenX, screenY, size)) icons.push({ x: screenX, y: screenY, level, size });
+      if (!merged && isVisible(screenX, screenY, size)) icons.push({ x: screenX, y: screenY, level: tileLevel, size });
     }
     if (merged) {
       const bubbleSize = mergedHazardIconSize(tile, level);

@@ -85,7 +85,7 @@ export function mergeHazardBoundaries(hazards, width) {
     if (!bubbles.has(root)) bubbles.set(root, { level, circles: [] });
     const bubble = bubbles.get(root);
     bubble.level = Math.max(bubble.level, level);
-    bubble.circles.push({ x, y, radius, boundary: exposedArcs(covered) });
+    bubble.circles.push({ x, y, radius, level, boundary: exposedArcs(covered) });
   }
   return [...bubbles.values()].map((bubble) => ({ ...bubble, center: bubbleCenter(bubble.circles) }));
 }
