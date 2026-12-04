@@ -1114,6 +1114,7 @@ function reducedTerrainKind(entry) {
 function mapFixtureKind(entry) {
   const def = entry?.def || '';
   if (def === 'Structure.Elevator.Marker') return 'elevator';
+  if (entry?.solidShuttlePart) return 'wall';
   if (!/^Obj\.Structure\./i.test(def)) return null;
   if (/\.Sign\.|DoorControl|DoorDisplay|DoorButton|DoorConsole/i.test(def)) return null;
   if (/\.(?:Window|WindowFrame)(?:\.|$)/i.test(def)) return 'window';
@@ -1372,7 +1373,7 @@ function paintMapPlacements() {
   const terrainAt = (floor, x, y) => data.terrainPalette[cells[floor * floorSize + y * map.width + x]];
   const iconTiles = Array.from({ length: map.layers }, () => new Map());
   const openingTiles = Array.from({ length: map.layers }, () => new Map());
-  const inflatableWalls = Array.from({ length: map.layers }, () => new Set());
+  const wallFixtures = Array.from({ length: map.layers }, () => new Set());
   for (const { x, y, floor, entry, kind, broken } of fixtures) {
     const context = terrainContexts[floor];
     if (!context || (kind === 'platform' && reducedTerrainKind(terrainAt(floor, x, y)) === 'wall')) continue;
@@ -1384,8 +1385,8 @@ function paintMapPlacements() {
       : terrainColors[kind === 'elevator' ? 'platform' : kind === 'girder' ? 'wall' : kind];
     const paintTile = (column, row) => {
       const key = row * map.width + column;
-      if (kind === 'inflatableWall' && !broken) inflatableWalls[floor].add(key);
-      else inflatableWalls[floor].delete(key);
+      if (kind === 'wall' || (kind === 'inflatableWall' && !broken)) wallFixtures[floor].add(key);
+      else wallFixtures[floor].delete(key);
       const turf = terrainAt(floor, column, row);
       const terrainKind = reducedTerrainKind(turf);
       const floorBelow = /^Turf\.Open\./i.test(turf?.def || '') && !['water', 'lava', 'void'].includes(terrainKind);
@@ -1415,7 +1416,7 @@ function paintMapPlacements() {
   }
   fixtureSymbols.value = iconTiles.map((layer) => collectFixtureSymbols(layer, map.width));
   fixtureBars.value = fenceTiles.map((layer, floor) => {
-    const isWall = (x, y) => inflatableWalls[floor].has(y * map.width + x)
+    const isWall = (x, y) => wallFixtures[floor].has(y * map.width + x)
       || /^Turf\.Closed\./i.test(terrainAt(floor, x, y)?.def || '');
     return [
       ...collectFenceBars(layer, map, isWall),

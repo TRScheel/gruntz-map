@@ -13,7 +13,7 @@ const mapCache = new Map();
 let atlasStatesPromise;
 let turfDiggingPromise;
 let turfDurabilityPromise;
-let doorDefinitionsPromise;
+let structureDefinitionsPromise;
 let modePointReferencesPromise;
 const atlasPngCache = new Map();
 const atlasScale = 2;
@@ -31,9 +31,9 @@ function parseAttributes(tag) {
   return Object.fromEntries([...tag.matchAll(/([\w]+)="([^"]*)"/g)].map(([, key, value]) => [key, value]));
 }
 
-async function getDoorDefinitions() {
-  if (!doorDefinitionsPromise) {
-    doorDefinitionsPromise = (async () => {
+async function getStructureDefinitions() {
+  if (!structureDefinitionsPromise) {
+    structureDefinitionsPromise = (async () => {
       const definitions = new Map();
       for (const directory of [defsRoot, convertedDefsRoot]) {
         for (const filename of (await readdir(directory)).filter((name) => name.endsWith('.xml'))) {
@@ -43,12 +43,15 @@ async function getDoorDefinitions() {
             if (!entity.Id || !body) continue;
             const door = body.match(/<Door\s+([^>]+)>/)?.[1];
             const weldable = body.match(/<Weldable\s+([^>]+)>/)?.[1];
-            if (!door && !weldable && !/<DoorControl\b/.test(body)) continue;
+            const control = /<DoorControl\b/.test(body);
+            const shuttlePart = /^Obj\.Structure\.Shuttle\.Part\./i.test(entity.Id);
+            if (!door && !weldable && !control && !shuttlePart) continue;
             definitions.set(entity.Id, {
               door: door ? parseAttributes(door) : null,
               tileWidth: Number(entity.TileWidth) || 1,
               welded: weldable ? parseAttributes(weldable).Unweld === 'true' : false,
-              control: /<DoorControl\b/.test(body),
+              control,
+              solidShuttlePart: shuttlePart && entity.Dense === 'true',
             });
           }
         }
@@ -56,7 +59,7 @@ async function getDoorDefinitions() {
       return definitions;
     })();
   }
-  return doorDefinitionsPromise;
+  return structureDefinitionsPromise;
 }
 
 function doorAccess(entry, definition, controlLinks) {
@@ -452,7 +455,7 @@ async function loadMap(id) {
     const grid = await readFile(path.join(mapRoot, metadata.grid));
     const decoded = decodeGrid(grid, { ...metadata, areaPalette }, palette, terrainPalette);
     const { placements, terrain } = decoded;
-    const doorDefinitions = await getDoorDefinitions();
+    const structureDefinitions = await getStructureDefinitions();
     const controlLinks = new Set();
     const elevatorLinks = new Set();
     for (let offset = 0; offset < placements.length; offset += 8) {
@@ -460,15 +463,16 @@ async function loadMap(id) {
       if (entry.LinkId && /^Structure\.Elevator\.(?:Button|Marker)(?:\.|$)/i.test(entry.Def)) {
         elevatorLinks.add(entry.LinkId);
       }
-      if (entry.LinkId && (doorDefinitions.get(entry.Def)?.control
+      if (entry.LinkId && (structureDefinitions.get(entry.Def)?.control
         || /^Structure\.Elevator\.Button(?:\.|$)/i.test(entry.Def))) controlLinks.add(entry.LinkId);
     }
     for (const [index, entry] of spawnEntries.entries()) {
+      const definition = structureDefinitions.get(entry.Def);
+      if (definition?.solidShuttlePart) palette[index].solidShuttlePart = true;
       if (entry.LinkId && /\.(?:Door|ElevatorDoor|Elevator\.Marker)(?:\.|$)/i.test(entry.Def || '')) {
         palette[index].linkId = entry.LinkId;
       }
       if (!/\.(?:Door|ElevatorDoor)(?:\.|$)/i.test(entry.Def || '')) continue;
-      const definition = doorDefinitions.get(entry.Def);
       palette[index].doorAccess = doorAccess(entry, definition, controlLinks);
       if (definition?.tileWidth > 1) palette[index].doorWidth = definition.tileWidth;
       if (elevatorLinks.has(entry.LinkId)) palette[index].elevatorDoor = true;
