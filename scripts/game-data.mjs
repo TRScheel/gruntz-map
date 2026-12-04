@@ -45,6 +45,7 @@ async function getDoorDefinitions() {
             if (!door && !weldable && !/<DoorControl\b/.test(body)) continue;
             definitions.set(entity.Id, {
               door: door ? parseAttributes(door) : null,
+              tileWidth: Number(entity.TileWidth) || 1,
               welded: weldable ? parseAttributes(weldable).Unweld === 'true' : false,
               control: /<DoorControl\b/.test(body),
             });
@@ -444,7 +445,9 @@ async function loadMap(id) {
     }
     for (const [index, entry] of spawnEntries.entries()) {
       if (!/\.(?:Door|ElevatorDoor)(?:\.|$)/i.test(entry.Def || '')) continue;
-      palette[index].doorAccess = doorAccess(entry, doorDefinitions.get(entry.Def), controlLinks);
+      const definition = doorDefinitions.get(entry.Def);
+      palette[index].doorAccess = doorAccess(entry, definition, controlLinks);
+      if (definition?.tileWidth > 1) palette[index].doorWidth = definition.tileWidth;
     }
     const countsByLayer = Array.from({ length: metadata.layers }, () => ({
       structures: 0, vegetation: 0, details: 0, items: 0, cash: 0, water: 0,

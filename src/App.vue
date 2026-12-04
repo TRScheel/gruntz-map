@@ -1060,7 +1060,7 @@ const terrainColors = {
   stairs: '#8c8a70', ladder: '#a98c63', platform: '#62696b',
   door: '#d7a94f', openDoor: '#baa371', window: '#5d9aaa', counter: '#978879',
 };
-const doorAccessColors = { unlocked: '#39ff14', unknown: '#fff200', controlled: '#ff8500', locked: '#ff2638' };
+const doorAccessColors = { unlocked: '#76ac60', unknown: '#c7b963', controlled: '#c88752', locked: '#c36060' };
 
 function reducedTerrainKind(entry) {
   const def = entry?.def || '';
@@ -1095,6 +1095,14 @@ function createTileLayer(map) {
   layer.width = map.width;
   layer.height = map.height;
   return layer;
+}
+
+function doorSpan(entry) {
+  const width = entry.doorWidth || (/\.MultiTile\./i.test(entry.def) ? 2 : 1);
+  // Placed airlocks with directions 0/1 extend north and 2/3 extend east.
+  // The three-tile dropship blast door can also use a wide default frame.
+  const wideDefault = entry.dir === 0 && width > 2 && entry.sprite?.width > entry.sprite?.height;
+  return { width, east: entry.dir >= 2 || wideDefault };
 }
 
 function buildReducedTerrainCanvases(map, defs, cells) {
@@ -1302,15 +1310,15 @@ function paintMapPlacements() {
     const isDoor = kind === 'door' || kind === 'openDoor';
     context.fillStyle = isDoor ? doorAccessColors[entry.doorAccess] || doorAccessColors.unknown : terrainColors[kind];
     context.fillRect(x, y, 1, 1);
-    if (!isDoor || !/\.MultiTile\./i.test(entry.def)) continue;
-
-    // Double-door artwork protrudes perpendicular to the opening. Use its
-    // orientation as metadata and color the adjacent cell in the doorway.
-    const vertical = entry.sprite && entry.sprite.width > entry.sprite.height;
-    const nextX = x + (vertical ? 0 : 1), nextY = y + (vertical ? 1 : 0);
-    if (nextX >= map.width || nextY >= map.height) continue;
-    const next = terrainAt(floor, nextX, nextY);
-    if (next && reducedTerrainKind(next) !== 'wall') context.fillRect(nextX, nextY, 1, 1);
+    if (!isDoor) continue;
+    const { width, east } = doorSpan(entry);
+    for (let step = 1; step < width; step++) {
+      const nextX = x + (east ? step : 0), nextY = y - (east ? 0 : step);
+      if (nextX >= map.width || nextY < 0) break;
+      const next = terrainAt(floor, nextX, nextY);
+      if (!next || reducedTerrainKind(next) === 'wall') break;
+      context.fillRect(nextX, nextY, 1, 1);
+    }
   }
   itemCanvases.value = itemLayers;
   updateMatches();
