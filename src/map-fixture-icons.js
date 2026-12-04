@@ -15,12 +15,43 @@ export function fixtureIconId(kind, entry, width) {
   return !entry.doorAccess || entry.doorAccess === 'unknown' ? 'unknown' : 'airlock';
 }
 
-export function collectFenceBars(tiles, mapWidth) {
+const barrierDirections = [
+  ['west', -1, 0], ['east', 1, 0], ['north', 0, -1], ['south', 0, 1],
+];
+
+function barrierNeighbors(x, y, map, connects, isWall) {
+  return barrierDirections.flatMap(([side, dx, dy]) => {
+    const column = x + dx, row = y + dy;
+    if (column < 0 || column >= map.width || row < 0 || row >= map.height) return [];
+    return [{ side, horizontal: dy === 0, connected: connects(row * map.width + column), wall: isWall(column, row) }];
+  });
+}
+
+function barrierCorner(neighbors) {
+  const connected = neighbors.filter(({ connected }) => connected);
+  if (connected.length === 2 && connected[0].horizontal !== connected[1].horizontal) {
+    return connected.map(({ side }) => side);
+  }
+  if (connected.length !== 1) return null;
+  const [approach] = connected;
+  const walls = neighbors.filter(({ connected, wall }) => !connected && wall);
+  if (walls.length !== 1 || walls[0].horizontal === approach.horizontal) return null;
+  return [approach.side, walls[0].side];
+}
+
+export function collectFenceBars(tiles, map, isWall) {
   const bars = [];
-  for (const [key, { x, y, dir, gate }] of tiles) {
+  for (const { x, y, dir, gate } of tiles.values()) {
     if (gate) continue;
-    let west = x > 0 && tiles.has(key - 1), east = x + 1 < mapWidth && tiles.has(key + 1);
-    let north = tiles.has(key - mapWidth), south = tiles.has(key + mapWidth);
+    const neighbors = barrierNeighbors(x, y, map, (key) => tiles.has(key), isWall);
+    const corner = barrierCorner(neighbors);
+    if (corner) {
+      bars.push({ x, y, color: '#c7b963', fraction: 1 / 5, ...Object.fromEntries(corner.map((side) => [side, true])) });
+      continue;
+    }
+    const connected = new Set(neighbors.filter(({ connected }) => connected).map(({ side }) => side));
+    let west = connected.has('west'), east = connected.has('east');
+    let north = connected.has('north'), south = connected.has('south');
     // Fence junctions follow their neighboring pieces. The facing value
     // supplies an axis only when the placement has no neighboring fence.
     if ((west || east) && !(north || south)) west = east = true;
@@ -39,6 +70,14 @@ export function collectOpeningBars(openings, fences, map, isWall) {
   for (const opening of openings.values()) {
     const { x, y, kind, entry, color, floorBelow } = opening;
     if (!floorBelow) continue;
+    const fraction = kind === 'window' ? 1 / 5 : 1 / 3;
+    const corner = opening.east == null && barrierCorner(
+      barrierNeighbors(x, y, map, (key) => openings.has(key) || fences.has(key), isWall),
+    );
+    if (corner) {
+      bars.push({ x, y, color, fraction, ...Object.fromEntries(corner.map((side) => [side, true])) });
+      continue;
+    }
     const score = (column, row) => {
       if (column < 0 || column >= map.width || row < 0 || row >= map.height) return 0;
       const key = row * map.width + column;
@@ -54,7 +93,7 @@ export function collectOpeningBars(openings, fences, map, isWall) {
       ? frame.width > frame.height : null;
     const east = opening.east ?? (horizontal === vertical ? frameAxis ?? entry.dir < 2 : horizontal > vertical);
     bars.push({
-      x, y, color, fraction: kind === 'window' ? 1 / 5 : 1 / 3,
+      x, y, color, fraction,
       west: east, east, north: !east, south: !east,
     });
   }

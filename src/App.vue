@@ -1089,6 +1089,7 @@ const scaleLabel = computed(() => `${Math.max(1, Math.round(zoom.value * 100))}%
 
 const terrainColors = {
   void: '#101811', wall: '#758477', water: '#3979bd', lava: '#bc4739',
+  inflatableWall: '#7d8f86',
   dirt: '#92704c', rock: '#a38456', floor: '#465649', road: '#565a5a',
   stairs: '#8c8a70', ladder: '#a98c63', manhole: '#8e997c', platform: '#62696b',
   door: '#d7a94f', openDoor: '#baa371', window: '#5d9aaa', counter: '#978879',
@@ -1117,6 +1118,7 @@ function mapFixtureKind(entry) {
   if (/^Obj\.Structure\.(?:Machinery\.Door|Inflatable\.Door|Fence\..*\.Door|Prop\..*\.ElevatorDoor)(?:\.|$)/i.test(def)) {
     return /(?:^|\.)Open(?:\.|$)|OpenShutters/i.test(def) || /^(?:door_)?open$/i.test(entry.state) ? 'openDoor' : 'door';
   }
+  if (/^Obj\.Structure\.Inflatable(?:\.|$)/i.test(def)) return 'inflatableWall';
   if (/^Obj\.Structure\.Fence(?:\.|$)/i.test(def)) return 'fence';
   if (/^Obj\.Structure\.Manhole$/i.test(def)) return 'manhole';
   if (/^Obj\.Structure\.(?:Ladder|Manhole\.Open)(?:\.|$)/i.test(def)) return 'ladder';
@@ -1356,6 +1358,7 @@ function paintMapPlacements() {
   const terrainAt = (floor, x, y) => data.terrainPalette[cells[floor * floorSize + y * map.width + x]];
   const iconTiles = Array.from({ length: map.layers }, () => new Map());
   const openingTiles = Array.from({ length: map.layers }, () => new Map());
+  const inflatableWalls = Array.from({ length: map.layers }, () => new Set());
   for (const { x, y, floor, entry, kind } of fixtures) {
     const context = terrainContexts[floor];
     if (!context || (kind === 'platform' && reducedTerrainKind(terrainAt(floor, x, y)) === 'wall')) continue;
@@ -1367,6 +1370,8 @@ function paintMapPlacements() {
       : terrainColors[kind === 'elevator' ? 'platform' : kind];
     const paintTile = (column, row) => {
       const key = row * map.width + column;
+      if (kind === 'inflatableWall') inflatableWalls[floor].add(key);
+      else inflatableWalls[floor].delete(key);
       const turf = terrainAt(floor, column, row);
       const terrainKind = reducedTerrainKind(turf);
       const floorBelow = /^Turf\.Open\./i.test(turf?.def || '') && !['water', 'lava', 'void'].includes(terrainKind);
@@ -1393,12 +1398,14 @@ function paintMapPlacements() {
     }
   }
   fixtureSymbols.value = iconTiles.map((layer) => collectFixtureSymbols(layer, map.width));
-  fixtureBars.value = fenceTiles.map((layer, floor) => [
-    ...collectFenceBars(layer, map.width),
-    ...collectOpeningBars(openingTiles[floor], layer, map, (x, y) => (
-      /^Turf\.Closed\./i.test(terrainAt(floor, x, y)?.def || '')
-    )),
-  ]);
+  fixtureBars.value = fenceTiles.map((layer, floor) => {
+    const isWall = (x, y) => inflatableWalls[floor].has(y * map.width + x)
+      || /^Turf\.Closed\./i.test(terrainAt(floor, x, y)?.def || '');
+    return [
+      ...collectFenceBars(layer, map, isWall),
+      ...collectOpeningBars(openingTiles[floor], layer, map, isWall),
+    ];
+  });
   itemCanvases.value = itemLayers;
   updateMatches();
 }

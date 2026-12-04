@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Let fence, door, and window bars turn at corners and connect to adjacent walls.
+- Show intact inflatable walls on the map.
 - Draw doors and gates as center-third bars and windows as thinner bars where the map defines floor underneath. Keep full squares where no floor is defined.
 - Show fences as thin yellow bars over the floor color, following fence runs and corners.
 - Mark crowbar-access manhole entrances with the ladder icon on a muted sage tile.
