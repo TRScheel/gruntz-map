@@ -1337,6 +1337,8 @@ function buildRasterLayers() {
   })));
   const palette = data.palette;
   const doors = palette.filter((entry) => entry.category === 'structures' && reducedStructureKind(entry) === 'door' && isSingleTileSprite(entry));
+  // Keep the edges of the pre-rendered tile colors sharp when zooming or exporting.
+  ctx.imageSmoothingEnabled = false;
   const windows = palette.filter((entry) => entry.category === 'structures' && reducedStructureKind(entry) === 'window' && isSingleTileSprite(entry));
   const doorSprite = doors.find((entry) => /Airlock.*Generic/i.test(entry.def) && !/Rusted|Open|MultiTile/i.test(entry.def))
     || doors.find((entry) => /Airlock/i.test(entry.def) && !/Open/i.test(entry.def)) || doors[0];
@@ -1412,7 +1414,6 @@ function renderMap(targetCanvas, renderScale) {
   ctx.fillStyle = '#19271d';
   ctx.fillRect(left, top, map.width * tile, map.height * tile);
   if (overlays.terrain && terrainCanvases.value.length) {
-    ctx.imageSmoothingEnabled = true;
     if (terrainLayerPresent.value[floorIndex]) {
       // Never substitute another floor's terrain when this floor has none.
       ctx.drawImage(terrainCanvases.value[floorIndex], left, top, map.width * tile, map.height * tile);
@@ -1424,7 +1425,6 @@ function renderMap(targetCanvas, renderScale) {
   ctx.strokeRect(left, top, map.width * tile, map.height * tile);
 
   const categoriesToShow = categories.filter((category) => category === 'cash' ? overlays.items : overlays[category]);
-  ctx.imageSmoothingEnabled = true;
   const floors = [selectedLayerIndex.value];
   for (const floor of floors) for (const category of categoriesToShow) {
     const layerCanvas = rasterLayers.value?.[floor]?.[category];

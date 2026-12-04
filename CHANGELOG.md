@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Keep the simplified map tiles and structure marks sharp when zooming and exporting PNGs.
 - Classify door-window wall pieces as windows and door controls/buttons separately from doors in the simplified map view.
 - Keep airlock signs and popped inflatable doors from being drawn as actual doors in the simplified map view.
 - Render door, window-edge, and door-control markers at the map record's size and offset, draw doors/windows above overlapping props, and choose a full-tile airlock as the shared door symbol.
