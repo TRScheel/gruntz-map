@@ -1524,18 +1524,24 @@ function drawLocationRings(ctx, markers) {
   ctx.restore();
 }
 
-function drawCashLabels(ctx, markers) {
+function drawCashLabels(ctx, markers, tile, renderScale) {
   const minimumFontSize = 10;
+  if (tile < minimumFontSize) return;
+  const labelWidth = tile * 0.9;
   ctx.save();
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillStyle = '#101811';
+  ctx.fillStyle = '#f3f7ee';
+  ctx.shadowColor = '#000c';
+  ctx.shadowBlur = 1.5 * renderScale;
+  ctx.shadowOffsetY = renderScale;
   for (const { x, y, itemMatch } of markers) {
-    if (!itemMatch?.cashValue || itemMatch.radius < minimumFontSize) continue;
-    const label = `$${itemMatch.cashValue.toLocaleString('en-US')}`;
+    const value = itemMatch?.cashValue;
+    if (!value) continue;
+    const label = value >= 1000 ? `$${value / 1000}k` : `$${value}`;
     ctx.font = `700 ${minimumFontSize}px system-ui, sans-serif`;
     const widthAtMinimum = ctx.measureText(label).width;
-    const fontSize = Math.floor(Math.min(itemMatch.radius, minimumFontSize * itemMatch.radius * 1.65 / widthAtMinimum));
+    const fontSize = Math.floor(Math.min(labelWidth, minimumFontSize * labelWidth / widthAtMinimum));
     if (fontSize < minimumFontSize) continue;
     ctx.font = `700 ${fontSize}px system-ui, sans-serif`;
     ctx.fillText(label, x, y);
@@ -1672,7 +1678,7 @@ function renderMap(targetCanvas, renderScale) {
       ctx.fill();
     }
   }
-  drawCashLabels(ctx, markers);
+  drawCashLabels(ctx, markers, tile, renderScale);
   drawMapMarkerLabels(ctx, markers, tile, box, renderScale);
 
   drawWallStrengthOverlay(ctx, map, floorIndex, left, top, tile);
