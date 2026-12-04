@@ -212,7 +212,12 @@
                   </q-item>
                 </q-list>
               </q-btn-dropdown>
-              <q-btn dense no-caps icon="approval" label="Stamp" class="planning-tool stamp-tool ink-tool" :class="{ 'tool-selected': drawingTool === 'stamp' }" :style="{ '--drawing-color': drawingColor }" :aria-pressed="drawingTool === 'stamp'" @click="openStampDialog" />
+              <q-btn dense no-caps class="planning-tool stamp-tool ink-tool" :class="{ 'tool-selected': drawingTool === 'stamp' }" :style="{ '--drawing-color': drawingColor }" :aria-pressed="drawingTool === 'stamp'" @click="openStampDialog">
+                <span v-if="selectedStampCharacter" class="stamp-button-character" aria-hidden="true">{{ selectedStampCharacter }}</span>
+                <q-icon v-else :name="selectedStampIcon" />
+                <span>Stamp</span>
+              </q-btn>
+              <q-btn dense no-caps icon="chat" label="Callout" class="planning-tool callout-tool ink-tool" :class="{ 'tool-selected': drawingTool === 'callout' }" :style="{ '--drawing-color': drawingColor }" :aria-pressed="drawingTool === 'callout'" @click="drawingTool = 'callout'" />
               <q-btn dense flat no-caps icon="delete_outline" label="Clear" title="Clear marks on this planning layer" class="planning-tool" :disable="!activeStrokes.length" @click="clearConfirmOpen = true" />
             </div>
 
@@ -263,7 +268,9 @@
         <div v-if="planningMode" class="map-page-bottom-right" :class="{ shifted: !mapSidebarNeedsBackdrop && mapPageSidebarOpen }">
           <div class="map-page-bottom-right-tools">
             <q-btn round dense :unelevated="drawingTool === 'erase'" :color="drawingTool === 'erase' ? 'positive' : 'dark'" text-color="white" icon="backspace" class="map-page-thumb-tool map-page-thumb-erase" :class="{ active: drawingTool === 'erase' }" :aria-pressed="drawingTool === 'erase'" aria-label="Toggle erase tool" title="Erase planning marks" @click.stop="toggleMapPageErase" />
-            <q-btn round dense :unelevated="drawingTool !== 'pan' && drawingTool !== 'erase'" :color="drawingTool !== 'pan' && drawingTool !== 'erase' ? 'positive' : 'dark'" text-color="white" :icon="selectedMapPageDrawingTool.icon" class="map-page-thumb-tool map-page-thumb-current-tool" :class="{ active: drawingTool !== 'pan' && drawingTool !== 'erase' }" :style="{ '--drawing-color': drawingColor }" :aria-pressed="drawingTool !== 'pan' && drawingTool !== 'erase'" :aria-label="`Use ${selectedMapPageDrawingTool.label} tool`" :title="`Use ${selectedMapPageDrawingTool.label} tool`" @click.stop="activateMapPageDrawingTool" />
+            <q-btn round dense :unelevated="drawingTool !== 'pan' && drawingTool !== 'erase'" :color="drawingTool !== 'pan' && drawingTool !== 'erase' ? 'positive' : 'dark'" text-color="white" :icon="selectedMapPageDrawingTool.id === 'stamp' ? selectedStampIcon : selectedMapPageDrawingTool.icon" class="map-page-thumb-tool map-page-thumb-current-tool" :class="{ active: drawingTool !== 'pan' && drawingTool !== 'erase' }" :style="{ '--drawing-color': drawingColor }" :aria-pressed="drawingTool !== 'pan' && drawingTool !== 'erase'" :aria-label="`Use ${selectedMapPageDrawingTool.label} tool`" :title="`Use ${selectedMapPageDrawingTool.label} tool`" @click.stop="activateMapPageDrawingTool">
+              <span v-if="selectedMapPageDrawingTool.id === 'stamp' && selectedStampCharacter" class="stamp-thumb-character" aria-hidden="true">{{ selectedStampCharacter }}</span>
+            </q-btn>
           </div>
           <section v-if="!mapSidebarNeedsBackdrop && colorLegendVisible" class="map-page-color-legend map-page-legend-wide" aria-label="Planning color legend">
             <div v-for="entry in planningLegendEntries" :key="entry.id" class="map-page-legend-category">
@@ -451,7 +458,12 @@
                   </q-item>
                 </q-list>
               </q-btn-dropdown>
-              <q-btn dense no-caps icon="approval" label="Stamp" class="planning-tool stamp-tool ink-tool" :class="{ 'tool-selected': drawingTool === 'stamp' }" :style="{ '--drawing-color': drawingColor }" :aria-pressed="drawingTool === 'stamp'" @click="openStampDialog" />
+              <q-btn dense no-caps class="planning-tool stamp-tool ink-tool" :class="{ 'tool-selected': drawingTool === 'stamp' }" :style="{ '--drawing-color': drawingColor }" :aria-pressed="drawingTool === 'stamp'" @click="openStampDialog">
+                <span v-if="selectedStampCharacter" class="stamp-button-character" aria-hidden="true">{{ selectedStampCharacter }}</span>
+                <q-icon v-else :name="selectedStampIcon" />
+                <span>Stamp</span>
+              </q-btn>
+              <q-btn dense no-caps icon="chat" label="Callout" class="planning-tool callout-tool ink-tool" :class="{ 'tool-selected': drawingTool === 'callout' }" :style="{ '--drawing-color': drawingColor }" :aria-pressed="drawingTool === 'callout'" @click="drawingTool = 'callout'" />
             </div>
             <q-btn dense no-caps text-color="white" :unelevated="drawingTool === 'erase'" :aria-pressed="drawingTool === 'erase'" icon="backspace" label="Erase" title="Erase a planning mark" class="planning-tool erase-tool" :class="{ 'tool-selected': drawingTool === 'erase' }" @click="drawingTool = 'erase'" />
             <q-btn dense flat no-caps icon="undo" label="Undo" class="planning-tool" :disable="!canUndoPlanning" @click="undoStroke" />
@@ -612,6 +624,27 @@
       </q-page>
     </q-page-container>
 
+    <q-dialog v-model="calloutDialogOpen" aria-labelledby="callout-dialog-title" @hide="resetCallout">
+      <q-card class="callout-dialog-card">
+        <q-card-section>
+          <h2 id="callout-dialog-title" class="text-h6 q-ma-none">Add callout</h2>
+        </q-card-section>
+        <q-card-section class="callout-dialog-fields q-pt-none">
+          <q-input v-model="calloutText" label="Callout text" type="textarea" autofocus dark outlined
+            :maxlength="maxCalloutLength" autogrow />
+          <div>
+            <span id="callout-size-label" class="planning-dialog-field-label">Font size</span>
+            <q-btn-toggle v-model="calloutFontSize" :options="calloutSizeOptions" aria-labelledby="callout-size-label"
+              dense no-caps color="dark" toggle-color="positive" unelevated />
+          </div>
+        </q-card-section>
+        <q-card-actions align="right">
+          <q-btn flat no-caps label="Cancel" color="grey-5" v-close-popup />
+          <q-btn unelevated no-caps label="Place callout" color="positive" :disable="!calloutText.trim()" @click="saveCallout" />
+        </q-card-actions>
+      </q-card>
+    </q-dialog>
+
     <q-dialog v-model="stampDialogOpen" aria-labelledby="stamp-dialog-title">
       <q-card class="stamp-dialog-card">
         <q-card-section>
@@ -633,12 +666,12 @@
           <q-btn v-if="matchingStampIcons.length > stampIconLimit && stampIconPaths" flat dense no-caps label="Show more icons" @click="stampIconLimit += stampIconPageSize" />
           <div class="stamp-options">
             <div>
-              <span id="stamp-background-label" class="stamp-field-label">Background</span>
+              <span id="stamp-background-label" class="planning-dialog-field-label">Background</span>
               <q-btn-toggle v-model="stampDraft.background" :options="stampBackgroundOptions" aria-labelledby="stamp-background-label"
                 dense no-caps color="dark" toggle-color="positive" unelevated />
             </div>
             <div v-if="stampDraft.background !== 'none'">
-              <span id="stamp-shape-label" class="stamp-field-label">Shape</span>
+              <span id="stamp-shape-label" class="planning-dialog-field-label">Shape</span>
               <q-btn-toggle v-model="stampDraft.shape" :options="stampShapeOptions" aria-labelledby="stamp-shape-label"
                 dense no-caps color="dark" toggle-color="positive" unelevated />
             </div>
@@ -799,6 +832,9 @@
       </q-card>
     </q-dialog>
     <Teleport v-if="stage" :to="stage">
+      <div v-if="planningMode && drawingTool === 'callout' && !calloutDialogOpen" class="callout-placement-hint" role="status">
+        {{ calloutAnchor ? 'Choose where the text goes' : 'Choose a tile to reference' }}
+      </div>
       <Transition name="search-callout">
         <div v-if="searchCallout" class="search-item-callout" :style="searchCallout.style" role="status">
           <ul>
@@ -819,6 +855,7 @@ import { mapIconGroups } from './map-icon-options.js';
 import { collectFenceBars, collectFixtureSymbols, collectOpeningBars, drawCoveredLadder, drawFixtureBars, drawFixtureSymbols, fixtureIconId, isGlassDoor } from './map-fixture-icons.js';
 import { mergeHazardBoundaries } from './map-hazard-boundaries.js';
 import { defaultStampIcons, drawPlanningStamp, isStampCharacter, stampBackgroundOptions, stampIcons, stampShapeOptions, validStampStyle } from './planning-stamps.js';
+import { calloutFontSizes, drawCalloutGuide, drawPlanningCallout, maxCalloutLength, planningCalloutHit } from './planning-callouts.js';
 
 const maps = shallowRef([]);
 const selectedMap = shallowRef(null);
@@ -970,6 +1007,7 @@ const mapPageDrawingTools = [
   { id: 'structure', label: 'Structure', icon: 'foundation' },
   { id: 'explosive', label: 'Explosive', icon: 'crisis_alert' },
   { id: 'stamp', label: 'Stamp', icon: 'approval' },
+  { id: 'callout', label: 'Callout', icon: 'chat' },
 ];
 const selectedMapPageDrawingTool = computed(() => mapPageDrawingTools.find((tool) => tool.id === (drawingTool.value === 'pan' || drawingTool.value === 'erase' ? rememberedPlanningTool.value : drawingTool.value)) || mapPageDrawingTools[0]);
 const drawingColor = ref('#ff6b6b');
@@ -978,6 +1016,8 @@ const stampDraft = ref({ ...selectedStamp.value });
 const stampDialogOpen = ref(false);
 const stampQuery = ref('');
 const stampIconPaths = shallowRef(null);
+const selectedStampCharacter = computed(() => selectedStamp.value.mark.kind === 'character' ? selectedStamp.value.mark.value : '');
+const selectedStampIcon = computed(() => selectedStampCharacter.value ? undefined : stampIconPaths.value?.[selectedStamp.value.mark.value] || 'star');
 const stampIconLoadError = ref(false);
 const stampIconPageSize = 36;
 const stampIconLimit = ref(stampIconPageSize);
@@ -1003,6 +1043,12 @@ const effectiveStampMark = computed(() => typedStampCharacter.value
   : stampDraft.value.mark);
 const canApplyStamp = computed(() => validStampStyle({ ...stampDraft.value, mark: effectiveStampMark.value }, maxStampSize.value)
   && (effectiveStampMark.value.kind === 'character' || Boolean(stampIconPaths.value)));
+const calloutAnchor = shallowRef(null);
+const calloutLabelTile = shallowRef(null);
+const calloutDialogOpen = ref(false);
+const calloutText = ref('');
+const calloutFontSize = ref(calloutFontSizes[1]);
+const calloutSizeOptions = calloutFontSizes.map((size) => ({ value: size, label: `${size} px` }));
 const drawingPaletteStorageKey = 'gruntz-mapper-drawing-color-labels';
 const drawingPaletteVersionStorageKey = 'gruntz-mapper-drawing-color-labels-version';
 const blockingPropColor = '#ed85ac';
@@ -2600,6 +2646,9 @@ function renderMap(targetCanvas, renderScale, { includeLegends = true, minimumPl
       const preview = { ...placeableAt(placeable, cursorTile.value), color: drawingColor.value, preview: true };
       drawPlanningAnnotation(ctx, preview, left, top, tile, map, minimumLabelSize);
     }
+    if (el === canvas.value && planningMode.value && drawingTool.value === 'callout' && calloutAnchor.value) {
+      drawCalloutGuide(ctx, calloutAnchor.value, calloutLabelTile.value || cursorTile.value, drawingColor.value, layout);
+    }
   }
   if (includeLegends) {
     drawWallDurabilityLegend(ctx, box.height);
@@ -3064,6 +3113,8 @@ function drawPlanningAnnotation(ctx, annotation, left, top, tile, map = selected
     });
   } else if (type === 'stamp') {
     drawPlanningStamp(ctx, annotation, left, top, tile, stampIconPaths.value);
+  } else if (type === 'callout') {
+    drawPlanningCallout(ctx, annotation, { left, top, tile });
   } else if (type === 'flag') {
     const cellX = left + annotation.x * tile, cellY = top + annotation.y * tile;
     const x = cellX + tile / 2, y = cellY + tile / 2;
@@ -3667,6 +3718,14 @@ function validatePlanAnnotations(annotations, map) {
       }
       return { type, x, y, size, mark: { kind: mark.kind, value: mark.value }, background, shape, color };
     }
+    if (type === 'callout') {
+      const { x, y, labelX, labelY, text, fontSize, color } = annotation;
+      if (!isPlanCoordinate(x, y, map) || !isPlanCoordinate(labelX, labelY, map) || !validPlanColor(color)
+        || typeof text !== 'string' || !text.trim() || text.length > maxCalloutLength || !calloutFontSizes.includes(fontSize)) {
+        throw new Error('A callout annotation is invalid.');
+      }
+      return { type, x, y, labelX, labelY, text: text.trim(), fontSize, color };
+    }
     if (type === 'flag') {
       if (!isPlanCoordinate(annotation.x, annotation.y, map) || typeof annotation.name !== 'string' || !annotation.name.trim() || annotation.name.length > 200) throw new Error('A named flag annotation is invalid.');
       const color = annotation.color === undefined ? '#fff0a6' : annotation.color;
@@ -3818,7 +3877,7 @@ function movePointer(event) {
     }
   }
   if (drag.active) {
-    if (drag.kind === 'placeable') {
+    if (drag.kind === 'placeable' || drag.kind === 'callout') {
       const point = coordinateAt(event);
       if (point) updateTileReadout(point);
       if (Math.abs(event.clientX - drag.x) + Math.abs(event.clientY - drag.y) > 3) drag.moved = true;
@@ -3843,7 +3902,7 @@ function movePointer(event) {
       else if (drawingTool.value === 'fill' && point && drawDraft.value) {
         const start = drawDraft.value.start;
         drawDraft.value = { ...drawDraft.value, end: point, x: Math.min(start.x, point.x), y: Math.min(start.y, point.y), width: Math.abs(start.x - point.x) + 1, height: Math.abs(start.y - point.y) + 1 };
-      } else if (drawingTool.value === 'erase' && point) eraseAt(point);
+      } else if (drawingTool.value === 'erase' && point) eraseAt(point, event);
       drawMap();
       return;
     }
@@ -3859,6 +3918,7 @@ function movePointer(event) {
   const position = mapPositionAt(event);
   updateTileReadout(position);
   if (planningMode.value && ['structure', 'explosive', 'stamp'].includes(drawingTool.value)) drawMap();
+  if (planningMode.value && drawingTool.value === 'callout' && calloutAnchor.value) drawMap();
   if (planningMode.value && drawingTool.value === 'edge') {
     edgePreview.value = position ? nearestEdge(position) : null;
     drawMap();
@@ -3938,9 +3998,9 @@ function startPan(event) {
       return;
     }
     const placeable = currentPlaceable();
-    if (placeable) {
+    if (placeable || drawingTool.value === 'callout') {
       drag.active = true;
-      drag.kind = 'placeable';
+      drag.kind = placeable ? 'placeable' : 'callout';
       drag.placeable = placeable;
       drag.moved = false;
       drag.x = event.clientX;
@@ -3976,7 +4036,7 @@ function startPan(event) {
       drawDraft.value = { type: 'rect', tool: drawingTool.value, color: drawingColor.value, planLayer: selectedPlanDrawingLayer.value, start: point, end: point, x: point.x, y: point.y, width: 1, height: 1, preview: true };
     } else if (drawingTool.value === 'erase') {
       drag.historyRecorded = false;
-      eraseAt(point);
+      eraseAt(point, event);
     }
     stage.value?.setPointerCapture?.(event.pointerId);
     drawMap();
@@ -4016,6 +4076,21 @@ function endPan(event) {
     if (event.type === 'pointerup' && point && drag.placeable) addAnnotation(placeableAt(drag.placeable, point));
     drag.active = false;
     drag.placeable = null;
+    drawMap();
+    return;
+  }
+  if (drag.kind === 'callout' && drag.active) {
+    drag.active = false;
+    const point = coordinateAt(event);
+    if (point && event.type === 'pointerup' && !drag.moved
+      && Math.abs(event.clientX - drag.x) + Math.abs(event.clientY - drag.y) <= 3) {
+      if (!calloutAnchor.value) calloutAnchor.value = point;
+      else {
+        calloutLabelTile.value = point;
+        calloutText.value = '';
+        calloutDialogOpen.value = true;
+      }
+    }
     drawMap();
     return;
   }
@@ -4193,12 +4268,21 @@ function preventMiddleContextMenu(event) {
   if (event.button === 1) event.preventDefault();
 }
 function updateMapSidebarViewportWidth() { mapSidebarViewportWidth.value = window.innerWidth; }
-function eraseAt(point) {
+function eraseAt(point, event) {
   const strokes = activeStrokes.value;
+  const box = stage.value?.getBoundingClientRect();
+  const view = box && mapLayout(box);
   let index = -1;
   for (let candidate = strokes.length - 1; candidate >= 0; candidate--) {
     const item = strokes[candidate];
     const type = item.type || 'stroke';
+    if (type === 'callout') {
+      if (view && canvas.value && planningCalloutHit(canvas.value.getContext('2d'), item, view, { x: event.clientX - box.left, y: event.clientY - box.top })) {
+        index = candidate;
+        break;
+      }
+      continue;
+    }
     const structure = type === 'structure' ? structures.find((entry) => entry.id === item.structureId) : null;
     const width = structure?.width ?? (type === 'stamp' ? item.size : item.width);
     const height = structure?.height ?? (type === 'stamp' ? item.size : item.height);
@@ -4262,6 +4346,10 @@ function confirmClearStrokes() {
   clearStrokes();
 }
 function handlePlanningHistoryKeydown(event) {
+  if (event.key === 'Escape' && drawingTool.value === 'callout' && calloutAnchor.value && !calloutDialogOpen.value) {
+    resetCallout();
+    return;
+  }
   if (!planningMode.value || !(event.ctrlKey || event.metaKey) || event.altKey) return;
   if (event.target instanceof HTMLElement && event.target.closest('input, textarea, select, [contenteditable="true"], .q-field')) return;
   const key = event.key.toLowerCase();
@@ -4278,6 +4366,26 @@ function saveFlag() {
   addAnnotation({ type: 'flag', x: flagDraft.value.x, y: flagDraft.value.y, name: flagName.value.trim(), color: drawingColor.value });
   flagDialogOpen.value = false;
 }
+function saveCallout() {
+  const anchor = calloutAnchor.value;
+  const label = calloutLabelTile.value;
+  const text = calloutText.value.trim();
+  if (!anchor || !label || !text) return;
+  addAnnotation({
+    type: 'callout', ...anchor, labelX: label.x, labelY: label.y,
+    text, fontSize: calloutFontSize.value, color: drawingColor.value,
+  });
+  resetCallout();
+}
+
+function resetCallout() {
+  const needsRedraw = Boolean(calloutAnchor.value);
+  calloutAnchor.value = null;
+  calloutLabelTile.value = null;
+  calloutDialogOpen.value = false;
+  if (needsRedraw) drawMap();
+}
+
 function leaveMap(event) {
   hoveredSearchCallout.value = null;
   hoveredHazardBubble.value = null;
@@ -4286,6 +4394,7 @@ function leaveMap(event) {
   cursorTile.value = null;
   edgePreview.value = null;
   if (planningMode.value && ['structure', 'edge', 'explosive', 'stamp'].includes(drawingTool.value)) drawMap();
+  if (planningMode.value && drawingTool.value === 'callout' && calloutAnchor.value) drawMap();
 }
 function zoomBy(factor) {
   zoom.value = Math.max(mapOnlyPage.value ? 1 : 0.55, Math.min(maxZoomForCurrentPage(), zoom.value * factor));
@@ -4624,7 +4733,9 @@ watch(zoom, () => {
 });
 watch(drawingTool, (tool) => {
   if (tool !== 'pan' && tool !== 'erase') rememberedPlanningTool.value = tool;
+  if (tool !== 'pan' && tool !== 'callout') resetCallout();
 });
+watch([activeDrawingKey, selectedPlanDrawingLayer, planningMode], resetCallout);
 watch(mapOnlyPage, async () => {
   await nextTick();
   resizeObserver?.disconnect();
@@ -4955,6 +5066,27 @@ h1 { margin:6px 0 4px; color:#f0f5f0; font-size:22px; font-weight:650; letter-sp
 :global(.planning-dropdown-menu .q-separator) { background:var(--color-border-subtle); }
 .plan-name-dialog { min-width:min(380px,90vw); color:var(--color-text-primary); background:var(--color-surface-dialog); }
 .stamp-dialog-card { width:min(510px, 92vw); color:var(--color-text-primary); background:var(--color-surface-dialog); }
+.callout-dialog-card { width:min(440px, 92vw); color:var(--color-text-primary); background:var(--color-surface-dialog); }
+.callout-dialog-fields { display:grid; gap:var(--space-3); }
+.callout-placement-hint {
+  position:absolute;
+  left:50%;
+  bottom:var(--space-4);
+  z-index:3;
+  transform:translateX(-50%);
+  padding:var(--space-control) var(--space-field);
+  border:1px solid var(--color-border-control);
+  border-radius:var(--radius-control);
+  color:var(--color-text-primary);
+  background:var(--color-surface-floating);
+  font-size:12px;
+  white-space:nowrap;
+  pointer-events:none;
+}
+.stamp-tool :deep(.q-icon),.stamp-button-character { margin-inline-end:var(--space-2); }
+.stamp-button-character,.stamp-thumb-character { color:var(--drawing-color); font-weight:800; }
+.stamp-thumb-character { font-size:24px; }
+.map-page-thumb-current-tool.bg-positive .stamp-thumb-character { color:var(--color-on-positive); }
 .stamp-dialog-controls { display:grid; gap:var(--space-3); }
 .stamp-icon-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(40px, 1fr)); gap:var(--space-1); }
 .stamp-icon-grid .q-btn {
@@ -4966,7 +5098,7 @@ h1 { margin:6px 0 4px; color:#f0f5f0; font-size:22px; font-weight:650; letter-sp
 .stamp-icon-grid .q-btn.selected { border-color:#95d887; color:#c8f2bd; background:#2a3a2b; }
 .stamp-icon-grid .q-icon { font-size:20px; }
 .stamp-options { display:flex; flex-wrap:wrap; align-items:flex-end; gap:var(--space-3); }
-.stamp-field-label { display:block; margin-bottom:var(--space-1); font-size:12px; }
+.planning-dialog-field-label { display:block; margin-bottom:var(--space-1); font-size:12px; }
 .stamp-size-input { width:135px; }
 .stamp-typed-mark strong { display:inline-block; margin-inline-start:var(--space-control); color:#c8f2bd; }
 .flag-name-input :deep(input),.flag-name-input :deep(.q-field__native) { color:var(--color-white) !important; -webkit-text-fill-color:var(--color-white); caret-color:var(--color-white); }

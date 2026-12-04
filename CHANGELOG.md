@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add a Callout tool for pointing to one tile and placing text at another, with five font sizes.
+- Show the selected stamp on the Stamp button and the full-map drawing shortcut.
 - Use black labels and icons on bright green buttons and selected controls.
 - Add a Stamp tool with searchable icons, single-letter and digit marks, and filled, outlined, or bare stamps sized in tiles.
 - Give the X17 riot charge its own search result and exclude it from C4 searches.
