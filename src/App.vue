@@ -314,8 +314,8 @@
             </div>
             <q-toggle v-model="overlays.hazards" dense label="Hazards" title="Estimated open-ground danger. 1 is low and 3 is high." class="overlay-toggle hazards-visibility-toggle" />
             <div v-if="overlays.hazards" class="overlay-subset">
-              <q-toggle v-for="level in hazardOverlayLevels" :key="level" v-model="overlays[`hazardLevel${level}`]"
-                dense :label="`Level ${level}`" class="overlay-toggle hazards-visibility-toggle hazard-level-toggle" />
+              <q-toggle v-for="{ level, label } in hazardOverlayLevels" :key="level" v-model="overlays[`hazardLevel${level}`]"
+                dense :label="label" class="overlay-toggle hazards-visibility-toggle hazard-level-toggle" />
             </div>
             <q-toggle v-model="overlays.props" dense label="Props" class="overlay-toggle props-visibility-toggle" />
             <div v-if="overlays.props" class="overlay-subset">
@@ -527,8 +527,8 @@
                 </div>
                 <q-toggle v-model="overlays.hazards" dense label="Hazards" title="Estimated open-ground danger. 1 is low and 3 is high." class="overlay-toggle hazards-visibility-toggle" />
                 <div v-if="overlays.hazards" class="overlay-subset">
-                  <q-toggle v-for="level in hazardOverlayLevels" :key="level" v-model="overlays[`hazardLevel${level}`]"
-                    dense :label="`Level ${level}`" class="overlay-toggle hazards-visibility-toggle hazard-level-toggle" />
+                  <q-toggle v-for="{ level, label } in hazardOverlayLevels" :key="level" v-model="overlays[`hazardLevel${level}`]"
+                    dense :label="label" class="overlay-toggle hazards-visibility-toggle hazard-level-toggle" />
                 </div>
                 <q-toggle v-model="overlays.props" dense label="Props" class="overlay-toggle props-visibility-toggle" />
                 <div v-if="overlays.props" class="overlay-subset">
@@ -755,6 +755,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, shallowR
 import { Notify } from 'quasar';
 import { mapIconGroups } from './map-icon-options.js';
 import { collectFenceBars, collectFixtureSymbols, collectOpeningBars, drawCoveredLadder, drawFixtureBars, drawFixtureSymbols, fixtureIconId, isGlassDoor } from './map-fixture-icons.js';
+import { mergeHazardBoundaries } from './map-hazard-boundaries.js';
 
 const maps = shallowRef([]);
 const selectedMap = shallowRef(null);
@@ -1129,7 +1130,11 @@ const activeTouchPointers = new Map();
 const touchGestureSnapshots = new Map();
 let pinchGesture = null;
 const overlayStorageKey = 'gruntz-mapper-overlays';
-const hazardOverlayLevels = [1, 2, 3];
+const hazardOverlayLevels = [
+  { level: 1, label: 'Low' },
+  { level: 2, label: 'Medium' },
+  { level: 3, label: 'High' },
+];
 const landmarkOverlayOptions = [
   { key: 'spawnLocations', label: 'Spawn Locations', color: 'warning' },
   { key: 'extractionLocations', label: 'Extraction Locations', color: 'negative' },
@@ -1138,7 +1143,7 @@ const landmarkOverlayOptions = [
 ];
 const overlayDefaults = {
   terrain: true, search: false, hazards: false, props: false, blockingProps: true, hoverObstacles: true, vegetation: false, otherProps: false, landmarks: true,
-  ...Object.fromEntries(hazardOverlayLevels.map((level) => [`hazardLevel${level}`, true])),
+  ...Object.fromEntries(hazardOverlayLevels.map(({ level }) => [`hazardLevel${level}`, true])),
   ...Object.fromEntries(landmarkOverlayOptions.map(({ key }) => [key, true])),
 };
 const skyBlue = '#87cefa';
@@ -1168,6 +1173,9 @@ const defaultOpenLayer = 2;
 
 const layerOptions = computed(() => Array.from({ length: selectedMap.value?.layers || 4 }, (_, index) => index + 1));
 const selectedLayerIndex = computed(() => selectedLayer.value - 1);
+const floorHazardBoundaries = computed(() => mergeHazardBoundaries(
+  mapData.value?.hazardsByFloor?.[selectedLayerIndex.value] || [], selectedMap.value?.width,
+));
 const activeDrawingKey = computed(() => selectedMap.value ? `${selectedMap.value.id}:${selectedLayer.value}` : '');
 const selectedPlanDrawingLayer = computed({
   get: () => selectedMap.value ? getPlanLayerSettings(selectedMap.value.id).selected : 5,
@@ -2018,16 +2026,16 @@ function drawMap() {
   syncMarkerPulse(view, scale);
 }
 
-function projectHazards(map, floor, { tile, left, top }, box) {
+function projectHazards({ tile, left, top }, box) {
   const points = [];
   const size = Math.max(9, tile * 0.94);
-  for (const { key, level, radius } of mapData.value?.hazardsByFloor?.[floor] || []) {
+  for (const { x, y, level, radius, boundary } of floorHazardBoundaries.value) {
     if (!overlays[`hazardLevel${level}`]) continue;
-    const x = left + (key % map.width + 0.5) * tile;
-    const y = top + (Math.floor(key / map.width) + 0.5) * tile;
+    const screenX = left + x * tile;
+    const screenY = top + y * tile;
     const reach = radius * tile;
-    if (x + reach < 0 || x - reach > box.width || y + reach < 0 || y - reach > box.height) continue;
-    points.push({ x, y, size, level, reach });
+    if (screenX + reach < 0 || screenX - reach > box.width || screenY + reach < 0 || screenY - reach > box.height) continue;
+    points.push({ x: screenX, y: screenY, size, level, reach, boundary });
   }
   return points;
 }
@@ -2039,9 +2047,11 @@ function drawHazardRings(ctx, hazards) {
   ctx.lineWidth = 1.25;
   ctx.setLineDash([5, 4]);
   ctx.beginPath();
-  for (const { x, y, reach } of hazards) {
-    ctx.moveTo(x + reach, y);
-    ctx.arc(x, y, reach, 0, Math.PI * 2);
+  for (const { x, y, reach, boundary } of hazards) {
+    for (const [start, end] of boundary) {
+      ctx.moveTo(x + Math.cos(start) * reach, y + Math.sin(start) * reach);
+      ctx.arc(x, y, reach, start, end);
+    }
   }
   ctx.stroke();
   ctx.restore();
@@ -2336,7 +2346,7 @@ function renderMap(targetCanvas, renderScale, { includeLegends = true } = {}) {
     drawFixtureSymbols(ctx, fixtureSymbols.value[floorIndex], layout, box, renderScale);
   }
   drawPlanningOverlays(ctx, map, left, top, tile);
-  const hazards = overlays.hazards ? projectHazards(map, floorIndex, layout, box) : [];
+  const hazards = overlays.hazards ? projectHazards(layout, box) : [];
   const hazardIcons = hazards.filter(({ x, y, size }) => x >= -size && x <= box.width + size && y >= -size && y <= box.height + size);
   if (hazards.length) drawHazardRings(ctx, hazards);
   const markers = projectMapMarkers(layout, box);
