@@ -1090,7 +1090,7 @@ const queryKindLabel = computed(() => ({ cash: 'CASH', items: 'ITEMS', name: 'FI
 const scaleLabel = computed(() => `${Math.max(1, Math.round(zoom.value * 100))}%`);
 
 const terrainColors = {
-  void: '#101811', wall: '#758477', water: '#3979bd', lava: '#bc4739',
+  void: '#101811', wall: '#758477', water: '#3979bd', creek: '#61a8cf', lava: '#bc4739',
   inflatableWall: '#7d8f86',
   dirt: '#92704c', rock: '#a38456', floor: '#465649', road: '#565a5a',
   jungle: '#4b673a', jungleMud: '#596341',
@@ -1145,6 +1145,7 @@ function mapFixtureKind(entry) {
   if (def === 'Structure.Elevator.Marker') return 'elevator';
   if (entry?.solidShuttlePart) return 'wall';
   if (!/^Obj\.Structure\./i.test(def)) return null;
+  if (def === 'Obj.Structure.Water.Creek') return 'creek';
   if (/\.Sign\.|DoorControl|DoorDisplay|DoorButton|DoorConsole/i.test(def)) return null;
   if (/^Obj\.Structure\.(?:Machinery\.Door|Inflatable\.(?:Popped\.)?Door|Fence\..*\.Door|Prop\..*\.ElevatorDoor)(?:\.|$)/i.test(def)) {
     return /(?:^|\.)Open(?:\.|$)|OpenShutters/i.test(def) || /^(?:door_)?open$/i.test(entry.state) ? 'openDoor' : 'door';
@@ -1423,7 +1424,7 @@ function paintMapPlacements() {
           glassDoorEdges[floor].get(key).add(direction);
         }
       }
-      const priority = kind === 'door' ? 3 : kind === 'window' ? 2 : kind === 'platform' ? 0
+      const priority = kind === 'door' ? 3 : kind === 'window' ? 2 : kind === 'platform' ? 0 : kind === 'creek' ? -1
         : kind === 'elevator' ? 0.5 : kind === 'manhole' ? 1.5 : 1;
       fixtures.push({ x, y, floor, entry, kind, broken, priority, elevatorHome: kind === 'elevator' });
     }

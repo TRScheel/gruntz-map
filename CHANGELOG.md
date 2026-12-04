@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Draw fillable creeks in a lighter blue than ordinary water.
 - Give Khe Suong and Sorokyne Strata green jungle ground, with darker olive mud.
 
 - Center a small door icon over each glass-door edge bar and keep separate panes on the same tile visible. Glass doors in wall runs or at counters can keep their centered bars and icons.
