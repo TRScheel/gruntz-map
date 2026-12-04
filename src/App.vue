@@ -1359,6 +1359,10 @@ function paintMapPlacements() {
   const values = placements.value;
   if (!map || !data || !values) return;
   const terrainContexts = terrainCanvases.value.map((layer) => layer.getContext('2d'));
+  const cells = terrain.value;
+  const floorSize = map.width * map.height;
+  const terrainAt = (floor, x, y) => data.terrainPalette[cells[floor * floorSize + y * map.width + x]];
+  const isOpenSpace = (floor, x, y) => /^Turf\.OpenSpace(?:\.|$)/i.test(terrainAt(floor, x, y)?.def || '');
   const fixtureKinds = data.palette.map((entry) => {
     const kind = mapFixtureKind(entry);
     return { kind, broken: mapFixtureIsBroken(kind, entry) };
@@ -1366,9 +1370,11 @@ function paintMapPlacements() {
   const fixtures = [];
   const fenceTiles = Array.from({ length: map.layers }, () => new Map());
   const edgeBars = Array.from({ length: map.layers }, () => new Map());
-  const addEdgeBar = (x, y, floor, direction, color, dashed) => {
+  const windowTiles = Array.from({ length: map.layers }, () => new Set());
+  const glassDoorEdges = Array.from({ length: map.layers }, () => new Map());
+  const addEdgeBar = (x, y, floor, direction, color, dashed, iconId) => {
     const edge = tileEdgesByDirection[direction];
-    if (edge) edgeBars[floor].set((y * map.width + x) * 4 + direction, { x, y, edge, color, fraction: 1 / 5, dashed });
+    if (edge) edgeBars[floor].set((y * map.width + x) * 4 + direction, { x, y, edge, color, fraction: 1 / 5, dashed, iconId });
   };
   const elevatorStops = new Map();
   for (let i = 0; i < values.length; i += 4) {
@@ -1384,10 +1390,25 @@ function paintMapPlacements() {
       if (kind === 'fence') continue;
     }
     if (kind === 'edgeBarrier') {
-      addEdgeBar(x, y, floor, offsetTileEdge(entry), '#b8ac70', true);
+      const direction = offsetTileEdge(entry);
+      const nextX = x + (direction === 2 ? 1 : direction === 3 ? -1 : 0);
+      const nextY = y + (direction === 0 ? 1 : direction === 1 ? -1 : 0);
+      const withinMap = nextX >= 0 && nextX < map.width && nextY >= 0 && nextY < map.height;
+      if (!withinMap || !isOpenSpace(floor, x, y) || !isOpenSpace(floor, nextX, nextY)) {
+        addEdgeBar(x, y, floor, direction, '#b8ac70', true);
+      }
       continue;
     }
     if (kind) {
+      const key = y * map.width + x;
+      if (kind === 'window') windowTiles[floor].add(key);
+      if (isGlassDoor(entry)) {
+        const direction = offsetTileEdge(entry);
+        if (tileEdgesByDirection[direction]) {
+          if (!glassDoorEdges[floor].has(key)) glassDoorEdges[floor].set(key, new Set());
+          glassDoorEdges[floor].get(key).add(direction);
+        }
+      }
       const priority = kind === 'door' ? 3 : kind === 'window' ? 2 : kind === 'platform' ? 0
         : kind === 'elevator' ? 0.5 : kind === 'manhole' ? 1.5 : 1;
       fixtures.push({ x, y, floor, entry, kind, broken, priority, elevatorHome: kind === 'elevator' });
@@ -1405,9 +1426,6 @@ function paintMapPlacements() {
 
   // Place openings over platforms and keep windows visible under open shutters.
   fixtures.sort((a, b) => a.priority - b.priority);
-  const cells = terrain.value;
-  const floorSize = map.width * map.height;
-  const terrainAt = (floor, x, y) => data.terrainPalette[cells[floor * floorSize + y * map.width + x]];
   const iconTiles = Array.from({ length: map.layers }, () => new Map());
   const openingTiles = Array.from({ length: map.layers }, () => new Map());
   const wallFixtures = Array.from({ length: map.layers }, () => new Set());
@@ -1418,7 +1436,7 @@ function paintMapPlacements() {
     const glassDoor = isDoor && isGlassDoor(entry);
     const { width, east } = isDoor ? doorSpan(entry) : { width: 1, east: false };
     const direction = glassDoor ? offsetTileEdge(entry) : null;
-    const edgeMounted = Boolean(tileEdgesByDirection[direction]);
+    const glassAxis = tileEdgesByDirection[direction] ? direction < 2 : null;
     const id = fixtureIconId(kind, entry, width);
     const fixture = { east };
     const color = glassDoor ? terrainColors.window
@@ -1426,6 +1444,10 @@ function paintMapPlacements() {
       : terrainColors[kind === 'girder' ? 'wall' : kind];
     const paintTile = (column, row) => {
       const key = row * map.width + column;
+      // A lone door in a wall run stays centered. Multiple placed edges or
+      // a pane or rail on the same tile indicate an edge-mounted door.
+      const edgeMounted = glassAxis != null && (glassDoorEdges[floor].get(key)?.size > 1
+        || windowTiles[floor].has(key) || tileEdgesByDirection.some((_, index) => edgeBars[floor].has(key * 4 + index)));
       if (kind === 'wall' || (kind === 'inflatableWall' && !broken)) wallFixtures[floor].add(key);
       else wallFixtures[floor].delete(key);
       const turf = terrainAt(floor, column, row);
@@ -1434,11 +1456,10 @@ function paintMapPlacements() {
       const opening = isDoor || kind === 'window' || kind === 'girder';
       if (opening) {
         const previous = openingTiles[floor].get(key);
-        const edgeAxis = edgeMounted ? direction < 2 : null;
-        const perpendicular = edgeMounted && previous?.edgeMounted && previous.east !== edgeAxis;
+        const perpendicular = edgeMounted && previous?.edgeMounted && previous.east !== glassAxis;
         openingTiles[floor].set(key, {
           x: column, y: row, kind, entry, color, floorBelow, broken, edgeMounted,
-          east: width > 1 ? east : perpendicular ? null : edgeAxis,
+          east: width > 1 ? east : perpendicular ? null : glassAxis,
         });
       } else {
         openingTiles[floor].delete(key);
@@ -1447,8 +1468,8 @@ function paintMapPlacements() {
         context.fillStyle = opening && (floorBelow || broken || edgeMounted) ? terrainColors[terrainKind] : color;
         context.fillRect(column, row, 1, 1);
       }
-      if (edgeMounted) addEdgeBar(column, row, floor, direction, color, broken);
-      if (id) iconTiles[floor].set(key, { x: column, y: row, entry, id, fixture, broken, elevatorHome });
+      if (edgeMounted) addEdgeBar(column, row, floor, direction, color, broken, id);
+      if (id && !edgeMounted) iconTiles[floor].set(key, { x: column, y: row, entry, id, fixture, broken, elevatorHome });
       else iconTiles[floor].delete(key);
     };
     paintTile(x, y);
@@ -1464,9 +1485,12 @@ function paintMapPlacements() {
     || reducedTerrainKind(terrainAt(floor, x, y)) === 'stairs';
   fixtureSymbols.value = iconTiles.map((layer, floor) => {
     const symbols = collectFixtureSymbols(layer, map.width);
+    for (const { x, y, edge, iconId, dashed } of edgeBars[floor].values()) {
+      if (iconId) symbols.push({ x, y, width: 1, height: 1, id: iconId, edge, broken: dashed });
+    }
     for (let key = 0; key < floorSize; key++) {
       const x = key % map.width, y = Math.floor(key / map.width);
-      if (!/^Turf\.OpenSpace(?:\.|$)/i.test(terrainAt(floor, x, y)?.def || '') || layer.has(key)) continue;
+      if (!isOpenSpace(floor, x, y) || layer.has(key)) continue;
       const above = hasStairs(floor + 1, key, x, y);
       const below = hasStairs(floor - 1, key, x, y);
       if (!above && !below) continue;

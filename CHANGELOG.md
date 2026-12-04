@@ -2,8 +2,9 @@
 
 ## Unreleased
 
-- Mark small glass doors with a blue bar on each occupied tile edge and a door icon.
+- Show a smaller door icon on each glass-door edge where the map places doors along tile edges. Glass doors in wall runs keep their centered bars and icons.
 - Draw handrails, road barriers, and low barricades as dashed ochre bars, accounting for their placement offsets when choosing the edge.
+- Hide floating rails on edges with open space on both sides.
 - Include pickup deployable barriers in item searches.
 
 - Align door bars with their walls and keep parallel doors separate. Doors and shutters in the same wall opening can still form one continuous line.
