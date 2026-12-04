@@ -33,6 +33,23 @@ export const mapIconGroups = [
       },
     ],
   },
+  {
+    title: 'Hazards',
+    features: [
+      {
+        id: 'hazard-low', label: 'Low hazard', hazardLetter: 'L',
+        options: [['circle-badge', 'Circle with L'], ['remove', 'One bar'], ['info', 'Information circle']],
+      },
+      {
+        id: 'hazard-medium', label: 'Medium hazard', hazardLetter: 'M',
+        options: [['diamond-badge', 'Diamond with M'], ['drag_handle', 'Two bars'], ['local_fire_department', 'Flame']],
+      },
+      {
+        id: 'hazard-high', label: 'High hazard', hazardLetter: 'H',
+        options: [['triangle-badge', 'Triangle with H'], ['menu', 'Three bars'], ['crisis_alert', 'Burst alert']],
+      },
+    ],
+  },
 ];
 
 let featureNumber = 0;

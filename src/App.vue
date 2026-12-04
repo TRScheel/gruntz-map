@@ -36,10 +36,11 @@
                     '--tile-size': size + 'px',
                     '--tile-span': feature.span || 1,
                     '--tile-rows': feature.rows || 1,
-                    backgroundColor: feature.access ? doorAccessColors[feature.access] : terrainColors[feature.color],
-                    color: '#101811',
+                    backgroundColor: feature.hazardLetter ? 'var(--color-map-background)' : feature.access ? doorAccessColors[feature.access] : terrainColors[feature.color],
+                    color: feature.hazardLetter ? hazardColor : '#101811',
                   }">
-                    <canvas v-if="feature.id === 'manhole'" :ref="(el) => drawCoveredLadderPreview(el, size, symbol)" class="map-icon-preview" />
+                    <span v-if="feature.hazardLetter && index === 0" class="map-hazard-preview" :class="symbol">{{ feature.hazardLetter }}</span>
+                    <canvas v-else-if="feature.id === 'manhole'" :ref="(el) => drawCoveredLadderPreview(el, size, symbol)" class="map-icon-preview" />
                     <i v-else-if="symbol === 'ladder-mark'" class="map-icon-ladder"><b /></i>
                     <i v-else-if="symbol === 'gate-bar'" class="map-icon-gate-bar" />
                     <i v-else-if="symbol === 'gate-segments'" class="map-icon-gate-segments">
@@ -312,7 +313,7 @@
                 class="overlay-toggle search-visibility-toggle search-slot-toggle" :style="{ '--search-toggle-color': color }"
                 @update:model-value="setSearchEnabled(index, $event)" />
             </div>
-            <q-toggle v-model="overlays.hazards" dense label="Hazards" title="Estimated open-ground danger. 1 is low and 3 is high." class="overlay-toggle hazards-visibility-toggle" />
+            <q-toggle v-model="overlays.hazards" dense label="Hazards" title="Estimated open-ground danger. L = Low, M = Medium, H = High." class="overlay-toggle hazards-visibility-toggle" />
             <div v-if="overlays.hazards" class="overlay-subset">
               <q-toggle v-for="{ level, label } in hazardOverlayLevels" :key="level" :model-value="!overlays.hazardsMerged && overlays[`hazardLevel${level}`]"
                 @update:model-value="setHazardLevel(level, $event)"
@@ -527,7 +528,7 @@
                     class="overlay-toggle search-visibility-toggle search-slot-toggle" :style="{ '--search-toggle-color': color }"
                     @update:model-value="setSearchEnabled(index, $event)" />
                 </div>
-                <q-toggle v-model="overlays.hazards" dense label="Hazards" title="Estimated open-ground danger. 1 is low and 3 is high." class="overlay-toggle hazards-visibility-toggle" />
+                <q-toggle v-model="overlays.hazards" dense label="Hazards" title="Estimated open-ground danger. L = Low, M = Medium, H = High." class="overlay-toggle hazards-visibility-toggle" />
                 <div v-if="overlays.hazards" class="overlay-subset">
                   <q-toggle v-for="{ level, label } in hazardOverlayLevels" :key="level" :model-value="!overlays.hazardsMerged && overlays[`hazardLevel${level}`]"
                     @update:model-value="setHazardLevel(level, $event)"
@@ -1135,9 +1136,9 @@ const touchGestureSnapshots = new Map();
 let pinchGesture = null;
 const overlayStorageKey = 'gruntz-mapper-overlays';
 const hazardOverlayLevels = [
-  { level: 1, label: 'Low' },
-  { level: 2, label: 'Medium' },
-  { level: 3, label: 'High' },
+  { level: 1, label: 'Low', mergedScale: 0.75 },
+  { level: 2, label: 'Medium', mergedScale: 1 },
+  { level: 3, label: 'High', mergedScale: 1.35 },
 ];
 const landmarkOverlayOptions = [
   { key: 'spawnLocations', label: 'Spawn Locations', color: 'warning' },
@@ -1153,6 +1154,9 @@ const overlayDefaults = {
 const skyBlue = '#87cefa';
 const hazardColor = '#c58aff';
 const landmarkColors = { loiter: skyBlue, atm: skyBlue, extraction: '#ff9d7a', spawn: '#f2ca72', named: '#80d5ed' };
+const hazardHighlightColor = '#e6c2ff';
+const hoveredHazardBubble = shallowRef(null);
+const pinnedHazardBubble = shallowRef(null);
 
 function landmarkKind(landmark) {
   if (landmark.kind === 'loiter' || /(?:^|\.)Loiter(?:\.|$)/i.test(landmark.id)) return 'loiter';
@@ -2037,38 +2041,79 @@ function drawMap() {
   syncMarkerPulse(view, scale);
 }
 
+function mergedHazardIconSize(tile, level) {
+  return Math.max(22, tile * 2.5) * hazardOverlayLevels[level - 1].mergedScale;
+}
+
+function hitsHazardIcon(level, dx, dy, size, padding) {
+  if (level === 1) return Math.hypot(dx, dy) <= size * 0.47 + padding;
+  if (level === 2) return Math.abs(dx) + Math.abs(dy) <= size / 2 + padding;
+  const halfWidth = (dy + size * 0.52) / 1.84;
+  return dy >= -size * 0.52 - padding && dy <= size * 0.4 + padding
+    && Math.abs(dx) <= Math.max(0, halfWidth) + padding;
+}
+
+function hazardBubbleAt(event, includeArea = false) {
+  if (!overlays.hazards || !overlays.hazardsMerged) return null;
+  const box = stage.value?.getBoundingClientRect();
+  const layout = box && mapLayout(box);
+  if (!layout || layout.tile <= 0) return null;
+  const { tile, left, top } = layout;
+  const x = (event.clientX - box.left - left) / tile;
+  const y = (event.clientY - box.top - top) / tile;
+  const padding = (event.pointerType === 'touch' ? 6 : 3) / tile;
+  let iconHit = null;
+  let areaHit = null;
+  let nearest = Infinity;
+  for (const bubble of floorHazardBoundaries.value) {
+    const dx = x - bubble.center.x;
+    const dy = y - bubble.center.y;
+    const iconSize = mergedHazardIconSize(tile, bubble.level) / tile;
+    if (hitsHazardIcon(bubble.level, dx, dy, iconSize, padding)) {
+      const distance = Math.hypot(dx, dy);
+      if (distance < nearest) {
+        iconHit = bubble;
+        nearest = distance;
+      }
+    }
+    if (includeArea && !areaHit && bubble.circles.some((circle) => Math.hypot(x - circle.x, y - circle.y) <= circle.radius)) {
+      areaHit = bubble;
+    }
+  }
+  return iconHit || areaHit;
+}
+
 function projectHazards({ tile, left, top }, box) {
   const rings = [];
   const icons = [];
   if (!overlays.hazards) return { rings, icons };
   const merged = overlays.hazardsMerged;
   const size = Math.max(9, tile * 0.94);
-  const bubbleSize = Math.max(22, tile * 2.5);
   const isVisible = (x, y, margin) => x >= -margin && x <= box.width + margin && y >= -margin && y <= box.height + margin;
-  for (const { level, center, circles } of floorHazardBoundaries.value) {
+  for (const bubble of floorHazardBoundaries.value) {
+    const { level, center, circles } = bubble;
     if (!merged && !overlays[`hazardLevel${level}`]) continue;
+    const emphasized = merged && (bubble === hoveredHazardBubble.value || bubble === pinnedHazardBubble.value);
     for (const { x, y, radius, boundary } of circles) {
       const screenX = left + x * tile;
       const screenY = top + y * tile;
       const reach = radius * tile;
-      if (boundary.length && isVisible(screenX, screenY, reach)) rings.push({ x: screenX, y: screenY, reach, boundary });
+      if ((boundary.length || emphasized) && isVisible(screenX, screenY, reach)) {
+        rings.push({ x: screenX, y: screenY, reach, boundary, emphasized });
+      }
       if (!merged && isVisible(screenX, screenY, size)) icons.push({ x: screenX, y: screenY, level, size });
     }
     if (merged) {
+      const bubbleSize = mergedHazardIconSize(tile, level);
       const x = left + center.x * tile;
       const y = top + center.y * tile;
-      if (isVisible(x, y, bubbleSize)) icons.push({ x, y, level, size: bubbleSize });
+      if (isVisible(x, y, bubbleSize)) icons.push({ x, y, level, size: bubbleSize, emphasized });
     }
   }
   return { rings, icons };
 }
 
-function drawHazardRings(ctx, hazards) {
-  ctx.save();
-  ctx.globalAlpha = 0.68;
-  ctx.strokeStyle = hazardColor;
-  ctx.lineWidth = 1.25;
-  ctx.setLineDash([5, 4]);
+function traceHazardBoundaries(ctx, hazards) {
   ctx.beginPath();
   for (const { x, y, reach, boundary } of hazards) {
     for (const [start, end] of boundary) {
@@ -2076,15 +2121,54 @@ function drawHazardRings(ctx, hazards) {
       ctx.arc(x, y, reach, start, end);
     }
   }
+}
+
+function drawHazardRings(ctx, hazards) {
+  const emphasized = hazards.filter((hazard) => hazard.emphasized);
+  ctx.save();
+  if (emphasized.length) {
+    ctx.fillStyle = hazardColor;
+    ctx.globalAlpha = 0.24;
+    ctx.beginPath();
+    // One nonzero fill gives the union a consistent tint even where circles overlap.
+    for (const { x, y, reach } of emphasized) {
+      ctx.moveTo(x + reach, y);
+      ctx.arc(x, y, reach, 0, Math.PI * 2);
+      ctx.closePath();
+    }
+    ctx.fill();
+  }
+  ctx.globalAlpha = 0.68;
+  ctx.strokeStyle = hazardColor;
+  ctx.lineWidth = 1.25;
+  ctx.setLineDash([5, 4]);
+  traceHazardBoundaries(ctx, hazards.filter((hazard) => !hazard.emphasized));
   ctx.stroke();
+  if (emphasized.length) {
+    ctx.globalAlpha = 1;
+    ctx.strokeStyle = hazardHighlightColor;
+    ctx.lineWidth = 2.5;
+    ctx.setLineDash([]);
+    traceHazardBoundaries(ctx, emphasized);
+    ctx.stroke();
+  }
   ctx.restore();
 }
 
-function traceHazardIcon(ctx, { x, y, size }) {
+function traceHazardIcon(ctx, { x, y, size, level }) {
   ctx.beginPath();
-  ctx.moveTo(x, y - size * 0.52);
-  ctx.lineTo(x + size / 2, y + size * 0.4);
-  ctx.lineTo(x - size / 2, y + size * 0.4);
+  if (level === 1) {
+    ctx.arc(x, y, size * 0.47, 0, Math.PI * 2);
+  } else if (level === 2) {
+    ctx.moveTo(x, y - size / 2);
+    ctx.lineTo(x + size / 2, y);
+    ctx.lineTo(x, y + size / 2);
+    ctx.lineTo(x - size / 2, y);
+  } else {
+    ctx.moveTo(x, y - size * 0.52);
+    ctx.lineTo(x + size / 2, y + size * 0.4);
+    ctx.lineTo(x - size / 2, y + size * 0.4);
+  }
   ctx.closePath();
 }
 
@@ -2093,17 +2177,17 @@ function drawHazardIcons(ctx, hazards) {
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.lineJoin = 'round';
-  ctx.lineWidth = 1.5;
-  ctx.strokeStyle = '#22162e';
   for (const hazard of hazards) {
-    const { x, y, size, level } = hazard;
+    const { x, y, size, level, emphasized } = hazard;
     traceHazardIcon(ctx, hazard);
-    ctx.fillStyle = hazardColor;
+    ctx.lineWidth = emphasized ? 3 : 1.5;
+    ctx.strokeStyle = '#22162e';
+    ctx.fillStyle = emphasized ? hazardHighlightColor : hazardColor;
     ctx.fill();
     ctx.stroke();
     ctx.fillStyle = ctx.strokeStyle;
-    ctx.font = `800 ${Math.max(6, Math.floor(size * 0.48))}px system-ui, sans-serif`;
-    ctx.fillText(String(level), x, y + size * 0.16);
+    ctx.font = `${emphasized ? 900 : 800} ${Math.max(6, Math.floor(size * (emphasized ? 0.56 : 0.48)))}px system-ui, sans-serif`;
+    ctx.fillText(hazardOverlayLevels[level - 1].label[0], x, level === 3 ? y + size * 0.16 : y);
   }
   ctx.restore();
 }
@@ -2304,6 +2388,7 @@ function drawMarkerPulse(time) {
     context.globalAlpha = 1;
     for (const hazard of hazardMasks) {
       traceHazardIcon(context, hazard);
+      context.lineWidth = hazard.emphasized ? 3 : 1.5;
       context.fill();
       context.stroke();
     }
@@ -3570,6 +3655,7 @@ function movePointer(event) {
     drawMap();
     return;
   }
+  if (event.pointerType !== 'touch') hoveredHazardBubble.value = hazardBubbleAt(event);
   const position = mapPositionAt(event);
   updateTileReadout(position);
   if (planningMode.value && ['structure', 'explosive'].includes(drawingTool.value)) drawMap();
@@ -3623,6 +3709,7 @@ function showTileContents(tile) {
 
 function startPan(event) {
   hoveredSearchCallout.value = null;
+  hoveredHazardBubble.value = null;
   if (event.pointerType === 'touch') {
     if (mapOnlyPage.value) updateTileReadout(null);
     activeTouchPointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
@@ -3778,8 +3865,15 @@ function endPan(event) {
     && Math.abs(event.clientX - drag.x) + Math.abs(event.clientY - drag.y) <= 3) {
     const tile = coordinateAt(event);
     updateTileReadout(tile);
-    if (pinSearchCallout(event, tile)) suppressInspect.value = !mapOnlyPage.value;
-    else if (mapOnlyPage.value) showTileContents(tile);
+    if (pinSearchCallout(event, tile)) {
+      suppressInspect.value = !mapOnlyPage.value;
+    } else {
+      const bubble = hazardBubbleAt(event, true);
+      if (bubble) {
+        pinnedHazardBubble.value = bubble;
+        suppressInspect.value = !mapOnlyPage.value;
+      } else if (mapOnlyPage.value) showTileContents(tile);
+    }
   }
   if (drag.active && drag.moved) suppressInspect.value = true;
   drag.active = false;
@@ -3999,6 +4093,7 @@ function saveFlag() {
 }
 function leaveMap(event) {
   hoveredSearchCallout.value = null;
+  hoveredHazardBubble.value = null;
   if (!mapOnlyPage.value || event.pointerType !== 'touch') cursorPosition.value = '';
   hoverTile.value = null;
   cursorTile.value = null;
@@ -4318,8 +4413,16 @@ async function loadData() {
 }
 
 watch([selectedLayer, visibleLandmarks, zoom, visibleSearchResults], drawMap);
+watch([hoveredHazardBubble, pinnedHazardBubble], drawMap);
+watch([selectedMap, selectedLayer, mapOnlyPage, () => overlays.hazards, () => overlays.hazardsMerged], () => {
+  hoveredHazardBubble.value = null;
+  pinnedHazardBubble.value = null;
+});
 watch([selectedMap, selectedLayer, mapOnlyPage, visibleSearchResults, planningMode], clearSearchCallout);
-watch(zoom, () => { hoveredSearchCallout.value = null; });
+watch(zoom, () => {
+  hoveredSearchCallout.value = null;
+  hoveredHazardBubble.value = null;
+});
 watch(drawingTool, (tool) => {
   if (tool !== 'pan' && tool !== 'erase') rememberedPlanningTool.value = tool;
 });
@@ -4415,6 +4518,19 @@ onBeforeUnmount(() => {
 .map-icon-option { display:grid; grid-template-rows:auto 1fr auto; align-items:center; gap:8px; padding:10px; background:var(--color-app-background); color:var(--color-text-primary); }
 .map-icon-samples { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
 .map-icon-tile { display:grid; place-items:center; width:calc(var(--tile-size) * var(--tile-span)); height:calc(var(--tile-size) * var(--tile-rows)); font-size:calc(var(--tile-size) * .78); }
+.map-hazard-preview {
+  display:grid;
+  place-items:center;
+  box-sizing:border-box;
+  width:88%;
+  height:88%;
+  background:v-bind(hazardColor);
+  color:var(--color-map-background);
+  font:800 calc(var(--tile-size) * .44) / 1 system-ui, sans-serif;
+}
+.map-hazard-preview.circle-badge { border-radius:50%; }
+.map-hazard-preview.diamond-badge { clip-path:polygon(50% 0, 100% 50%, 50% 100%, 0 50%); }
+.map-hazard-preview.triangle-badge { clip-path:polygon(50% 0, 100% 100%, 0 100%); padding-top:calc(var(--tile-size) * .28); }
 .map-icon-preview { width:100%; height:100%; }
 .map-icon-gate-bar { position:relative; width:92%; height:.75em; border-inline:.13em solid currentColor; }
 .map-icon-gate-bar::before { position:absolute; inset-inline:0; top:40%; height:20%; background:currentColor; content:''; }
