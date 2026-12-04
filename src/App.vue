@@ -347,6 +347,13 @@
               <q-toggle v-for="{ key, label, color } in landmarkOverlayOptions" :key="key"
                 v-model="overlays[key]" dense :color="color" :label="label" class="overlay-toggle" />
             </div>
+            <q-toggle v-model="overlays.aircraft" :disable="!aircraftOptions.length" dense color="blue-8" label="Aircraft" class="overlay-toggle" />
+            <div v-if="overlays.aircraft && aircraftOptions.length" class="overlay-subset" role="group" aria-label="Aircraft landing clearance">
+              <q-toggle v-for="{ id, label } in aircraftOptions" :key="id" :model-value="overlays.aircraftSelection === id"
+                dense color="blue-8" :label="label" class="overlay-toggle"
+                title="Show landing centers with clearance for both headings on this axis"
+                @update:model-value="overlays.aircraftSelection = $event ? id : ''" />
+            </div>
           </section>
         </aside>
         <button
@@ -574,6 +581,13 @@
                 <div v-if="overlays.landmarks" class="overlay-subset">
                   <q-toggle v-for="{ key, label, color } in landmarkOverlayOptions" :key="key"
                     v-model="overlays[key]" dense :color="color" :label="label" class="overlay-toggle" />
+                </div>
+                <q-toggle v-model="overlays.aircraft" :disable="!aircraftOptions.length" dense color="blue-8" label="Aircraft" class="overlay-toggle" />
+                <div v-if="overlays.aircraft && aircraftOptions.length" class="overlay-subset" role="group" aria-label="Aircraft landing clearance">
+                  <q-toggle v-for="{ id, label } in aircraftOptions" :key="id" :model-value="overlays.aircraftSelection === id"
+                    dense color="blue-8" :label="label" class="overlay-toggle"
+                    title="Show landing centers with clearance for both headings on this axis"
+                    @update:model-value="overlays.aircraftSelection = $event ? id : ''" />
                 </div>
               </section>
 
@@ -853,6 +867,7 @@ import { Notify } from 'quasar';
 import { mapIconGroups } from './map-icon-options.js';
 import { collectFenceBars, collectFixtureSymbols, collectOpeningBars, drawCoveredLadder, drawFixtureBars, drawFixtureSymbols, fixtureIconId, isGlassDoor } from './map-fixture-icons.js';
 import { mergeHazardBoundaries } from './map-hazard-boundaries.js';
+import { aircraftAxes, aircraftLandingTiles, buildAircraftSurfaces } from './aircraft-landing.js';
 import { defaultStampIcons, drawPlanningStamp, isStampCharacter, stampBackgroundOptions, stampIcons, stampShapeOptions, validStampStyle } from './planning-stamps.js';
 import { calloutFontSizes, drawCalloutGuide, drawPlanningCallout, maxCalloutLength, planningCalloutHit } from './planning-callouts.js';
 
@@ -873,6 +888,8 @@ const wallDetailCanvases = shallowRef([]);
 const fixtureSymbols = shallowRef([]);
 const fixtureBars = shallowRef([]);
 const planningOverlayCanvases = shallowRef([]);
+let aircraftSurfaces = [];
+const aircraftOverlayCanvases = new Map();
 // The UI and map metadata use game floor numbers (1–4); GMAP layer arrays are zero-based.
 const selectedLayer = ref(1);
 const loadError = ref('');
@@ -1289,7 +1306,7 @@ const landmarkOverlayOptions = [
   { key: 'atmLocations', label: 'ATMs', color: 'light-blue-3' },
 ];
 const overlayDefaults = {
-  terrain: true, search: false, hazards: false, hazardsMerged: false, props: false, blockingProps: true, hoverObstacles: true, vegetation: false, otherProps: false, landmarks: true,
+  terrain: true, search: false, hazards: false, hazardsMerged: false, props: false, blockingProps: true, hoverObstacles: true, vegetation: false, otherProps: false, landmarks: true, aircraft: false, aircraftSelection: '',
   ...Object.fromEntries(hazardOverlayLevels.map(({ level }) => [`hazardLevel${level}`, true])),
   ...Object.fromEntries(landmarkOverlayOptions.map(({ key }) => [key, true])),
 };
@@ -1308,13 +1325,17 @@ function readOverlayPreferences() {
   try {
     const saved = JSON.parse(window.localStorage.getItem(overlayStorageKey) || 'null');
     return Object.fromEntries(Object.entries(overlayDefaults).map(([name, fallback]) => [
-      name, typeof saved?.[name] === 'boolean' ? saved[name] : name === 'search' && typeof saved?.items === 'boolean' ? saved.items : fallback,
+      name, typeof saved?.[name] === typeof fallback ? saved[name] : name === 'search' && typeof saved?.items === 'boolean' ? saved.items : fallback,
     ]));
   } catch {
     return { ...overlayDefaults };
   }
 }
 const overlays = reactive(readOverlayPreferences());
+const aircraftOptions = computed(() => (mapData.value?.aircraft || []).flatMap((profile) =>
+  aircraftAxes.map((axis) => ({ id: `${profile.id}-${axis.id}`, label: `${profile.label} · ${axis.label}`, profile, axis }))));
+const selectedAircraft = computed(() => overlays.aircraft
+  ? aircraftOptions.value.find(({ id }) => id === overlays.aircraftSelection) : null);
 function setHazardLevel(level, enabled) {
   if (overlays.hazardsMerged) {
     for (const option of hazardOverlayLevels) overlays[`hazardLevel${option.level}`] = option.level === level;
@@ -1381,7 +1402,7 @@ const visibleLandmarks = computed(() => {
 const planningOverlayVisible = computed(() => showPlanOverlay.value && (hasCurrentMapPlan.value || planningMode.value));
 const hasVisibleIconStamps = computed(() => planningOverlayVisible.value && (planDrawings[activeDrawingKey.value] || [])
   .some((annotation) => annotation.type === 'stamp' && annotation.mark?.kind === 'icon' && isPlanLayerVisible(planLayerOf(annotation))));
-const activeOverlayCount = computed(() => [overlays.terrain, overlays.search && recentSearches.value.length > 0, overlays.hazards, overlays.props, planningOverlayVisible.value, overlays.landmarks].filter(Boolean).length);
+const activeOverlayCount = computed(() => [overlays.terrain, overlays.search && recentSearches.value.length > 0, overlays.hazards, overlays.props, planningOverlayVisible.value, overlays.landmarks, selectedAircraft.value].filter(Boolean).length);
 const queryKindLabel = computed(() => ({ cash: 'CASH', items: 'ITEMS', name: 'FILTER' })[queryKind.value] || '');
 const scaleLabel = computed(() => `${Math.max(1, Math.round(zoom.value * 100))}%`);
 
@@ -1524,6 +1545,8 @@ async function selectMap(map) {
   fixtureSymbols.value = [];
   fixtureBars.value = [];
   planningOverlayCanvases.value = [];
+  aircraftSurfaces = [];
+  aircraftOverlayCanvases.clear();
   wallAboveCache = null;
   selectedLayer.value = Math.min(defaultOpenLayer, map?.layers || defaultOpenLayer);
   query.value = '';
@@ -1713,14 +1736,15 @@ function getVegetationLayer(map, floor) {
   return layer;
 }
 
-function buildPlanningOverlayCanvases(map, defs, cells, wallLookups, surfaceOverrides) {
+function mapSurfaceType(entry) {
+  if (/^Turf\.OpenSpace(?:\.|$)/i.test(entry.def || '')) return 'sky';
+  if (!/^Turf\.Open\./i.test(entry.def || '')) return null;
+  return ['water', 'lava'].includes(reducedTerrainKind(entry)) ? 'liquid' : 'floor';
+}
+
+function buildPlanningOverlayCanvases(map, terrainTypes, cells, wallLookups, surfaceOverrides) {
   const { width, height } = map;
   const cellCount = width * height;
-  const terrainTypes = defs.map((entry) => {
-    if (/^Turf\.OpenSpace(?:\.|$)/i.test(entry.def || '')) return 'sky';
-    if (!/^Turf\.Open\./i.test(entry.def || '')) return null;
-    return ['water', 'lava'].includes(reducedTerrainKind(entry)) ? 'liquid' : 'floor';
-  });
   return wallLookups.map((wallAt, floor) => {
     const openSpaceBelow = createTileLayer(map);
     const openSpaceAbove = createTileLayer(map);
@@ -1833,6 +1857,7 @@ function paintMapPlacements() {
   const edgeBars = Array.from({ length: map.layers }, () => new Map());
   const windowTiles = Array.from({ length: map.layers }, () => new Map());
   const glassDoorEdges = Array.from({ length: map.layers }, () => new Map());
+  const aircraftFixtureObstacles = Array.from({ length: map.layers }, () => new Set());
   const addEdgeBar = (x, y, floor, direction, color, dashed, iconId) => {
     const edge = tileEdgesByDirection[direction];
     if (edge) edgeBars[floor].set((y * map.width + x) * 4 + direction, { x, y, edge, color, fraction: 1 / 5, dashed, iconId });
@@ -1843,6 +1868,9 @@ function paintMapPlacements() {
     const entry = data.palette[paletteIndex];
     const { kind, broken, vegetation, otherProp, atm } = fixtureKinds[paletteIndex];
     const key = y * map.width + x;
+    if (/^Obj\.Structure\.Blocker\.(?:InvisibleWall|Forcefield)(?:\.|$)/i.test(entry.def)) {
+      aircraftFixtureObstacles[floor].add(key);
+    }
     if (entry.hoverObstacle) hoverObstacleTiles[floor].add(key);
     if (vegetation) vegetationTiles[floor].add(key);
     if (otherProp) otherPropTiles[floor].add(key);
@@ -1944,6 +1972,9 @@ function paintMapPlacements() {
       const terrainKind = reducedTerrainKind(turf);
       const floorBelow = /^Turf\.Open\./i.test(turf?.def || '') && !['water', 'lava', 'void'].includes(terrainKind);
       const opening = isDoor || kind === 'window' || kind === 'girder';
+      if (!broken && (kind === 'door' || kind === 'window' || kind === 'counter')) {
+        aircraftFixtureObstacles[floor].add(key);
+      }
       if (opening) {
         const previous = openingTiles[floor].get(key);
         const perpendicular = edgeMounted && previous?.edgeMounted && previous.east !== glassAxis;
@@ -1989,7 +2020,17 @@ function paintMapPlacements() {
   atmLandmarks.value = [...atms.values()];
   const wallLookups = buildWallLookups(map, data.terrainPalette, cells, wallOverrides);
   wallDetailCanvases.value = wallLookups.map((wallAt) => buildWallCanvas(map, wallAt, terrainWallPalette));
-  planningOverlayCanvases.value = buildPlanningOverlayCanvases(map, data.terrainPalette, cells, wallLookups, surfaceOverrides);
+  const terrainTypes = data.terrainPalette.map(mapSurfaceType);
+  planningOverlayCanvases.value = buildPlanningOverlayCanvases(map, terrainTypes, cells, wallLookups, surfaceOverrides);
+  if (data.aircraft?.length) {
+    aircraftSurfaces = buildAircraftSurfaces(map,
+      (floor, key) => surfaceOverrides[floor].get(key) || terrainTypes[cells[floor * floorSize + key]],
+      (floor, key, x, y) => wallLookups[floor](x, y)
+        || propTiles[floor][key] || hoverObstacleTiles[floor].has(key) || aircraftFixtureObstacles[floor].has(key)
+        || (fenceTiles[floor].has(key) && !fenceTiles[floor].get(key).broken)
+        || tileEdgesByDirection.some((_, direction) => edgeBars[floor].has(key * 4 + direction)),
+    );
+  }
   const hasStairs = (floor, key, x, y) => iconTiles[floor]?.get(key)?.id === 'stairs'
     || reducedTerrainKind(terrainAt(floor, x, y)) === 'stairs';
   fixtureSymbols.value = iconTiles.map((layer, floor) => {
@@ -2606,6 +2647,8 @@ function renderMap(targetCanvas, renderScale, { includeLegends = true, minimumPl
     drawFixtureBars(ctx, fixtureBars.value[floorIndex], layout, box);
     drawFixtureSymbols(ctx, fixtureSymbols.value[floorIndex], layout, box, renderScale);
   }
+  const aircraftLayer = getAircraftOverlayLayer(map, floorIndex);
+  if (aircraftLayer) ctx.drawImage(aircraftLayer, left, top, map.width * tile, map.height * tile);
   drawPlanningOverlays(ctx, map, left, top, tile);
   const { rings: hazardRings, icons: hazardIcons } = projectHazards(layout, box);
   const hasHazards = hazardRings.length || hazardIcons.length;
@@ -2745,6 +2788,23 @@ function titleCaseLegendName(value) {
 function setPlanningOverlay(visible) {
   showPlanOverlay.value = visible;
   if (!visible) planningMode.value = false;
+}
+
+function getAircraftOverlayLayer(map, floor) {
+  const choice = selectedAircraft.value;
+  const surfaces = aircraftSurfaces[floor];
+  if (!choice || !surfaces) return null;
+  const cacheKey = `${floor}:${choice.id}`;
+  if (!aircraftOverlayCanvases.has(cacheKey)) {
+    const layer = createTileLayer(map);
+    const context = layer.getContext('2d');
+    context.fillStyle = 'rgba(49, 116, 207, 0.55)';
+    for (const key of aircraftLandingTiles(map, surfaces, choice.profile, choice.axis)) {
+      context.fillRect(key % map.width, Math.floor(key / map.width), 1, 1);
+    }
+    aircraftOverlayCanvases.set(cacheKey, layer);
+  }
+  return aircraftOverlayCanvases.get(cacheKey);
 }
 
 function planningOverlaySource(option) {

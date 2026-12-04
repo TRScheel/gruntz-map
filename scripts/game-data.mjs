@@ -16,6 +16,7 @@ let turfDiggingPromise;
 let turfDurabilityPromise;
 let entityDefinitionsPromise;
 let modePointReferencesPromise;
+let aircraftProfilesPromise;
 const atlasPngCache = new Map();
 const atlasScale = 2;
 
@@ -30,6 +31,38 @@ function xmlElements(xml, section, itemTag) {
 
 function parseAttributes(tag) {
   return Object.fromEntries([...tag.matchAll(/([\w]+)="([^"]*)"/g)].map(([, key, value]) => [key, value]));
+}
+
+function getAircraftProfiles() {
+  aircraftProfilesPromise ??= readFile(path.join(defsRoot, 'Vehicles.xml'), 'utf8').then((xml) => {
+    const vehicles = new Map([...xml.matchAll(/<Vehicle\s+([^>]+)>([\s\S]*?)<\/Vehicle>/g)]
+      .map(([, tag, body]) => [attribute(tag, 'Id'), body]));
+    const hulls = new Map([...xml.matchAll(/<VehicleHull\s+([^>]+)>/g)]
+      .map(([, tag]) => [attribute(tag, 'Def'), parseAttributes(tag)]));
+    const families = [
+      { id: 'little-bird', label: 'Little Bird', def: 'Vehicle.MH6J' },
+      { id: 'huey', label: 'Huey', def: 'Vehicle.UH1H' },
+      { id: 'cobra', label: 'Cobra', def: 'Vehicle.AH1G' },
+    ];
+    return families.flatMap(({ id, label, def }) => {
+      const hull = hulls.get(def);
+      const width = Number(hull?.Width), height = Number(hull?.Height);
+      if (!Number.isInteger(width) || !Number.isInteger(height) || width < 1 || height < 1) return [];
+      const clearance = {};
+      for (const { Heading, X, Y, Rows } of xmlElements(vehicles.get(def) || '', 'Clearance', 'Tiles')) {
+        const x = Number(X), y = Number(Y);
+        if (!Number.isInteger(x) || !Number.isInteger(y) || !/^[.#]+(?:\|[.#]+)*$/.test(Rows || '')) continue;
+        clearance[Heading] = Rows.split('|').flatMap((row, dy) =>
+          Array.from(row).flatMap((tile, dx) => tile === '#' ? [[x + dx, y + dy]] : []));
+      }
+      if (!['North', 'South', 'East', 'West'].every((heading) => clearance[heading]?.length)) return [];
+      return [{ id, label, width, height, clearance }];
+    });
+  }).catch((error) => {
+    if (error.code === 'ENOENT') return [];
+    throw error;
+  });
+  return aircraftProfilesPromise;
 }
 
 function readInventoryComponents(components) {
@@ -637,14 +670,16 @@ export async function getMaps() {
 
 export async function getMapDetails(id) {
   const map = await loadMap(id);
-  const [palette, terrainPalette] = await Promise.all([
+  const [palette, terrainPalette, aircraft] = await Promise.all([
     Promise.all(map.palette.map(attachSprite)),
     Promise.all(map.terrainPalette.map(attachSprite)),
+    getAircraftProfiles(),
   ]);
   return {
     ...summary(map),
     palette,
     terrainPalette,
+    aircraft,
     hazardsByFloor: map.hazardsByFloor,
     cashTypes: map.cashTypes,
   };

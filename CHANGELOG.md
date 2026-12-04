@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add a dark blue Aircraft overlay for Little Bird, Huey, and Cobra landing spots. Choose one north–south or east–west option to check tail clearance and open sky.
+
 - Add a Callout tool for pointing to one tile and placing text at another, with five font sizes.
 - Show the selected design on the full-map drawing shortcut with a small stamp badge. The planning toolbar keeps its stamp icon.
 - Use black labels and icons on bright green buttons and selected controls.
