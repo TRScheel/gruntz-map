@@ -1254,18 +1254,24 @@ function doorSpan(entry) {
 }
 
 function buildReducedTerrainCanvases(map, defs, cells) {
-  const colors = defs.map((entry) => reducedTerrainColor(map, entry));
+  const tiles = defs.map((entry) => {
+    const kind = reducedTerrainKind(entry);
+    return { color: reducedTerrainColor(map, entry, kind), wall: kind === 'wall' };
+  });
   const cellCount = map.width * map.height;
   return Array.from({ length: map.layers }, (_, floor) => {
-    const layer = createTileLayer(map);
-    const context = layer.getContext('2d');
+    const ground = createTileLayer(map);
+    const fixtures = createTileLayer(map);
+    const groundContext = ground.getContext('2d');
+    const fixtureContext = fixtures.getContext('2d');
     const floorOffset = floor * cellCount;
     for (let i = 0; i < cellCount; i++) {
-      const index = cells[floorOffset + i];
-      context.fillStyle = colors[index] || terrainColors.void;
+      const tile = tiles[cells[floorOffset + i]];
+      const context = tile?.wall ? fixtureContext : groundContext;
+      context.fillStyle = tile?.color || terrainColors.void;
       context.fillRect(i % map.width, Math.floor(i / map.width), 1, 1);
     }
-    return layer;
+    return { ground, fixtures };
   });
 }
 
@@ -1472,7 +1478,10 @@ function paintMapPlacements() {
   const data = mapData.value;
   const values = placements.value;
   if (!map || !data || !values) return;
-  const terrainContexts = terrainCanvases.value.map((layer) => layer.getContext('2d'));
+  const terrainContexts = terrainCanvases.value.map(({ ground, fixtures }) => ({
+    ground: ground.getContext('2d'),
+    fixtures: fixtures.getContext('2d'),
+  }));
   const propCanvases = Array.from({ length: map.layers }, () => createTileLayer(map));
   const propContexts = propCanvases.map((layer) => {
     const context = layer.getContext('2d');
@@ -1562,8 +1571,8 @@ function paintMapPlacements() {
   const wallOverrides = Array.from({ length: map.layers }, () => new Map());
   const surfaceOverrides = Array.from({ length: map.layers }, () => new Map());
   for (const { x, y, floor, entry, kind, broken, elevatorHome } of fixtures) {
-    const context = terrainContexts[floor];
-    if (!context || (kind === 'platform' && reducedTerrainKind(terrainAt(floor, x, y)) === 'wall')) continue;
+    const contexts = terrainContexts[floor];
+    if (!contexts || (kind === 'platform' && reducedTerrainKind(terrainAt(floor, x, y)) === 'wall')) continue;
     const isDoor = kind === 'door' || kind === 'openDoor';
     const glassDoor = isDoor && isGlassDoor(entry);
     const { width, east } = isDoor ? doorSpan(entry) : { width: 1, east: false };
@@ -1571,6 +1580,7 @@ function paintMapPlacements() {
     const glassAxis = tileEdgesByDirection[direction] ? direction < 2 : null;
     const id = fixtureIconId(kind, entry, width);
     const fixture = { east };
+    const fixturePaintsGround = kind === 'platform' || kind === 'elevator' || kind === 'creek';
     const color = glassDoor ? terrainColors.window
       : isDoor ? (broken ? doorAccessColors.unlocked : doorAccessColors[entry.doorAccess] || doorAccessColors.unknown)
       : terrainColors[kind === 'girder' ? 'wall' : kind];
@@ -1605,6 +1615,10 @@ function paintMapPlacements() {
         else wallOverrides[floor].set(key, wallFixtures[floor].has(key) ? unratedWall : null);
         if (kind === 'platform' || kind === 'elevator' || kind === 'stairs') surfaceOverrides[floor].set(key, 'floor');
         else if (kind === 'creek') surfaceOverrides[floor].set(key, 'liquid');
+        const paintGround = showsUnderlyingTerrain ? terrainKind !== 'wall' : fixturePaintsGround;
+        const context = paintGround ? contexts.ground : contexts.fixtures;
+        const otherContext = paintGround ? contexts.fixtures : contexts.ground;
+        otherContext.clearRect(column, row, 1, 1);
         context.fillStyle = showsUnderlyingTerrain ? reducedTerrainColor(map, turf, terrainKind) : color;
         context.fillRect(column, row, 1, 1);
       }
@@ -1896,17 +1910,18 @@ function renderMap(targetCanvas, renderScale, { includeLegends = true } = {}) {
   const floorIndex = selectedLayerIndex.value;
   ctx.fillStyle = '#19271d';
   ctx.fillRect(left, top, map.width * tile, map.height * tile);
-  const terrainLayer = terrainCanvases.value[floorIndex];
-  if (overlays.terrain && terrainLayer) {
-    ctx.drawImage(terrainLayer, left, top, map.width * tile, map.height * tile);
+  const terrainLayers = overlays.terrain ? terrainCanvases.value[floorIndex] : null;
+  if (terrainLayers) ctx.drawImage(terrainLayers.ground, left, top, map.width * tile, map.height * tile);
+  const blockingPropsLayer = blockingPropCanvases.value[floorIndex];
+  if (overlays.props && overlays.blockingProps && blockingPropsLayer) {
+    ctx.drawImage(blockingPropsLayer, left, top, map.width * tile, map.height * tile);
+  }
+  if (terrainLayers) {
+    ctx.drawImage(terrainLayers.fixtures, left, top, map.width * tile, map.height * tile);
     const wallDetails = wallDetailCanvases.value[floorIndex];
     if (wallDetails) ctx.drawImage(wallDetails, left, top, map.width * tile, map.height * tile);
     drawFixtureBars(ctx, fixtureBars.value[floorIndex], layout, box);
     drawFixtureSymbols(ctx, fixtureSymbols.value[floorIndex], layout, box, renderScale);
-  }
-  const blockingPropsLayer = blockingPropCanvases.value[floorIndex];
-  if (overlays.props && overlays.blockingProps && blockingPropsLayer) {
-    ctx.drawImage(blockingPropsLayer, left, top, map.width * tile, map.height * tile);
   }
   drawPlanningOverlays(ctx, map, left, top, tile);
   const markers = projectMapMarkers(layout, box);
