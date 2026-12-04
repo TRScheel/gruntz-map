@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Add a purple Hazards toggle in both map views, with Low, Medium, and High visibility switches. Overlapping danger areas share a dashed outline and use the highest rating in the group to show the potential reach of a chain reaction.
+- Add a Merged hazard view that shows one large rating icon per danger area.
 - List matching item names as bullets in the search marker’s color, with a count for each item found more than once. Hover to see the list, or tap or click to keep it visible briefly.
 - Include fixed starting contents of toolboxes, lockers, crates, and equipment holders in search, including items nested inside them.
 - Treat `c4` and `explosive - plastic` as the same search.

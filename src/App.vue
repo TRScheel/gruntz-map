@@ -314,8 +314,10 @@
             </div>
             <q-toggle v-model="overlays.hazards" dense label="Hazards" title="Estimated open-ground danger. 1 is low and 3 is high." class="overlay-toggle hazards-visibility-toggle" />
             <div v-if="overlays.hazards" class="overlay-subset">
-              <q-toggle v-for="{ level, label } in hazardOverlayLevels" :key="level" v-model="overlays[`hazardLevel${level}`]"
+              <q-toggle v-for="{ level, label } in hazardOverlayLevels" :key="level" :model-value="!overlays.hazardsMerged && overlays[`hazardLevel${level}`]"
+                @update:model-value="setHazardLevel(level, $event)"
                 dense :label="label" class="overlay-toggle hazards-visibility-toggle hazard-level-toggle" />
+              <q-toggle v-model="overlays.hazardsMerged" dense label="Merged" class="overlay-toggle hazards-visibility-toggle hazard-merged-toggle" />
             </div>
             <q-toggle v-model="overlays.props" dense label="Props" class="overlay-toggle props-visibility-toggle" />
             <div v-if="overlays.props" class="overlay-subset">
@@ -527,8 +529,10 @@
                 </div>
                 <q-toggle v-model="overlays.hazards" dense label="Hazards" title="Estimated open-ground danger. 1 is low and 3 is high." class="overlay-toggle hazards-visibility-toggle" />
                 <div v-if="overlays.hazards" class="overlay-subset">
-                  <q-toggle v-for="{ level, label } in hazardOverlayLevels" :key="level" v-model="overlays[`hazardLevel${level}`]"
+                  <q-toggle v-for="{ level, label } in hazardOverlayLevels" :key="level" :model-value="!overlays.hazardsMerged && overlays[`hazardLevel${level}`]"
+                    @update:model-value="setHazardLevel(level, $event)"
                     dense :label="label" class="overlay-toggle hazards-visibility-toggle hazard-level-toggle" />
+                  <q-toggle v-model="overlays.hazardsMerged" dense label="Merged" class="overlay-toggle hazards-visibility-toggle hazard-merged-toggle" />
                 </div>
                 <q-toggle v-model="overlays.props" dense label="Props" class="overlay-toggle props-visibility-toggle" />
                 <div v-if="overlays.props" class="overlay-subset">
@@ -1142,7 +1146,7 @@ const landmarkOverlayOptions = [
   { key: 'atmLocations', label: 'ATMs', color: 'light-blue-3' },
 ];
 const overlayDefaults = {
-  terrain: true, search: false, hazards: false, props: false, blockingProps: true, hoverObstacles: true, vegetation: false, otherProps: false, landmarks: true,
+  terrain: true, search: false, hazards: false, hazardsMerged: false, props: false, blockingProps: true, hoverObstacles: true, vegetation: false, otherProps: false, landmarks: true,
   ...Object.fromEntries(hazardOverlayLevels.map(({ level }) => [`hazardLevel${level}`, true])),
   ...Object.fromEntries(landmarkOverlayOptions.map(({ key }) => [key, true])),
 };
@@ -1165,6 +1169,13 @@ function readOverlayPreferences() {
   }
 }
 const overlays = reactive(readOverlayPreferences());
+function setHazardLevel(level, enabled) {
+  if (overlays.hazardsMerged) {
+    for (const option of hazardOverlayLevels) overlays[`hazardLevel${option.level}`] = option.level === level;
+    overlays.hazardsMerged = false;
+  }
+  overlays[`hazardLevel${level}`] = enabled;
+}
 let resizeObserver;
 const maxZoom = 32;
 const mapPageMaxZoom = 48;
@@ -2027,17 +2038,29 @@ function drawMap() {
 }
 
 function projectHazards({ tile, left, top }, box) {
-  const points = [];
+  const rings = [];
+  const icons = [];
+  if (!overlays.hazards) return { rings, icons };
+  const merged = overlays.hazardsMerged;
   const size = Math.max(9, tile * 0.94);
-  for (const { x, y, level, radius, boundary } of floorHazardBoundaries.value) {
-    if (!overlays[`hazardLevel${level}`]) continue;
-    const screenX = left + x * tile;
-    const screenY = top + y * tile;
-    const reach = radius * tile;
-    if (screenX + reach < 0 || screenX - reach > box.width || screenY + reach < 0 || screenY - reach > box.height) continue;
-    points.push({ x: screenX, y: screenY, size, level, reach, boundary });
+  const bubbleSize = Math.max(22, tile * 2.5);
+  const isVisible = (x, y, margin) => x >= -margin && x <= box.width + margin && y >= -margin && y <= box.height + margin;
+  for (const { level, center, circles } of floorHazardBoundaries.value) {
+    if (!merged && !overlays[`hazardLevel${level}`]) continue;
+    for (const { x, y, radius, boundary } of circles) {
+      const screenX = left + x * tile;
+      const screenY = top + y * tile;
+      const reach = radius * tile;
+      if (boundary.length && isVisible(screenX, screenY, reach)) rings.push({ x: screenX, y: screenY, reach, boundary });
+      if (!merged && isVisible(screenX, screenY, size)) icons.push({ x: screenX, y: screenY, level, size });
+    }
+    if (merged) {
+      const x = left + center.x * tile;
+      const y = top + center.y * tile;
+      if (isVisible(x, y, bubbleSize)) icons.push({ x, y, level, size: bubbleSize });
+    }
   }
-  return points;
+  return { rings, icons };
 }
 
 function drawHazardRings(ctx, hazards) {
@@ -2346,9 +2369,9 @@ function renderMap(targetCanvas, renderScale, { includeLegends = true } = {}) {
     drawFixtureSymbols(ctx, fixtureSymbols.value[floorIndex], layout, box, renderScale);
   }
   drawPlanningOverlays(ctx, map, left, top, tile);
-  const hazards = overlays.hazards ? projectHazards(layout, box) : [];
-  const hazardIcons = hazards.filter(({ x, y, size }) => x >= -size && x <= box.width + size && y >= -size && y <= box.height + size);
-  if (hazards.length) drawHazardRings(ctx, hazards);
+  const { rings: hazardRings, icons: hazardIcons } = projectHazards(layout, box);
+  const hasHazards = hazardRings.length || hazardIcons.length;
+  if (hazardRings.length) drawHazardRings(ctx, hazardRings);
   const markers = projectMapMarkers(layout, box);
   drawLocationRings(ctx, markers);
   for (const { x, y, color, radius } of markers) {
@@ -2358,7 +2381,7 @@ function renderMap(targetCanvas, renderScale, { includeLegends = true } = {}) {
     ctx.arc(x, y, radius, 0, Math.PI * 2);
     ctx.fill();
   }
-  if (!hazards.length) drawSearchResults(ctx, markers, renderScale);
+  if (!hasHazards) drawSearchResults(ctx, markers, renderScale);
   drawMapMarkerLabels(ctx, markers, tile, box, renderScale);
 
   if (planningOverlayVisible.value) {
@@ -2390,7 +2413,7 @@ function renderMap(targetCanvas, renderScale, { includeLegends = true } = {}) {
     drawWallDurabilityLegend(ctx, box.height);
     drawPlanningLegend(ctx, box.width, box.height);
   }
-  if (hazards.length) {
+  if (hasHazards) {
     drawHazardIcons(ctx, hazardIcons);
     drawSearchResults(ctx, markers, renderScale);
   }

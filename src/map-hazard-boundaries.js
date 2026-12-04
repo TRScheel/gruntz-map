@@ -34,6 +34,25 @@ function exposedArcs(covered) {
   return exposed;
 }
 
+function bubbleCenter(circles) {
+  let weight = 0;
+  let weightedX = 0;
+  let weightedY = 0;
+  for (const { x, y, radius } of circles) {
+    const area = radius ** 2;
+    weight += area;
+    weightedX += x * area;
+    weightedY += y * area;
+  }
+  const midpoint = { x: weightedX / weight, y: weightedY / weight };
+  const distanceToMidpoint = ({ x, y }) => Math.hypot(x - midpoint.x, y - midpoint.y);
+  // A crescent or a ring can have its midpoint outside the danger area.
+  if (circles.some((circle) => distanceToMidpoint(circle) < circle.radius)) return midpoint;
+  const { x, y } = circles.reduce((closest, circle) =>
+    distanceToMidpoint(circle) < distanceToMidpoint(closest) ? circle : closest);
+  return { x, y };
+}
+
 export function mergeHazardBoundaries(hazards, width) {
   const circles = hazards.map(({ key, level, radius }) => ({
     x: key % width + 0.5, y: Math.floor(key / width) + 0.5, level, radius, covered: [],
@@ -60,12 +79,13 @@ export function mergeHazardBoundaries(hazards, width) {
     }
   }
 
-  const levels = new Map();
-  for (const [index, { level }] of circles.entries()) {
-    const group = component(index);
-    levels.set(group, Math.max(levels.get(group) || 0, level));
+  const bubbles = new Map();
+  for (const [index, { x, y, radius, level, covered }] of circles.entries()) {
+    const root = component(index);
+    if (!bubbles.has(root)) bubbles.set(root, { level, circles: [] });
+    const bubble = bubbles.get(root);
+    bubble.level = Math.max(bubble.level, level);
+    bubble.circles.push({ x, y, radius, boundary: exposedArcs(covered) });
   }
-  return circles.map(({ x, y, radius, covered }, index) => ({
-    x, y, radius, level: levels.get(component(index)), boundary: exposedArcs(covered),
-  }));
+  return [...bubbles.values()].map((bubble) => ({ ...bubble, center: bubbleCenter(bubble.circles) }));
 }
