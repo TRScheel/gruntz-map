@@ -307,6 +307,9 @@
             <q-toggle v-model="overlays.terrain" dense color="positive" label="Map Terrain" class="overlay-toggle" />
             <q-toggle v-model="overlays.items" dense color="warning" label="Items" class="overlay-toggle" />
             <q-toggle v-model="overlays.props" dense label="Props" class="overlay-toggle props-visibility-toggle" />
+            <div v-if="overlays.props" class="overlay-subset">
+              <q-toggle v-model="overlays.blockingProps" dense label="Blocking" class="overlay-toggle blocking-props-toggle" />
+            </div>
             <q-toggle :model-value="planningOverlayVisible" :disable="!hasCurrentMapPlan" dense label="Planning" class="overlay-toggle planning-overlay-toggle" @update:model-value="setPlanningOverlay" />
             <q-toggle v-model="overlays.landmarks" dense color="info" label="Named Locations" class="overlay-toggle" />
             <div v-if="overlays.landmarks" class="overlay-subset">
@@ -503,6 +506,9 @@
                 <q-toggle v-model="overlays.terrain" dense color="positive" label="Map Terrain" class="overlay-toggle" />
                 <q-toggle v-model="overlays.items" dense color="warning" label="Items" class="overlay-toggle" />
                 <q-toggle v-model="overlays.props" dense label="Props" class="overlay-toggle props-visibility-toggle" />
+                <div v-if="overlays.props" class="overlay-subset">
+                  <q-toggle v-model="overlays.blockingProps" dense label="Blocking" class="overlay-toggle blocking-props-toggle" />
+                </div>
                 <q-toggle :model-value="planningOverlayVisible" :disable="!hasCurrentMapPlan" dense label="Planning" class="overlay-toggle planning-overlay-toggle" @update:model-value="setPlanningOverlay" />
                 <q-toggle v-model="overlays.landmarks" dense color="info" label="Named Locations" class="overlay-toggle" />
                 <div v-if="overlays.landmarks" class="overlay-subset">
@@ -719,6 +725,7 @@ const mapData = shallowRef(null);
 const placements = shallowRef(null);
 const terrain = shallowRef(null);
 const terrainCanvases = shallowRef([]);
+const blockingPropCanvases = shallowRef([]);
 const wallDetailCanvases = shallowRef([]);
 const fixtureSymbols = shallowRef([]);
 const fixtureBars = shallowRef([]);
@@ -851,12 +858,12 @@ const selectedMapPageDrawingTool = computed(() => mapPageDrawingTools.find((tool
 const drawingColor = ref('#ff6b6b');
 const drawingPaletteStorageKey = 'gruntz-mapper-drawing-color-labels';
 const drawingPaletteVersionStorageKey = 'gruntz-mapper-drawing-color-labels-version';
-const otherPlanningColor = '#c77dff';
+const blockingPropColor = '#ed85ac';
 const drawingPaletteDefaults = [
   { id: 'red', color: '#ff6b6b', category: 'Structure', labels: { freehand: 'Barbed Wire', edge: 'Sandbags', fill: 'Built Wall' } },
   { id: 'yellow', color: '#ffd166', category: 'Defense', labels: { freehand: 'Tank Trap', edge: 'Wood Barrier', fill: 'Dirt Trench' } },
   { id: 'blue', color: '#48cae4', category: 'Reinforced', labels: { freehand: 'Razor Wire', edge: 'Concrete Palisade', fill: 'Concrete Trench' } },
-  { id: 'purple', color: otherPlanningColor, category: 'Other', labels: { freehand: 'Path', edge: 'Metal Barrier', fill: 'Fence' } },
+  { id: 'purple', color: '#c77dff', category: 'Other', labels: { freehand: 'Path', edge: 'Metal Barrier', fill: 'Fence' } },
 ];
 function readDrawingPalette() {
   try {
@@ -1075,7 +1082,7 @@ const landmarkOverlayOptions = [
   { key: 'loiterLocations', label: 'Loiter Locations', color: 'light-blue-3' },
 ];
 const overlayDefaults = {
-  terrain: true, items: false, props: false, landmarks: true,
+  terrain: true, items: false, props: false, blockingProps: true, landmarks: true,
   ...Object.fromEntries(landmarkOverlayOptions.map(({ key }) => [key, true])),
 };
 const landmarkColors = { loiter: '#87cefa', extraction: '#ff9d7a', spawn: '#f2ca72', named: '#80d5ed' };
@@ -1268,6 +1275,7 @@ async function selectMap(map) {
   placements.value = null;
   terrain.value = null;
   terrainCanvases.value = [];
+  blockingPropCanvases.value = [];
   wallDetailCanvases.value = [];
   fixtureSymbols.value = [];
   fixtureBars.value = [];
@@ -1465,6 +1473,12 @@ function paintMapPlacements() {
   const values = placements.value;
   if (!map || !data || !values) return;
   const terrainContexts = terrainCanvases.value.map((layer) => layer.getContext('2d'));
+  const propCanvases = Array.from({ length: map.layers }, () => createTileLayer(map));
+  const propContexts = propCanvases.map((layer) => {
+    const context = layer.getContext('2d');
+    context.fillStyle = blockingPropColor;
+    return context;
+  });
   const cells = terrain.value;
   const floorSize = map.width * map.height;
   const terrainAt = (floor, x, y) => data.terrainPalette[cells[floor * floorSize + y * map.width + x]];
@@ -1487,6 +1501,11 @@ function paintMapPlacements() {
     const x = values[i], y = values[i + 1], floor = values[i + 2], paletteIndex = values[i + 3];
     const entry = data.palette[paletteIndex];
     const { kind, broken } = fixtureKinds[paletteIndex];
+    const footprint = entry.blockingPropFootprint;
+    if (!kind && footprint) {
+      // The placed tile is the southwest corner of the definition's footprint.
+      propContexts[floor].fillRect(x, y - footprint.height + 1, footprint.width, footprint.height);
+    }
     if (entry.linkId && (entry.elevatorDoor || /^Structure\.Elevator\.Button\.Level(?:\.|$)/i.test(entry.def))) {
       if (!elevatorStops.has(entry.linkId)) elevatorStops.set(entry.linkId, new Set());
       elevatorStops.get(entry.linkId).add(floor);
@@ -1602,6 +1621,7 @@ function paintMapPlacements() {
       paintTile(nextX, nextY);
     }
   }
+  blockingPropCanvases.value = propCanvases;
   const wallLookups = buildWallLookups(map, data.terrainPalette, cells, wallOverrides);
   wallDetailCanvases.value = wallLookups.map((wallAt) => buildWallCanvas(map, wallAt, terrainWallPalette));
   planningOverlayCanvases.value = buildPlanningOverlayCanvases(map, data.terrainPalette, cells, wallLookups, surfaceOverrides);
@@ -1883,6 +1903,10 @@ function renderMap(targetCanvas, renderScale, { includeLegends = true } = {}) {
     if (wallDetails) ctx.drawImage(wallDetails, left, top, map.width * tile, map.height * tile);
     drawFixtureBars(ctx, fixtureBars.value[floorIndex], layout, box);
     drawFixtureSymbols(ctx, fixtureSymbols.value[floorIndex], layout, box, renderScale);
+  }
+  const blockingPropsLayer = blockingPropCanvases.value[floorIndex];
+  if (overlays.props && overlays.blockingProps && blockingPropsLayer) {
+    ctx.drawImage(blockingPropsLayer, left, top, map.width * tile, map.height * tile);
   }
   drawPlanningOverlays(ctx, map, left, top, tile);
   const markers = projectMapMarkers(layout, box);
@@ -4201,7 +4225,7 @@ h1 { margin:6px 0 4px; color:#f0f5f0; font-size:22px; font-weight:650; letter-sp
 .overlay-toggle { min-height:33px; color:var(--color-text-soft); font-size:11px; }
 .overlay-subset { display:flex; flex-direction:column; margin-left:15px; padding-left:7px; border-left:1px solid var(--color-border-subtle); }
 .overlay-toggle :deep(.q-toggle__label) { font-size:11px; }
-.props-visibility-toggle :deep(.q-toggle__inner--truthy) { color:v-bind(otherPlanningColor); }
+.props-visibility-toggle :deep(.q-toggle__inner--truthy),.blocking-props-toggle :deep(.q-toggle__inner--truthy) { color:v-bind(blockingPropColor); }
 .planning-overlay-toggle :deep(.q-toggle__inner--truthy) { color:#a87954; }
 .results-section { min-height:112px; }
 .result-summary { display:flex; align-items:center; gap:var(--space-field); }

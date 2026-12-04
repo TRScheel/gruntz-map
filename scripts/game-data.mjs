@@ -40,14 +40,18 @@ async function getStructureDefinitions() {
           const xml = await readFile(path.join(directory, filename), 'utf8');
           for (const [, tag, body] of xml.matchAll(/<Entity\b([^>]*?)(?:\/>|>([\s\S]*?)<\/Entity>)/g)) {
             const entity = parseAttributes(tag);
-            if (!entity.Id || !body) continue;
-            const door = body.match(/<Door\s+([^>]+)>/)?.[1];
-            const weldable = body.match(/<Weldable\s+([^>]+)>/)?.[1];
-            const control = /<DoorControl\b/.test(body);
+            if (!entity.Id) continue;
+            const components = body || '';
+            const door = components.match(/<Door\s+([^>]+)>/)?.[1];
+            const weldable = components.match(/<Weldable\s+([^>]+)>/)?.[1];
+            const control = /<DoorControl\b/.test(components);
             const shuttlePart = /^Obj\.Structure\.Shuttle\.Part\./i.test(entity.Id);
             const fence = /^Obj\.Structure\.(?:Prop\.)?Fence(?:\.|$)/i.test(entity.Id);
-            if (!door && !weldable && !control && !shuttlePart && !fence) continue;
-            const junction = fence ? parseAttributes(body.match(/<Junction\s+([^>]+)>/)?.[1] || '') : {};
+            const blockingProp = /^Obj\.Structure\./i.test(entity.Id) && entity.Dense === 'true'
+              && entity.Border !== 'true' && entity.Hidden !== 'true' && !shuttlePart && !fence
+              && !/<(?:Door|DoorControl|EdgeJoin)\b/.test(components);
+            if (!door && !weldable && !control && !shuttlePart && !fence && !blockingProp) continue;
+            const junction = fence ? parseAttributes(components.match(/<Junction\s+([^>]+)>/)?.[1] || '') : {};
             definitions.set(entity.Id, {
               door: door ? parseAttributes(door) : null,
               tileWidth: Number(entity.TileWidth) || 1,
@@ -55,6 +59,10 @@ async function getStructureDefinitions() {
               control,
               solidShuttlePart: shuttlePart && entity.Dense === 'true',
               fenceFamily: junction.Family || junction.Base,
+              blockingPropFootprint: blockingProp ? {
+                width: Number(entity.FootprintWidth) || 1,
+                height: Number(entity.FootprintHeight) || 1,
+              } : null,
             });
           }
         }
@@ -473,6 +481,9 @@ async function loadMap(id) {
     for (const [index, entry] of spawnEntries.entries()) {
       const definition = structureDefinitions.get(entry.Def);
       if (definition?.solidShuttlePart) palette[index].solidShuttlePart = true;
+      if (definition?.blockingPropFootprint && palette[index].category !== 'items') {
+        palette[index].blockingPropFootprint = definition.blockingPropFootprint;
+      }
       if (/^Obj\.Structure\.(?:Prop\.)?Fence(?:\.|$)/i.test(entry.Def || '')) {
         // A placed gate or fence prop may use the regular fence's family without its own junction.
         const fenceDef = entry.Def.replace(/^Obj\.Structure\.Prop\./i, 'Obj.Structure.').replace(/\.(?:Door|Broken)(?:\..*)?$/i, '');

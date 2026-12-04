@@ -2,7 +2,8 @@
 
 ## Unreleased
 
-- Add a purple Props switch for future prop rendering, and recolor the Planning switch brown.
+- Show blocking props such as crates, barrels, vehicles, and floodlights as pink tiles under Map Visibility → Props → Blocking.
+- Recolor the Planning switch brown.
 - Call the right-hand display controls Map Visibility in both viewers.
 - Start in Pan when entering planning mode in the full-screen viewer.
 - Add planning overlays for open space, solid floors, and walls one floor above. Orange wall highlights use the same HP patterns as the wall legend.
