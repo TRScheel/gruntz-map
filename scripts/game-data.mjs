@@ -3,6 +3,7 @@ import path from 'node:path';
 import os from 'node:os';
 import { deflateSync, zstdDecompressSync } from 'node:zlib';
 import { createHazardLookup, mergeHazards } from './map-hazards.mjs';
+import { createItemComparisons } from './item-comparisons.mjs';
 import { itemDefinitionBucket, itemDefinitionBucketCount } from '../src/item-definition-bucket.js';
 import { spacecashDenomination, spacecashId } from '../src/item-search.js';
 
@@ -22,6 +23,7 @@ let modePointReferencesPromise;
 let aircraftProfilesPromise;
 let itemCatalogPromise;
 let itemDefinitionBucketsPromise;
+let itemComparisonsPromise;
 const atlasPngCache = new Map();
 const atlasScale = 2;
 const gameTilePixels = 32;
@@ -834,6 +836,12 @@ async function buildItemCatalog() {
 export function getItemCatalog() {
   itemCatalogPromise ??= buildItemCatalog();
   return itemCatalogPromise;
+}
+
+export function getItemComparisons() {
+  itemComparisonsPromise ??= Promise.all([getItemCatalog(), getEntityDefinitions()])
+    .then(([catalog, definitions]) => createItemComparisons(catalog, definitions, parseAttributes));
+  return itemComparisonsPromise;
 }
 
 export function getItemDefinitionBuckets() {
