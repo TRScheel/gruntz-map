@@ -313,6 +313,10 @@
                 @update:model-value="setSearchEnabled(index, $event)" />
             </div>
             <q-toggle v-model="overlays.hazards" dense label="Hazards" title="Estimated open-ground danger. 1 is low and 3 is high." class="overlay-toggle hazards-visibility-toggle" />
+            <div v-if="overlays.hazards" class="overlay-subset">
+              <q-toggle v-for="level in hazardOverlayLevels" :key="level" v-model="overlays[`hazardLevel${level}`]"
+                dense :label="`Level ${level}`" class="overlay-toggle hazards-visibility-toggle hazard-level-toggle" />
+            </div>
             <q-toggle v-model="overlays.props" dense label="Props" class="overlay-toggle props-visibility-toggle" />
             <div v-if="overlays.props" class="overlay-subset">
               <q-toggle v-model="overlays.blockingProps" dense label="Blocking" class="overlay-toggle blocking-props-toggle" />
@@ -522,6 +526,10 @@
                     @update:model-value="setSearchEnabled(index, $event)" />
                 </div>
                 <q-toggle v-model="overlays.hazards" dense label="Hazards" title="Estimated open-ground danger. 1 is low and 3 is high." class="overlay-toggle hazards-visibility-toggle" />
+                <div v-if="overlays.hazards" class="overlay-subset">
+                  <q-toggle v-for="level in hazardOverlayLevels" :key="level" v-model="overlays[`hazardLevel${level}`]"
+                    dense :label="`Level ${level}`" class="overlay-toggle hazards-visibility-toggle hazard-level-toggle" />
+                </div>
                 <q-toggle v-model="overlays.props" dense label="Props" class="overlay-toggle props-visibility-toggle" />
                 <div v-if="overlays.props" class="overlay-subset">
                   <q-toggle v-model="overlays.blockingProps" dense label="Blocking" class="overlay-toggle blocking-props-toggle" />
@@ -1121,6 +1129,7 @@ const activeTouchPointers = new Map();
 const touchGestureSnapshots = new Map();
 let pinchGesture = null;
 const overlayStorageKey = 'gruntz-mapper-overlays';
+const hazardOverlayLevels = [1, 2, 3];
 const landmarkOverlayOptions = [
   { key: 'spawnLocations', label: 'Spawn Locations', color: 'warning' },
   { key: 'extractionLocations', label: 'Extraction Locations', color: 'negative' },
@@ -1129,6 +1138,7 @@ const landmarkOverlayOptions = [
 ];
 const overlayDefaults = {
   terrain: true, search: false, hazards: false, props: false, blockingProps: true, hoverObstacles: true, vegetation: false, otherProps: false, landmarks: true,
+  ...Object.fromEntries(hazardOverlayLevels.map((level) => [`hazardLevel${level}`, true])),
   ...Object.fromEntries(landmarkOverlayOptions.map(({ key }) => [key, true])),
 };
 const skyBlue = '#87cefa';
@@ -2012,6 +2022,7 @@ function projectHazards(map, floor, { tile, left, top }, box) {
   const points = [];
   const size = Math.max(9, tile * 0.94);
   for (const { key, level, radius } of mapData.value?.hazardsByFloor?.[floor] || []) {
+    if (!overlays[`hazardLevel${level}`]) continue;
     const x = left + (key % map.width + 0.5) * tile;
     const y = top + (Math.floor(key / map.width) + 0.5) * tile;
     const reach = radius * tile;
