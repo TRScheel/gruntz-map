@@ -302,7 +302,7 @@ export function drawFixtureSymbols(ctx, symbols, { left, top, tile }, box, rende
     const symbol = recommendedMapIcons[id === 'stairsBelow' ? 'stairs' : id];
     ctx.save();
     ctx.translate(ox + w / 2, oy + h / 2);
-    ctx.fillStyle = id === 'stairsBelow' ? '#89928b' : '#101811';
+    ctx.fillStyle = id === 'stairsBelow' ? 'rgba(243, 247, 238, 0.5)' : '#101811';
     if (symbol === 'gate-bar') {
       if (vertical) ctx.rotate(Math.PI / 2);
       const length = Math.max(w, h) * 0.92, thickness = tile * 0.1;
