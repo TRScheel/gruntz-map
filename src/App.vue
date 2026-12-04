@@ -1401,14 +1401,12 @@ function projectMapMarkers({ tile, left, top }, box) {
       marker = { x, y, radius, labels: [] };
       markers.set(key, marker);
     }
-    if (name) {
-      marker.labels.push({ name, color });
-    }
     if (kind === 'loiter') {
       marker.loiter = {
-        x: left + (tileX + 0.5) * tile, y: top + (tileY + 0.5) * tile, radius: loiterRadius,
+        x: left + (tileX + 0.5) * tile, y: top + (tileY + 0.5) * tile, radius: loiterRadius, name,
       };
     } else {
+      if (name) marker.labels.push({ name, color });
       marker.color ??= color;
       if (!name) marker.pulseColor = color;
     }
@@ -1451,6 +1449,21 @@ function drawMapMarkerLabels(ctx, markers, tile, box, renderScale) {
   ctx.shadowColor = '#000';
   ctx.shadowBlur = 4 * renderScale;
   ctx.shadowOffsetY = 1.5 * renderScale;
+
+  ctx.textAlign = 'center';
+  ctx.fillStyle = landmarkColors.loiter;
+  for (const { loiter } of markers) {
+    if (!loiter?.name) continue;
+    const { x, y, radius, name } = loiter;
+    const width = ctx.measureText(name).width;
+    const below = y + radius + 5;
+    const above = y - radius - 5 - rowHeight;
+    const top = below + rowHeight > box.height && above >= 0 ? above : below;
+    ctx.fillText(name, x, top + rowHeight / 2);
+    placed.push({ left: x - width / 2, right: x + width / 2, top, bottom: top + rowHeight });
+  }
+  placed.sort((a, b) => a.bottom - b.bottom);
+  ctx.textAlign = 'left';
 
   for (const { x, y, radius, labels } of markers) {
     if (!labels.length) continue;
