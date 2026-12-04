@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Start a fresh plan from the planning tools, with a warning before discarding changes that aren’t saved in the plan library.
+- Show or hide drawings with the Planning overlay. Opening a plan or entering planning mode reveals them automatically.
+- Use a light inner border for unbreakable walls and solid shuttle parts. Breakable shuttle walls now show their 12,000 HP pattern.
 - Show wall strength directly on map terrain. Unbreakable walls share a dark inner outline, and breakable walls use the same diagonal pattern for each HP value across all maps. Toggle the wall and drawing color legends independently.
 - Match the full map's wall strength legend to the diagonal patterns shown on the map, and show the legend once in narrow PNG exports.
 - Draw fillable creeks in a lighter blue than ordinary water.

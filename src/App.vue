@@ -161,6 +161,7 @@
           />
           <template v-if="planningMode">
             <div class="planning-tools map-page-planning-tools" aria-label="Planning drawing tools">
+              <q-btn dense no-caps icon="note_add" label="New" title="Start a new plan" class="planning-tool new-plan-button" :disable="!mapData" @click="requestNewPlan" />
               <q-btn dense no-caps icon="folder_open" label="Load / Save" title="Load a saved plan or manage your plan folders" class="planning-tool" @click="openPlanLibrary" />
               <q-btn-dropdown dense no-caps :unelevated="activePlanningOverlayCount > 0" :aria-pressed="activePlanningOverlayCount > 0" icon="layers" :label="`Overlays · ${activePlanningOverlayCount}`" content-class="planning-dropdown-menu" class="planning-tool overlay-picker" :class="{ 'tool-selected': activePlanningOverlayCount > 0 }">
                 <q-list dense>
@@ -303,6 +304,7 @@
             <div class="map-page-sidebar-heading">OVERLAYS</div>
             <q-toggle v-model="overlays.terrain" dense color="positive" label="Map Terrain" class="overlay-toggle" />
             <q-toggle v-model="overlays.items" dense color="warning" label="Items" class="overlay-toggle" />
+            <q-toggle :model-value="planningOverlayVisible" :disable="!hasCurrentMapPlan" dense color="positive" label="Planning" class="overlay-toggle planning-overlay-toggle" @update:model-value="setPlanningOverlay" />
             <q-toggle v-model="overlays.landmarks" dense color="info" label="Named Locations" class="overlay-toggle" />
             <div v-if="overlays.landmarks" class="overlay-subset">
               <q-toggle v-for="{ key, label, color } in landmarkOverlayOptions" :key="key"
@@ -368,6 +370,7 @@
           </section>
 
           <div v-if="planningMode" class="planning-tools" aria-label="Planning drawing tools">
+            <q-btn dense no-caps icon="note_add" label="New" title="Start a new plan" class="planning-tool new-plan-button" :disable="!mapData" @click="requestNewPlan" />
             <q-btn dense no-caps icon="folder_open" label="Load / Save" title="Load a saved plan or manage your plan folders" class="planning-tool" @click="openPlanLibrary" />
             <q-btn dense no-caps :unelevated="drawingTool === 'pan'" :aria-pressed="drawingTool === 'pan'" icon="pan_tool" label="Pan" class="planning-tool" :class="{ 'tool-selected': drawingTool === 'pan' }" @click="drawingTool = 'pan'" />
             <q-btn-dropdown dense no-caps :unelevated="activePlanningOverlayCount > 0" :aria-pressed="activePlanningOverlayCount > 0" icon="layers" :label="`Overlays · ${activePlanningOverlayCount}`" content-class="planning-dropdown-menu" class="planning-tool overlay-picker" :class="{ 'tool-selected': activePlanningOverlayCount > 0 }">
@@ -496,6 +499,7 @@
                 <div class="section-title"><span>OVERLAYS</span><span class="section-count">{{ activeOverlayCount }} ON</span></div>
                 <q-toggle v-model="overlays.terrain" dense color="positive" label="Map Terrain" class="overlay-toggle" />
                 <q-toggle v-model="overlays.items" dense color="warning" label="Items" class="overlay-toggle" />
+                <q-toggle :model-value="planningOverlayVisible" :disable="!hasCurrentMapPlan" dense color="positive" label="Planning" class="overlay-toggle planning-overlay-toggle" @update:model-value="setPlanningOverlay" />
                 <q-toggle v-model="overlays.landmarks" dense color="info" label="Named Locations" class="overlay-toggle" />
                 <div v-if="overlays.landmarks" class="overlay-subset">
                   <q-toggle v-for="{ key, label, color } in landmarkOverlayOptions" :key="key"
@@ -597,6 +601,19 @@
           <q-btn v-if="isCustomDrawingProfile(colorLabelDraft.id)" flat label="Delete color" color="negative" class="q-mr-auto" @click="deleteDrawingColor" />
           <q-btn flat label="Cancel" color="grey-5" v-close-popup />
           <q-btn unelevated label="Save labels" color="positive" @click="saveDrawingColorLabels" />
+        </q-card-actions>
+      </q-card>
+    </q-dialog>
+
+    <q-dialog v-model="newPlanConfirmOpen">
+      <q-card class="plan-name-dialog">
+        <q-card-section>
+          <div class="text-h6">Start a new plan?</div>
+          <div class="text-caption text-grey-5">Your current plan has unsaved changes. Starting a new plan will discard those changes.</div>
+        </q-card-section>
+        <q-card-actions align="right">
+          <q-btn flat label="Cancel" color="grey-5" v-close-popup />
+          <q-btn unelevated no-caps label="Discard and start new" color="negative" @click="startNewPlan" />
         </q-card-actions>
       </q-card>
     </q-dialog>
@@ -719,10 +736,12 @@ const query = ref('');
 const appliedQuery = ref('');
 const queryKind = ref('');
 const planningMode = ref(false);
+const showPlanOverlay = ref(false);
 const planningOverlayStorageKey = 'gruntz-mapper-planning-overlays';
 const planningOverlayDefaults = { openSpaceBelow: false };
 const wallDetailScale = 10;
-const wallDetailColor = '#4e6054';
+const wallHatchColor = '#4e6054';
+const unbreakableWallBorderColor = '#b0bfb2';
 const wallBorderFraction = 1 / 5;
 const wallHatchCounts = new Map([
   [2000000, 2],
@@ -742,7 +761,7 @@ const wallDurabilityLegendEntries = [
 function drawWallHatches(ctx, x, y, size, dashes) {
   ctx.save();
   ctx.beginPath(); ctx.rect(x, y, size, size); ctx.clip();
-  ctx.strokeStyle = wallDetailColor;
+  ctx.strokeStyle = wallHatchColor;
   ctx.lineCap = 'butt';
   const spacing = size * 2 / dashes;
   ctx.lineWidth = Math.min(spacing * 0.32, size * (0.09 + (dashes - 2) * 0.012));
@@ -765,7 +784,7 @@ function drawWallDurabilitySample(ctx, x, y, size, level) {
   ctx.fillRect(0, 0, size, size);
   if (level.bordered) {
     const border = size * wallBorderFraction;
-    ctx.strokeStyle = wallDetailColor;
+    ctx.strokeStyle = unbreakableWallBorderColor;
     ctx.lineWidth = border;
     ctx.strokeRect(border / 2, border / 2, size - border, size - border);
   } else {
@@ -870,6 +889,7 @@ const planDrawingLayers = Array.from({ length: 9 }, (_, index) => index + 1);
 const defaultPlanLayerVisibility = Object.fromEntries(planDrawingLayers.map((layer) => [layer, true]));
 const planLibraryStorageKey = 'gruntz-mapper-plan-library';
 const planLibraryOpen = ref(false);
+const newPlanConfirmOpen = ref(false);
 const planNameDialogOpen = ref(false);
 const planNameDraft = ref('');
 const planNameStorageKey = 'gruntz-mapper-plan-names';
@@ -1098,7 +1118,8 @@ const visibleLandmarks = computed(() => {
     return enabled[kind] !== false;
   });
 });
-const activeOverlayCount = computed(() => [overlays.terrain, overlays.items, overlays.landmarks].filter(Boolean).length);
+const planningOverlayVisible = computed(() => showPlanOverlay.value && (hasCurrentMapPlan.value || planningMode.value));
+const activeOverlayCount = computed(() => [overlays.terrain, overlays.items, planningOverlayVisible.value, overlays.landmarks].filter(Boolean).length);
 const queryKindLabel = computed(() => ({ cash: 'CASH', items: 'ITEMS', name: 'FILTER' })[queryKind.value] || '');
 const scaleLabel = computed(() => `${Math.max(1, Math.round(zoom.value * 100))}%`);
 
@@ -1324,20 +1345,20 @@ function buildTerrainCanvas() {
   });
 }
 
-function buildWallDetailCanvases(map, defs, cells, replacedTerrain) {
+function buildWallDetailCanvases(map, defs, cells, wallOverrides) {
   const wallTypes = defs.map((entry) => {
-    if (!/^Turf\.Closed\.Wall(?:\.|$)/i.test(entry.def || '')) return null;
+    if (!/^Turf\.Closed\.(?:Wall|Shuttle)(?:\.|$)/i.test(entry.def || '')) return null;
     if (entry.durability?.damageDefined === false) return unbreakableWall;
     const dashes = wallHatchCounts.get(entry.durability?.healthCenti);
     return dashes ? { dashes } : null;
   });
   const { width, height } = map;
-  return replacedTerrain.map((replaced, floor) => {
+  return wallOverrides.map((overrides, floor) => {
     const floorOffset = floor * width * height;
     const wallAt = (x, y) => {
       if (x < 0 || x >= width || y < 0 || y >= height) return null;
       const key = y * width + x;
-      return replaced.has(key) ? null : wallTypes[cells[floorOffset + key]];
+      return overrides.has(key) ? overrides.get(key) : wallTypes[cells[floorOffset + key]];
     };
     const layer = document.createElement('canvas');
     const size = wallDetailScale;
@@ -1345,7 +1366,7 @@ function buildWallDetailCanvases(map, defs, cells, replacedTerrain) {
     layer.width = width * size;
     layer.height = height * size;
     const ctx = layer.getContext('2d');
-    ctx.fillStyle = wallDetailColor;
+    ctx.fillStyle = unbreakableWallBorderColor;
     for (let y = 0; y < height; y++) {
       for (let x = 0; x < width; x++) {
         const wall = wallAt(x, y);
@@ -1480,7 +1501,7 @@ function paintMapPlacements() {
   const iconTiles = Array.from({ length: map.layers }, () => new Map());
   const openingTiles = Array.from({ length: map.layers }, () => new Map());
   const wallFixtures = Array.from({ length: map.layers }, () => new Set());
-  const replacedTerrain = Array.from({ length: map.layers }, () => new Set());
+  const wallOverrides = Array.from({ length: map.layers }, () => new Map());
   for (const { x, y, floor, entry, kind, broken, elevatorHome } of fixtures) {
     const context = terrainContexts[floor];
     if (!context || (kind === 'platform' && reducedTerrainKind(terrainAt(floor, x, y)) === 'wall')) continue;
@@ -1519,8 +1540,9 @@ function paintMapPlacements() {
       }
       if (!broken || opening) {
         const showsUnderlyingTerrain = opening && (floorBelow || broken || edgeMounted);
-        if (showsUnderlyingTerrain) replacedTerrain[floor].delete(key);
-        else replacedTerrain[floor].add(key);
+        if (showsUnderlyingTerrain) wallOverrides[floor].delete(key);
+        // Dense shuttle parts have no damage definition and can sit on walkable turf.
+        else wallOverrides[floor].set(key, entry.solidShuttlePart ? unbreakableWall : null);
         context.fillStyle = showsUnderlyingTerrain ? reducedTerrainColor(map, turf, terrainKind) : color;
         context.fillRect(column, row, 1, 1);
       }
@@ -1537,7 +1559,7 @@ function paintMapPlacements() {
       paintTile(nextX, nextY);
     }
   }
-  wallDetailCanvases.value = buildWallDetailCanvases(map, data.terrainPalette, cells, replacedTerrain);
+  wallDetailCanvases.value = buildWallDetailCanvases(map, data.terrainPalette, cells, wallOverrides);
   const hasStairs = (floor, key, x, y) => iconTiles[floor]?.get(key)?.id === 'stairs'
     || reducedTerrainKind(terrainAt(floor, x, y)) === 'stairs';
   fixtureSymbols.value = iconTiles.map((layer, floor) => {
@@ -1832,28 +1854,30 @@ function renderMap(targetCanvas, renderScale, { includeLegends = true } = {}) {
   drawItemMatchLabels(ctx, markers, tile, renderScale);
   drawMapMarkerLabels(ctx, markers, tile, box, renderScale);
 
-  for (const planLayer of planDrawingLayers) {
-    if (!isPlanLayerVisible(planLayer)) continue;
-    const annotations = annotationsForPlanLayer(planLayer);
-    const fillDraft = planLayer === selectedPlanDrawingLayer.value && drawDraft.value?.type === 'rect' && drawDraft.value.tool === 'fill'
-      ? drawDraft.value
-      : null;
-    for (const region of getPlanLayerFillRegions(map, planLayer, fillDraft)) drawPlanningAnnotation(ctx, region, left, top, tile);
-    for (const annotation of annotations) {
-      if (isFillAnnotation(annotation)) continue;
-      drawPlanningAnnotation(ctx, annotation, left, top, tile);
+  if (planningOverlayVisible.value) {
+    for (const planLayer of planDrawingLayers) {
+      if (!isPlanLayerVisible(planLayer)) continue;
+      const annotations = annotationsForPlanLayer(planLayer);
+      const fillDraft = planLayer === selectedPlanDrawingLayer.value && drawDraft.value?.type === 'rect' && drawDraft.value.tool === 'fill'
+        ? drawDraft.value
+        : null;
+      for (const region of getPlanLayerFillRegions(map, planLayer, fillDraft)) drawPlanningAnnotation(ctx, region, left, top, tile);
+      for (const annotation of annotations) {
+        if (isFillAnnotation(annotation)) continue;
+        drawPlanningAnnotation(ctx, annotation, left, top, tile);
+      }
     }
-  }
-  if (drawDraft.value && !(drawDraft.value.type === 'rect' && drawDraft.value.tool === 'fill')) drawPlanningAnnotation(ctx, drawDraft.value, left, top, tile);
-  if (planningMode.value && drawingTool.value === 'edge' && edgePreview.value) {
-    drawPlanningAnnotation(ctx, { type: 'edge', ...edgePreview.value, color: drawingColor.value, preview: true }, left, top, tile);
-  }
-  if (planningMode.value && drawingTool.value === 'structure' && cursorTile.value) {
-    const bounds = structureBounds(cursorTile.value, selectedStructure.value);
-    drawPlanningAnnotation(ctx, { type: 'structure', ...bounds, structureId: selectedStructure.value.id, direction: emplacementFacing.value, color: drawingColor.value, preview: true }, left, top, tile);
-  }
-  if (planningMode.value && drawingTool.value === 'explosive' && cursorTile.value) {
-    drawPlanningAnnotation(ctx, { type: 'explosive', ...cursorTile.value, explosiveType: selectedExplosive.value.id, color: drawingColor.value, showBlastRadius: showExplosiveBlastRadius.value, preview: true }, left, top, tile, map);
+    if (drawDraft.value && !(drawDraft.value.type === 'rect' && drawDraft.value.tool === 'fill')) drawPlanningAnnotation(ctx, drawDraft.value, left, top, tile);
+    if (planningMode.value && drawingTool.value === 'edge' && edgePreview.value) {
+      drawPlanningAnnotation(ctx, { type: 'edge', ...edgePreview.value, color: drawingColor.value, preview: true }, left, top, tile);
+    }
+    if (planningMode.value && drawingTool.value === 'structure' && cursorTile.value) {
+      const bounds = structureBounds(cursorTile.value, selectedStructure.value);
+      drawPlanningAnnotation(ctx, { type: 'structure', ...bounds, structureId: selectedStructure.value.id, direction: emplacementFacing.value, color: drawingColor.value, preview: true }, left, top, tile);
+    }
+    if (planningMode.value && drawingTool.value === 'explosive' && cursorTile.value) {
+      drawPlanningAnnotation(ctx, { type: 'explosive', ...cursorTile.value, explosiveType: selectedExplosive.value.id, color: drawingColor.value, showBlastRadius: showExplosiveBlastRadius.value, preview: true }, left, top, tile, map);
+    }
   }
   if (includeLegends) {
     drawWallDurabilityLegend(ctx, box.height);
@@ -1942,6 +1966,11 @@ function drawPlanningLegend(ctx, viewportWidth, viewportHeight, includeMapPageEx
 
 function titleCaseLegendName(value) {
   return value.trim().replace(/(^|[\s-])([a-z])/g, (_, separator, letter) => `${separator}${letter.toUpperCase()}`);
+}
+
+function setPlanningOverlay(visible) {
+  showPlanOverlay.value = visible;
+  if (!visible) planningMode.value = false;
 }
 
 function drawPlanningOverlays(ctx, map, floorIndex, left, top, tile) {
@@ -2537,6 +2566,53 @@ function makePlanDocument(name = activePlanName.value) {
   };
 }
 function makeLibraryId() { return `${Date.now()}-${Math.random().toString(36).slice(2, 9)}`; }
+function planContentKey(value) {
+  const document = validatePlanDocument(value);
+  for (const [floor, annotations] of Object.entries(document.floors)) {
+    if (!annotations.length) delete document.floors[floor];
+    else annotations.sort((a, b) => a.planLayer - b.planLayer);
+  }
+  return JSON.stringify(document);
+}
+
+function isCurrentPlanSaved() {
+  let current;
+  try { current = planContentKey(makePlanDocument()); }
+  catch { return false; }
+  return readPlanFolders().some((folder) => folder.plans.some((plan) => {
+    if (plan?.document?.mapId !== selectedMap.value.id) return false;
+    try { return planContentKey(plan.document) === current; }
+    catch { return false; }
+  }));
+}
+
+function requestNewPlan() {
+  if (!selectedMap.value) return;
+  if (hasCurrentMapPlan.value && !isCurrentPlanSaved()) {
+    newPlanConfirmOpen.value = true;
+    return;
+  }
+  startNewPlan();
+}
+
+function startNewPlan() {
+  const map = selectedMap.value;
+  if (!map) return;
+  persistPlanDocument({ mapId: map.id, floors: {} });
+  delete planNames[map.id];
+  delete planLayerSettings[map.id];
+  savePlanNames();
+  savePlanLayerSettings();
+  newPlanName.value = '';
+  newPlanConfirmOpen.value = false;
+  if (window.location.hash.startsWith('#plan=')) {
+    const url = new URL(window.location.href);
+    url.hash = '';
+    window.history.replaceState(window.history.state, '', url);
+  }
+  drawMap();
+}
+
 function openPlanLibrary() {
   if (selectedMap.value) newPlanName.value = activePlanName.value;
   planLibraryOpen.value = true;
@@ -2824,6 +2900,7 @@ async function loadPlanDocument(value) {
   planNames[map.id] = document.name;
   savePlanNames();
   newPlanName.value = document.name;
+  showPlanOverlay.value = true;
   drawMap();
 }
 async function loadSavedPlan(plan) {
@@ -3699,7 +3776,9 @@ watch(query, (value) => {
   if (String(value || '').trim()) return;
   clearSearch();
 });
-watch(planningMode, async () => {
+watch(showPlanOverlay, drawMap);
+watch(planningMode, async (enabled) => {
+  if (enabled) showPlanOverlay.value = true;
   const anchor = captureMapCameraAnchor();
   await nextTick();
   restoreMapCameraAnchor(anchor);
