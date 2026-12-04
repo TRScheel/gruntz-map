@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Add a temporary `/map-icons` gallery for comparing map feature symbols at two tile sizes.
 - Draw Map Terrain and built-in fixtures as solid grid squares and simplify the overlay controls to Map Terrain, Items, and Named Locations. Hide furniture, appliances, vegetation, and decals from the map.
 - Keep the simplified map tiles and structure marks sharp when zooming and exporting PNGs.
 - Classify door-window wall pieces as windows and door controls/buttons separately from doors in the simplified map view.

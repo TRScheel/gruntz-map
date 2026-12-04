@@ -1,6 +1,6 @@
 <template>
   <q-layout view="hHh Lpr lFf" class="app-layout" :class="{ 'map-only-mode': mapOnlyPage }">
-    <q-header v-if="!mapOnlyPage && !iconsPage" class="topbar">
+    <q-header v-if="!mapOnlyPage && !iconsPage && !mapIconsPage" class="topbar">
       <q-toolbar class="toolbar-inner">
         <div class="brand-mark">G</div>
         <div class="brand-word">gruntz<span>mapper</span></div>
@@ -14,7 +14,50 @@
     </q-header>
 
     <q-page-container>
-      <q-page v-if="iconsPage" class="icons-page">
+      <q-page v-if="mapIconsPage" class="icons-page">
+        <header class="icons-page-header">
+          <div>
+            <h1>Map icon options</h1>
+            <p>Compare each symbol at 32 and 16 pixels per tile. Option .1 is the recommendation. Use the option numbers to refer to your picks.</p>
+          </div>
+          <a class="icons-back-link" href="/">Back to mapper</a>
+        </header>
+        <section class="icon-gallery-group">
+          <h2>Terrain swatches</h2>
+          <ul class="map-icon-swatches">
+            <li v-for="[label, color] in mapTerrainSwatches" :key="label">
+              <i :style="{ backgroundColor: terrainColors[color] }" aria-hidden="true" />{{ label }}
+            </li>
+          </ul>
+        </section>
+        <section v-for="group in mapIconGroups" :key="group.title" class="icon-gallery-group">
+          <h2>{{ group.title }}</h2>
+          <article v-for="feature in group.features" :key="feature.number" class="icon-gallery-item">
+            <header class="icon-gallery-item-heading">
+              <h3>{{ feature.number }}. {{ feature.label }}</h3>
+            </header>
+            <div class="icon-gallery-options">
+              <div v-for="([symbol, label], index) in feature.options" :key="symbol" class="map-icon-option">
+                <span class="icon-gallery-option-number">{{ feature.number }}.{{ index + 1 }}<b v-if="index === 0">RECOMMENDED</b></span>
+                <div class="map-icon-samples" aria-hidden="true">
+                  <span v-for="size in [32, 16]" :key="size" class="map-icon-tile" :style="{
+                    '--tile-size': size + 'px',
+                    '--tile-span': feature.span || 1,
+                    backgroundColor: terrainColors[feature.color],
+                    color: ['floor', 'platform'].includes(feature.color) ? '#f3f7ee' : '#101811',
+                  }">
+                    <i v-if="symbol === 'ladder-mark'" class="map-icon-ladder"><b /></i>
+                    <strong v-else-if="/^[A-Z$]+$/.test(symbol)">{{ symbol }}</strong>
+                    <q-icon v-else :name="symbol" />
+                  </span>
+                </div>
+                <span>{{ label }}</span>
+              </div>
+            </div>
+          </article>
+        </section>
+      </q-page>
+      <q-page v-else-if="iconsPage" class="icons-page">
         <header class="icons-page-header">
           <div>
             <div class="eyebrow">TEMPORARY REFERENCE</div>
@@ -642,6 +685,7 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, shallowRef, watch } from 'vue';
 import { Notify } from 'quasar';
+import { mapIconGroups, mapTerrainSwatches } from './map-icon-options.js';
 
 const maps = shallowRef([]);
 const selectedMap = shallowRef(null);
@@ -659,6 +703,7 @@ const sourceFolder = ref('');
 const sourceLabel = ref('LOCAL INSTALL');
 const mapOnlyPage = ref(window.location.pathname.replace(/\/+$/, '') === '/map');
 const iconsPage = ref(window.location.pathname.replace(/\/+$/, '') === '/icons');
+const mapIconsPage = ref(window.location.pathname.replace(/\/+$/, '') === '/map-icons');
 const mapPageSidebarOpen = ref(false);
 const mapPageLeftSidebarOpen = ref(false);
 const mapSidebarViewportWidth = ref(window.innerWidth);
@@ -2768,6 +2813,7 @@ async function syncMapPageFromLocation() {
   const pathname = window.location.pathname.replace(/\/+$/, '');
   const isMapPage = pathname === '/map';
   iconsPage.value = pathname === '/icons';
+  mapIconsPage.value = pathname === '/map-icons';
   if (isMapPage && maps.value.length) {
     const params = new URLSearchParams(window.location.search);
     const requestedMap = maps.value.find((map) => map.id === params.get('map'));
@@ -2777,6 +2823,7 @@ async function syncMapPageFromLocation() {
       selectedLayer.value = requestedFloor;
     }
   }
+  if (!iconsPage.value && !mapIconsPage.value && !maps.value.length) await loadData();
   if (isMapPage) planningMode.value = false;
   mapOnlyPage.value = isMapPage;
 }
@@ -3217,7 +3264,7 @@ onMounted(() => {
   window.addEventListener('resize', updateMapSidebarViewportWidth);
   resizeObserver = new ResizeObserver(drawMap);
   if (stage.value) resizeObserver.observe(stage.value);
-  loadData();
+  if (!mapIconsPage.value) loadData();
 });
 onBeforeUnmount(() => {
   resizeObserver?.disconnect();
@@ -3253,6 +3300,18 @@ onBeforeUnmount(() => {
 .icon-gallery-combination code { overflow-wrap:anywhere; color:#c5d7c3; font-size:9px; }
 .icon-gallery-combination strong { color:#f0f5ef; font:800 10px 'IBM Plex Mono',monospace; }
 .icon-gallery-option-note { grid-column:1 / -1; color:var(--color-text-muted); font-size:9px; }
+.map-icon-swatches { display:flex; flex-wrap:wrap; gap:12px 18px; margin:0; padding:0; list-style:none; }
+.map-icon-swatches li { display:flex; align-items:center; gap:7px; color:var(--color-text-soft); }
+.map-icon-swatches i { width:16px; height:16px; }
+.map-icon-option { display:grid; grid-template-columns:auto 1fr; align-items:center; gap:8px 12px; padding:10px; background:var(--color-app-background); color:var(--color-text-primary); }
+.map-icon-samples { display:flex; gap:8px; align-items:center; }
+.map-icon-tile { display:grid; place-items:center; width:calc(var(--tile-size) * var(--tile-span)); height:var(--tile-size); color:#101811; font-size:calc(var(--tile-size) * .78); }
+.map-icon-tile strong { font:800 calc(var(--tile-size) * .5) 'IBM Plex Mono',monospace; }
+.map-icon-ladder { position:relative; width:.46em; height:.72em; border-inline:.075em solid currentColor; }
+.map-icon-ladder::before,.map-icon-ladder::after,.map-icon-ladder b { position:absolute; inset-inline:0; height:.075em; background:currentColor; content:''; }
+.map-icon-ladder::before { top:15%; }
+.map-icon-ladder b { top:45%; }
+.map-icon-ladder::after { top:75%; }
 .map-only-mode { width:100vw; height:100dvh; min-height:100dvh; overflow:hidden; background:var(--color-map-background); }
 .map-only-page { width:100vw; height:100dvh; min-height:100dvh; padding:0; overflow:hidden; background:var(--color-map-background); }
 .map-only-stage { position:fixed; z-index:1; inset:0; width:100vw; height:100dvh; min-height:0; touch-action:none; background:var(--color-map-background); }
