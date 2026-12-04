@@ -12,6 +12,7 @@
 - Size the solid circles for item search results to half a tile across.
 - Label zoomed-in spacecash search dots with full amounts such as `$1000`, using slightly larger, uniform text and a subtle shadow.
 - Label a lone spacecash record without a denomination as `$1`.
+- Show how many items match a search on each tile when zoomed in. Cash searches still show dollar amounts.
 
 - Align isolated fence segments with nearby walls, including the vertical fence at Soro (131,93).
 

@@ -1508,7 +1508,8 @@ function projectMapMarkers({ tile, left, top }, box) {
         x: left + (tileX + 0.5) * tile, y: top + (tileY + 0.5) * tile, radius: loiterRadius, name,
       };
     } else if (kind === 'item') {
-      marker.itemMatch ??= { color, radius: radius / 2, cashValue: 0, spacecashCount: 0 };
+      marker.itemMatch ??= { color, radius: radius / 2, count: 0, cashValue: 0, spacecashCount: 0 };
+      marker.itemMatch.count++;
       if (spacecashValue != null) {
         marker.itemMatch.spacecashCount++;
         marker.itemMatch.cashValue += spacecashValue;
@@ -1556,9 +1557,10 @@ function drawLocationRings(ctx, markers) {
   ctx.restore();
 }
 
-function drawCashLabels(ctx, markers, tile, renderScale) {
+function drawItemMatchLabels(ctx, markers, tile, renderScale) {
   const fontSize = Math.floor(tile * 0.27);
   if (fontSize < 10) return;
+  const cashSearch = queryKind.value === 'cash';
   ctx.save();
   ctx.font = `700 ${fontSize}px system-ui, sans-serif`;
   ctx.textAlign = 'center';
@@ -1568,9 +1570,12 @@ function drawCashLabels(ctx, markers, tile, renderScale) {
   ctx.shadowBlur = 1.5 * renderScale;
   ctx.shadowOffsetY = renderScale;
   for (const { x, y, itemMatch } of markers) {
-    const value = itemMatch?.cashValue || (itemMatch?.spacecashCount === 1 ? 1 : 0);
+    if (!itemMatch) continue;
+    const value = cashSearch
+      ? itemMatch.cashValue || (itemMatch.spacecashCount === 1 ? 1 : 0)
+      : itemMatch.count;
     if (!value) continue;
-    ctx.fillText(`$${value}`, x, y);
+    ctx.fillText(cashSearch ? `$${value}` : String(value), x, y);
   }
   ctx.restore();
 }
@@ -1704,7 +1709,7 @@ function renderMap(targetCanvas, renderScale) {
       ctx.fill();
     }
   }
-  drawCashLabels(ctx, markers, tile, renderScale);
+  drawItemMatchLabels(ctx, markers, tile, renderScale);
   drawMapMarkerLabels(ctx, markers, tile, box, renderScale);
 
   drawWallStrengthOverlay(ctx, map, floorIndex, left, top, tile);
