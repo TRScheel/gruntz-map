@@ -89,10 +89,11 @@
         </section>
       </q-page>
       <q-page v-else-if="mapOnlyPage" class="map-only-page">
-        <div ref="stage" class="map-stage map-only-stage" @pointerdown="startPan" @pointermove="movePointer" @pointerup="endPan" @pointercancel="endPan" @contextmenu="preventMiddleContextMenu" @wheel.prevent="wheelZoom" @pointerleave="leaveMap">
+        <div ref="stage" class="map-stage map-only-stage" :class="{ 'with-thumb-tools': planningMode }" @pointerdown="startPan" @pointermove="movePointer" @pointerup="endPan" @pointercancel="endPan" @contextmenu="preventMiddleContextMenu" @wheel.prevent="wheelZoom" @pointerleave="leaveMap">
           <canvas ref="canvas" aria-label="Map canvas" />
           <canvas ref="markerCanvas" class="marker-canvas" aria-hidden="true" />
           <div v-if="hoverTile" class="tile-highlight" :style="hoverTile" />
+          <div v-if="showClearableAircraftNote" class="aircraft-clearable-note" role="status">Clearable assumes blocking props are removed.</div>
         </div>
         <div class="map-page-top-stack" :class="{ 'with-legend': mapSidebarNeedsBackdrop && (colorLegendVisible || wallLegendVisible) }">
           <section v-if="mapSidebarNeedsBackdrop && colorLegendVisible" class="map-page-color-legend map-page-legend-mobile" aria-label="Planning color legend">
@@ -353,6 +354,8 @@
                 dense color="blue-8" :label="label" class="overlay-toggle"
                 title="Show landing footprints with clearance for both headings on this axis"
                 @update:model-value="overlays.aircraftSelection = $event ? id : ''" />
+              <q-btn-toggle v-model="aircraftLandingMode" :options="aircraftLandingModes" class="aircraft-landing-mode"
+                role="group" aria-label="Aircraft landing mode" spread dense no-caps unelevated color="dark" toggle-color="blue-8" />
             </div>
           </section>
         </aside>
@@ -541,6 +544,7 @@
                 <div class="north-mark"><span>N</span><q-icon name="north" /></div>
                 <div v-if="loadError" class="map-error"><q-icon name="error_outline" /> {{ loadError }}</div>
                 <div class="map-scale"><span />{{ scaleLabel }}</div>
+                <div v-if="showClearableAircraftNote" class="aircraft-clearable-note" role="status">Clearable assumes blocking props are removed.</div>
               </div>
               <div class="map-card-bottom">
                 <span><i class="legend-dot terrain-dot" />Map Terrain</span>
@@ -588,6 +592,8 @@
                     dense color="blue-8" :label="label" class="overlay-toggle"
                     title="Show landing footprints with clearance for both headings on this axis"
                     @update:model-value="overlays.aircraftSelection = $event ? id : ''" />
+                  <q-btn-toggle v-model="aircraftLandingMode" :options="aircraftLandingModes" class="aircraft-landing-mode"
+                    role="group" aria-label="Aircraft landing mode" spread dense no-caps unelevated color="dark" toggle-color="blue-8" />
                 </div>
               </section>
 
@@ -888,7 +894,8 @@ const wallDetailCanvases = shallowRef([]);
 const fixtureSymbols = shallowRef([]);
 const fixtureBars = shallowRef([]);
 const planningOverlayCanvases = shallowRef([]);
-let aircraftSurfaces = [];
+let buildMapAircraftSurfaces = null;
+const aircraftSurfacesByMode = new Map();
 const aircraftOverlayCanvases = new Map();
 // The UI and map metadata use game floor numbers (1–4); GMAP layer arrays are zero-based.
 const selectedLayer = ref(1);
@@ -1305,8 +1312,13 @@ const landmarkOverlayOptions = [
   { key: 'loiterLocations', label: 'Loiter Locations', color: 'light-blue-3' },
   { key: 'atmLocations', label: 'ATMs', color: 'light-blue-3' },
 ];
+const aircraftLandingModes = [
+  { label: 'Safe', value: 'safe' },
+  { label: 'Clearable', value: 'clearable' },
+];
 const overlayDefaults = {
   terrain: true, search: false, hazards: false, hazardsMerged: false, props: false, blockingProps: true, hoverObstacles: true, vegetation: false, otherProps: false, landmarks: true, aircraft: false, aircraftSelection: '',
+  aircraftLandingMode: 'safe',
   ...Object.fromEntries(hazardOverlayLevels.map(({ level }) => [`hazardLevel${level}`, true])),
   ...Object.fromEntries(landmarkOverlayOptions.map(({ key }) => [key, true])),
 };
@@ -1336,6 +1348,12 @@ const aircraftOptions = computed(() => (mapData.value?.aircraft || []).flatMap((
   aircraftAxes.map((axis) => ({ id: `${profile.id}-${axis.id}`, label: `${profile.label} · ${axis.label}`, profile, axis }))));
 const selectedAircraft = computed(() => overlays.aircraft
   ? aircraftOptions.value.find(({ id }) => id === overlays.aircraftSelection) : null);
+const aircraftLandingMode = computed({
+  get: () => overlays.aircraftLandingMode === 'clearable' ? 'clearable' : 'safe',
+  set: (mode) => { overlays.aircraftLandingMode = mode; },
+});
+const showClearableAircraftNote = computed(() =>
+  overlays.aircraft && aircraftOptions.value.length > 0 && aircraftLandingMode.value === 'clearable');
 function setHazardLevel(level, enabled) {
   if (overlays.hazardsMerged) {
     for (const option of hazardOverlayLevels) overlays[`hazardLevel${option.level}`] = option.level === level;
@@ -1545,7 +1563,8 @@ async function selectMap(map) {
   fixtureSymbols.value = [];
   fixtureBars.value = [];
   planningOverlayCanvases.value = [];
-  aircraftSurfaces = [];
+  buildMapAircraftSurfaces = null;
+  aircraftSurfacesByMode.clear();
   aircraftOverlayCanvases.clear();
   wallAboveCache = null;
   selectedLayer.value = Math.min(defaultOpenLayer, map?.layers || defaultOpenLayer);
@@ -2023,10 +2042,11 @@ function paintMapPlacements() {
   const terrainTypes = data.terrainPalette.map(mapSurfaceType);
   planningOverlayCanvases.value = buildPlanningOverlayCanvases(map, terrainTypes, cells, wallLookups, surfaceOverrides);
   if (data.aircraft?.length) {
-    aircraftSurfaces = buildAircraftSurfaces(map,
+    buildMapAircraftSurfaces = (mode) => buildAircraftSurfaces(map,
       (floor, key) => surfaceOverrides[floor].get(key) || terrainTypes[cells[floor * floorSize + key]],
       (floor, key, x, y) => wallLookups[floor](x, y)
-        || propTiles[floor][key] || hoverObstacleTiles[floor].has(key) || aircraftFixtureObstacles[floor].has(key)
+        || (mode === 'safe' && propTiles[floor][key])
+        || hoverObstacleTiles[floor].has(key) || aircraftFixtureObstacles[floor].has(key)
         || (fenceTiles[floor].has(key) && !fenceTiles[floor].get(key).broken)
         || tileEdgesByDirection.some((_, direction) => edgeBars[floor].has(key * 4 + direction)),
     );
@@ -2792,10 +2812,12 @@ function setPlanningOverlay(visible) {
 
 function getAircraftOverlayLayer(map, floor) {
   const choice = selectedAircraft.value;
-  const surfaces = aircraftSurfaces[floor];
-  if (!choice || !surfaces) return null;
-  const cacheKey = `${floor}:${choice.id}`;
+  if (!choice || !buildMapAircraftSurfaces) return null;
+  const mode = aircraftLandingMode.value;
+  const cacheKey = `${mode}:${floor}:${choice.id}`;
   if (!aircraftOverlayCanvases.has(cacheKey)) {
+    if (!aircraftSurfacesByMode.has(mode)) aircraftSurfacesByMode.set(mode, buildMapAircraftSurfaces(mode));
+    const surfaces = aircraftSurfacesByMode.get(mode)[floor];
     const layer = createTileLayer(map);
     const context = layer.getContext('2d');
     context.fillStyle = 'rgba(49, 116, 207, 0.55)';
@@ -5231,6 +5253,25 @@ h1 { margin:6px 0 4px; color:#f0f5f0; font-size:22px; font-weight:650; letter-sp
 .map-stage:active { cursor:grabbing; }
 .map-stage canvas { position:absolute; inset:0; display:block; }
 .map-stage .marker-canvas { width:100%; height:100%; pointer-events:none; }
+.aircraft-clearable-note {
+  position:absolute;
+  z-index:4;
+  inset-inline-start:50%;
+  inset-block-end:var(--space-2);
+  inline-size:max-content;
+  max-inline-size:calc(100% - 2 * var(--space-4));
+  padding:var(--space-control) var(--space-field);
+  border:1px solid var(--color-border-control);
+  border-radius:var(--radius-control);
+  color:var(--color-text-primary);
+  background:var(--color-surface-floating);
+  font-size:11px;
+  text-align:center;
+  transform:translateX(-50%);
+  pointer-events:none;
+}
+.map-only-stage .aircraft-clearable-note { inset-block-end:calc(env(safe-area-inset-bottom) + var(--space-3)); }
+.map-only-stage.with-thumb-tools .aircraft-clearable-note { max-inline-size:calc(100% - 2 * var(--size-control-thumb) - 4 * var(--space-4)); }
 @media (prefers-reduced-motion: reduce) {
   .map-stage .marker-canvas { display:none; }
 }
@@ -5277,6 +5318,8 @@ h1 { margin:6px 0 4px; color:#f0f5f0; font-size:22px; font-weight:650; letter-sp
 .section-count { color:#849086; font:9px 'IBM Plex Mono',monospace; letter-spacing:0; }
 .overlay-toggle { min-height:33px; color:var(--color-text-soft); font-size:11px; }
 .overlay-subset { display:flex; flex-direction:column; margin-left:15px; padding-left:7px; border-left:1px solid var(--color-border-subtle); }
+.aircraft-landing-mode { margin-block:var(--space-2) var(--space-1); border:1px solid var(--color-border-control); border-radius:var(--radius-control); }
+.aircraft-landing-mode :deep(.q-btn) { min-height:var(--height-control-dense); font-size:11px; }
 .overlay-toggle :deep(.q-toggle__label) { font-size:11px; }
 .search-visibility-toggle :deep(.q-toggle__inner--truthy) { color:var(--search-toggle-color); }
 .hazards-visibility-toggle :deep(.q-toggle__inner--truthy) { color:v-bind(hazardColor); }
