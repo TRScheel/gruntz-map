@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Keep dropship side hatches aligned with the hull on both sides of the ship.
 - Mute door access colors and align double doors and wider blast doors with their actual openings.
 - Color doors bright green for unlocked, yellow for uncertain, orange for controlled, and red for locked or welded. Use door behavior and control links to determine the color.
 - Add a temporary `/map-icons` gallery for comparing map feature symbols at two tile sizes.

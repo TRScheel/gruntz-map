@@ -1099,6 +1099,9 @@ function createTileLayer(map) {
 
 function doorSpan(entry) {
   const width = entry.doorWidth || (/\.MultiTile\./i.test(entry.def) ? 2 : 1);
+  // Opposite sides of a dropship use different facing values, but both
+  // crew hatches run north from the placed tile along the hull.
+  if (/\.Dropshipside\./i.test(entry.def)) return { width, east: false };
   // Placed airlocks with directions 0/1 extend north and 2/3 extend east.
   // The three-tile dropship blast door can also use a wide default frame.
   const wideDefault = entry.dir === 0 && width > 2 && entry.sprite?.width > entry.sprite?.height;
