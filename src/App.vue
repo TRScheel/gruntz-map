@@ -305,7 +305,13 @@
           <section class="map-page-sidebar-section">
             <div class="map-page-sidebar-heading">MAP VISIBILITY</div>
             <q-toggle v-model="overlays.terrain" dense color="positive" label="Map Terrain" class="overlay-toggle" />
-            <q-toggle v-model="overlays.items" dense color="warning" label="Items" class="overlay-toggle" />
+            <q-toggle :model-value="overlays.search && recentSearches.length > 0" :disable="!recentSearches.length" @update:model-value="overlays.search = $event" dense label="Search" class="overlay-toggle search-visibility-toggle" :style="{ '--search-toggle-color': searchColors[0] }" />
+            <div v-if="recentSearches.length" class="overlay-subset">
+              <q-toggle v-for="(color, index) in searchColors" :key="index" :model-value="recentSearches[index]?.enabled ?? false"
+                :disable="!overlays.search || !recentSearches[index]" dense :label="recentSearches[index]?.term || 'Not set'" :title="recentSearches[index]?.term"
+                class="overlay-toggle search-visibility-toggle search-slot-toggle" :style="{ '--search-toggle-color': color }"
+                @update:model-value="setSearchEnabled(index, $event)" />
+            </div>
             <q-toggle v-model="overlays.props" dense label="Props" class="overlay-toggle props-visibility-toggle" />
             <div v-if="overlays.props" class="overlay-subset">
               <q-toggle v-model="overlays.blockingProps" dense label="Blocking" class="overlay-toggle blocking-props-toggle" />
@@ -496,7 +502,7 @@
               </div>
               <div class="map-card-bottom">
                 <span><i class="legend-dot terrain-dot" />Map Terrain</span>
-                <span><i class="legend-dot item-dot" />Items</span>
+                <span><i class="legend-dot search-dot" />Search results</span>
                 <span><i class="legend-dot landmark-dot" />Named locations</span>
                 <span><i class="legend-dot spawn-dot" />Spawns</span>
                 <span><i class="legend-dot extraction-dot" />Extracts</span>
@@ -507,7 +513,13 @@
               <section class="inspector-section">
                 <div class="section-title"><span>MAP VISIBILITY</span><span class="section-count">{{ activeOverlayCount }} ON</span></div>
                 <q-toggle v-model="overlays.terrain" dense color="positive" label="Map Terrain" class="overlay-toggle" />
-                <q-toggle v-model="overlays.items" dense color="warning" label="Items" class="overlay-toggle" />
+                <q-toggle :model-value="overlays.search && recentSearches.length > 0" :disable="!recentSearches.length" @update:model-value="overlays.search = $event" dense label="Search" class="overlay-toggle search-visibility-toggle" :style="{ '--search-toggle-color': searchColors[0] }" />
+                <div v-if="recentSearches.length" class="overlay-subset">
+                  <q-toggle v-for="(color, index) in searchColors" :key="index" :model-value="recentSearches[index]?.enabled ?? false"
+                    :disable="!overlays.search || !recentSearches[index]" dense :label="recentSearches[index]?.term || 'Not set'" :title="recentSearches[index]?.term"
+                    class="overlay-toggle search-visibility-toggle search-slot-toggle" :style="{ '--search-toggle-color': color }"
+                    @update:model-value="setSearchEnabled(index, $event)" />
+                </div>
                 <q-toggle v-model="overlays.props" dense label="Props" class="overlay-toggle props-visibility-toggle" />
                 <div v-if="overlays.props" class="overlay-subset">
                   <q-toggle v-model="overlays.blockingProps" dense label="Blocking" class="overlay-toggle blocking-props-toggle" />
@@ -742,7 +754,6 @@ const wallDetailCanvases = shallowRef([]);
 const fixtureSymbols = shallowRef([]);
 const fixtureBars = shallowRef([]);
 const planningOverlayCanvases = shallowRef([]);
-const matchingPlacements = shallowRef([]);
 // The UI and map metadata use game floor numbers (1–4); GMAP layer arrays are zero-based.
 const selectedLayer = ref(1);
 const loadError = ref('');
@@ -757,7 +768,10 @@ const mapSidebarViewportWidth = ref(window.innerWidth);
 const mapSidebarNeedsBackdrop = computed(() => mapSidebarViewportWidth.value < Math.min(mapSidebarViewportWidth.value * 0.86, 340) * 5);
 const query = ref('');
 const appliedQuery = ref('');
-const queryKind = ref('');
+const searchColors = ['#ff4d5e', '#ff9749', '#ffda57'];
+const searchHistoryStorageKey = 'gruntz-mapper-search-history';
+const recentSearches = ref(readRecentSearches());
+const queryKind = computed(() => appliedQuery.value ? searchKind(appliedQuery.value) : '');
 const planningMode = ref(false);
 const showPlanOverlay = ref(false);
 const planningOverlayStorageKey = 'gruntz-mapper-planning-overlays';
@@ -1098,7 +1112,7 @@ const landmarkOverlayOptions = [
   { key: 'atmLocations', label: 'ATMs', color: 'light-blue-3' },
 ];
 const overlayDefaults = {
-  terrain: true, items: false, props: false, blockingProps: true, hoverObstacles: true, vegetation: false, otherProps: false, landmarks: true,
+  terrain: true, search: false, props: false, blockingProps: true, hoverObstacles: true, vegetation: false, otherProps: false, landmarks: true,
   ...Object.fromEntries(landmarkOverlayOptions.map(({ key }) => [key, true])),
 };
 const skyBlue = '#87cefa';
@@ -1112,7 +1126,7 @@ function readOverlayPreferences() {
   try {
     const saved = JSON.parse(window.localStorage.getItem(overlayStorageKey) || 'null');
     return Object.fromEntries(Object.entries(overlayDefaults).map(([name, fallback]) => [
-      name, typeof saved?.[name] === 'boolean' ? saved[name] : fallback,
+      name, typeof saved?.[name] === 'boolean' ? saved[name] : name === 'search' && typeof saved?.items === 'boolean' ? saved.items : fallback,
     ]));
   } catch {
     return { ...overlayDefaults };
@@ -1155,7 +1169,14 @@ const planEntriesForLibrary = computed(() => selectedPlanFolder.value
   ? selectedPlanFolder.value.plans.map((plan) => ({ ...plan, folderName: selectedPlanFolder.value.name }))
   : planFolders.value.flatMap((folder) => folder.plans.map((plan) => ({ ...plan, folderName: folder.name }))));
 const cashTypes = computed(() => (mapData.value?.cashTypes || []).map((type) => ({ ...type, name: type.name.replace('Obj.Item.', '').replaceAll('.', ' · ') })));
-const resultCount = computed(() => matchingPlacements.value.length);
+const searchResults = computed(collectSearchResults);
+const visibleSearchResults = computed(() => {
+  if (!overlays.search) return [];
+  return searchResults.value
+    .map((result, index) => ({ ...result, color: searchColors[index], enabled: recentSearches.value[index]?.enabled }))
+    .filter(({ enabled }) => enabled);
+});
+const resultCount = computed(() => searchResults.value.find(({ key }) => key === appliedQuery.value.toLowerCase())?.count || 0);
 const visibleLandmarks = computed(() => {
   if (!selectedMap.value || !overlays.landmarks) return [];
   const enabled = { spawn: overlays.spawnLocations, extraction: overlays.extractionLocations, loiter: overlays.loiterLocations, atm: overlays.atmLocations };
@@ -1166,7 +1187,7 @@ const visibleLandmarks = computed(() => {
   });
 });
 const planningOverlayVisible = computed(() => showPlanOverlay.value && (hasCurrentMapPlan.value || planningMode.value));
-const activeOverlayCount = computed(() => [overlays.terrain, overlays.items, overlays.props, planningOverlayVisible.value, overlays.landmarks].filter(Boolean).length);
+const activeOverlayCount = computed(() => [overlays.terrain, overlays.search && recentSearches.value.length > 0, overlays.props, planningOverlayVisible.value, overlays.landmarks].filter(Boolean).length);
 const queryKindLabel = computed(() => ({ cash: 'CASH', items: 'ITEMS', name: 'FILTER' })[queryKind.value] || '');
 const scaleLabel = computed(() => `${Math.max(1, Math.round(zoom.value * 100))}%`);
 
@@ -1310,11 +1331,9 @@ async function selectMap(map) {
   fixtureBars.value = [];
   planningOverlayCanvases.value = [];
   wallAboveCache = null;
-  matchingPlacements.value = [];
   selectedLayer.value = Math.min(defaultOpenLayer, map?.layers || defaultOpenLayer);
   query.value = '';
   appliedQuery.value = '';
-  queryKind.value = '';
   zoom.value = 1;
   pan.x = 0;
   pan.y = 0;
@@ -1532,29 +1551,52 @@ function buildPlanningOverlayCanvases(map, defs, cells, wallLookups, surfaceOver
   });
 }
 
+function searchKind(value) {
+  if (/cash|money|moneybag|spacecash|credit/i.test(value)) return 'cash';
+  if (/item|weapon|medical|gear|supply/i.test(value)) return 'items';
+  return 'name';
+}
+
+function readRecentSearches() {
+  try {
+    const saved = JSON.parse(window.localStorage.getItem(searchHistoryStorageKey) || '[]');
+    if (!Array.isArray(saved)) return [];
+    const ranked = new Map();
+    for (const hit of saved) {
+      const term = typeof hit?.term === 'string' ? hit.term.trim() : '';
+      const key = term.toLowerCase();
+      if (!key || ranked.has(key)) continue;
+      ranked.set(key, { key, term, enabled: hit.enabled !== false });
+      if (ranked.size === searchColors.length) break;
+    }
+    return [...ranked.values()];
+  } catch { return []; }
+}
+
 function applyQuery() {
-  appliedQuery.value = String(query.value || '').trim();
-  const value = appliedQuery.value.toLowerCase();
-  if (!value) { queryKind.value = ''; }
-  else if (/cash|money|moneybag|spacecash|credit/.test(value)) {
-    queryKind.value = 'cash';
-    overlays.items = true;
-  } else if (/item|weapon|medical|gear|supply/.test(value)) {
-    queryKind.value = 'items';
-    overlays.items = true;
-  } else { queryKind.value = 'name'; }
-  updateMatches();
-  if (queryKind.value === 'name' && matchingPlacements.value.some(({ paletteIndex }) => (
-    isItemPlacement(mapData.value?.palette?.[paletteIndex])
-  ))) overlays.items = true;
+  const term = String(query.value || '').trim();
+  if (!term) {
+    clearSearch();
+    return;
+  }
+  const key = term.toLowerCase();
+  appliedQuery.value = term;
+  recentSearches.value = [{ key, term, enabled: true }, ...recentSearches.value.filter((search) => search.key !== key)]
+    .slice(0, searchColors.length);
+  overlays.search = true;
+}
+
+function setSearchEnabled(index, enabled) {
+  const search = recentSearches.value[index];
+  if (search) search.enabled = enabled;
 }
 
 function clearSearch() {
+  const key = appliedQuery.value.toLowerCase();
+  const search = recentSearches.value.find((entry) => entry.key === key);
+  if (search) search.enabled = false;
   query.value = '';
   appliedQuery.value = '';
-  queryKind.value = '';
-  matchingPlacements.value = [];
-  drawMap();
 }
 
 function paintMapPlacements() {
@@ -1782,28 +1824,50 @@ function paintMapPlacements() {
       ...collectOpeningBars(openingTiles[floor], layer, map, isWall),
     ];
   });
-  updateMatches();
 }
 
 function isItemPlacement(entry) {
   return entry?.category === 'items' || entry?.category === 'cash';
 }
 
-function updateMatches() {
+function collectSearchResults() {
+  const results = recentSearches.value.map(({ key }) => ({ key, kind: searchKind(key), count: 0, tiles: new Map() }));
   const values = placements.value;
-  if (!values || !mapData.value || !queryKind.value) { matchingPlacements.value = []; return; }
-  const needle = appliedQuery.value.toLowerCase();
-  const palette = mapData.value.palette;
-  const matches = [];
+  const data = mapData.value;
+  const map = selectedMap.value;
+  if (!results.length || !values || !data || !map) return results;
+  const paletteMatches = data.palette.map((entry) => {
+    const isItem = isItemPlacement(entry);
+    if (!isItem && !mapFixtureKind(entry)) return null;
+    const name = `${entry.def} ${entry.category}`.toLowerCase();
+    const matches = results.filter(({ key, kind }) => (
+      kind === 'cash' ? entry.category === 'cash' : kind === 'items' ? isItem : name.includes(key)
+    ));
+    if (!matches.length) return null;
+    const spacecash = entry.def.match(/^Obj\.Item\.Spacecash(?:\.C(\d+)|\.[^.]+)?$/i);
+    return { matches, spacecashValue: spacecash ? Number(spacecash[1] || 0) : null };
+  });
+  const floor = selectedLayerIndex.value;
   for (let i = 0; i < values.length; i += 4) {
-    const layer = values[i + 2], entry = palette[values[i + 3]];
-    if (!entry || layer !== selectedLayerIndex.value || (!isItemPlacement(entry) && !mapFixtureKind(entry))) continue;
-    const match = queryKind.value === 'cash' ? entry.category === 'cash'
-      : queryKind.value === 'items' ? entry.category === 'items' || entry.category === 'cash'
-        : `${entry.def} ${entry.category}`.toLowerCase().includes(needle);
-    if (match) matches.push({ x: values[i], y: values[i + 1], layer, paletteIndex: values[i + 3] });
+    if (values[i + 2] !== floor) continue;
+    const entry = paletteMatches[values[i + 3]];
+    if (!entry) continue;
+    const key = values[i + 1] * map.width + values[i];
+    for (const search of entry.matches) {
+      search.count++;
+      let tile = search.tiles.get(key);
+      if (!tile) {
+        tile = { count: 0, cashValue: 0, spacecashCount: 0 };
+        search.tiles.set(key, tile);
+      }
+      tile.count++;
+      if (entry.spacecashValue != null) {
+        tile.spacecashCount++;
+        tile.cashValue += entry.spacecashValue;
+      }
+    }
   }
-  matchingPlacements.value = matches;
+  return results;
 }
 
 function drawMap() {
@@ -1814,55 +1878,62 @@ function drawMap() {
 
 function projectMapMarkers({ tile, left, top }, box) {
   const markers = new Map();
+  const { width } = selectedMap.value;
   const radius = tile / 2;
   const loiterRadius = 6 * tile;
   const extractionRadius = 5 * tile;
-  const add = (tileX, tileY, color, name, kind, spacecashValue) => {
-    const column = Math.floor(tileX), row = Math.floor(tileY);
-    const x = left + (column + 0.5) * tile;
-    const y = top + (row + 0.5) * tile;
-    const zoneRadius = kind === 'loiter' ? loiterRadius : kind === 'extraction' ? extractionRadius : 0;
+  const markerAt = (key, zoneRadius = 0) => {
+    const x = left + (key % width + 0.5) * tile;
+    const y = top + (Math.floor(key / width) + 0.5) * tile;
     const margin = Math.max(zoneRadius, radius) + 20;
-    if (x < -margin || y < -margin || x > box.width + margin || y > box.height + margin) return;
-    const key = row * selectedMap.value.width + column;
-    let marker = markers.get(key);
-    if (!marker) {
-      marker = { x, y, radius, labels: [] };
-      markers.set(key, marker);
-    }
-    if (kind === 'loiter') {
-      marker.loiter = {
-        x: left + (tileX + 0.5) * tile, y: top + (tileY + 0.5) * tile, radius: loiterRadius, name,
-      };
-    } else if (kind === 'item') {
-      marker.itemMatch ??= { color, radius: radius / 2, count: 0, cashValue: 0, spacecashCount: 0 };
-      marker.itemMatch.count++;
-      if (spacecashValue != null) {
-        marker.itemMatch.spacecashCount++;
-        marker.itemMatch.cashValue += spacecashValue;
-      }
-    } else {
-      if (name) marker.labels.push({ name, color });
-      marker.color ??= color;
-      if (kind === 'extraction') {
-        marker.extraction = { x, y, radius: extractionRadius };
-        marker.color = color;
-      }
-      if (!name) marker.pulseColor = color;
-    }
+    if (x < -margin || y < -margin || x > box.width + margin || y > box.height + margin) return null;
+    if (!markers.has(key)) markers.set(key, { x, y, radius, labels: [], searchDots: [] });
+    return markers.get(key);
   };
 
   for (const landmark of visibleLandmarks.value) {
+    const { x, y, name } = landmark;
     const kind = landmarkKind(landmark);
-    add(landmark.x, landmark.y, landmarkColors[kind] || landmarkColors.named, landmark.name, kind);
+    const zoneRadius = kind === 'loiter' ? loiterRadius : kind === 'extraction' ? extractionRadius : 0;
+    const marker = markerAt(Math.floor(y) * width + Math.floor(x), zoneRadius);
+    if (!marker) continue;
+    if (kind === 'loiter') {
+      marker.loiter = { x: left + (x + 0.5) * tile, y: top + (y + 0.5) * tile, radius: loiterRadius, name };
+      continue;
+    }
+    const color = landmarkColors[kind] || landmarkColors.named;
+    if (name) marker.labels.push({ name, color });
+    marker.color ??= color;
+    if (kind === 'extraction') {
+      marker.extraction = { x: marker.x, y: marker.y, radius: extractionRadius };
+      marker.color = color;
+    }
   }
-  for (const item of matchingPlacements.value) {
-    const entry = mapData.value?.palette?.[item.paletteIndex];
-    const isItem = isItemPlacement(entry);
-    if (item.layer !== selectedLayerIndex.value || (isItem ? !overlays.items : !overlays.terrain)) continue;
-    const spacecash = entry?.def.match(/^Obj\.Item\.Spacecash(?:\.C(\d+)|\.[^.]+)?$/i);
-    const spacecashValue = spacecash ? Number(spacecash[1] || 0) : undefined;
-    add(item.x, item.y, '#ff4d5e', null, isItem ? 'item' : undefined, spacecashValue);
+  for (const { color, kind, tiles } of visibleSearchResults.value) {
+    for (const [key, { count, cashValue, spacecashCount }] of tiles) {
+      const marker = markerAt(key);
+      if (!marker) continue;
+      const value = kind === 'cash' ? cashValue || (spacecashCount === 1 ? 1 : 0) : count;
+      const label = value ? (kind === 'cash' ? `$${value}` : String(value)) : '';
+      marker.searchDots.push({ color, label });
+    }
+  }
+
+  // Keep every search color visible when several searches hit the same tile.
+  const dotOffsets = [
+    [],
+    [[0, 0]],
+    [[-0.19, 0], [0.19, 0]],
+    [[0, -0.18], [-0.19, 0.18], [0.19, 0.18]],
+  ];
+  for (const marker of markers.values()) {
+    const dots = marker.searchDots;
+    dots.forEach((dot, index) => {
+      const [dx, dy] = dotOffsets[dots.length][index];
+      dot.x = marker.x + dx * tile;
+      dot.y = marker.y + dy * tile;
+      dot.radius = tile * (dots.length === 1 ? 0.25 : 0.17);
+    });
   }
   return [...markers.values()];
 }
@@ -1884,25 +1955,21 @@ function drawLocationRings(ctx, markers) {
   ctx.restore();
 }
 
-function drawItemMatchLabels(ctx, markers, tile, renderScale) {
-  const fontSize = Math.floor(tile * 0.27);
-  if (fontSize < 10) return;
-  const cashSearch = queryKind.value === 'cash';
+function drawSearchLabels(ctx, markers, renderScale) {
   ctx.save();
-  ctx.font = `700 ${fontSize}px system-ui, sans-serif`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillStyle = '#f3f7ee';
   ctx.shadowColor = '#000c';
   ctx.shadowBlur = 1.5 * renderScale;
   ctx.shadowOffsetY = renderScale;
-  for (const { x, y, itemMatch } of markers) {
-    if (!itemMatch) continue;
-    const value = cashSearch
-      ? itemMatch.cashValue || (itemMatch.spacecashCount === 1 ? 1 : 0)
-      : itemMatch.count;
-    if (!value) continue;
-    ctx.fillText(cashSearch ? `$${value}` : String(value), x, y);
+  for (const { searchDots } of markers) {
+    for (const { x, y, label, radius } of searchDots) {
+      const fontSize = Math.floor(radius * 1.08);
+      if (fontSize < 10 || !label) continue;
+      ctx.font = `700 ${fontSize}px system-ui, sans-serif`;
+      ctx.fillText(label, x, y);
+    }
   }
   ctx.restore();
 }
@@ -1964,7 +2031,7 @@ function syncMarkerPulse(view, scale) {
   const context = layer.getContext('2d');
   context.setTransform(1, 0, 0, 1, 0, 0);
   context.clearRect(0, 0, layer.width, layer.height);
-  const markers = view?.markers.filter(({ color, itemMatch }) => color || itemMatch);
+  const markers = view?.markers.filter(({ color, searchDots }) => color || searchDots.length);
   if (!markers?.length || reducedMotion.matches) return;
   const width = Math.round(view.box.width * scale);
   const height = Math.round(view.box.height * scale);
@@ -1985,12 +2052,13 @@ function drawMarkerPulse(time) {
   context.globalAlpha = 0.75 * (1 - phase);
   context.lineWidth = 1.5;
   for (const marker of markers) {
-    const { x, y, pulseColor, itemMatch } = marker;
-    const { color, radius } = itemMatch || marker;
-    context.strokeStyle = pulseColor || color;
-    context.beginPath();
-    context.arc(x, y, radius + 1 + phase * 6, 0, Math.PI * 2);
-    context.stroke();
+    for (const { x, y, color, radius } of [marker, ...marker.searchDots]) {
+      if (!color) continue;
+      context.strokeStyle = color;
+      context.beginPath();
+      context.arc(x, y, radius + 1 + phase * 6, 0, Math.PI * 2);
+      context.stroke();
+    }
   }
   context.globalAlpha = 1;
   markerFrame = requestAnimationFrame(drawMarkerPulse);
@@ -2052,15 +2120,15 @@ function renderMap(targetCanvas, renderScale, { includeLegends = true } = {}) {
   const markers = projectMapMarkers(layout, box);
   drawLocationRings(ctx, markers);
   for (const marker of markers) {
-    for (const circle of [marker, marker.itemMatch]) {
-      if (!circle?.color) continue;
-      ctx.fillStyle = circle.color;
+    for (const { x, y, color, radius } of [marker, ...marker.searchDots]) {
+      if (!color) continue;
+      ctx.fillStyle = color;
       ctx.beginPath();
-      ctx.arc(marker.x, marker.y, circle.radius, 0, Math.PI * 2);
+      ctx.arc(x, y, radius, 0, Math.PI * 2);
       ctx.fill();
     }
   }
-  drawItemMatchLabels(ctx, markers, tile, renderScale);
+  drawSearchLabels(ctx, markers, renderScale);
   drawMapMarkerLabels(ctx, markers, tile, box, renderScale);
 
   if (planningOverlayVisible.value) {
@@ -3981,7 +4049,7 @@ async function loadData() {
   }
 }
 
-watch([selectedLayer, visibleLandmarks, zoom, queryKind, matchingPlacements], drawMap);
+watch([selectedLayer, visibleLandmarks, zoom, visibleSearchResults], drawMap);
 watch(drawingTool, (tool) => {
   if (tool !== 'pan' && tool !== 'erase') rememberedPlanningTool.value = tool;
 });
@@ -3995,6 +4063,10 @@ watch(query, (value) => {
   if (String(value || '').trim()) return;
   clearSearch();
 });
+watch(recentSearches, (searches) => {
+  try { window.localStorage.setItem(searchHistoryStorageKey, JSON.stringify(searches)); }
+  catch { /* Search history is still available in this session. */ }
+}, { deep: true });
 watch(showPlanOverlay, drawMap);
 watch(planningMode, async (enabled) => {
   if (enabled) {
@@ -4006,7 +4078,6 @@ watch(planningMode, async (enabled) => {
   restoreMapCameraAnchor(anchor);
   drawMap();
 });
-watch(selectedLayer, updateMatches);
 watch([selectedMap, selectedLayer, mapOnlyPage], () => {
   updateTileReadout(null);
   hoverTile.value = null;
@@ -4344,7 +4415,7 @@ h1 { margin:6px 0 4px; color:#f0f5f0; font-size:22px; font-weight:650; letter-sp
 .map-stage.planning-canvas,.map-stage.planning-canvas:active { cursor:crosshair; }
 .map-stage.planning-pan,.map-stage.planning-pan:active { cursor:grab; }
 .map-stage.planning-pan:active { cursor:grabbing; }
-.item-dot { background:#a58acb; }
+.search-dot { background:v-bind('searchColors[0]'); }
 .tile-highlight { position:absolute; z-index:2; background:#bbef9b35; pointer-events:none; }
 .north-mark { position:absolute; top:12px; right:13px; display:flex; align-items:center; flex-direction:column; color:#bacabb; font-size:9px; font-weight:700; pointer-events:none; }
 .north-mark .q-icon { color:#87c47b; font-size:18px; }
@@ -4365,6 +4436,9 @@ h1 { margin:6px 0 4px; color:#f0f5f0; font-size:22px; font-weight:650; letter-sp
 .overlay-toggle { min-height:33px; color:var(--color-text-soft); font-size:11px; }
 .overlay-subset { display:flex; flex-direction:column; margin-left:15px; padding-left:7px; border-left:1px solid var(--color-border-subtle); }
 .overlay-toggle :deep(.q-toggle__label) { font-size:11px; }
+.search-visibility-toggle :deep(.q-toggle__inner--truthy) { color:var(--search-toggle-color); }
+.search-slot-toggle { max-width:100%; }
+.search-slot-toggle :deep(.q-toggle__label) { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .props-visibility-toggle :deep(.q-toggle__inner--truthy),
 .blocking-props-toggle :deep(.q-toggle__inner--truthy),
 .hover-obstacles-toggle :deep(.q-toggle__inner--truthy),

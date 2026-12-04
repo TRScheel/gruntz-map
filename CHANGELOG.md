@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Replace Items with a Search visibility switch and separate red, orange, and yellow markers for the three most recent searches.
 - Add ATMs under Named Locations. They appear as pulsing sky-blue markers on their floor.
 - Add an Other toggle under Props for furniture, controls, and remaining props. It draws centered pink squares two-thirds of a tile wide.
 - Add a Vegetation toggle under Props. It draws plants as pink tiles with the six diagonal lines used for the weakest walls.
