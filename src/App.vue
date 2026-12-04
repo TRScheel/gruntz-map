@@ -3870,7 +3870,7 @@ function endPan(event) {
     } else {
       const bubble = hazardBubbleAt(event, true);
       if (bubble) {
-        pinnedHazardBubble.value = bubble;
+        pinnedHazardBubble.value = pinnedHazardBubble.value === bubble ? null : bubble;
         suppressInspect.value = !mapOnlyPage.value;
       } else if (mapOnlyPage.value) showTileContents(tile);
     }
