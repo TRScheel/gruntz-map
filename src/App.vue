@@ -107,6 +107,7 @@
             <div class="map-page-wall-legend-title">WALL STRENGTH</div>
             <div v-for="level in wallDurabilityLegendEntries" :key="level.label" class="map-page-wall-legend-item" :title="level.label">
               <canvas :ref="(el) => drawWallDurabilitySwatch(el, level)" class="map-page-wall-swatch" aria-hidden="true" />
+              <canvas v-if="wallAboveVisible" :ref="(el) => drawWallDurabilitySwatch(el, level, wallAbovePalette)" class="map-page-wall-swatch" aria-hidden="true" />
               <span>{{ level.label }}</span>
             </div>
           </section>
@@ -165,9 +166,9 @@
               <q-btn dense no-caps icon="folder_open" label="Load / Save" title="Load a saved plan or manage your plan folders" class="planning-tool" @click="openPlanLibrary" />
               <q-btn-dropdown dense no-caps :unelevated="activePlanningOverlayCount > 0" :aria-pressed="activePlanningOverlayCount > 0" icon="layers" :label="`Overlays · ${activePlanningOverlayCount}`" content-class="planning-dropdown-menu" class="planning-tool overlay-picker" :class="{ 'tool-selected': activePlanningOverlayCount > 0 }">
                 <q-list dense>
-                  <q-item clickable :disable="selectedLayerIndex < 1 || !terrain" :active="planningOverlays.openSpaceBelow" @click="togglePlanningOverlay('openSpaceBelow')">
-                    <q-item-section avatar><q-icon :name="planningOverlays.openSpaceBelow ? 'check_box' : 'check_box_outline_blank'" /></q-item-section>
-                    <q-item-section><q-item-label>Open space below</q-item-label><q-item-label caption>Highlight open terrain on the floor below</q-item-label></q-item-section>
+                  <q-item v-for="option in planningOverlayOptions" :key="option.key" clickable :disable="!planningOverlaySource(option)" :active="planningOverlays[option.key]" @click="togglePlanningOverlay(option.key)">
+                    <q-item-section avatar><q-icon :name="planningOverlays[option.key] ? 'check_box' : 'check_box_outline_blank'" /></q-item-section>
+                    <q-item-section><q-item-label>{{ option.label }}</q-item-label><q-item-label caption>{{ option.description }}</q-item-label></q-item-section>
                   </q-item>
                 </q-list>
               </q-btn-dropdown>
@@ -245,6 +246,7 @@
             <div class="map-page-wall-legend-title">WALL STRENGTH</div>
             <div v-for="level in wallDurabilityLegendEntries" :key="level.label" class="map-page-wall-legend-item" :title="level.label">
               <canvas :ref="(el) => drawWallDurabilitySwatch(el, level)" class="map-page-wall-swatch" aria-hidden="true" />
+              <canvas v-if="wallAboveVisible" :ref="(el) => drawWallDurabilitySwatch(el, level, wallAbovePalette)" class="map-page-wall-swatch" aria-hidden="true" />
               <span>{{ level.label }}</span>
             </div>
           </section>
@@ -375,9 +377,9 @@
             <q-btn dense no-caps :unelevated="drawingTool === 'pan'" :aria-pressed="drawingTool === 'pan'" icon="pan_tool" label="Pan" class="planning-tool" :class="{ 'tool-selected': drawingTool === 'pan' }" @click="drawingTool = 'pan'" />
             <q-btn-dropdown dense no-caps :unelevated="activePlanningOverlayCount > 0" :aria-pressed="activePlanningOverlayCount > 0" icon="layers" :label="`Overlays · ${activePlanningOverlayCount}`" content-class="planning-dropdown-menu" class="planning-tool overlay-picker" :class="{ 'tool-selected': activePlanningOverlayCount > 0 }">
               <q-list dense>
-                <q-item clickable :disable="selectedLayerIndex < 1 || !terrain" :active="planningOverlays.openSpaceBelow" @click="togglePlanningOverlay('openSpaceBelow')">
-                  <q-item-section avatar><q-icon :name="planningOverlays.openSpaceBelow ? 'check_box' : 'check_box_outline_blank'" /></q-item-section>
-                  <q-item-section><q-item-label>Open space below</q-item-label><q-item-label caption>Highlight open terrain on the floor below</q-item-label></q-item-section>
+                <q-item v-for="option in planningOverlayOptions" :key="option.key" clickable :disable="!planningOverlaySource(option)" :active="planningOverlays[option.key]" @click="togglePlanningOverlay(option.key)">
+                  <q-item-section avatar><q-icon :name="planningOverlays[option.key] ? 'check_box' : 'check_box_outline_blank'" /></q-item-section>
+                  <q-item-section><q-item-label>{{ option.label }}</q-item-label><q-item-label caption>{{ option.description }}</q-item-label></q-item-section>
                 </q-item>
               </q-list>
             </q-btn-dropdown>
@@ -738,10 +740,19 @@ const queryKind = ref('');
 const planningMode = ref(false);
 const showPlanOverlay = ref(false);
 const planningOverlayStorageKey = 'gruntz-mapper-planning-overlays';
-const planningOverlayDefaults = { openSpaceBelow: false };
+const wallAboveOption = { key: 'wallAbove', offset: 1, label: 'Wall above', description: 'Highlight walls and their strength on the floor above' };
+const planningOverlayOptions = [
+  { key: 'openSpaceBelow', offset: -1, label: 'Open space below', description: 'Highlight open terrain on the floor below' },
+  { key: 'openSpaceAbove', offset: 1, label: 'Open space above', description: 'Highlight open sky and gaps on the floor above' },
+  { key: 'floorAbove', offset: 1, label: 'Floor above', description: 'Highlight floor and solid ground on the floor above' },
+  wallAboveOption,
+];
+const planningOverlayDefaults = Object.fromEntries(planningOverlayOptions.map(({ key }) => [key, false]));
 const wallDetailScale = 10;
-const wallHatchColor = '#4e6054';
-const unbreakableWallBorderColor = '#b0bfb2';
+const terrainWallPalette = { fill: '#758477', hatch: '#4e6054', border: '#b0bfb2' };
+const wallAbovePalette = { fill: '#e29042', hatch: '#8d431b', border: '#ffd4a0' };
+const unratedWall = {};
+let wallAboveCache = null;
 const wallBorderFraction = 1 / 5;
 const wallHatchCounts = new Map([
   [2000000, 2],
@@ -758,10 +769,10 @@ const wallDurabilityLegendEntries = [
   })),
 ];
 
-function drawWallHatches(ctx, x, y, size, dashes) {
+function drawWallHatches(ctx, x, y, size, dashes, color) {
   ctx.save();
   ctx.beginPath(); ctx.rect(x, y, size, size); ctx.clip();
-  ctx.strokeStyle = wallHatchColor;
+  ctx.strokeStyle = color;
   ctx.lineCap = 'butt';
   const spacing = size * 2 / dashes;
   ctx.lineWidth = Math.min(spacing * 0.32, size * (0.09 + (dashes - 2) * 0.012));
@@ -777,30 +788,37 @@ function drawWallHatches(ctx, x, y, size, dashes) {
   ctx.restore();
 }
 
-function drawWallDurabilitySample(ctx, x, y, size, level) {
+function drawWallDurabilitySample(ctx, x, y, size, level, palette) {
   ctx.save();
   ctx.translate(x, y);
-  ctx.fillStyle = terrainColors.wall;
+  ctx.fillStyle = palette.fill;
   ctx.fillRect(0, 0, size, size);
   if (level.bordered) {
     const border = size * wallBorderFraction;
-    ctx.strokeStyle = unbreakableWallBorderColor;
+    ctx.strokeStyle = palette.border;
     ctx.lineWidth = border;
     ctx.strokeRect(border / 2, border / 2, size - border, size - border);
   } else {
-    drawWallHatches(ctx, 0, 0, size, level.dashes);
+    drawWallHatches(ctx, 0, 0, size, level.dashes, palette.hatch);
   }
   ctx.restore();
 }
 
-function drawWallDurabilitySwatch(canvas, level) {
+function drawWallDurabilitySwatch(canvas, level, palette = terrainWallPalette) {
   if (!canvas) return;
   const size = 14;
   const pixels = Math.round(size * (window.devicePixelRatio || 1));
   canvas.width = canvas.height = pixels;
   const context = canvas.getContext('2d');
   context.scale(pixels / size, pixels / size);
-  drawWallDurabilitySample(context, 0, 0, size, level);
+  drawWallDurabilitySample(context, 0, 0, size, level, palette);
+}
+
+function drawWallLegendSamples(ctx, x, y, size, gap, level) {
+  drawWallDurabilitySample(ctx, x, y, size, level, terrainWallPalette);
+  if (!wallAboveVisible.value) return x + size + gap;
+  drawWallDurabilitySample(ctx, x + size + gap, y, size, level, wallAbovePalette);
+  return x + (size + gap) * 2;
 }
 
 function readPlanningOverlayPreferences() {
@@ -814,7 +832,9 @@ function readPlanningOverlayPreferences() {
   }
 }
 const planningOverlays = reactive(readPlanningOverlayPreferences());
-const activePlanningOverlayCount = computed(() => Object.values(planningOverlays).filter(Boolean).length);
+const activePlanningOverlayOptions = computed(() => planningOverlayOptions.filter((option) => planningOverlays[option.key] && planningOverlaySource(option)));
+const activePlanningOverlayCount = computed(() => activePlanningOverlayOptions.value.length);
+const wallAboveVisible = computed(() => activePlanningOverlayOptions.value.includes(wallAboveOption));
 const drawingTool = ref('draw');
 const rememberedPlanningTool = ref('draw');
 const mapPageDrawingTools = [
@@ -1124,7 +1144,7 @@ const queryKindLabel = computed(() => ({ cash: 'CASH', items: 'ITEMS', name: 'FI
 const scaleLabel = computed(() => `${Math.max(1, Math.round(zoom.value * 100))}%`);
 
 const terrainColors = {
-  void: '#101811', wall: '#758477', water: '#3979bd', creek: '#61a8cf', lava: '#bc4739',
+  void: '#101811', wall: terrainWallPalette.fill, water: '#3979bd', creek: '#61a8cf', lava: '#bc4739',
   inflatableWall: '#7d8f86',
   dirt: '#92704c', rock: '#a38456', floor: '#465649', road: '#565a5a',
   jungle: '#4b673a', jungleMud: '#596341',
@@ -1249,6 +1269,7 @@ async function selectMap(map) {
   fixtureSymbols.value = [];
   fixtureBars.value = [];
   planningOverlayCanvases.value = [];
+  wallAboveCache = null;
   matchingPlacements.value = [];
   selectedLayer.value = Math.min(defaultOpenLayer, map?.layers || defaultOpenLayer);
   query.value = '';
@@ -1322,76 +1343,91 @@ function activateMapPageDrawingTool() {
 function buildTerrainCanvas() {
   const map = selectedMap.value, defs = mapData.value?.terrainPalette, cells = terrain.value;
   if (!map || !defs || !cells) return;
-  const cellCount = map.width * map.height;
   terrainCanvases.value = buildReducedTerrainCanvases(map, defs, cells);
-  const openSpaceScale = 2;
-  planningOverlayCanvases.value = Array.from({ length: map.layers }, (_, floor) => {
-    const overlaysForFloor = {};
-    const belowLayer = document.createElement('canvas');
-    belowLayer.width = map.width * openSpaceScale;
-    belowLayer.height = map.height * openSpaceScale;
-    overlaysForFloor.openSpaceBelow = belowLayer;
-    const belowContext = belowLayer.getContext('2d');
-    if (floor > 0) {
-      belowContext.fillStyle = 'rgba(255, 83, 104, 0.38)';
-      const belowOffset = (floor - 1) * cellCount;
-      for (let i = 0; i < cellCount; i++) {
-        const terrainIndex = cells[belowOffset + i];
-        if (terrainIndex === 0xffff || !/^Turf\.Open\./i.test(defs[terrainIndex]?.def || '')) continue;
-        belowContext.fillRect((i % map.width) * openSpaceScale, Math.floor(i / map.width) * openSpaceScale, openSpaceScale, openSpaceScale);
-      }
-    }
-    return overlaysForFloor;
+}
+
+function buildWallLookups(map, defs, cells, wallOverrides) {
+  const wallTypes = defs.map((entry) => {
+    if (reducedTerrainKind(entry) !== 'wall') return null;
+    if (entry.durability?.damageDefined === false) return unbreakableWall;
+    const dashes = wallHatchCounts.get(entry.durability?.healthCenti);
+    return dashes ? { dashes } : unratedWall;
+  });
+  const { width, height } = map;
+  return wallOverrides.map((overrides, floor) => (x, y) => {
+    if (x < 0 || x >= width || y < 0 || y >= height) return null;
+    const key = y * width + x;
+    return overrides.has(key) ? overrides.get(key) : wallTypes[cells[floor * width * height + key]];
   });
 }
 
-function buildWallDetailCanvases(map, defs, cells, wallOverrides) {
-  const wallTypes = defs.map((entry) => {
-    if (!/^Turf\.Closed\.(?:Wall|Shuttle)(?:\.|$)/i.test(entry.def || '')) return null;
-    if (entry.durability?.damageDefined === false) return unbreakableWall;
-    const dashes = wallHatchCounts.get(entry.durability?.healthCenti);
-    return dashes ? { dashes } : null;
-  });
+function buildWallCanvas(map, wallAt, palette, fillWalls = false) {
   const { width, height } = map;
-  return wallOverrides.map((overrides, floor) => {
-    const floorOffset = floor * width * height;
-    const wallAt = (x, y) => {
-      if (x < 0 || x >= width || y < 0 || y >= height) return null;
-      const key = y * width + x;
-      return overrides.has(key) ? overrides.get(key) : wallTypes[cells[floorOffset + key]];
-    };
-    const layer = document.createElement('canvas');
-    const size = wallDetailScale;
-    const border = size * wallBorderFraction;
-    layer.width = width * size;
-    layer.height = height * size;
-    const ctx = layer.getContext('2d');
-    ctx.fillStyle = unbreakableWallBorderColor;
-    for (let y = 0; y < height; y++) {
-      for (let x = 0; x < width; x++) {
-        const wall = wallAt(x, y);
-        if (!wall) continue;
-        const left = x * size, top = y * size;
-        if (!wall.bordered) {
-          drawWallHatches(ctx, left, top, size, wall.dashes);
-          continue;
-        }
-        const north = wallAt(x, y - 1)?.bordered;
-        const south = wallAt(x, y + 1)?.bordered;
-        const west = wallAt(x - 1, y)?.bordered;
-        const east = wallAt(x + 1, y)?.bordered;
-        if (!north) ctx.fillRect(left, top, size, border);
-        if (!south) ctx.fillRect(left, top + size - border, size, border);
-        if (!west) ctx.fillRect(left, top, border, size);
-        if (!east) ctx.fillRect(left + size - border, top, border, size);
-        // Join the border through concave corners without marking shared internal edges.
-        if (north && west && !wallAt(x - 1, y - 1)?.bordered) ctx.fillRect(left, top, border, border);
-        if (north && east && !wallAt(x + 1, y - 1)?.bordered) ctx.fillRect(left + size - border, top, border, border);
-        if (south && west && !wallAt(x - 1, y + 1)?.bordered) ctx.fillRect(left, top + size - border, border, border);
-        if (south && east && !wallAt(x + 1, y + 1)?.bordered) ctx.fillRect(left + size - border, top + size - border, border, border);
+  const layer = document.createElement('canvas');
+  const size = wallDetailScale;
+  const border = size * wallBorderFraction;
+  layer.width = width * size;
+  layer.height = height * size;
+  const ctx = layer.getContext('2d');
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const wall = wallAt(x, y);
+      if (!wall) continue;
+      const left = x * size, top = y * size;
+      if (fillWalls) {
+        ctx.fillStyle = palette.fill;
+        ctx.fillRect(left, top, size, size);
       }
+      if (wall.dashes) drawWallHatches(ctx, left, top, size, wall.dashes, palette.hatch);
+      if (!wall.bordered) continue;
+      ctx.fillStyle = palette.border;
+      const north = wallAt(x, y - 1)?.bordered;
+      const south = wallAt(x, y + 1)?.bordered;
+      const west = wallAt(x - 1, y)?.bordered;
+      const east = wallAt(x + 1, y)?.bordered;
+      if (!north) ctx.fillRect(left, top, size, border);
+      if (!south) ctx.fillRect(left, top + size - border, size, border);
+      if (!west) ctx.fillRect(left, top, border, size);
+      if (!east) ctx.fillRect(left + size - border, top, border, size);
+      // Join the border through concave corners without marking shared internal edges.
+      if (north && west && !wallAt(x - 1, y - 1)?.bordered) ctx.fillRect(left, top, border, border);
+      if (north && east && !wallAt(x + 1, y - 1)?.bordered) ctx.fillRect(left + size - border, top, border, border);
+      if (south && west && !wallAt(x - 1, y + 1)?.bordered) ctx.fillRect(left, top + size - border, border, border);
+      if (south && east && !wallAt(x + 1, y + 1)?.bordered) ctx.fillRect(left + size - border, top + size - border, border, border);
     }
-    return layer;
+  }
+  return layer;
+}
+
+function buildPlanningOverlayCanvases(map, defs, cells, wallLookups, surfaceOverrides) {
+  const { width, height } = map;
+  const cellCount = width * height;
+  const terrainTypes = defs.map((entry) => {
+    if (/^Turf\.OpenSpace(?:\.|$)/i.test(entry.def || '')) return 'sky';
+    if (!/^Turf\.Open\./i.test(entry.def || '')) return null;
+    return ['water', 'lava'].includes(reducedTerrainKind(entry)) ? 'liquid' : 'floor';
+  });
+  return wallLookups.map((wallAt, floor) => {
+    const openSpaceBelow = createTileLayer(map);
+    const openSpaceAbove = createTileLayer(map);
+    const floorAbove = createTileLayer(map);
+    const belowContext = openSpaceBelow.getContext('2d');
+    const skyContext = openSpaceAbove.getContext('2d');
+    const floorContext = floorAbove.getContext('2d');
+    const surfaces = surfaceOverrides[floor];
+    belowContext.fillStyle = 'rgba(255, 83, 104, 0.38)';
+    skyContext.fillStyle = 'rgba(138, 207, 255, 0.45)';
+    floorContext.fillStyle = 'rgba(163, 226, 153, 0.45)';
+    for (let i = 0; i < cellCount; i++) {
+      const terrainType = terrainTypes[cells[floor * cellCount + i]];
+      const x = i % width, y = Math.floor(i / width);
+      if (terrainType === 'floor' || terrainType === 'liquid') belowContext.fillRect(x, y, 1, 1);
+      if (wallAt(x, y)) continue;
+      const surface = surfaces.get(i) || terrainType;
+      if (surface === 'sky') skyContext.fillRect(x, y, 1, 1);
+      if (surface === 'floor') floorContext.fillRect(x, y, 1, 1);
+    }
+    return { openSpaceBelow, openSpaceAbove, floorAbove, wallAt };
   });
 }
 
@@ -1502,6 +1538,7 @@ function paintMapPlacements() {
   const openingTiles = Array.from({ length: map.layers }, () => new Map());
   const wallFixtures = Array.from({ length: map.layers }, () => new Set());
   const wallOverrides = Array.from({ length: map.layers }, () => new Map());
+  const surfaceOverrides = Array.from({ length: map.layers }, () => new Map());
   for (const { x, y, floor, entry, kind, broken, elevatorHome } of fixtures) {
     const context = terrainContexts[floor];
     if (!context || (kind === 'platform' && reducedTerrainKind(terrainAt(floor, x, y)) === 'wall')) continue;
@@ -1542,7 +1579,10 @@ function paintMapPlacements() {
         const showsUnderlyingTerrain = opening && (floorBelow || broken || edgeMounted);
         if (showsUnderlyingTerrain) wallOverrides[floor].delete(key);
         // Dense shuttle parts have no damage definition and can sit on walkable turf.
-        else wallOverrides[floor].set(key, entry.solidShuttlePart ? unbreakableWall : null);
+        else if (entry.solidShuttlePart) wallOverrides[floor].set(key, unbreakableWall);
+        else wallOverrides[floor].set(key, wallFixtures[floor].has(key) ? unratedWall : null);
+        if (kind === 'platform' || kind === 'elevator' || kind === 'stairs') surfaceOverrides[floor].set(key, 'floor');
+        else if (kind === 'creek') surfaceOverrides[floor].set(key, 'liquid');
         context.fillStyle = showsUnderlyingTerrain ? reducedTerrainColor(map, turf, terrainKind) : color;
         context.fillRect(column, row, 1, 1);
       }
@@ -1559,7 +1599,9 @@ function paintMapPlacements() {
       paintTile(nextX, nextY);
     }
   }
-  wallDetailCanvases.value = buildWallDetailCanvases(map, data.terrainPalette, cells, wallOverrides);
+  const wallLookups = buildWallLookups(map, data.terrainPalette, cells, wallOverrides);
+  wallDetailCanvases.value = wallLookups.map((wallAt) => buildWallCanvas(map, wallAt, terrainWallPalette));
+  planningOverlayCanvases.value = buildPlanningOverlayCanvases(map, data.terrainPalette, cells, wallLookups, surfaceOverrides);
   const hasStairs = (floor, key, x, y) => iconTiles[floor]?.get(key)?.id === 'stairs'
     || reducedTerrainKind(terrainAt(floor, x, y)) === 'stairs';
   fixtureSymbols.value = iconTiles.map((layer, floor) => {
@@ -1839,7 +1881,7 @@ function renderMap(targetCanvas, renderScale, { includeLegends = true } = {}) {
     drawFixtureBars(ctx, fixtureBars.value[floorIndex], layout, box);
     drawFixtureSymbols(ctx, fixtureSymbols.value[floorIndex], layout, box, renderScale);
   }
-  drawPlanningOverlays(ctx, map, floorIndex, left, top, tile);
+  drawPlanningOverlays(ctx, map, left, top, tile);
   const markers = projectMapMarkers(layout, box);
   drawLocationRings(ctx, markers);
   for (const marker of markers) {
@@ -1904,10 +1946,10 @@ function drawWallDurabilityLegend(ctx, viewportHeight, includeMapPageExport = fa
   levels.forEach((level, index) => {
     const swatchSize = 14;
     const sy = y + padding + 17 + index * rowHeight + (rowHeight - swatchSize) / 2;
-    drawWallDurabilitySample(ctx, x + padding, sy, swatchSize, level);
+    const labelX = drawWallLegendSamples(ctx, x + padding, sy, swatchSize, 6, level);
     ctx.fillStyle = '#e5e9e5';
     ctx.font = '500 9px Inter, sans-serif';
-    ctx.fillText(level.label, x + padding + swatchSize + 7, sy + swatchSize / 2);
+    ctx.fillText(level.label, labelX, sy + swatchSize / 2);
   });
   ctx.restore();
 }
@@ -1973,16 +2015,26 @@ function setPlanningOverlay(visible) {
   if (!visible) planningMode.value = false;
 }
 
-function drawPlanningOverlays(ctx, map, floorIndex, left, top, tile) {
+function planningOverlaySource(option) {
+  return planningOverlayCanvases.value[selectedLayerIndex.value + option.offset];
+}
+
+function drawPlanningOverlays(ctx, map, left, top, tile) {
   if (!planningMode.value) return;
-  const overlaysForFloor = planningOverlayCanvases.value[floorIndex];
-  if (!overlaysForFloor) return;
-  const width = map.width * tile;
-  const height = map.height * tile;
-  ctx.save();
-  ctx.imageSmoothingEnabled = false;
-  if (planningOverlays.openSpaceBelow) ctx.drawImage(overlaysForFloor.openSpaceBelow, left, top, width, height);
-  ctx.restore();
+  for (const option of activePlanningOverlayOptions.value) {
+    const source = planningOverlaySource(option);
+    let layer = source[option.key];
+    if (option === wallAboveOption) {
+      if (wallAboveCache?.source !== source) {
+        wallAboveCache = { source, layer: buildWallCanvas(map, source.wallAt, wallAbovePalette, true) };
+      }
+      layer = wallAboveCache.layer;
+    }
+    ctx.save();
+    ctx.globalAlpha = option === wallAboveOption ? 0.68 : 1;
+    ctx.drawImage(layer, left, top, map.width * tile, map.height * tile);
+    ctx.restore();
+  }
 }
 
 function togglePlanningOverlay(name) {
@@ -3647,10 +3699,10 @@ function drawMobileExportLegends(context, exportCanvas) {
       const x = margin + padding + column * columnWidth;
       const sampleSize = 12 * scale;
       const sampleY = y + padding + headingHeight + row * rowHeight + (rowHeight - sampleSize) / 2;
-      drawWallDurabilitySample(context, x, sampleY, sampleSize, level);
+      const labelX = drawWallLegendSamples(context, x, sampleY, sampleSize, 5 * scale, level);
       context.fillStyle = '#e5e9e5';
       context.font = `500 ${labelSize}px Inter, sans-serif`;
-      context.fillText(level.label, x + sampleSize + 5 * scale, sampleY + sampleSize / 2, columnWidth - sampleSize - 5 * scale);
+      context.fillText(level.label, labelX, sampleY + sampleSize / 2, columnWidth - (labelX - x));
     });
   }
   context.restore();
