@@ -1060,6 +1060,7 @@ const terrainColors = {
   stairs: '#8c8a70', ladder: '#a98c63', platform: '#62696b',
   door: '#d7a94f', openDoor: '#baa371', window: '#5d9aaa', counter: '#978879',
 };
+const doorAccessColors = { unlocked: '#39ff14', unknown: '#fff200', controlled: '#ff8500', locked: '#ff2638' };
 
 function reducedTerrainKind(entry) {
   const def = entry?.def || '';
@@ -1298,9 +1299,10 @@ function paintMapPlacements() {
   for (const { x, y, floor, entry, kind } of fixtures) {
     const context = terrainContexts[floor];
     if (!context || (kind === 'platform' && reducedTerrainKind(terrainAt(floor, x, y)) === 'wall')) continue;
-    context.fillStyle = terrainColors[kind];
+    const isDoor = kind === 'door' || kind === 'openDoor';
+    context.fillStyle = isDoor ? doorAccessColors[entry.doorAccess] || doorAccessColors.unknown : terrainColors[kind];
     context.fillRect(x, y, 1, 1);
-    if ((kind !== 'door' && kind !== 'openDoor') || !/\.MultiTile\./i.test(entry.def)) continue;
+    if (!isDoor || !/\.MultiTile\./i.test(entry.def)) continue;
 
     // Double-door artwork protrudes perpendicular to the opening. Use its
     // orientation as metadata and color the adjacent cell in the doorway.

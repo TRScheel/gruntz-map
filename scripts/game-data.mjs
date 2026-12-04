@@ -13,6 +13,7 @@ const mapCache = new Map();
 let atlasStatesPromise;
 let turfDiggingPromise;
 let turfDurabilityPromise;
+let doorDefinitionsPromise;
 const atlasPngCache = new Map();
 const atlasScale = 2;
 
@@ -27,6 +28,42 @@ function xmlElements(xml, section, itemTag) {
 
 function parseAttributes(tag) {
   return Object.fromEntries([...tag.matchAll(/([\w]+)="([^"]*)"/g)].map(([, key, value]) => [key, value]));
+}
+
+async function getDoorDefinitions() {
+  if (!doorDefinitionsPromise) {
+    doorDefinitionsPromise = (async () => {
+      const definitions = new Map();
+      for (const directory of [defsRoot, convertedDefsRoot]) {
+        for (const filename of (await readdir(directory)).filter((name) => name.endsWith('.xml'))) {
+          const xml = await readFile(path.join(directory, filename), 'utf8');
+          for (const [, tag, body] of xml.matchAll(/<Entity\b([^>]*?)(?:\/>|>([\s\S]*?)<\/Entity>)/g)) {
+            const entity = parseAttributes(tag);
+            if (!entity.Id || !body) continue;
+            const door = body.match(/<Door\s+([^>]+)>/)?.[1];
+            const weldable = body.match(/<Weldable\s+([^>]+)>/)?.[1];
+            if (!door && !weldable && !/<DoorControl\b/.test(body)) continue;
+            definitions.set(entity.Id, {
+              door: door ? parseAttributes(door) : null,
+              welded: weldable ? parseAttributes(weldable).Unweld === 'true' : false,
+              control: /<DoorControl\b/.test(body),
+            });
+          }
+        }
+      }
+      return definitions;
+    })();
+  }
+  return doorDefinitionsPromise;
+}
+
+function doorAccess(entry, definition, controlLinks) {
+  const door = definition?.door;
+  if (entry.Locked === 'true' || entry.Welded === 'true' || definition?.welded
+    || /(?:^|[._])(?:Locked|Welded)$/i.test(entry.Def || '')) return 'locked';
+  if (door?.Remote === 'true' || controlLinks.has(entry.LinkId)) return 'controlled';
+  if (entry.Locked === 'false' || (!entry.LinkId && door?.Open && door.Closed && door.BumpOpens !== 'false')) return 'unlocked';
+  return 'unknown';
 }
 
 async function getAtlasStates() {
@@ -383,7 +420,8 @@ async function loadMap(id) {
       digging: turfDigging.get(entry.Def) || 'none',
       durability: turfDurability.get(entry.Def) || null,
     }));
-    const palette = xmlElements(xml, 'SpawnPalette', 'S').map((entry) => ({
+    const spawnEntries = xmlElements(xml, 'SpawnPalette', 'S');
+    const palette = spawnEntries.map((entry) => ({
       def: entry.Def || 'Unknown',
       category: classify(entry.Def || ''),
       icon: entry.Icon || '',
@@ -397,6 +435,17 @@ async function loadMap(id) {
     const grid = await readFile(path.join(mapRoot, metadata.grid));
     const decoded = decodeGrid(grid, { ...metadata, areaPalette }, palette, terrainPalette);
     const { placements, terrain } = decoded;
+    const doorDefinitions = await getDoorDefinitions();
+    const controlLinks = new Set();
+    for (let offset = 0; offset < placements.length; offset += 8) {
+      const entry = spawnEntries[placements.readUInt16LE(offset + 6)];
+      if (entry.LinkId && (doorDefinitions.get(entry.Def)?.control
+        || /^Structure\.Elevator\.Button(?:\.|$)/i.test(entry.Def))) controlLinks.add(entry.LinkId);
+    }
+    for (const [index, entry] of spawnEntries.entries()) {
+      if (!/\.(?:Door|ElevatorDoor)(?:\.|$)/i.test(entry.Def || '')) continue;
+      palette[index].doorAccess = doorAccess(entry, doorDefinitions.get(entry.Def), controlLinks);
+    }
     const countsByLayer = Array.from({ length: metadata.layers }, () => ({
       structures: 0, vegetation: 0, details: 0, items: 0, cash: 0, water: 0,
     }));
