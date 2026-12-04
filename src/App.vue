@@ -1525,7 +1525,7 @@ function drawLocationRings(ctx, markers) {
 }
 
 function drawCashLabels(ctx, markers, tile, renderScale) {
-  const fontSize = Math.floor(tile / 4);
+  const fontSize = Math.floor(tile * 0.27);
   if (fontSize < 10) return;
   ctx.save();
   ctx.font = `700 ${fontSize}px system-ui, sans-serif`;
