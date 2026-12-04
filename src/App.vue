@@ -260,16 +260,9 @@
           </section>
           <section class="map-page-sidebar-section">
             <div class="map-page-sidebar-heading">OVERLAYS</div>
-            <q-toggle v-model="overlays.terrain" dense color="positive" label="Map terrain" class="overlay-toggle" />
-            <q-toggle v-model="overlays.structures" dense color="positive" label="Structures & props" class="overlay-toggle" />
-            <q-toggle v-model="overlays.vegetation" dense color="positive" label="Vegetation & terrain props" class="overlay-toggle" />
-            <q-toggle v-model="overlays.details" dense color="positive" label="Decals & small details" class="overlay-toggle" />
+            <q-toggle v-model="overlays.terrain" dense color="positive" label="Map Terrain" class="overlay-toggle" />
             <q-toggle v-model="overlays.items" dense color="warning" label="Items" class="overlay-toggle" />
-            <q-toggle v-model="overlays.landmarks" dense color="info" label="Named locations" class="overlay-toggle" />
-            <div v-if="overlays.landmarks" class="overlay-subset">
-              <q-toggle v-model="overlays.spawnLocations" dense color="warning" label="Spawn locations" class="overlay-toggle" />
-              <q-toggle v-model="overlays.extractionLocations" dense color="negative" label="Extraction locations" class="overlay-toggle" />
-            </div>
+            <q-toggle v-model="overlays.landmarks" dense color="info" label="Named Locations" class="overlay-toggle" />
           </section>
         </aside>
         <button
@@ -444,12 +437,11 @@
                 <div v-if="hoverTile" class="tile-highlight" :style="hoverTile" />
                 <div class="north-mark"><span>N</span><q-icon name="north" /></div>
                 <div v-if="loadError" class="map-error"><q-icon name="error_outline" /> {{ loadError }}</div>
-                <div v-if="selectedMap && !visiblePlacementCount" class="empty-map">No matching placements on this floor.</div>
                 <div class="map-scale"><span />{{ scaleLabel }}</div>
               </div>
               <div class="map-card-bottom">
-                <span><i class="legend-dot terrain-dot" />Map terrain</span>
-                <span><i class="legend-dot structures-dot" />Placed objects</span>
+                <span><i class="legend-dot terrain-dot" />Map Terrain</span>
+                <span><i class="legend-dot item-dot" />Items</span>
                 <span><i class="legend-dot landmark-dot" />Named locations</span>
                 <span><i class="legend-dot spawn-dot" />Spawns</span>
                 <span><i class="legend-dot extraction-dot" />Extracts</span>
@@ -459,16 +451,9 @@
             <aside class="inspector">
               <section class="inspector-section">
                 <div class="section-title"><span>OVERLAYS</span><span class="section-count">{{ activeOverlayCount }} ON</span></div>
-                <q-toggle v-model="overlays.terrain" dense color="positive" label="Map terrain" class="overlay-toggle" />
-                <q-toggle v-model="overlays.structures" dense color="positive" label="Structures & props" class="overlay-toggle" />
-                <q-toggle v-model="overlays.vegetation" dense color="positive" label="Vegetation & terrain props" class="overlay-toggle" />
-                <q-toggle v-model="overlays.details" dense color="positive" label="Decals & small details" class="overlay-toggle" />
+                <q-toggle v-model="overlays.terrain" dense color="positive" label="Map Terrain" class="overlay-toggle" />
                 <q-toggle v-model="overlays.items" dense color="warning" label="Items" class="overlay-toggle" />
-                <q-toggle v-model="overlays.landmarks" dense color="info" label="Named locations" class="overlay-toggle" />
-                <div v-if="overlays.landmarks" class="overlay-subset">
-                  <q-toggle v-model="overlays.spawnLocations" dense color="warning" label="Spawn locations" class="overlay-toggle" />
-                  <q-toggle v-model="overlays.extractionLocations" dense color="negative" label="Extraction locations" class="overlay-toggle" />
-                </div>
+                <q-toggle v-model="overlays.landmarks" dense color="info" label="Named Locations" class="overlay-toggle" />
               </section>
 
               <q-separator dark />
@@ -507,7 +492,6 @@
 
           <footer class="statusbar">
             <span><i class="status-dot" /> DATA LOADED FROM {{ sourceLabel }}</span>
-            <span>{{ visiblePlacementCount.toLocaleString() }} visible placements</span>
             <span>Source: Content/Core/Maps + Defs/Spawns.*.xml</span>
           </footer>
           <footer class="attribution-footer">
@@ -666,9 +650,7 @@ const placements = shallowRef(null);
 const terrain = shallowRef(null);
 const terrainCanvases = shallowRef([]);
 const planningOverlayCanvases = shallowRef([]);
-const terrainLayerPresent = shallowRef([]);
-const atlasPages = shallowRef(new Map());
-const rasterLayers = shallowRef(null);
+const itemCanvases = shallowRef(null);
 const matchingPlacements = shallowRef([]);
 // The UI and map metadata use game floor numbers (1–4); GMAP layer arrays are zero-based.
 const selectedLayer = ref(1);
@@ -970,7 +952,7 @@ const activeTouchPointers = new Map();
 const touchGestureSnapshots = new Map();
 let pinchGesture = null;
 const overlayStorageKey = 'gruntz-mapper-overlays';
-const overlayDefaults = { terrain: true, structures: true, vegetation: false, details: false, items: false, landmarks: true, spawnLocations: true, extractionLocations: true };
+const overlayDefaults = { terrain: true, items: false, landmarks: true };
 function readOverlayPreferences() {
   try {
     const saved = JSON.parse(window.localStorage.getItem(overlayStorageKey) || 'null');
@@ -983,8 +965,6 @@ function readOverlayPreferences() {
 }
 const overlays = reactive(readOverlayPreferences());
 let resizeObserver;
-const categories = ['structures', 'vegetation', 'details', 'items', 'cash'];
-const tileRasterScale = 4;
 const maxZoom = 32;
 const mapPageMaxZoom = 48;
 function maxZoomForCurrentPage() { return mapOnlyPage.value ? mapPageMaxZoom : maxZoom; }
@@ -1020,145 +1000,68 @@ const planEntriesForLibrary = computed(() => selectedPlanFolder.value
   ? selectedPlanFolder.value.plans.map((plan) => ({ ...plan, folderName: selectedPlanFolder.value.name }))
   : planFolders.value.flatMap((folder) => folder.plans.map((plan) => ({ ...plan, folderName: folder.name }))));
 const cashTypes = computed(() => (mapData.value?.cashTypes || []).map((type) => ({ ...type, name: type.name.replace('Obj.Item.', '').replaceAll('.', ' · ') })));
-const visiblePlacementCount = computed(() => {
-  if (!selectedMap.value) return 0;
-  const counts = selectedMap.value.countsByLayer[selectedLayerIndex.value] || {};
-  return categories.reduce((n, category) => n + (category === 'cash' ? (overlays.items ? counts.cash || 0 : 0) : (overlays[category] ? counts[category] || 0 : 0)), 0);
-});
 const resultCount = computed(() => matchingPlacements.value.length);
 const visibleLandmarks = computed(() => {
   if (!selectedMap.value || !overlays.landmarks) return [];
-  return (mapData.value?.landmarks || []).filter((landmark) => landmark.layers.includes(selectedLayer.value)
-    && (landmark.kind !== 'spawn' || overlays.spawnLocations)
-    && (landmark.kind !== 'extraction' || overlays.extractionLocations));
+  return (mapData.value?.landmarks || []).filter((landmark) => landmark.layers.includes(selectedLayer.value));
 });
-const activeOverlayCount = computed(() => Object.entries(overlays).filter(([name, enabled]) => enabled
-  && (!['spawnLocations', 'extractionLocations'].includes(name) || overlays.landmarks)).length);
+const activeOverlayCount = computed(() => Object.values(overlays).filter(Boolean).length);
 const queryKindLabel = computed(() => ({ cash: 'CASH', items: 'ITEMS', name: 'FILTER' })[queryKind.value] || '');
 const scaleLabel = computed(() => `${Math.max(1, Math.round(zoom.value * 100))}%`);
 
-async function loadAtlasPages(data) {
-  const entries = [...data.palette, ...data.terrainPalette];
-  const pages = [...new Set(entries.map((entry) => entry.sprite?.page).filter(Number.isInteger))];
-  const loaded = await Promise.all(pages.map(async (page) => {
-    const image = new Image();
-    image.src = `/api/atlas/${page}.png`;
-    try { await image.decode(); return [page, image]; }
-    catch { return null; }
-  }));
-  return new Map(loaded.filter(Boolean));
-}
-
-function drawReducedSprite(context, entry, x, y, fallbackColor, footprintEntry = entry) {
-  const sprite = entry?.sprite;
-  const footprint = footprintEntry?.sprite || sprite;
-  if (!footprint) {
-    context.fillStyle = fallbackColor;
-    context.fillRect(x * tileRasterScale + 1, y * tileRasterScale + 1, tileRasterScale - 2, tileRasterScale - 2);
-    return;
-  }
-  const unitScale = tileRasterScale / 32;
-  const dx = x * tileRasterScale + (footprint.offsetX || 0) * unitScale;
-  const dy = y * tileRasterScale + (footprint.offsetY || 0) * unitScale;
-  const dw = footprint.width * unitScale, dh = footprint.height * unitScale;
-  const page = sprite && atlasPages.value.get(sprite.page);
-  if (!page) {
-    context.fillStyle = fallbackColor;
-    context.fillRect(dx, dy, dw, dh);
-    return;
-  }
-  const sourceScale = 2;
-  const sx = sprite.x / sourceScale, sy = sprite.y / sourceScale;
-  const sw = sprite.width / sourceScale, sh = sprite.height / sourceScale;
-  // Keep one shared representative sprite per palette category, but size and
-  // place it using the map record's own frame crop. Buttons and edge windows
-  // therefore stay small/aligned, and multi-tile doors keep their footprint.
-  context.drawImage(page, sx, sy, sw, sh,
-    dx,
-    dy,
-    dw, dh);
-}
+const terrainColors = {
+  void: '#101811', wall: '#758477', water: '#3979bd', lava: '#bc4739',
+  dirt: '#92704c', rock: '#a38456', floor: '#465649', road: '#565a5a',
+  stairs: '#8c8a70', ladder: '#a98c63', platform: '#62696b',
+  door: '#d7a94f', openDoor: '#baa371', window: '#5d9aaa', counter: '#978879',
+};
 
 function reducedTerrainKind(entry) {
   const def = entry?.def || '';
-  if (/^Turf\.Closed\.Wall\./i.test(def)) return 'wall';
+  if (!entry || /^(?:Turf\.OpenSpace|Turf\.Closed\.Cordon)(?:\.|$)/i.test(def)) return 'void';
+  if (/^Turf\.Closed\./i.test(def)) return 'wall';
   if (/^Turf\.Open\..*(?:River|Water)/i.test(def)) return 'water';
   if (/^Turf\.Open\..*HotLava/i.test(def)) return 'lava';
-  if (entry?.digging === 'pickaxe') return 'pickaxe';
-  if (entry?.digging === 'trenchable') return 'trenchable';
-  return 'untrenchable';
+  if (/\.(?:RampTop|RampBottom|Stairs)(?:\.|$)/i.test(def)) return 'stairs';
+  if (/\.(?:Street|Road|Asphalt)(?:\.|$)/i.test(def)) return 'road';
+  if (entry.digging === 'pickaxe') return 'rock';
+  if (entry.digging === 'trenchable' || /\.(?:Dirt|Mud|Sand\w*)(?:\.|$)/i.test(def)) return 'dirt';
+  return 'floor';
 }
 
-function reducedStructureKind(entry) {
+function mapFixtureKind(entry) {
   const def = entry?.def || '';
-  // Door.Window entries are wall-window pieces, while DoorControl/Brbutton
-  // entries are controls beside doors rather than doors themselves.
-  if (/(?:^|\.)Window(?:Frame)?(?:\.|$)|\.Door\.Window(?:\.|$)/i.test(def)) return 'window';
-  if (/DoorControl|DoorDisplay|DoorButton|DoorConsole/i.test(def)) return 'control';
-  // Safety signs and popped inflatable doors are nearby props, not openings.
-  if (/\.Sign\./i.test(def) || /Inflatable\.Popped\.Door(?:\.|$)/i.test(def)) return 'object';
-  if (/Airlock|Poddoor|ElevatorDoor|MineralDoor|(?:^|\.)Door(?:\.|$)/i.test(def)) return 'door';
-  return 'object';
+  if (!/^Obj\.Structure\./i.test(def)) return null;
+  if (/\.Sign\.|DoorControl|DoorDisplay|DoorButton|DoorConsole|Inflatable\.Popped/i.test(def)) return null;
+  if (/\.(?:Window|WindowFrame)(?:\.|$)/i.test(def)) return 'window';
+  if (/^Obj\.Structure\.(?:Machinery\.Door|Inflatable\.Door|Fence\..*\.Door|Prop\..*\.ElevatorDoor)(?:\.|$)/i.test(def)) {
+    return /(?:^|\.)Open(?:\.|$)|OpenShutters/i.test(def) || /^(?:door_)?open$/i.test(entry.state) ? 'openDoor' : 'door';
+  }
+  if (/^Obj\.Structure\.Ladder(?:\.|$)/i.test(def)) return 'ladder';
+  if (/^Obj\.Structure\.Stairs(?:\.|$)/i.test(def)) return 'stairs';
+  if (/^Obj\.Structure\.(?:Platform|Catwalk)(?:\.|$)/i.test(def)) return 'platform';
+  if (/^Obj\.Structure\.(?:Counter|Surface\.Counter)(?:\.|$)/i.test(def)) return 'counter';
+  return null;
 }
 
-function isSingleTileSprite(entry) {
-  const sprite = entry?.sprite;
-  return sprite && sprite.width >= 28 && sprite.width <= 36
-    && sprite.height >= 28 && sprite.height <= 36
-    && (sprite.offsetX || 0) === 0 && (sprite.offsetY || 0) === 0;
+function createTileLayer(map) {
+  const layer = document.createElement('canvas');
+  layer.width = map.width;
+  layer.height = map.height;
+  return layer;
 }
 
 function buildReducedTerrainCanvases(map, defs, cells) {
-  const firstSprite = (predicate) => defs.find((entry) => predicate(entry) && entry.sprite);
-  const naturalWall = map.id === 'LV759'
-    ? firstSprite((entry) => entry.def === 'Turf.Closed.Wall.Hybrisa.Rock')
-    : map.id === 'LV976'
-      ? firstSprite((entry) => entry.def === 'Turf.Closed.Wall.StrataOutpost')
-      : null;
-  const neutralOpenFloor = firstSprite((entry) => entry.digging === 'none'
-    && /^Turf\.Open\.Floor\./i.test(entry.def)
-    && !/(?:lava|river|water|road|street|warning|grate|glass|corner|north|south|east|west|broken)/i.test(entry.def));
-  const representatives = {
-    wall: naturalWall || firstSprite((entry) => entry.def === 'Turf.Closed.Wall.StrataIce.Rock')
-      || firstSprite((entry) => /^Turf\.Closed\.Wall\./i.test(entry.def)),
-    door: firstSprite((entry) => reducedStructureKind(entry) === 'door'),
-    window: firstSprite((entry) => reducedStructureKind(entry) === 'window'),
-    water: firstSprite((entry) => /^Turf\.Open\..*(?:River|Water)/i.test(entry.def)),
-    lava: firstSprite((entry) => /^Turf\.Open\..*HotLava(?:\.|$)/i.test(entry.def)),
-    trenchable: firstSprite((entry) => entry.digging === 'trenchable'),
-    pickaxe: firstSprite((entry) => entry.digging === 'pickaxe'),
-    untrenchable: neutralOpenFloor || firstSprite((entry) => entry.digging === 'none'
-      && !/(?:lava|river|water|road|street)/i.test(entry.def)),
-  };
-  const fallbackColors = { wall: '#687d70', door: '#e6b75c', window: '#68c9e8', water: '#3478c8', lava: '#b85b38', trenchable: '#8b6942', pickaxe: '#bd8d50', untrenchable: '#465649' };
+  const colors = defs.map((entry) => terrainColors[reducedTerrainKind(entry)]);
   const cellCount = map.width * map.height;
   return Array.from({ length: map.layers }, (_, floor) => {
-    const layer = document.createElement('canvas');
-    layer.width = map.width * tileRasterScale;
-    layer.height = map.height * tileRasterScale;
+    const layer = createTileLayer(map);
     const context = layer.getContext('2d');
-    context.fillStyle = '#071610';
-    context.fillRect(0, 0, layer.width, layer.height);
     const floorOffset = floor * cellCount;
     for (let i = 0; i < cellCount; i++) {
       const index = cells[floorOffset + i];
-      if (index === 0xffff) continue;
-      const x = i % map.width, y = Math.floor(i / map.width);
-      const entry = defs[index];
-      const kind = reducedTerrainKind(entry);
-      const representative = representatives[kind] || entry;
-      if (kind === 'wall') {
-        context.save();
-        context.filter = 'saturate(45%) brightness(1.18)';
-        drawReducedSprite(context, representative, x, y, fallbackColors[kind]);
-        context.filter = 'none';
-        context.strokeStyle = 'rgba(183, 204, 188, 0.72)';
-        context.lineWidth = 0.28;
-        context.strokeRect(x * tileRasterScale + 0.14, y * tileRasterScale + 0.14, tileRasterScale - 0.28, tileRasterScale - 0.28);
-        context.restore();
-      } else {
-        drawReducedSprite(context, representative, x, y, fallbackColors[kind]);
-      }
+      context.fillStyle = colors[index] || terrainColors.void;
+      context.fillRect(i % map.width, Math.floor(i / map.width), 1, 1);
     }
     return layer;
   });
@@ -1171,9 +1074,7 @@ async function selectMap(map) {
   terrain.value = null;
   terrainCanvases.value = [];
   planningOverlayCanvases.value = [];
-  terrainLayerPresent.value = [];
-  atlasPages.value = new Map();
-  rasterLayers.value = null;
+  itemCanvases.value = null;
   matchingPlacements.value = [];
   selectedLayer.value = Math.min(defaultOpenLayer, map?.layers || defaultOpenLayer);
   query.value = '';
@@ -1188,11 +1089,10 @@ async function selectMap(map) {
     ]);
     if (!detailsResponse.ok || !placementResponse.ok || !terrainResponse.ok) throw new Error('Could not load map data');
     mapData.value = await detailsResponse.json();
-    atlasPages.value = await loadAtlasPages(mapData.value);
     placements.value = new Uint16Array(await placementResponse.arrayBuffer());
     terrain.value = new Uint16Array(await terrainResponse.arrayBuffer());
     buildTerrainCanvas();
-    buildRasterLayers();
+    paintMapPlacements();
     await nextTick(drawMap);
   } catch (error) { loadError.value = error.message; }
 }
@@ -1249,10 +1149,6 @@ function buildTerrainCanvas() {
   const map = selectedMap.value, defs = mapData.value?.terrainPalette, cells = terrain.value;
   if (!map || !defs || !cells) return;
   const cellCount = map.width * map.height;
-  terrainLayerPresent.value = Array.from({ length: map.layers }, (_, floor) => {
-    for (let i = floor * cellCount; i < (floor + 1) * cellCount; i++) if (cells[i] !== 0xffff) return true;
-    return false;
-  });
   terrainCanvases.value = buildReducedTerrainCanvases(map, defs, cells);
   const openSpaceScale = 2;
   planningOverlayCanvases.value = Array.from({ length: map.layers }, (_, floor) => {
@@ -1325,50 +1221,56 @@ function clearSearch() {
   drawMap();
 }
 
-function buildRasterLayers() {
+function paintMapPlacements() {
   const map = selectedMap.value;
   const data = mapData.value;
   const values = placements.value;
   if (!map || !data || !values) return;
-  const layers = Array.from({ length: map.layers }, () => Object.fromEntries(categories.map((category) => {
-    const layer = document.createElement('canvas');
-    layer.width = map.width * tileRasterScale; layer.height = map.height * tileRasterScale;
-    return [category, layer];
-  })));
-  const palette = data.palette;
-  const doors = palette.filter((entry) => entry.category === 'structures' && reducedStructureKind(entry) === 'door' && isSingleTileSprite(entry));
-  // Keep the edges of the pre-rendered tile colors sharp when zooming or exporting.
-  ctx.imageSmoothingEnabled = false;
-  const windows = palette.filter((entry) => entry.category === 'structures' && reducedStructureKind(entry) === 'window' && isSingleTileSprite(entry));
-  const doorSprite = doors.find((entry) => /Airlock.*Generic/i.test(entry.def) && !/Rusted|Open|MultiTile/i.test(entry.def))
-    || doors.find((entry) => /Airlock/i.test(entry.def) && !/Open/i.test(entry.def)) || doors[0];
-  const windowSprite = windows.find((entry) => /Window\.Framed/i.test(entry.def)) || windows[0];
-  const objectSprite = palette.find((entry) => entry.category === 'structures' && reducedStructureKind(entry) === 'object' && entry.sprite)
-    || palette.find((entry) => entry.sprite && reducedStructureKind(entry) === 'object');
-  const reducedFallbackColors = { doors: '#e6b75c', windows: '#68c9e8', objects: '#d0a45a' };
-  const structurePlacements = [];
+  const itemLayers = Array.from({ length: map.layers }, () => createTileLayer(map));
+  const itemContexts = itemLayers.map((layer) => layer.getContext('2d'));
+  const terrainContexts = terrainCanvases.value.map((layer) => layer.getContext('2d'));
+  const fixtureKinds = data.palette.map(mapFixtureKind);
+  const fixtures = [];
   for (let i = 0; i < values.length; i += 4) {
-    const x = values[i], y = values[i + 1], layer = values[i + 2];
-    const entry = palette[values[i + 3]];
-    if (!layers[layer]?.structures || entry?.category !== 'structures') continue;
-    const structureKind = reducedStructureKind(entry);
-    const priority = structureKind === 'object' ? 0 : structureKind === 'window' ? 1 : structureKind === 'door' ? 2 : 3;
-    structurePlacements.push({ x, y, layer, entry, structureKind, priority });
+    const x = values[i], y = values[i + 1], floor = values[i + 2], paletteIndex = values[i + 3];
+    const entry = data.palette[paletteIndex];
+    const kind = fixtureKinds[paletteIndex];
+    if (kind) {
+      const priority = kind === 'door' ? 3 : kind === 'window' ? 2 : kind === 'platform' ? 0 : 1;
+      fixtures.push({ x, y, floor, entry, kind, priority });
+    } else if (isItemPlacement(entry) && itemContexts[floor]) {
+      const context = itemContexts[floor];
+      context.fillStyle = entry.category === 'cash' ? '#c9a457' : '#a58acb';
+      context.fillRect(x, y, 1, 1);
+    }
   }
-  // Props can share a tile with wall windows or doors. Draw those openings
-  // after furniture so their position and type remain visible.
-  structurePlacements.sort((a, b) => a.priority - b.priority);
-  const structureContexts = layers.map((layer) => layer.structures.getContext('2d'));
-  for (const placement of structurePlacements) {
-    const { x, y, layer, entry, structureKind } = placement;
-    const kind = structureKind === 'door' ? 'doors' : structureKind === 'window' ? 'windows' : 'objects';
-    const representative = structureKind === 'door' ? doorSprite
-      : structureKind === 'window' ? windowSprite
-        : structureKind === 'control' ? entry : objectSprite;
-    drawReducedSprite(structureContexts[layer], representative, x, y, reducedFallbackColors[kind], entry);
+
+  // Place openings over platforms and keep windows visible under open shutters.
+  fixtures.sort((a, b) => a.priority - b.priority);
+  const cells = terrain.value;
+  const floorSize = map.width * map.height;
+  const terrainAt = (floor, x, y) => data.terrainPalette[cells[floor * floorSize + y * map.width + x]];
+  for (const { x, y, floor, entry, kind } of fixtures) {
+    const context = terrainContexts[floor];
+    if (!context || (kind === 'platform' && reducedTerrainKind(terrainAt(floor, x, y)) === 'wall')) continue;
+    context.fillStyle = terrainColors[kind];
+    context.fillRect(x, y, 1, 1);
+    if ((kind !== 'door' && kind !== 'openDoor') || !/\.MultiTile\./i.test(entry.def)) continue;
+
+    // Double-door artwork protrudes perpendicular to the opening. Use its
+    // orientation as metadata and color the adjacent cell in the doorway.
+    const vertical = entry.sprite && entry.sprite.width > entry.sprite.height;
+    const nextX = x + (vertical ? 0 : 1), nextY = y + (vertical ? 1 : 0);
+    if (nextX >= map.width || nextY >= map.height) continue;
+    const next = terrainAt(floor, nextX, nextY);
+    if (next && reducedTerrainKind(next) !== 'wall') context.fillRect(nextX, nextY, 1, 1);
   }
-  rasterLayers.value = layers;
+  itemCanvases.value = itemLayers;
   updateMatches();
+}
+
+function isItemPlacement(entry) {
+  return entry?.category === 'items' || entry?.category === 'cash';
 }
 
 function updateMatches() {
@@ -1379,7 +1281,7 @@ function updateMatches() {
   const matches = [];
   for (let i = 0; i < values.length; i += 4) {
     const layer = values[i + 2], entry = palette[values[i + 3]];
-    if (!entry || layer !== selectedLayerIndex.value) continue;
+    if (!entry || layer !== selectedLayerIndex.value || (!isItemPlacement(entry) && !mapFixtureKind(entry))) continue;
     const match = queryKind.value === 'cash' ? entry.category === 'cash'
       : queryKind.value === 'items' ? entry.category === 'items' || entry.category === 'cash'
         : `${entry.def} ${entry.category}`.toLowerCase().includes(needle);
@@ -1402,6 +1304,8 @@ function renderMap(targetCanvas, renderScale) {
   el.style.height = `${box.height}px`;
   const ctx = el.getContext('2d');
   ctx.setTransform(renderScale, 0, 0, renderScale, 0, 0);
+  // Keep the edges of the pre-rendered tile colors sharp when zooming or exporting.
+  ctx.imageSmoothingEnabled = false;
   ctx.fillStyle = '#101811';
   ctx.fillRect(0, 0, box.width, box.height);
   if (!selectedMap.value) return;
@@ -1413,62 +1317,31 @@ function renderMap(targetCanvas, renderScale) {
   const floorIndex = selectedLayerIndex.value;
   ctx.fillStyle = '#19271d';
   ctx.fillRect(left, top, map.width * tile, map.height * tile);
-  if (overlays.terrain && terrainCanvases.value.length) {
-    if (terrainLayerPresent.value[floorIndex]) {
-      // Never substitute another floor's terrain when this floor has none.
-      ctx.drawImage(terrainCanvases.value[floorIndex], left, top, map.width * tile, map.height * tile);
-    }
+  const terrainLayer = terrainCanvases.value[floorIndex];
+  if (overlays.terrain && terrainLayer) {
+    ctx.drawImage(terrainLayer, left, top, map.width * tile, map.height * tile);
   }
   drawPlanningOverlays(ctx, map, floorIndex, left, top, tile);
-  ctx.strokeStyle = '#70836f';
-  ctx.lineWidth = 1;
-  ctx.strokeRect(left, top, map.width * tile, map.height * tile);
-
-  const categoriesToShow = categories.filter((category) => category === 'cash' ? overlays.items : overlays[category]);
-  const floors = [selectedLayerIndex.value];
-  for (const floor of floors) for (const category of categoriesToShow) {
-    const layerCanvas = rasterLayers.value?.[floor]?.[category];
-    if (layerCanvas) ctx.drawImage(layerCanvas, left, top, map.width * tile, map.height * tile);
+  const itemLayer = itemCanvases.value?.[floorIndex];
+  if (overlays.items && itemLayer) {
+    ctx.drawImage(itemLayer, left, top, map.width * tile, map.height * tile);
   }
-  if (queryKind.value) for (const item of matchingPlacements.value) {
-    const category = mapData.value?.palette?.[item.paletteIndex]?.category;
-    if (!(category === 'cash' ? overlays.items : overlays[category])) continue;
-    const x = left + (item.x + 0.5) * tile, y = top + (item.y + 0.5) * tile;
+  for (const item of matchingPlacements.value) {
+    const entry = mapData.value?.palette?.[item.paletteIndex];
+    if (isItemPlacement(entry) ? !overlays.items : !overlays.terrain) continue;
     ctx.fillStyle = '#ff4d5e';
-    ctx.beginPath(); ctx.arc(x, y, Math.max(2.2, tile * 0.7), 0, Math.PI * 2); ctx.fill();
-    ctx.strokeStyle = '#5b1420'; ctx.lineWidth = 1; ctx.stroke();
+    ctx.fillRect(left + item.x * tile, top + item.y * tile, tile, tile);
   }
 
-  if (overlays.landmarks) {
-    for (const landmark of visibleLandmarks.value) {
-      const x = left + (landmark.x + 0.5) * tile;
-      const y = top + (landmark.y + 0.5) * tile;
-      const landmarkColor = landmark.kind === 'extraction' ? '#ff9d7a' : landmark.kind === 'spawn' ? '#f2ca72' : '#80d5ed';
-      ctx.strokeStyle = landmarkColor;
-      ctx.lineWidth = Math.max(1, tile * 0.12);
-      ctx.fillStyle = landmark.kind === 'extraction' ? '#35221d' : landmark.kind === 'spawn' ? '#332d1c' : '#132a32';
-      ctx.beginPath();
-      ctx.arc(x, y, Math.max(2.2, tile * 1.05), 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-      if (tile >= 3.4) {
-        ctx.font = `600 ${Math.max(10, Math.min(13, tile * 2.1))}px Inter, sans-serif`;
-        ctx.fillStyle = landmarkColor;
-        ctx.fillText(landmark.name, x + tile * 1.5, y - tile * 1.1);
-      }
-    }
-  }
-
-  if (tile > 10) {
-    ctx.strokeStyle = 'rgba(187, 211, 185, .08)';
-    ctx.lineWidth = 1;
-    for (let x = 0; x <= map.width; x++) {
-      const sx = left + x * tile;
-      ctx.beginPath(); ctx.moveTo(sx, top); ctx.lineTo(sx, top + map.height * tile); ctx.stroke();
-    }
-    for (let y = 0; y <= map.height; y++) {
-      const sy = top + y * tile;
-      ctx.beginPath(); ctx.moveTo(left, sy); ctx.lineTo(left + map.width * tile, sy); ctx.stroke();
+  for (const landmark of visibleLandmarks.value) {
+    const color = landmark.kind === 'extraction' ? '#ff9d7a' : landmark.kind === 'spawn' ? '#f2ca72' : '#80d5ed';
+    const x = left + Math.floor(landmark.x) * tile;
+    const y = top + Math.floor(landmark.y) * tile;
+    ctx.fillStyle = color;
+    ctx.fillRect(x, y, tile, tile);
+    if (tile >= 3.4) {
+      ctx.font = `600 ${Math.max(10, Math.min(13, tile * 2.1))}px Inter, sans-serif`;
+      ctx.fillText(landmark.name, x + tile * 2, y);
     }
   }
 
@@ -3307,7 +3180,7 @@ async function loadData() {
   }
 }
 
-watch([selectedLayer, visibleLandmarks, zoom, queryKind, rasterLayers, matchingPlacements], drawMap);
+watch([selectedLayer, visibleLandmarks, zoom, queryKind, itemCanvases, matchingPlacements], drawMap);
 watch(drawingTool, (tool) => {
   if (tool !== 'pan' && tool !== 'erase') rememberedPlanningTool.value = tool;
 });
@@ -3410,7 +3283,7 @@ onBeforeUnmount(() => {
 .map-page-wall-legend-item { display:flex; min-width:0; align-items:center; gap:var(--space-inline); height:18px; overflow:hidden; color:#e5e9e5; font-size:9px; white-space:nowrap; }
 .map-page-wall-legend-item span { min-width:0; overflow:hidden; text-overflow:ellipsis; }
 .map-page-wall-swatch { width:14px; height:14px; flex:0 0 14px; border:1px solid var(--color-wall-strength); background-color:var(--color-wall-strength); }
-.map-page-wall-swatch.striped { background-image:repeating-linear-gradient(120deg, transparent 0 calc(14px / (var(--wall-rank) + 1) - 1px), #080b09 calc(14px / (var(--wall-rank) + 1) - 1px) calc(14px / (var(--wall-rank) + 1))); }
+.map-page-wall-swatch.striped { background-color:var(--wall-overlay-color); }
 .map-page-top-controls { display:flex; align-items:center; gap:9px; pointer-events:auto; }
 .map-page-floor-selector { display:flex; align-items:center; gap:var(--space-1); padding:5px var(--space-2); border:1px solid var(--color-border-control); border-radius:var(--radius-panel); background:var(--color-surface-floating); box-shadow:0 3px 16px var(--shadow-overlay); backdrop-filter:blur(10px); }
 .map-page-floor-label { padding:0 4px; color:#8e9d91; font-size:8px; font-weight:800; letter-spacing:.7px; }
@@ -3455,7 +3328,6 @@ onBeforeUnmount(() => {
 .map-page-choice-size { grid-column:2; grid-row:1 / span 2; align-self:center; color:#7c897f; font:9px 'IBM Plex Mono',monospace; }
 .map-page-sidebar .overlay-toggle { min-height:33px; color:var(--color-text-soft); font-size:11px; }
 .map-page-sidebar .overlay-toggle :deep(.q-toggle__label) { font-size:11px; }
-.map-page-sidebar .overlay-subset { margin-left:15px; }
 .map-page-sidebar-toggle { position:fixed; z-index:21; top:50%; right:-24px; display:grid; width:var(--size-sidebar-toggle); height:var(--size-sidebar-toggle); place-items:center; padding:0; border:1px solid #8cc77f; border-radius:var(--radius-circle); color:#e8f5e7; background:#1c2a20ed; box-shadow:0 2px 14px var(--shadow-overlay); transform:translateY(-50%); cursor:pointer; transition:right var(--motion-standard) ease, background var(--motion-quick) ease; }
 .map-page-sidebar-toggle:hover { background:#2a3b2d; }
 .map-page-sidebar-toggle.open { right:calc(var(--sidebar-width) - 24px); }
@@ -3640,11 +3512,11 @@ h1 { margin:6px 0 4px; color:#f0f5f0; font-size:22px; font-weight:650; letter-sp
 .map-stage.planning-canvas,.map-stage.planning-canvas:active { cursor:crosshair; }
 .map-stage.planning-pan,.map-stage.planning-pan:active { cursor:grab; }
 .map-stage.planning-pan:active { cursor:grabbing; }
-.tile-highlight { position:absolute; z-index:2; border:1px solid #e8ffd7; background:#bbef9b35; box-shadow:0 0 0 1px #18251dcc inset, 0 0 6px #c4f29b55; pointer-events:none; }
+.item-dot { background:#a58acb; }
+.tile-highlight { position:absolute; z-index:2; background:#bbef9b35; pointer-events:none; }
 .north-mark { position:absolute; top:12px; right:13px; display:flex; align-items:center; flex-direction:column; color:#bacabb; font-size:9px; font-weight:700; pointer-events:none; }
 .north-mark .q-icon { color:#87c47b; font-size:18px; }
 .map-error { position:absolute; top:15px; left:15px; display:flex; gap:var(--space-control); color:#ff9d89; font-size:11px; }
-.empty-map { position:absolute; top:50%; left:50%; transform:translate(-50%,-50%); color:#79877c; font-size:11px; pointer-events:none; }
 .map-scale { position:absolute; right:13px; bottom:13px; display:flex; align-items:center; gap:var(--space-compact); color:#9cab9d; font:10px 'IBM Plex Mono',monospace; }
 .map-scale span { display:block; width:23px; height:1px; background:#a8b8aa; }
 .map-card-bottom { height:var(--height-control-dense); flex-basis:var(--height-control-dense); justify-content:flex-start; gap:13px; border-top:1px solid #263128; border-bottom:0; color:#98a59a; font-size:9px; }
@@ -3660,7 +3532,6 @@ h1 { margin:6px 0 4px; color:#f0f5f0; font-size:22px; font-weight:650; letter-sp
 .section-count { color:#849086; font:9px 'IBM Plex Mono',monospace; letter-spacing:0; }
 .overlay-toggle { min-height:33px; color:var(--color-text-soft); font-size:11px; }
 .overlay-toggle :deep(.q-toggle__label) { font-size:11px; }
-.overlay-subset { margin:1px 0 2px 15px; padding-left:7px; border-left:1px solid #354438; }
 .results-section { min-height:112px; }
 .result-summary { display:flex; align-items:center; gap:var(--space-field); }
 .result-icon { display:grid; width:31px; height:31px; place-items:center; border:1px solid #66512a; border-radius:var(--radius-card); color:#ffd278; background:#342b1b; }
