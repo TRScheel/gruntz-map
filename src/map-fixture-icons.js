@@ -42,9 +42,9 @@ function barrierCorner(neighbors) {
 
 export function collectFenceBars(tiles, map, isWall) {
   const bars = [];
-  for (const { x, y, dir, gate, broken } of tiles.values()) {
+  for (const { x, y, dir, family, gate, broken } of tiles.values()) {
     if (gate) continue;
-    const neighbors = barrierNeighbors(x, y, map, (key) => tiles.has(key), isWall);
+    const neighbors = barrierNeighbors(x, y, map, (key) => tiles.has(key) && tiles.get(key).family === family, isWall);
     const corner = barrierCorner(neighbors);
     if (corner) {
       bars.push({ x, y, color: '#c7b963', fraction: 1 / 5, broken, ...Object.fromEntries(corner.map((side) => [side, true])) });
@@ -76,8 +76,14 @@ export function collectOpeningBars(openings, fences, map, isWall) {
     const { x, y, kind, entry, color, floorBelow, broken } = opening;
     if (!floorBelow && !broken) continue;
     const fraction = kind === 'window' || broken ? 1 / 5 : 1 / 3;
+    const fence = fences.get(y * map.width + x);
+    const connects = (key) => {
+      const neighborFence = fences.get(key);
+      if (fence && neighborFence) return fence.family === neighborFence.family;
+      return openings.has(key) || Boolean(neighborFence);
+    };
     const corner = opening.east == null && barrierCorner(
-      barrierNeighbors(x, y, map, (key) => openings.has(key) || fences.has(key), isWall),
+      barrierNeighbors(x, y, map, connects, isWall),
     );
     if (corner) {
       bars.push({ x, y, color, fraction, broken, ...Object.fromEntries(corner.map((side) => [side, true])) });
@@ -89,7 +95,7 @@ export function collectOpeningBars(openings, fences, map, isWall) {
       const next = openings.get(key);
       if (next && ((entry.linkId && next.entry.linkId === entry.linkId)
         || (/\.Poddoor\./i.test(entry.def) && next.entry.def === entry.def))) return 3;
-      return next || fences.has(key) || isWall(column, row) ? 1 : 0;
+      return connects(key) || isWall(column, row) ? 1 : 0;
     };
     const horizontal = score(x - 1, y) + score(x + 1, y);
     const vertical = score(x, y - 1) + score(x, y + 1);

@@ -45,13 +45,16 @@ async function getStructureDefinitions() {
             const weldable = body.match(/<Weldable\s+([^>]+)>/)?.[1];
             const control = /<DoorControl\b/.test(body);
             const shuttlePart = /^Obj\.Structure\.Shuttle\.Part\./i.test(entity.Id);
-            if (!door && !weldable && !control && !shuttlePart) continue;
+            const fence = /^Obj\.Structure\.(?:Prop\.)?Fence(?:\.|$)/i.test(entity.Id);
+            if (!door && !weldable && !control && !shuttlePart && !fence) continue;
+            const junction = fence ? parseAttributes(body.match(/<Junction\s+([^>]+)>/)?.[1] || '') : {};
             definitions.set(entity.Id, {
               door: door ? parseAttributes(door) : null,
               tileWidth: Number(entity.TileWidth) || 1,
               welded: weldable ? parseAttributes(weldable).Unweld === 'true' : false,
               control,
               solidShuttlePart: shuttlePart && entity.Dense === 'true',
+              fenceFamily: junction.Family || junction.Base,
             });
           }
         }
@@ -469,6 +472,12 @@ async function loadMap(id) {
     for (const [index, entry] of spawnEntries.entries()) {
       const definition = structureDefinitions.get(entry.Def);
       if (definition?.solidShuttlePart) palette[index].solidShuttlePart = true;
+      if (/^Obj\.Structure\.(?:Prop\.)?Fence(?:\.|$)/i.test(entry.Def || '')) {
+        // A placed gate or fence prop may use the regular fence's family without its own junction.
+        const fenceDef = entry.Def.replace(/^Obj\.Structure\.Prop\./i, 'Obj.Structure.').replace(/\.(?:Door|Broken)(?:\..*)?$/i, '');
+        palette[index].fenceFamily = definition?.fenceFamily || structureDefinitions.get(fenceDef)?.fenceFamily
+          || structureDefinitions.get(`${fenceDef}.Broken`)?.fenceFamily || fenceDef;
+      }
       if (entry.LinkId && /\.(?:Door|ElevatorDoor|Elevator\.Marker)(?:\.|$)/i.test(entry.Def || '')) {
         palette[index].linkId = entry.LinkId;
       }

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Keep adjacent fence runs separate when they belong to different connection families, including the three parallel barriers in Hybrisa.
+
 - Show item markers only for active search results, and let the Items toggle show or hide those matches.
 - Size the solid circles for item search results to half a tile across.
 - Label zoomed-in spacecash search dots with full amounts such as `$1000`, using slightly larger, uniform text and a subtle shadow.

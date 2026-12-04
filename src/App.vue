@@ -1359,7 +1359,7 @@ function paintMapPlacements() {
     const entry = data.palette[paletteIndex];
     const { kind, broken } = fixtureKinds[paletteIndex];
     if (kind === 'fence' || /^Obj\.Structure\.Fence\./i.test(entry?.def || '')) {
-      fenceTiles[floor]?.set(y * map.width + x, { x, y, dir: entry.dir, gate: kind !== 'fence', broken });
+      fenceTiles[floor]?.set(y * map.width + x, { x, y, dir: entry.dir, family: entry.fenceFamily, gate: kind !== 'fence', broken });
       if (kind === 'fence') continue;
     }
     if (kind) {
