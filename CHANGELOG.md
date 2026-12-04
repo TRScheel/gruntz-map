@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Show item markers only for active search results, and let the Items toggle show or hide those matches.
+- Size the solid circles for item search results to half a tile across.
 
 - Align isolated fence segments with nearby walls, including the vertical fence at Soro (131,93).
 

@@ -1478,6 +1478,8 @@ function projectMapMarkers({ tile, left, top }, box) {
       marker.loiter = {
         x: left + (tileX + 0.5) * tile, y: top + (tileY + 0.5) * tile, radius: loiterRadius, name,
       };
+    } else if (kind === 'item') {
+      marker.itemMatch = { color, radius: radius / 2 };
     } else {
       if (name) marker.labels.push({ name, color });
       marker.color ??= color;
@@ -1495,8 +1497,9 @@ function projectMapMarkers({ tile, left, top }, box) {
   }
   for (const item of matchingPlacements.value) {
     const entry = mapData.value?.palette?.[item.paletteIndex];
-    if (item.layer !== selectedLayerIndex.value || (isItemPlacement(entry) ? !overlays.items : !overlays.terrain)) continue;
-    add(item.x, item.y, '#ff4d5e');
+    const isItem = isItemPlacement(entry);
+    if (item.layer !== selectedLayerIndex.value || (isItem ? !overlays.items : !overlays.terrain)) continue;
+    add(item.x, item.y, '#ff4d5e', null, isItem ? 'item' : undefined);
   }
   return [...markers.values()];
 }
@@ -1575,7 +1578,7 @@ function syncMarkerPulse(view, scale) {
   const context = layer.getContext('2d');
   context.setTransform(1, 0, 0, 1, 0, 0);
   context.clearRect(0, 0, layer.width, layer.height);
-  const markers = view?.markers.filter(({ color }) => color);
+  const markers = view?.markers.filter(({ color, itemMatch }) => color || itemMatch);
   if (!markers?.length || reducedMotion.matches) return;
   const width = Math.round(view.box.width * scale);
   const height = Math.round(view.box.height * scale);
@@ -1595,7 +1598,9 @@ function drawMarkerPulse(time) {
   context.clearRect(0, 0, box.width, box.height);
   context.globalAlpha = 0.75 * (1 - phase);
   context.lineWidth = 1.5;
-  for (const { x, y, color, pulseColor, radius } of markers) {
+  for (const marker of markers) {
+    const { x, y, pulseColor, itemMatch } = marker;
+    const { color, radius } = itemMatch || marker;
     context.strokeStyle = pulseColor || color;
     context.beginPath();
     context.arc(x, y, radius + 1 + phase * 6, 0, Math.PI * 2);
@@ -1636,12 +1641,14 @@ function renderMap(targetCanvas, renderScale) {
   drawPlanningOverlays(ctx, map, floorIndex, left, top, tile);
   const markers = projectMapMarkers(layout, box);
   drawLocationRings(ctx, markers);
-  for (const { x, y, color, radius } of markers) {
-    if (!color) continue;
-    ctx.fillStyle = color;
-    ctx.beginPath();
-    ctx.arc(x, y, radius, 0, Math.PI * 2);
-    ctx.fill();
+  for (const marker of markers) {
+    for (const circle of [marker, marker.itemMatch]) {
+      if (!circle?.color) continue;
+      ctx.fillStyle = circle.color;
+      ctx.beginPath();
+      ctx.arc(marker.x, marker.y, circle.radius, 0, Math.PI * 2);
+      ctx.fill();
+    }
   }
   drawMapMarkerLabels(ctx, markers, tile, box, renderScale);
 
