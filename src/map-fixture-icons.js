@@ -167,11 +167,22 @@ export function collectOpeningBars(openings, fences, map, isWall) {
 
 export function drawFixtureBars(ctx, bars, { left, top, tile }, box) {
   if (!bars?.length) return;
-  for (const { x, y, west, east, north, south, color, fraction, broken } of bars) {
+  for (const { x, y, west, east, north, south, color, fraction, broken, edge } of bars) {
     const px = left + x * tile, py = top + y * tile;
     if (px > box.width || py > box.height || px + tile < 0 || py + tile < 0) continue;
     ctx.fillStyle = broken ? `${color}80` : color;
     const thickness = tile * fraction, inset = (tile - thickness) / 2;
+    if (edge) {
+      const horizontal = edge === 'north' || edge === 'south';
+      const leftEdge = px + (edge === 'east' ? tile - thickness : 0);
+      const topEdge = py + (edge === 'south' ? tile - thickness : 0);
+      const dash = tile / 3;
+      for (const offset of [tile / 12, tile * 7 / 12]) {
+        if (horizontal) ctx.fillRect(leftEdge + offset, topEdge, dash, thickness);
+        else ctx.fillRect(leftEdge, topEdge + offset, thickness, dash);
+      }
+      continue;
+    }
     if (broken) {
       const end = tile / 4;
       if (west) ctx.fillRect(px, py + inset, end, thickness);

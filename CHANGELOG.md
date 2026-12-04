@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Mark glass doors previously drawn as windows with thicker blue bars and a door icon.
+- Draw handrails, road barriers, and low barricades as dashed ochre bars along their tile edges.
 
 - Align door bars with their walls and keep parallel doors separate. Doors and shutters in the same wall opening can still form one continuous line.
 - Show light gray elevator platforms and an elevator icon on every floor they serve, with a small home icon on the starting floor.

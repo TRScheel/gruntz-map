@@ -1098,6 +1098,7 @@ const terrainColors = {
   door: '#d7a94f', openDoor: '#baa371', window: '#5d9aaa', counter: '#978879',
 };
 const doorAccessColors = { unlocked: '#76ac60', unknown: '#c7b963', controlled: '#c88752', locked: '#c36060' };
+const barrierEdgesByDirection = ['south', 'north', 'east', 'west'];
 
 function drawCoveredLadderPreview(canvas, size, symbol) {
   if (!canvas) return;
@@ -1134,6 +1135,7 @@ function mapFixtureKind(entry) {
   if (/\.(?:Window|WindowFrame)(?:\.|$)/i.test(def)) return 'window';
   if (/^Obj\.Structure\.Inflatable(?:\.|$)/i.test(def)) return 'inflatableWall';
   if (/^Obj\.Structure\.(?:Prop\.)?Fence(?:\.|$)/i.test(def)) return 'fence';
+  if (/^Obj\.Structure\.Barricade\.(?:Handrail|Sandbags|Wooden|Deployable)(?:\.|$)/i.test(def)) return 'edgeBarrier';
   if (def === 'Obj.Structure.Girder.Broken') return 'girder';
   if (def === 'Obj.Structure.Prop.BrokenLadder') return 'ladder';
   if (/^Obj\.Structure\.Manhole$/i.test(def)) return 'manhole';
@@ -1355,6 +1357,7 @@ function paintMapPlacements() {
   });
   const fixtures = [];
   const fenceTiles = Array.from({ length: map.layers }, () => new Map());
+  const edgeBarriers = Array.from({ length: map.layers }, () => new Map());
   const elevatorStops = new Map();
   for (let i = 0; i < values.length; i += 4) {
     const x = values[i], y = values[i + 1], floor = values[i + 2], paletteIndex = values[i + 3];
@@ -1367,6 +1370,11 @@ function paintMapPlacements() {
     if (kind === 'fence' || /^Obj\.Structure\.Fence\./i.test(entry?.def || '')) {
       fenceTiles[floor]?.set(y * map.width + x, { x, y, dir: entry.dir, family: entry.fenceFamily, gate: kind !== 'fence', broken });
       if (kind === 'fence') continue;
+    }
+    if (kind === 'edgeBarrier') {
+      const edge = barrierEdgesByDirection[entry.dir];
+      if (edge) edgeBarriers[floor].set((y * map.width + x) * 4 + entry.dir, { x, y, edge, color: '#b8ac70', fraction: 1 / 5 });
+      continue;
     }
     if (kind) {
       const priority = kind === 'door' ? 3 : kind === 'window' ? 2 : kind === 'platform' ? 0
@@ -1460,6 +1468,7 @@ function paintMapPlacements() {
       || /^Turf\.Closed\./i.test(terrainAt(floor, x, y)?.def || '');
     return [
       ...collectFenceBars(layer, map, isWall),
+      ...edgeBarriers[floor].values(),
       ...collectOpeningBars(openingTiles[floor], layer, map, isWall),
     ];
   });
