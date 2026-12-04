@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Align door bars with their walls and keep parallel doors separate. Doors and shutters in the same wall opening can still form one continuous line.
+
 - Keep adjacent fence runs separate when they belong to different connection families, including the three parallel barriers in Hybrisa.
 
 - Show item markers only for active search results, and let the Items toggle show or hide those matches.

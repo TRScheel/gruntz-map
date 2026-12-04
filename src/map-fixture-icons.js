@@ -70,18 +70,69 @@ export function collectFenceBars(tiles, map, isWall) {
   return bars;
 }
 
+function wallBeyondOpening(x, y, dx, dy, openings, fences, map, isWall) {
+  const east = dy === 0;
+  for (let column = x + dx, row = y + dy;
+    column >= 0 && row >= 0 && column < map.width && row < map.height;
+    column += dx, row += dy) {
+    if (isWall(column, row)) return true;
+    const key = row * map.width + column;
+    const next = openings.get(key);
+    if (next ? next.east != null && next.east !== east : !fences.has(key)) return false;
+  }
+  return false;
+}
+
+function doorBarSides(opening, openings, fences, map, isWall) {
+  const { x, y, entry } = opening;
+  if (opening.east != null) return opening.east ? ['west', 'east'] : ['north', 'south'];
+
+  const supports = barrierDirections.map(([side, dx, dy]) => ({
+    side, wall: wallBeyondOpening(x, y, dx, dy, openings, fences, map, isWall),
+  }));
+  const horizontalAnchored = supports[0].wall && supports[1].wall;
+  const verticalAnchored = supports[2].wall && supports[3].wall;
+  // Different doors can share an opening when they sit in the same wall line.
+  if (horizontalAnchored !== verticalAnchored) return horizontalAnchored ? ['west', 'east'] : ['north', 'south'];
+
+  const fence = fences.get(y * map.width + x);
+  const neighbors = barrierNeighbors(x, y, map, (key) => {
+    const neighborFence = fences.get(key);
+    if (fence && neighborFence) return fence.family === neighborFence.family;
+    const next = openings.get(key);
+    if (!next || (next.kind !== 'door' && next.kind !== 'openDoor')) return false;
+    return (entry.linkId && entry.linkId === next.entry.linkId)
+      || (/\.Poddoor\./i.test(entry.def) && entry.def === next.entry.def)
+      || (/\.Inflatable\./i.test(entry.def) && /\.Inflatable\./i.test(next.entry.def));
+  }, isWall);
+  if (!horizontalAnchored && !verticalAnchored) {
+    const corner = barrierCorner(neighbors);
+    if (corner) return corner;
+  }
+
+  let horizontal = 0, vertical = 0;
+  for (const { side, wall } of supports) {
+    const neighbor = neighbors.find((entry) => entry.side === side);
+    const score = (neighbor?.wall ? 3 : Number(wall)) + (neighbor?.connected ? 2 : 0);
+    if (side === 'west' || side === 'east') horizontal += score;
+    else vertical += score;
+  }
+  const east = horizontal === vertical ? entry.dir < 2 : horizontal > vertical;
+  return east ? ['west', 'east'] : ['north', 'south'];
+}
+
 export function collectOpeningBars(openings, fences, map, isWall) {
   const bars = [];
   for (const opening of openings.values()) {
     const { x, y, kind, entry, color, floorBelow, broken } = opening;
     if (!floorBelow && !broken) continue;
     const fraction = kind === 'window' || broken ? 1 / 5 : 1 / 3;
-    const fence = fences.get(y * map.width + x);
-    const connects = (key) => {
-      const neighborFence = fences.get(key);
-      if (fence && neighborFence) return fence.family === neighborFence.family;
-      return openings.has(key) || Boolean(neighborFence);
-    };
+    if (kind === 'door' || kind === 'openDoor') {
+      const sides = doorBarSides(opening, openings, fences, map, isWall);
+      bars.push({ x, y, color, fraction, broken, ...Object.fromEntries(sides.map((side) => [side, true])) });
+      continue;
+    }
+    const connects = (key) => openings.has(key) || fences.has(key);
     const corner = opening.east == null && barrierCorner(
       barrierNeighbors(x, y, map, connects, isWall),
     );
@@ -92,9 +143,6 @@ export function collectOpeningBars(openings, fences, map, isWall) {
     const score = (column, row) => {
       if (column < 0 || column >= map.width || row < 0 || row >= map.height) return 0;
       const key = row * map.width + column;
-      const next = openings.get(key);
-      if (next && ((entry.linkId && next.entry.linkId === entry.linkId)
-        || (/\.Poddoor\./i.test(entry.def) && next.entry.def === entry.def))) return 3;
       return connects(key) || isWall(column, row) ? 1 : 0;
     };
     const horizontal = score(x - 1, y) + score(x + 1, y);
