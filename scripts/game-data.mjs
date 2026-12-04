@@ -64,6 +64,7 @@ async function getEntityDefinitions() {
               && !/<(?:Door|DoorControl|EdgeJoin)\b/.test(components);
             const junction = fence ? parseAttributes(components.match(/<Junction\s+([^>]+)>/)?.[1] || '') : {};
             definitions.set(entity.Id, {
+              name: entity.Name?.replace(/^~/, '').trim(),
               parent: entity.Parent,
               inventory: readInventoryComponents(components),
               door: door ? parseAttributes(door) : null,
@@ -130,7 +131,10 @@ function createStartingContentsLookup(definitions) {
       ancestors.delete(container);
     }
     visit(id, false);
-    const contents = [...found].map(([def, count]) => ({ def, count, category: classify(def) === 'cash' ? 'cash' : 'items' }));
+    const contents = [...found].map(([def, count]) => ({
+      def, count, name: definitions.get(def)?.name,
+      category: classify(def) === 'cash' ? 'cash' : 'items',
+    }));
     startingContents.set(id, contents);
     return contents;
   };
@@ -544,6 +548,7 @@ async function loadMap(id) {
     }
     for (const [index, entry] of spawnEntries.entries()) {
       const definition = entityDefinitions.get(entry.Def);
+      if (definition?.name) palette[index].name = definition.name;
       const startingContents = getStartingContents(entry.Def);
       if (startingContents.length) palette[index].startingContents = startingContents;
       if (definition?.solidShuttlePart) palette[index].solidShuttlePart = true;

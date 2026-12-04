@@ -726,6 +726,13 @@
         </q-card-actions>
       </q-card>
     </q-dialog>
+    <Teleport v-if="stage" :to="stage">
+      <Transition name="search-callout">
+        <div v-if="searchCallout" class="search-item-callout" :style="searchCallout.style" role="status">
+          <div v-for="name in searchCallout.names" :key="name">{{ name }}</div>
+        </div>
+      </Transition>
+    </Teleport>
     <input ref="planFileInput" class="plan-file-input" type="file" accept="application/json,.json" @change="importPlanFile" />
     <input ref="folderFileInput" class="plan-file-input" type="file" accept="application/json,.json" @change="importFolderFile" />
   </q-layout>
@@ -771,6 +778,10 @@ const appliedQuery = ref('');
 const searchColors = ['#ff4d5e', '#ff9749', '#ffda57'];
 const searchHistoryStorageKey = 'gruntz-mapper-search-history';
 const recentSearches = ref(readRecentSearches());
+const hoveredSearchCallout = shallowRef(null);
+const pinnedSearchCallout = shallowRef(null);
+const searchCallout = computed(projectSearchCallout);
+let searchCalloutTimer;
 const queryKind = computed(() => appliedQuery.value ? searchKind(appliedQuery.value) : '');
 const planningMode = ref(false);
 const showPlanOverlay = ref(false);
@@ -1090,6 +1101,7 @@ const planDrawings = reactive(readPlanDrawings());
 const planNames = reactive(readPlanNames());
 const planLayerSettings = reactive(readPlanLayerSettings());
 const stage = ref(null);
+const stageSize = shallowRef(null);
 const canvas = ref(null);
 const markerCanvas = ref(null);
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -1836,6 +1848,12 @@ function isItemPlacement(entry) {
   return entry?.category === 'items' || entry?.category === 'cash';
 }
 
+function searchItemName(candidate, spacecash) {
+  if (spacecash) return spacecash[1] ? `$${spacecash[1]} spacecash` : 'Spacecash';
+  const name = candidate.name || candidate.def.split('.').at(-1).replace(/([a-z])([A-Z])/g, '$1 $2');
+  return name.charAt(0).toUpperCase() + name.slice(1);
+}
+
 function collectSearchResults() {
   const results = recentSearches.value.map(({ key }) => ({ key, kind: searchKind(key), count: 0, tiles: new Map() }));
   const values = placements.value;
@@ -1845,7 +1863,7 @@ function collectSearchResults() {
   const paletteMatches = data.palette.map((entry) => {
     const searchable = [...(entry.startingContents || [])];
     if (isItemPlacement(entry) || mapFixtureKind(entry)) {
-      searchable.push({ def: entry.def, category: entry.category, count: 1 });
+      searchable.push({ def: entry.def, name: entry.name, category: entry.category, count: 1 });
     }
     if (!searchable.length) return null;
     const totals = new Map();
@@ -1856,9 +1874,11 @@ function collectSearchResults() {
       ));
       if (!matches.length) continue;
       const spacecash = candidate.def.match(/^Obj\.Item\.Spacecash(?:\.C(\d+)|\.[^.]+)?$/i);
+      const itemName = searchItemName(candidate, spacecash);
       for (const search of matches) {
-        if (!totals.has(search)) totals.set(search, { count: 0, cashValue: 0, spacecashCount: 0 });
+        if (!totals.has(search)) totals.set(search, { count: 0, cashValue: 0, spacecashCount: 0, names: new Set() });
         const total = totals.get(search);
+        total.names.add(itemName);
         total.count += candidate.count;
         if (spacecash) {
           total.spacecashCount += candidate.count;
@@ -1878,15 +1898,101 @@ function collectSearchResults() {
       search.count += total.count;
       let tile = search.tiles.get(key);
       if (!tile) {
-        tile = { count: 0, cashValue: 0, spacecashCount: 0 };
+        tile = { count: 0, cashValue: 0, spacecashCount: 0, names: new Set() };
         search.tiles.set(key, tile);
       }
+      for (const name of total.names) tile.names.add(name);
       tile.count += total.count;
       tile.spacecashCount += total.spacecashCount;
       tile.cashValue += total.cashValue;
     }
   }
   return results;
+}
+
+const searchDotOffsets = [
+  [],
+  [[0, 0]],
+  [[-0.19, 0], [0.19, 0]],
+  [[0, -0.18], [-0.19, 0.18], [0.19, 0.18]],
+];
+
+function searchDotGeometry(x, y, tile, index, count) {
+  const [dx, dy] = searchDotOffsets[count][index];
+  return { x: x + dx * tile, y: y + dy * tile, radius: tile * (count === 1 ? 0.25 : 0.17) };
+}
+
+function searchCalloutAt(event, position, box, layout) {
+  if (!position || !visibleSearchResults.value.length || !layout || layout.tile <= 0) return null;
+  const tileKey = position.y * selectedMap.value.width + position.x;
+  const hits = visibleSearchResults.value.filter(({ tiles }) => tiles.has(tileKey));
+  const { tile, left, top } = layout;
+  const centerX = left + (position.x + 0.5) * tile;
+  const centerY = top + (position.y + 0.5) * tile;
+  const pointerX = event.clientX - box.left;
+  const pointerY = event.clientY - box.top;
+  let nearest = null;
+  let nearestDistance = Infinity;
+  for (const [index, hit] of hits.entries()) {
+    const dot = searchDotGeometry(centerX, centerY, tile, index, hits.length);
+    const distance = Math.hypot(pointerX - dot.x, pointerY - dot.y);
+    const hitRadius = Math.max(dot.radius, event.pointerType === 'touch' ? 14 : 5);
+    if (distance > hitRadius || distance >= nearestDistance) continue;
+    nearest = { hit, dot };
+    nearestDistance = distance;
+  }
+  if (!nearest) return null;
+  const { hit, dot } = nearest;
+  const sideInset = Math.min(128, box.width / 2);
+  return {
+    id: `${tileKey}:${hit.key}`,
+    names: hit.tiles.get(tileKey).names,
+    color: hit.color,
+    x: (dot.x - left) / tile,
+    y: (dot.y - top) / tile,
+    radiusScale: dot.radius / tile,
+    above: dot.y > box.height / 2,
+    alignment: dot.x < sideInset ? '0%' : dot.x > box.width - sideInset ? '-100%' : '-50%',
+  };
+}
+
+function projectSearchCallout() {
+  const hit = hoveredSearchCallout.value || pinnedSearchCallout.value;
+  const box = stageSize.value;
+  const layout = box && mapLayout(box);
+  if (!hit || !layout || layout.tile <= 0) return null;
+  const { left, top, tile } = layout;
+  const x = left + hit.x * tile;
+  const y = top + hit.y * tile;
+  if (x < 0 || x > box.width || y < 0 || y > box.height) return null;
+  const offset = Math.max(12, hit.radiusScale * tile + 6);
+  return {
+    names: hit.names,
+    style: {
+      color: hit.color,
+      left: `${x}px`,
+      transform: `translateX(${hit.alignment})`,
+      [hit.above ? 'bottom' : 'top']: `${(hit.above ? box.height - y : y) + offset}px`,
+    },
+  };
+}
+
+function clearSearchCallout() {
+  clearTimeout(searchCalloutTimer);
+  hoveredSearchCallout.value = null;
+  pinnedSearchCallout.value = null;
+}
+
+function pinSearchCallout(event, position) {
+  const box = stage.value?.getBoundingClientRect();
+  const callout = box && searchCalloutAt(event, position, box, mapLayout(box));
+  clearSearchCallout();
+  if (!callout) return false;
+  pinnedSearchCallout.value = callout;
+  searchCalloutTimer = setTimeout(() => {
+    pinnedSearchCallout.value = null;
+  }, 3000);
+  return true;
 }
 
 function drawMap() {
@@ -1939,19 +2045,10 @@ function projectMapMarkers({ tile, left, top }, box) {
   }
 
   // Keep every search color visible when several searches hit the same tile.
-  const dotOffsets = [
-    [],
-    [[0, 0]],
-    [[-0.19, 0], [0.19, 0]],
-    [[0, -0.18], [-0.19, 0.18], [0.19, 0.18]],
-  ];
   for (const marker of markers.values()) {
     const dots = marker.searchDots;
     dots.forEach((dot, index) => {
-      const [dx, dy] = dotOffsets[dots.length][index];
-      dot.x = marker.x + dx * tile;
-      dot.y = marker.y + dy * tile;
-      dot.radius = tile * (dots.length === 1 ? 0.25 : 0.17);
+      Object.assign(dot, searchDotGeometry(marker.x, marker.y, tile, index, dots.length));
     });
   }
   return [...markers.values()];
@@ -3341,9 +3438,17 @@ function movePointer(event) {
   }
   if (position) {
     const box = stage.value.getBoundingClientRect();
-    const { tile: size, left, top } = mapLayout(box);
+    const layout = mapLayout(box);
+    const { tile: size, left, top } = layout;
+    if (event.pointerType !== 'touch') {
+      const callout = searchCalloutAt(event, position, box, layout);
+      if (callout?.id !== hoveredSearchCallout.value?.id) hoveredSearchCallout.value = callout;
+    }
     hoverTile.value = { left: `${left + position.x * size}px`, top: `${top + position.y * size}px`, width: `${size}px`, height: `${size}px` };
-  } else hoverTile.value = null;
+  } else {
+    hoveredSearchCallout.value = null;
+    hoverTile.value = null;
+  }
 }
 
 function updateTileReadout(tile) {
@@ -3376,6 +3481,7 @@ function showTileContents(tile) {
 }
 
 function startPan(event) {
+  hoveredSearchCallout.value = null;
   if (event.pointerType === 'touch') {
     if (mapOnlyPage.value) updateTileReadout(null);
     activeTouchPointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
@@ -3526,12 +3632,13 @@ function endPan(event) {
     drag.active = false;
     return;
   }
-  if (mapOnlyPage.value && drag.active && drag.kind === 'pan' && drag.button === 0
+  if (drag.active && drag.kind === 'pan' && drag.button === 0
     && event.type === 'pointerup' && event.button === 0 && !drag.moved
     && Math.abs(event.clientX - drag.x) + Math.abs(event.clientY - drag.y) <= 3) {
     const tile = coordinateAt(event);
     updateTileReadout(tile);
-    if (!planningMode.value || drawingTool.value === 'pan') showTileContents(tile);
+    if (pinSearchCallout(event, tile)) suppressInspect.value = !mapOnlyPage.value;
+    else if (mapOnlyPage.value) showTileContents(tile);
   }
   if (drag.active && drag.moved) suppressInspect.value = true;
   drag.active = false;
@@ -3750,6 +3857,7 @@ function saveFlag() {
   flagDialogOpen.value = false;
 }
 function leaveMap(event) {
+  hoveredSearchCallout.value = null;
   if (!mapOnlyPage.value || event.pointerType !== 'touch') cursorPosition.value = '';
   hoverTile.value = null;
   cursorTile.value = null;
@@ -4069,6 +4177,8 @@ async function loadData() {
 }
 
 watch([selectedLayer, visibleLandmarks, zoom, visibleSearchResults], drawMap);
+watch([selectedMap, selectedLayer, mapOnlyPage, visibleSearchResults, planningMode], clearSearchCallout);
+watch(zoom, () => { hoveredSearchCallout.value = null; });
 watch(drawingTool, (tool) => {
   if (tool !== 'pan' && tool !== 'erase') rememberedPlanningTool.value = tool;
 });
@@ -4117,11 +4227,15 @@ onMounted(() => {
   window.addEventListener('keydown', handlePlanningHistoryKeydown);
   window.addEventListener('popstate', syncMapPageFromLocation);
   window.addEventListener('resize', updateMapSidebarViewportWidth);
-  resizeObserver = new ResizeObserver(drawMap);
+  resizeObserver = new ResizeObserver(([entry]) => {
+    stageSize.value = { width: entry.contentRect.width, height: entry.contentRect.height };
+    drawMap();
+  });
   if (stage.value) resizeObserver.observe(stage.value);
   if (!mapIconsPage.value) loadData();
 });
 onBeforeUnmount(() => {
+  clearTimeout(searchCalloutTimer);
   reducedMotion.removeEventListener('change', drawMap);
   cancelAnimationFrame(markerFrame);
   resizeObserver?.disconnect();
@@ -4436,6 +4550,25 @@ h1 { margin:6px 0 4px; color:#f0f5f0; font-size:22px; font-weight:650; letter-sp
 .map-stage.planning-pan:active { cursor:grabbing; }
 .search-dot { background:v-bind('searchColors[0]'); }
 .tile-highlight { position:absolute; z-index:2; background:#bbef9b35; pointer-events:none; }
+.search-item-callout {
+  position:absolute;
+  z-index:3;
+  width:max-content;
+  max-width:min(240px, calc(100% - 16px));
+  padding:var(--space-control) var(--space-field);
+  border:1px solid currentColor;
+  border-radius:var(--radius-control);
+  background:var(--color-map-background);
+  font-size:14px;
+  font-weight:600;
+  overflow-wrap:anywhere;
+  pointer-events:none;
+}
+.search-callout-leave-active { transition:opacity 300ms ease-out; }
+.search-callout-leave-to { opacity:0; }
+@media (prefers-reduced-motion: reduce) {
+  .search-callout-leave-active { transition:none; }
+}
 .north-mark { position:absolute; top:12px; right:13px; display:flex; align-items:center; flex-direction:column; color:#bacabb; font-size:9px; font-weight:700; pointer-events:none; }
 .north-mark .q-icon { color:#87c47b; font-size:18px; }
 .map-error { position:absolute; top:15px; left:15px; display:flex; gap:var(--space-control); color:#ff9d89; font-size:11px; }
