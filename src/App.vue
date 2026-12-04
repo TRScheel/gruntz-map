@@ -166,6 +166,7 @@
           </template>
           <q-btn dense no-caps icon="image" label="Export PNG" class="planning-tool map-page-planning-export" @click="exportPng" />
           <q-btn dense no-caps icon="center_focus_strong" label="Fit map" class="planning-tool" @click="fitMap" />
+          <SiteAttribution compact />
         </aside>
         <button
           type="button"
@@ -521,6 +522,7 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, shallowRef, watch } from 'vue';
 import { Notify } from 'quasar';
+import SiteAttribution from './SiteAttribution.vue';
 import { collectFenceBars, collectFixtureSymbols, collectOpeningBars, drawFixtureBars, drawFixtureSymbols, fixtureIconId, isGlassDoor } from './map-fixture-icons.js';
 import { matchesItemDefinition, spacecashDenomination, spacecashId } from './item-search.js';
 import { mergeHazardBoundaries } from './map-hazard-boundaries.js';

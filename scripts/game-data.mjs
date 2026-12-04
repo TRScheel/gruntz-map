@@ -6,7 +6,8 @@ import { createHazardLookup, mergeHazards } from './map-hazards.mjs';
 import { itemDefinitionBucket, itemDefinitionBucketCount } from '../src/item-definition-bucket.js';
 import { spacecashDenomination, spacecashId } from '../src/item-search.js';
 
-export const gameRoot = process.env.AHWOO_GAME_DIR || path.join(os.homedir(), 'Games/Ahwoo/Gruntz');
+const defaultGameRoot = path.join(os.homedir(), 'Games/Ahwoo/Gruntz');
+export const gameRoot = process.env.AHWOO_GAME_DIR || defaultGameRoot;
 const mapRoot = path.join(gameRoot, 'Content/Core/Maps');
 const defsRoot = path.join(gameRoot, 'Content/Core/Defs');
 const convertedDefsRoot = path.join(gameRoot, 'Content/Core/Converted/Defs');
@@ -890,4 +891,24 @@ export async function getTerrain(id) {
 
 export function getHealth() {
   return { ok: true, gameRoot };
+}
+
+export async function getGameVersion() {
+  const version = process.env.AHWOO_GAME_VERSION?.trim();
+  if (version) return version;
+  if (path.resolve(gameRoot) !== defaultGameRoot) return null;
+  const configRoot = process.env.XDG_CONFIG_HOME || path.join(os.homedir(), '.config');
+  const directory = path.join(configRoot, 'Ahwoo/Manifests');
+  const filenames = await readdir(directory).catch(() => []);
+  for (const filename of filenames) {
+    if (!filename.endsWith('.adf')) continue;
+    try {
+      const manifest = JSON.parse(await readFile(path.join(directory, filename), 'utf8'));
+      if (manifest.Name !== 'Gruntz' || !Array.isArray(manifest.Builds)) continue;
+      const build = manifest.Builds.find(({ InstallDirectory, UserDefinedVersion }) =>
+        InstallDirectory === path.basename(gameRoot) && typeof UserDefinedVersion === 'string' && UserDefinedVersion.trim());
+      if (build) return build.UserDefinedVersion.trim();
+    } catch { /* Ignore unreadable launcher manifests. */ }
+  }
+  return null;
 }

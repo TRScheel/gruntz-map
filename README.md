@@ -15,6 +15,8 @@ Open the local URL printed by Vite. The default install path is `~/Games/Ahwoo/G
 
 The production site is a static bundle. `npm run build` reads the selected local Gruntz installation and exports map metadata, placements, terrain, and atlas images into the ignored `dist/` directory. The original game installation is not copied into the repository. Cloudflare's build environment does not have these local game files, so create the complete bundle locally and deploy it with `npm run deploy:cloudflare` after authenticating Wrangler. See [Cloudflare deployment setup](docs/deployment-cloudflare.md) for the custom domain steps.
 
+The footer shows the game build recorded in the Ahwoo launcher manifest for the default installation. If you build from a different installation, set `AHWOO_GAME_VERSION` to that installation's build number.
+
 ## Current renderer
 
 - Map picker for Khe Suong, Charon's Crucible, Hybrisa Prospera, and Sorokyne Strata

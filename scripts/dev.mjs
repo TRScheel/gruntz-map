@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:http';
-import { getAtlasPagePng, getHealth, getItemCatalog, getItemDefinitionBuckets, getMapDetails, getMaps, getPlacements, getTerrain } from './game-data.mjs';
+import { getAtlasPagePng, getGameVersion, getHealth, getItemCatalog, getItemDefinitionBuckets, getMapDetails, getMaps, getPlacements, getTerrain } from './game-data.mjs';
 
 const apiPort = 4179;
 const vitePort = Number(process.env.PORT || 5173);
@@ -10,7 +10,7 @@ const api = createServer(async (request, response) => {
   try {
     if (request.url === '/api/health' || request.url === '/api/health.json') {
       response.setHeader('Content-Type', 'application/json; charset=utf-8');
-      response.end(JSON.stringify(getHealth()));
+      response.end(JSON.stringify({ ...getHealth(), gameVersion: await getGameVersion() }));
       return;
     }
     const atlasMatch = request.url.match(/^\/api\/atlas\/(\d+)\.png$/);
