@@ -1016,7 +1016,10 @@ const landmarkOverlayOptions = [
   { key: 'extractionLocations', label: 'Extraction Locations', color: 'negative' },
   { key: 'loiterLocations', label: 'Loiter Locations', color: 'light-blue-3' },
 ];
-const overlayDefaults = { terrain: true, items: false, landmarks: true, spawnLocations: true, extractionLocations: true, loiterLocations: true };
+const overlayDefaults = {
+  terrain: true, items: false, landmarks: true,
+  ...Object.fromEntries(landmarkOverlayOptions.map(({ key }) => [key, true])),
+};
 const landmarkColors = { loiter: '#87cefa', extraction: '#ff9d7a', spawn: '#f2ca72', named: '#80d5ed' };
 
 function landmarkKind(landmark) {
@@ -1074,9 +1077,11 @@ const resultCount = computed(() => matchingPlacements.value.length);
 const visibleLandmarks = computed(() => {
   if (!selectedMap.value || !overlays.landmarks) return [];
   const enabled = { spawn: overlays.spawnLocations, extraction: overlays.extractionLocations, loiter: overlays.loiterLocations };
-  return (mapData.value?.landmarks || []).filter((landmark) => (
-    landmark.layers.includes(selectedLayer.value) && enabled[landmarkKind(landmark)] !== false
-  ));
+  return (mapData.value?.landmarks || []).filter((landmark) => {
+    if (!landmark.layers.includes(selectedLayer.value)) return false;
+    const kind = landmarkKind(landmark);
+    return enabled[kind] !== false;
+  });
 });
 const activeOverlayCount = computed(() => [overlays.terrain, overlays.items, overlays.landmarks].filter(Boolean).length);
 const queryKindLabel = computed(() => ({ cash: 'CASH', items: 'ITEMS', name: 'FILTER' })[queryKind.value] || '');
@@ -1389,11 +1394,13 @@ function projectMapMarkers({ tile, left, top }, box) {
   const markers = new Map();
   const radius = tile / 2;
   const loiterRadius = 6 * tile;
+  const extractionRadius = 5 * tile;
   const add = (tileX, tileY, color, name, kind) => {
     const column = Math.floor(tileX), row = Math.floor(tileY);
     const x = left + (column + 0.5) * tile;
     const y = top + (row + 0.5) * tile;
-    const margin = (kind === 'loiter' ? loiterRadius : radius) + 20;
+    const zoneRadius = kind === 'loiter' ? loiterRadius : kind === 'extraction' ? extractionRadius : 0;
+    const margin = Math.max(zoneRadius, radius) + 20;
     if (x < -margin || y < -margin || x > box.width + margin || y > box.height + margin) return;
     const key = row * selectedMap.value.width + column;
     let marker = markers.get(key);
@@ -1408,6 +1415,10 @@ function projectMapMarkers({ tile, left, top }, box) {
     } else {
       if (name) marker.labels.push({ name, color });
       marker.color ??= color;
+      if (kind === 'extraction') {
+        marker.extraction = { x, y, radius: extractionRadius };
+        marker.color = color;
+      }
       if (!name) marker.pulseColor = color;
     }
   };
@@ -1424,16 +1435,19 @@ function projectMapMarkers({ tile, left, top }, box) {
   return [...markers.values()];
 }
 
-function drawLoiterZones(ctx, markers) {
+function drawLocationRings(ctx, markers) {
   ctx.save();
-  ctx.strokeStyle = landmarkColors.loiter;
   ctx.lineWidth = 2;
   ctx.setLineDash([6, 4]);
-  for (const { loiter } of markers) {
-    if (!loiter) continue;
-    ctx.beginPath();
-    ctx.arc(loiter.x, loiter.y, loiter.radius, 0, Math.PI * 2);
-    ctx.stroke();
+  for (const marker of markers) {
+    for (const kind of ['loiter', 'extraction']) {
+      const zone = marker[kind];
+      if (!zone) continue;
+      ctx.strokeStyle = landmarkColors[kind];
+      ctx.beginPath();
+      ctx.arc(zone.x, zone.y, zone.radius, 0, Math.PI * 2);
+      ctx.stroke();
+    }
   }
   ctx.restore();
 }
@@ -1557,7 +1571,7 @@ function renderMap(targetCanvas, renderScale) {
     ctx.drawImage(itemLayer, left, top, map.width * tile, map.height * tile);
   }
   const markers = projectMapMarkers(layout, box);
-  drawLoiterZones(ctx, markers);
+  drawLocationRings(ctx, markers);
   for (const { x, y, color, radius } of markers) {
     if (!color) continue;
     ctx.fillStyle = color;

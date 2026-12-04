@@ -14,6 +14,7 @@ let atlasStatesPromise;
 let turfDiggingPromise;
 let turfDurabilityPromise;
 let doorDefinitionsPromise;
+let modePointReferencesPromise;
 const atlasPngCache = new Map();
 const atlasScale = 2;
 
@@ -283,14 +284,32 @@ function classify(def) {
   return 'structures';
 }
 
+function getModePointReferences() {
+  if (!modePointReferencesPromise) {
+    modePointReferencesPromise = (async () => {
+      const spawnIds = new Set();
+      const extractionSiteIds = new Set();
+      for (const filename of (await readdir(defsRoot)).filter((name) => /^GameModes(?:\..+)?\.xml$/i.test(name))) {
+        const xml = await readFile(path.join(defsRoot, filename), 'utf8');
+        for (const [, spawnId] of xml.matchAll(/<Spawn\b[^>]*\bDef="([^"]+)"/g)) spawnIds.add(spawnId);
+        for (const [, phaseTag, phaseBody] of xml.matchAll(/<Phase\b([^>]*)>([\s\S]*?)<\/Phase>/g)) {
+          if (attribute(phaseTag, 'Kind') !== 'Extraction') continue;
+          for (const [siteTag] of phaseBody.matchAll(/<Site\b[^>]*>/g)) {
+            const id = attribute(siteTag, 'Def');
+            if (id) extractionSiteIds.add(id);
+          }
+        }
+      }
+      return { spawnIds, extractionSiteIds };
+    })();
+  }
+  return modePointReferencesPromise;
+}
+
 async function parseLandmarks(id) {
   const landmarks = [];
   const seen = new Set();
-  const modeSpawnIds = new Set();
-  for (const filename of (await readdir(defsRoot)).filter((name) => /^GameModes\..+\.xml$/i.test(name))) {
-    const modeXml = await readFile(path.join(defsRoot, filename), 'utf8');
-    for (const [, spawnId] of modeXml.matchAll(/<Spawn\b[^>]*\bDef="([^"]+)"/g)) modeSpawnIds.add(spawnId);
-  }
+  const { spawnIds, extractionSiteIds } = await getModePointReferences();
   for (const source of ['Spawns', 'ModePoints']) {
     let xml;
     try {
@@ -301,13 +320,9 @@ async function parseLandmarks(id) {
     for (const [, spawnTag, body] of xml.matchAll(/<Spawn\b([^>]*)>([\s\S]*?)<\/Spawn>/g)) {
       const spawnId = attribute(spawnTag, 'Id');
       const name = attribute(spawnTag, 'Name') || spawnId;
-      const kind = source === 'Spawns'
-        ? 'spawn'
-        : /\.Mode\.Extraction|^Extraction\b/i.test(spawnId) || /^Extraction\b/i.test(name)
-          ? 'extraction'
-          : /\.(?:Spawn|Wave|Xeno)\./i.test(spawnId) || modeSpawnIds.has(spawnId)
-            ? 'spawn'
-            : null;
+      const kind = extractionSiteIds.has(spawnId) ? 'extraction'
+        : source === 'Spawns' || /\.(?:Spawn|Wave|Xeno)\./i.test(spawnId) || spawnIds.has(spawnId)
+          ? 'spawn' : null;
       if (!kind || seen.has(spawnId)) continue;
       const tiles = [...body.matchAll(/<Tile\b([^>]*)\/>/g)].map(([, tile]) => ({
         x: Number(attribute(tile, 'X')),
@@ -317,14 +332,15 @@ async function parseLandmarks(id) {
       }));
       if (!tiles.length) continue;
       seen.add(spawnId);
+      const anchor = kind === 'extraction' ? tiles[0] : null;
       landmarks.push({
         id: spawnId,
         name,
         kind,
         tiles,
-        layers: [...new Set(tiles.map((tile) => tile.layer))].sort((a, b) => a - b),
-        x: tiles.reduce((sum, tile) => sum + tile.x, 0) / tiles.length,
-        y: tiles.reduce((sum, tile) => sum + tile.y, 0) / tiles.length,
+        layers: anchor ? [anchor.layer] : [...new Set(tiles.map((tile) => tile.layer))].sort((a, b) => a - b),
+        x: anchor?.x ?? tiles.reduce((sum, tile) => sum + tile.x, 0) / tiles.length,
+        y: anchor?.y ?? tiles.reduce((sum, tile) => sum + tile.y, 0) / tiles.length,
       });
     }
   }
