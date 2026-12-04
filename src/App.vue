@@ -1089,7 +1089,7 @@ const scaleLabel = computed(() => `${Math.max(1, Math.round(zoom.value * 100))}%
 const terrainColors = {
   void: '#101811', wall: '#758477', water: '#3979bd', lava: '#bc4739',
   dirt: '#92704c', rock: '#a38456', floor: '#465649', road: '#565a5a',
-  stairs: '#8c8a70', ladder: '#a98c63', platform: '#62696b',
+  stairs: '#8c8a70', ladder: '#a98c63', manhole: '#8e997c', platform: '#62696b',
   door: '#d7a94f', openDoor: '#baa371', window: '#5d9aaa', counter: '#978879',
 };
 const doorAccessColors = { unlocked: '#76ac60', unknown: '#c7b963', controlled: '#c88752', locked: '#c36060' };
@@ -1116,7 +1116,8 @@ function mapFixtureKind(entry) {
   if (/^Obj\.Structure\.(?:Machinery\.Door|Inflatable\.Door|Fence\..*\.Door|Prop\..*\.ElevatorDoor)(?:\.|$)/i.test(def)) {
     return /(?:^|\.)Open(?:\.|$)|OpenShutters/i.test(def) || /^(?:door_)?open$/i.test(entry.state) ? 'openDoor' : 'door';
   }
-  if (/^Obj\.Structure\.Ladder(?:\.|$)/i.test(def)) return 'ladder';
+  if (/^Obj\.Structure\.Manhole$/i.test(def)) return 'manhole';
+  if (/^Obj\.Structure\.(?:Ladder|Manhole\.Open)(?:\.|$)/i.test(def)) return 'ladder';
   if (/^Obj\.Structure\.Stairs(?:\.|$)/i.test(def)) return 'stairs';
   if (/^Obj\.Structure\.(?:Platform|Catwalk)(?:\.|$)/i.test(def)) return 'platform';
   if (/^Obj\.Structure\.(?:Counter|Surface\.Counter)(?:\.|$)/i.test(def)) return 'counter';
@@ -1330,7 +1331,8 @@ function paintMapPlacements() {
     const entry = data.palette[paletteIndex];
     const kind = fixtureKinds[paletteIndex];
     if (kind) {
-      const priority = kind === 'door' ? 3 : kind === 'window' ? 2 : kind === 'platform' ? 0 : kind === 'elevator' ? 0.5 : 1;
+      const priority = kind === 'door' ? 3 : kind === 'window' ? 2 : kind === 'platform' ? 0
+        : kind === 'elevator' ? 0.5 : kind === 'manhole' ? 1.5 : 1;
       fixtures.push({ x, y, floor, entry, kind, priority });
     } else if (isItemPlacement(entry) && itemContexts[floor]) {
       const context = itemContexts[floor];

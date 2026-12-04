@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Mark crowbar-access manhole entrances with the ladder icon on a muted sage tile.
 - Show the chosen icons for doors, gates, stairs, ladders, and elevators when zoomed in. Long gates get one mark across their opening.
 - Focus the map icon gallery on doors, gates, stairs, ladders, and elevators, with previews sized for wide gates and hatches.
 - Draw a dashed five-tile radius around each pulsing extraction marker, centered on the site's anchor tile.

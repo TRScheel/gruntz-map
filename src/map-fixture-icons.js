@@ -1,6 +1,7 @@
 import { recommendedMapIcons } from './map-icon-options.js';
 
 export function fixtureIconId(kind, entry, width) {
+  if (kind === 'manhole') return 'ladder';
   if (kind === 'stairs' || kind === 'ladder' || kind === 'elevator') return kind;
   if (kind !== 'door' && kind !== 'openDoor') return null;
   if (entry.doorAccess === 'locked') return 'locked';
