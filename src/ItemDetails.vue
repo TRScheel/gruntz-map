@@ -1,0 +1,91 @@
+<template>
+  <main class="item-details">
+    <a href="/items" class="catalog-link"><q-icon name="arrow_back" aria-hidden="true" /> Items</a>
+    <p v-if="loading" role="status">Loading item…</p>
+    <template v-else-if="item">
+      <header class="item-heading">
+        <h1>{{ item.name }}</h1>
+        <code>{{ item.id }}</code>
+      </header>
+      <dl class="item-summary">
+        <div><dt>Category</dt><dd>{{ item.categories.join(' › ') }}</dd></div>
+        <div><dt>Fixed map placements</dt><dd>{{ availableMaps.join(', ') || 'None recorded' }}</dd></div>
+      </dl>
+      <section class="game-definition">
+        <h2>Game definition</h2>
+        <ItemDefinition v-if="definition" :definition="definition" />
+        <p v-else>No entity declaration was found for this item.</p>
+      </section>
+      <section v-if="parents.length" class="inherited-definitions">
+        <h2>Parent definitions</h2>
+        <details v-for="parent in parents" :key="parent.id">
+          <summary><code>{{ parent.id }}</code></summary>
+          <ItemDefinition :definition="parent" />
+        </details>
+      </section>
+    </template>
+    <template v-else>
+      <h1>{{ loadError ? 'Item could not load' : 'Item not found' }}</h1>
+      <p v-if="loadError" role="alert">Refresh the page to try again.</p>
+      <p v-else>This item is unavailable in the current game catalog.</p>
+    </template>
+  </main>
+</template>
+
+<script setup>
+import { computed, onMounted, ref, shallowRef } from 'vue';
+import ItemDefinition from './ItemDefinition.vue';
+import { itemDefinitionBucket } from './item-definition-bucket.js';
+
+const props = defineProps({ slug: { type: String, required: true } });
+const bucket = shallowRef(null);
+const loading = ref(true);
+const loadError = ref(false);
+const item = computed(() => bucket.value && Object.hasOwn(bucket.value.items, props.slug)
+  ? bucket.value.items[props.slug] : null);
+const definition = computed(() => item.value && bucket.value.definitions[item.value.id]);
+const availableMaps = computed(() => (bucket.value?.maps || [])
+  .filter(({ id }) => item.value?.maps.includes(id)).map(({ name }) => name));
+const parents = computed(() => {
+  if (!definition.value) return [];
+  const ancestors = [];
+  const seen = new Set([item.value.id]);
+  for (let id = definition.value.parent; id && !seen.has(id);) {
+    const parent = bucket.value.definitions[id];
+    if (!parent) break;
+    ancestors.push({ id, ...parent });
+    seen.add(id);
+    id = parent.parent;
+  }
+  return ancestors;
+});
+
+onMounted(async () => {
+  try {
+    if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(props.slug)) return;
+    const response = await fetch(`/api/item-definitions/${itemDefinitionBucket(props.slug)}.json`);
+    if (!response.ok) throw new Error('Could not load item definitions');
+    bucket.value = await response.json();
+    if (item.value) document.title = `${item.value.name} | Gruntz Mapper`;
+  } catch {
+    loadError.value = true;
+  } finally {
+    loading.value = false;
+  }
+});
+</script>
+
+<style scoped>
+.item-details { width:min(100%, 880px); margin-inline:auto; }
+.catalog-link { display:inline-flex; align-items:center; gap:var(--space-2); color:var(--color-positive-outline); text-underline-offset:.2em; }
+.item-heading { margin-block:var(--space-4); }
+.item-details h1 { margin:var(--space-3) 0 var(--space-2); font-size:clamp(26px, 5vw, 38px); line-height:1.1; overflow-wrap:anywhere; }
+.item-details h2 { margin:var(--space-4) 0 var(--space-3); font-size:20px; line-height:1.25; }
+.item-summary { display:grid; grid-template-columns:repeat(auto-fit, minmax(min(100%, 250px), 1fr)); gap:var(--space-3); margin:0; }
+.item-summary > div,.inherited-definitions > details { padding:var(--space-3); border:1px solid var(--color-border-subtle); border-radius:var(--radius-panel); background:var(--color-surface-panel); }
+.item-summary dt,.item-heading code { color:var(--color-text-soft); }
+.item-summary dd { margin:var(--space-1) 0 0; }
+.item-details code { overflow-wrap:anywhere; }
+.inherited-definitions > details { margin-block:var(--space-2); }
+.inherited-definitions summary { cursor:pointer; }
+</style>

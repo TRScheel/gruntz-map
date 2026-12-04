@@ -16,5 +16,8 @@ if (pathname === '/' && hash.startsWith('#plan=')) {
 
 const isMapper = pathname === '/map';
 const { default: Page } = await (isMapper ? import('./App.vue') : import('./SitePage.vue'));
-const props = isMapper ? {} : { itemsPage: pathname === '/items' };
+const props = isMapper ? {} : {
+  itemsPage: pathname === '/items',
+  itemSlug: pathname.match(/^\/item\/([^/]+)$/)?.[1],
+};
 createApp(Page, props).use(Quasar, { plugins: { Notify } }).mount('#q-app');

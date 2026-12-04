@@ -1,6 +1,6 @@
 <template>
   <q-layout view="hHh Lpr lFf" class="site-layout">
-    <q-header v-if="itemsPage" class="site-topbar">
+    <q-header v-if="itemsPage || itemSlug" class="site-topbar">
       <q-toolbar>
         <a href="/" class="site-home-link" aria-label="Gruntz Mapper home">
           <img class="brand-mark" src="/favicon.svg" alt="" width="29" height="29" />
@@ -11,6 +11,9 @@
     <q-page-container>
       <q-page v-if="itemsPage" class="catalog-page">
         <ItemsCatalog />
+      </q-page>
+      <q-page v-else-if="itemSlug" class="catalog-page">
+        <ItemDetails :slug="itemSlug" />
       </q-page>
       <q-page v-else class="home-page">
         <main class="home-content">
@@ -34,8 +37,9 @@
 
 <script setup>
 import ItemsCatalog from './ItemsCatalog.vue';
+import ItemDetails from './ItemDetails.vue';
 
-defineProps({ itemsPage: Boolean });
+defineProps({ itemsPage: Boolean, itemSlug: String });
 </script>
 
 <style scoped>

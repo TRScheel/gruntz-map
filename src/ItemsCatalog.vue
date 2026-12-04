@@ -20,7 +20,9 @@
         color="grey-5" class="item-tree" aria-label="Items by category">
         <template #default-header="{ node }">
           <q-icon :name="node.children ? 'folder' : 'inventory_2'" class="item-tree-icon" aria-hidden="true" />
-          <span :title="node.id">{{ node.label }}</span>
+          <a v-if="node.slug" :href="`/item/${node.slug}`" :title="node.id" class="item-tree-link"
+            @click.stop @keydown.enter.stop>{{ node.label }}</a>
+          <span v-else>{{ node.label }}</span>
         </template>
       </q-tree>
     </template>
@@ -67,7 +69,7 @@ const tree = computed(() => {
       }
       children = group.children;
     }
-    children.push({ key: item.id, id: item.id, label: item.name });
+    children.push({ key: item.id, id: item.id, label: item.name, slug: item.slug });
   }
   for (const children of [root, ...Array.from(groups.values(), (group) => group.children)]) {
     children.sort((a, b) => Number(Boolean(b.children)) - Number(Boolean(a.children)) || a.label.localeCompare(b.label));
@@ -117,6 +119,8 @@ onMounted(async () => {
 .item-tree :deep(.q-tree__node-header-content) { min-width:0; align-items:baseline; gap:var(--space-2); overflow-wrap:anywhere; }
 .item-tree :deep(.q-tree__node--child) { padding-left:var(--space-4); }
 .item-tree-icon { color:var(--color-text-muted); }
+.item-tree-link { color:var(--color-positive-outline); text-underline-offset:.18em; }
+.item-tree-link:hover,.item-tree-link:focus-visible { color:var(--color-white); }
 @media (max-width: 600px) {
   .item-tree :deep(.q-tree__node--child) { padding-left:var(--space-2); }
 }
