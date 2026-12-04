@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Mark glass doors and glass airlocks with thicker blue bars and a door icon.
+- Mark glass doors previously drawn as windows with thicker blue bars and a door icon.
 
 - Align door bars with their walls and keep parallel doors separate. Doors and shutters in the same wall opening can still form one continuous line.
 - Show light gray elevator platforms and an elevator icon on every floor they serve, with a small home icon on the starting floor.

@@ -1,7 +1,7 @@
 import { recommendedMapIcons } from './map-icon-options.js';
 
 export function isGlassDoor(entry) {
-  return /^Obj\.Structure\.Machinery\.Door\./i.test(entry.def) && /\.(?:Glass|Window)(?:\.|$)/i.test(entry.def);
+  return /^Obj\.Structure\.Machinery\.Door\.Window(?:\.|$)/i.test(entry.def);
 }
 
 export function fixtureIconId(kind, entry, width) {

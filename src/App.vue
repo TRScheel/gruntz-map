@@ -1398,7 +1398,7 @@ function paintMapPlacements() {
     const isDoor = kind === 'door' || kind === 'openDoor';
     const glassDoor = isDoor && isGlassDoor(entry);
     const { width, east } = isDoor ? doorSpan(entry) : { width: 1, east: false };
-    const frame = glassDoor && /^Obj\.Structure\.Machinery\.Door\.Window(?:\.|$)/i.test(entry.def) ? entry.sprite : null;
+    const frame = glassDoor ? entry.sprite : null;
     const windoorEast = frame && frame.width !== frame.height ? frame.width > frame.height : null;
     const id = fixtureIconId(kind, entry, width);
     const fixture = { east };
