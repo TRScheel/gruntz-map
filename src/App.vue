@@ -1093,6 +1093,7 @@ const terrainColors = {
   void: '#101811', wall: '#758477', water: '#3979bd', lava: '#bc4739',
   inflatableWall: '#7d8f86',
   dirt: '#92704c', rock: '#a38456', floor: '#465649', road: '#565a5a',
+  jungle: '#4b673a', jungleMud: '#596341',
   stairs: '#8c8a70', ladder: '#a98c63', manhole: '#8e997c', platform: '#62696b',
   elevator: '#cbd1ca',
   door: '#d7a94f', openDoor: '#baa371', window: '#5d9aaa', counter: '#978879',
@@ -1129,6 +1130,14 @@ function reducedTerrainKind(entry) {
   if (entry.digging === 'pickaxe') return 'rock';
   if (entry.digging === 'trenchable' || /\.(?:Dirt|Mud|Sand\w*)(?:\.|$)/i.test(def)) return 'dirt';
   return 'floor';
+}
+
+function reducedTerrainColor(map, entry, kind = reducedTerrainKind(entry)) {
+  if ((map.id === 'BR135' || map.id === 'LV976')
+    && /^Turf\.Open\.(?:AutoTurf\.StrataGrass|VineFloor)(?:\.|$)/i.test(entry?.def || '')) {
+    return terrainColors[/\.Layer0Mud/i.test(entry.def) ? 'jungleMud' : 'jungle'];
+  }
+  return terrainColors[kind];
 }
 
 function mapFixtureKind(entry) {
@@ -1180,7 +1189,7 @@ function doorSpan(entry) {
 }
 
 function buildReducedTerrainCanvases(map, defs, cells) {
-  const colors = defs.map((entry) => terrainColors[reducedTerrainKind(entry)]);
+  const colors = defs.map((entry) => reducedTerrainColor(map, entry));
   const cellCount = map.width * map.height;
   return Array.from({ length: map.layers }, (_, floor) => {
     const layer = createTileLayer(map);
@@ -1471,7 +1480,7 @@ function paintMapPlacements() {
         openingTiles[floor].delete(key);
       }
       if (!broken || opening) {
-        context.fillStyle = opening && (floorBelow || broken || edgeMounted) ? terrainColors[terrainKind] : color;
+        context.fillStyle = opening && (floorBelow || broken || edgeMounted) ? reducedTerrainColor(map, turf, terrainKind) : color;
         context.fillRect(column, row, 1, 1);
       }
       if (edgeMounted) addEdgeBar(column, row, floor, direction, color, broken, id);
