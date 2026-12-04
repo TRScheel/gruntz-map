@@ -729,7 +729,9 @@
     <Teleport v-if="stage" :to="stage">
       <Transition name="search-callout">
         <div v-if="searchCallout" class="search-item-callout" :style="searchCallout.style" role="status">
-          <div v-for="name in searchCallout.names" :key="name">{{ name }}</div>
+          <ul>
+            <li v-for="name in searchCallout.names" :key="name">{{ name }}</li>
+          </ul>
         </div>
       </Transition>
     </Teleport>
@@ -4564,6 +4566,7 @@ h1 { margin:6px 0 4px; color:#f0f5f0; font-size:22px; font-weight:650; letter-sp
   overflow-wrap:anywhere;
   pointer-events:none;
 }
+.search-item-callout ul { margin:0; padding-inline-start:var(--space-4); list-style:disc outside; }
 .search-callout-leave-active { transition:opacity 300ms ease-out; }
 .search-callout-leave-to { opacity:0; }
 @media (prefers-reduced-motion: reduce) {
