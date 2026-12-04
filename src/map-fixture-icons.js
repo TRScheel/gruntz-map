@@ -299,7 +299,7 @@ export function drawFixtureSymbols(ctx, symbols, { left, top, tile }, box, rende
     const symbol = recommendedMapIcons[id];
     ctx.save();
     ctx.translate(ox + w / 2, oy + h / 2);
-    ctx.fillStyle = id === 'elevator' ? '#f3f7ee' : '#101811';
+    ctx.fillStyle = '#101811';
     if (symbol === 'gate-bar') {
       if (vertical) ctx.rotate(Math.PI / 2);
       const length = Math.max(w, h) * 0.92, thickness = tile * 0.1;

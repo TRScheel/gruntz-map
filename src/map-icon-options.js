@@ -20,7 +20,7 @@ export const mapIconGroups = [
     features: [
       { id: 'stairs', label: 'Stairs', color: 'stairs', options: [['stairs', 'Steps'], ['trending_up', 'Rising arrow'], ['ST', 'Letter mark']] },
       { id: 'ladder', label: 'Ladder', color: 'ladder', options: [['ladder-mark', 'Rungs'], ['swap_vert', 'Up and down arrows'], ['LD', 'Letter mark']] },
-      { id: 'elevator', label: 'Elevator', color: 'platform', options: [['elevator', 'Elevator car'], ['unfold_more', 'Up and down chevrons'], ['EL', 'Letter mark']] },
+      { id: 'elevator', label: 'Elevator', color: 'elevator', options: [['elevator', 'Elevator car'], ['unfold_more', 'Up and down chevrons'], ['EL', 'Letter mark']] },
       {
         id: 'manhole',
         label: 'Covered manhole ladder',

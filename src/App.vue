@@ -37,7 +37,7 @@
                     '--tile-span': feature.span || 1,
                     '--tile-rows': feature.rows || 1,
                     backgroundColor: feature.access ? doorAccessColors[feature.access] : terrainColors[feature.color],
-                    color: feature.color === 'platform' ? '#f3f7ee' : '#101811',
+                    color: '#101811',
                   }">
                     <canvas v-if="feature.id === 'manhole'" :ref="(el) => drawCoveredLadderPreview(el, size, symbol)" class="map-icon-preview" />
                     <i v-else-if="symbol === 'ladder-mark'" class="map-icon-ladder"><b /></i>
@@ -1094,6 +1094,7 @@ const terrainColors = {
   inflatableWall: '#7d8f86',
   dirt: '#92704c', rock: '#a38456', floor: '#465649', road: '#565a5a',
   stairs: '#8c8a70', ladder: '#a98c63', manhole: '#8e997c', platform: '#62696b',
+  elevator: '#cbd1ca',
   door: '#d7a94f', openDoor: '#baa371', window: '#5d9aaa', counter: '#978879',
 };
 const doorAccessColors = { unlocked: '#76ac60', unknown: '#c7b963', controlled: '#c88752', locked: '#c36060' };
@@ -1385,7 +1386,7 @@ function paintMapPlacements() {
     const id = fixtureIconId(kind, entry, width);
     const fixture = { east };
     const color = isDoor ? (broken ? doorAccessColors.unlocked : doorAccessColors[entry.doorAccess] || doorAccessColors.unknown)
-      : terrainColors[kind === 'elevator' ? 'platform' : kind === 'girder' ? 'wall' : kind];
+      : terrainColors[kind === 'girder' ? 'wall' : kind];
     const paintTile = (column, row) => {
       const key = row * map.width + column;
       if (kind === 'wall' || (kind === 'inflatableWall' && !broken)) wallFixtures[floor].add(key);

@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Align door bars with their walls and keep parallel doors separate. Doors and shutters in the same wall opening can still form one continuous line.
+- Give elevator platforms a light gray fill and a dark icon.
 
 - Keep adjacent fence runs separate when they belong to different connection families, including the three parallel barriers in Hybrisa.
 
