@@ -19,5 +19,6 @@ const { default: Page } = await (isMapper ? import('./App.vue') : import('./Site
 const props = isMapper ? {} : {
   itemsPage: pathname === '/items',
   itemSlug: pathname.match(/^\/item\/([^/]+)$/)?.[1],
+  comparisonPage: pathname.match(/^\/(equipment|weapons)$/)?.[1],
 };
 createApp(Page, props).use(Quasar, { plugins: { Notify } }).mount('#q-app');

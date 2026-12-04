@@ -9,6 +9,7 @@
 - Show fixed item counts per map and link directly to those items in the map search. Spacecash uses a single catalog entry with dollar totals per map.
 - Show C4 as an alias for plastic explosives and match it in the item catalog search.
 - Show the source game build in the attribution footer on each page and at the bottom of the map viewer’s left sidebar.
+- Add Equipment and Weapons pages with sortable comparison tables by equipment slot and weapon type.
 - Shade the full hull footprint of valid Little Bird, Huey, and Cobra landings in dark blue. Each north–south or east–west option checks tail clearance and open sky in both headings.
 - Check the full tail-rotor hitbox for every helicopter, including tiles beyond the game's landing mask.
 - Add Safe and Clearable buttons to the Aircraft overlay. Clearable shows where a helicopter could land after blocking props are removed and labels that assumption on the map.
