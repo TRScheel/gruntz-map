@@ -1461,7 +1461,7 @@ function projectMapMarkers({ tile, left, top }, box) {
   const radius = tile / 2;
   const loiterRadius = 6 * tile;
   const extractionRadius = 5 * tile;
-  const add = (tileX, tileY, color, name, kind) => {
+  const add = (tileX, tileY, color, name, kind, cashValue = 0) => {
     const column = Math.floor(tileX), row = Math.floor(tileY);
     const x = left + (column + 0.5) * tile;
     const y = top + (row + 0.5) * tile;
@@ -1479,7 +1479,8 @@ function projectMapMarkers({ tile, left, top }, box) {
         x: left + (tileX + 0.5) * tile, y: top + (tileY + 0.5) * tile, radius: loiterRadius, name,
       };
     } else if (kind === 'item') {
-      marker.itemMatch = { color, radius: radius / 2 };
+      marker.itemMatch ??= { color, radius: radius / 2, cashValue: 0 };
+      marker.itemMatch.cashValue += cashValue;
     } else {
       if (name) marker.labels.push({ name, color });
       marker.color ??= color;
@@ -1499,7 +1500,9 @@ function projectMapMarkers({ tile, left, top }, box) {
     const entry = mapData.value?.palette?.[item.paletteIndex];
     const isItem = isItemPlacement(entry);
     if (item.layer !== selectedLayerIndex.value || (isItem ? !overlays.items : !overlays.terrain)) continue;
-    add(item.x, item.y, '#ff4d5e', null, isItem ? 'item' : undefined);
+    const denomination = entry?.def.match(/^Obj\.Item\.Spacecash\.C(\d+)$/i)?.[1];
+    const cashValue = Number(denomination || 0);
+    add(item.x, item.y, '#ff4d5e', null, isItem ? 'item' : undefined, cashValue);
   }
   return [...markers.values()];
 }
@@ -1517,6 +1520,25 @@ function drawLocationRings(ctx, markers) {
       ctx.arc(zone.x, zone.y, zone.radius, 0, Math.PI * 2);
       ctx.stroke();
     }
+  }
+  ctx.restore();
+}
+
+function drawCashLabels(ctx, markers) {
+  const minimumFontSize = 10;
+  ctx.save();
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#101811';
+  for (const { x, y, itemMatch } of markers) {
+    if (!itemMatch?.cashValue || itemMatch.radius < minimumFontSize) continue;
+    const label = `$${itemMatch.cashValue.toLocaleString('en-US')}`;
+    ctx.font = `700 ${minimumFontSize}px system-ui, sans-serif`;
+    const widthAtMinimum = ctx.measureText(label).width;
+    const fontSize = Math.floor(Math.min(itemMatch.radius, minimumFontSize * itemMatch.radius * 1.65 / widthAtMinimum));
+    if (fontSize < minimumFontSize) continue;
+    ctx.font = `700 ${fontSize}px system-ui, sans-serif`;
+    ctx.fillText(label, x, y);
   }
   ctx.restore();
 }
@@ -1650,6 +1672,7 @@ function renderMap(targetCanvas, renderScale) {
       ctx.fill();
     }
   }
+  drawCashLabels(ctx, markers);
   drawMapMarkerLabels(ctx, markers, tile, box, renderScale);
 
   drawWallStrengthOverlay(ctx, map, floorIndex, left, top, tile);

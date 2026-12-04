@@ -4,6 +4,7 @@
 
 - Show item markers only for active search results, and let the Items toggle show or hide those matches.
 - Size the solid circles for item search results to half a tile across.
+- Show the dollar value inside spacecash search dots when zoomed in far enough to read it.
 
 - Align isolated fence segments with nearby walls, including the vertical fence at Soro (131,93).
 
