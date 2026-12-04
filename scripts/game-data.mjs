@@ -454,16 +454,24 @@ async function loadMap(id) {
     const { placements, terrain } = decoded;
     const doorDefinitions = await getDoorDefinitions();
     const controlLinks = new Set();
+    const elevatorLinks = new Set();
     for (let offset = 0; offset < placements.length; offset += 8) {
       const entry = spawnEntries[placements.readUInt16LE(offset + 6)];
+      if (entry.LinkId && /^Structure\.Elevator\.(?:Button|Marker)(?:\.|$)/i.test(entry.Def)) {
+        elevatorLinks.add(entry.LinkId);
+      }
       if (entry.LinkId && (doorDefinitions.get(entry.Def)?.control
         || /^Structure\.Elevator\.Button(?:\.|$)/i.test(entry.Def))) controlLinks.add(entry.LinkId);
     }
     for (const [index, entry] of spawnEntries.entries()) {
+      if (entry.LinkId && /\.(?:Door|ElevatorDoor|Elevator\.Marker)(?:\.|$)/i.test(entry.Def || '')) {
+        palette[index].linkId = entry.LinkId;
+      }
       if (!/\.(?:Door|ElevatorDoor)(?:\.|$)/i.test(entry.Def || '')) continue;
       const definition = doorDefinitions.get(entry.Def);
       palette[index].doorAccess = doorAccess(entry, definition, controlLinks);
       if (definition?.tileWidth > 1) palette[index].doorWidth = definition.tileWidth;
+      if (elevatorLinks.has(entry.LinkId)) palette[index].elevatorDoor = true;
     }
     const countsByLayer = Array.from({ length: metadata.layers }, () => ({
       structures: 0, vegetation: 0, details: 0, items: 0, cash: 0, water: 0,

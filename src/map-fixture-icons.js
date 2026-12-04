@@ -1,0 +1,113 @@
+import { recommendedMapIcons } from './map-icon-options.js';
+
+export function fixtureIconId(kind, entry, width) {
+  if (kind === 'stairs' || kind === 'ladder' || kind === 'elevator') return kind;
+  if (kind !== 'door' && kind !== 'openDoor') return null;
+  if (entry.doorAccess === 'locked') return 'locked';
+  if (entry.elevatorDoor || /\.ElevatorDoor(?:\.|$)/i.test(entry.def)) return 'elevatorDoor';
+  if (/\.Poddoor(?:\.|$)/i.test(entry.def)) return 'shutter';
+  if (/\.Fence\./i.test(entry.def)) return 'fence';
+  if (/\.Inflatable\./i.test(entry.def)) return 'inflatable';
+  if (/\.Dropshipside\./i.test(entry.def)) return 'hatch';
+  if (/\.Dropshiprear\./i.test(entry.def) || width > 2) return 'cargo';
+  if (width > 1) return 'double';
+  return !entry.doorAccess || entry.doorAccess === 'unknown' ? 'unknown' : 'airlock';
+}
+
+// Resolve the icons from the cells the terrain renderer actually painted.
+export function collectFixtureSymbols(tiles, mapWidth) {
+  const symbols = [];
+  const occupied = new Set();
+  const individual = new Map();
+  const groupKey = ({ id, entry }) => {
+    if (id === 'elevator' || id === 'elevatorDoor') return entry.linkId || id;
+    if (id === 'shutter') return entry.linkId
+      || entry.def.replace(/\.(?:Open|Closed)$/i, '').replace(/OpenShutters/i, 'Shutters');
+    return null;
+  };
+  const neighbor = (cell, dx, dy) => {
+    const x = cell.x + dx, y = cell.y + dy;
+    return x >= 0 && x < mapWidth && y >= 0 ? tiles.get(y * mapWidth + x) : undefined;
+  };
+  const compatible = (first, other) => other && !occupied.has(other) && first.id === other.id
+    && first.entry.doorAccess === other.entry.doorAccess && groupKey(first) === groupKey(other);
+  const add = (cells, id, vertical = false) => {
+    const minX = Math.min(...cells.map(({ x }) => x)), minY = Math.min(...cells.map(({ y }) => y));
+    const maxX = Math.max(...cells.map(({ x }) => x)), maxY = Math.max(...cells.map(({ y }) => y));
+    symbols.push({ x: minX, y: minY, width: maxX - minX + 1, height: maxY - minY + 1, id, vertical });
+  };
+
+  for (const cell of [...tiles.values()].sort((a, b) => a.y - b.y || a.x - b.x)) {
+    if (occupied.has(cell)) continue;
+    if (cell.id === 'elevator') {
+      const group = [cell];
+      occupied.add(cell);
+      for (const member of group) {
+        for (const [dx, dy] of [[1, 0], [0, 1], [-1, 0], [0, -1]]) {
+          const next = neighbor(member, dx, dy);
+          if (!compatible(cell, next)) continue;
+          group.push(next);
+          occupied.add(next);
+        }
+      }
+      add(group, cell.id);
+    } else if (cell.id === 'shutter' || cell.id === 'elevatorDoor') {
+      const runs = [[1, 0], [0, 1]].map(([dx, dy]) => {
+        const run = [cell];
+        let next = neighbor(cell, dx, dy);
+        while (compatible(cell, next)) {
+          run.push(next);
+          next = neighbor(next, dx, dy);
+        }
+        return run;
+      });
+      const vertical = runs[1].length > runs[0].length;
+      const group = runs[vertical ? 1 : 0];
+      for (const member of group) occupied.add(member);
+      add(group, cell.id === 'shutter' && group.length > 1 ? 'gate' : cell.id, vertical);
+    } else {
+      if (!individual.has(cell.fixture)) individual.set(cell.fixture, []);
+      individual.get(cell.fixture).push(cell);
+    }
+  }
+  for (const group of individual.values()) {
+    const [{ id, fixture }] = group;
+    add(group, id, group.length > 1 && !fixture.east);
+  }
+  return symbols;
+}
+
+export function drawFixtureSymbols(ctx, symbols, { left, top, tile }, box, renderScale) {
+  // At overview scale the solid tile colors are easier to read.
+  if (tile * renderScale < 14 || !symbols?.length) return;
+  ctx.save();
+  ctx.font = `${tile * 0.78}px "Material Icons"`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  for (const { x, y, width, height, id, vertical } of symbols) {
+    const w = width * tile, h = height * tile;
+    const ox = left + x * tile, oy = top + y * tile;
+    if (ox > box.width || oy > box.height || ox + w < 0 || oy + h < 0) continue;
+    const symbol = recommendedMapIcons[id];
+    ctx.save();
+    ctx.translate(ox + w / 2, oy + h / 2);
+    ctx.fillStyle = id === 'elevator' ? '#f3f7ee' : '#101811';
+    if (symbol === 'gate-bar') {
+      if (vertical) ctx.rotate(Math.PI / 2);
+      const length = Math.max(w, h) * 0.92, thickness = tile * 0.1;
+      ctx.fillRect(-length / 2, -thickness / 2, length, thickness);
+      ctx.fillRect(-length / 2, -tile * 0.29, thickness, tile * 0.58);
+      ctx.fillRect(length / 2 - thickness, -tile * 0.29, thickness, tile * 0.58);
+    } else if (symbol === 'ladder-mark') {
+      const thickness = tile * 0.06, halfWidth = tile * 0.18, halfHeight = tile * 0.28;
+      ctx.fillRect(-halfWidth, -halfHeight, thickness, halfHeight * 2);
+      ctx.fillRect(halfWidth - thickness, -halfHeight, thickness, halfHeight * 2);
+      for (const rung of [-0.17, 0, 0.17]) ctx.fillRect(-halfWidth, tile * rung, halfWidth * 2, thickness);
+    } else {
+      if (vertical && ['double', 'cargo', 'elevatorDoor'].includes(id)) ctx.rotate(Math.PI / 2);
+      ctx.fillText(symbol, 0, 0);
+    }
+    ctx.restore();
+  }
+  ctx.restore();
+}

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Show the chosen icons for doors, gates, stairs, ladders, and elevators when zoomed in. Long gates get one mark across their opening.
 - Focus the map icon gallery on doors, gates, stairs, ladders, and elevators, with previews sized for wide gates and hatches.
 - Draw a dashed five-tile radius around each pulsing extraction marker, centered on the site's anchor tile.
 - Size location and search circles to the tile. Enlarge location names, add a text shadow, and stack names that overlap.

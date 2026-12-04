@@ -693,6 +693,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, shallowRef, watch } from 'vue';
 import { Notify } from 'quasar';
 import { mapIconGroups } from './map-icon-options.js';
+import { collectFixtureSymbols, drawFixtureSymbols, fixtureIconId } from './map-fixture-icons.js';
 
 const maps = shallowRef([]);
 const selectedMap = shallowRef(null);
@@ -700,6 +701,7 @@ const mapData = shallowRef(null);
 const placements = shallowRef(null);
 const terrain = shallowRef(null);
 const terrainCanvases = shallowRef([]);
+const fixtureSymbols = shallowRef([]);
 const planningOverlayCanvases = shallowRef([]);
 const itemCanvases = shallowRef(null);
 const matchingPlacements = shallowRef([]);
@@ -1107,6 +1109,7 @@ function reducedTerrainKind(entry) {
 
 function mapFixtureKind(entry) {
   const def = entry?.def || '';
+  if (def === 'Structure.Elevator.Marker') return 'elevator';
   if (!/^Obj\.Structure\./i.test(def)) return null;
   if (/\.Sign\.|DoorControl|DoorDisplay|DoorButton|DoorConsole|Inflatable\.Popped/i.test(def)) return null;
   if (/\.(?:Window|WindowFrame)(?:\.|$)/i.test(def)) return 'window';
@@ -1160,6 +1163,7 @@ async function selectMap(map) {
   placements.value = null;
   terrain.value = null;
   terrainCanvases.value = [];
+  fixtureSymbols.value = [];
   planningOverlayCanvases.value = [];
   itemCanvases.value = null;
   matchingPlacements.value = [];
@@ -1326,7 +1330,7 @@ function paintMapPlacements() {
     const entry = data.palette[paletteIndex];
     const kind = fixtureKinds[paletteIndex];
     if (kind) {
-      const priority = kind === 'door' ? 3 : kind === 'window' ? 2 : kind === 'platform' ? 0 : 1;
+      const priority = kind === 'door' ? 3 : kind === 'window' ? 2 : kind === 'platform' ? 0 : kind === 'elevator' ? 0.5 : 1;
       fixtures.push({ x, y, floor, entry, kind, priority });
     } else if (isItemPlacement(entry) && itemContexts[floor]) {
       const context = itemContexts[floor];
@@ -1340,22 +1344,32 @@ function paintMapPlacements() {
   const cells = terrain.value;
   const floorSize = map.width * map.height;
   const terrainAt = (floor, x, y) => data.terrainPalette[cells[floor * floorSize + y * map.width + x]];
+  const iconTiles = Array.from({ length: map.layers }, () => new Map());
   for (const { x, y, floor, entry, kind } of fixtures) {
     const context = terrainContexts[floor];
     if (!context || (kind === 'platform' && reducedTerrainKind(terrainAt(floor, x, y)) === 'wall')) continue;
     const isDoor = kind === 'door' || kind === 'openDoor';
-    context.fillStyle = isDoor ? doorAccessColors[entry.doorAccess] || doorAccessColors.unknown : terrainColors[kind];
-    context.fillRect(x, y, 1, 1);
-    if (!isDoor) continue;
-    const { width, east } = doorSpan(entry);
+    const { width, east } = isDoor ? doorSpan(entry) : { width: 1, east: false };
+    const id = fixtureIconId(kind, entry, width);
+    const fixture = { east };
+    const paintTile = (column, row) => {
+      context.fillRect(column, row, 1, 1);
+      const key = row * map.width + column;
+      if (id) iconTiles[floor].set(key, { x: column, y: row, entry, id, fixture });
+      else iconTiles[floor].delete(key);
+    };
+    context.fillStyle = isDoor ? doorAccessColors[entry.doorAccess] || doorAccessColors.unknown
+      : terrainColors[kind === 'elevator' ? 'platform' : kind];
+    paintTile(x, y);
     for (let step = 1; step < width; step++) {
       const nextX = x + (east ? step : 0), nextY = y - (east ? 0 : step);
       if (nextX >= map.width || nextY < 0) break;
       const next = terrainAt(floor, nextX, nextY);
       if (!next || reducedTerrainKind(next) === 'wall') break;
-      context.fillRect(nextX, nextY, 1, 1);
+      paintTile(nextX, nextY);
     }
   }
+  fixtureSymbols.value = iconTiles.map((layer) => collectFixtureSymbols(layer, map.width));
   itemCanvases.value = itemLayers;
   updateMatches();
 }
@@ -1561,6 +1575,7 @@ function renderMap(targetCanvas, renderScale) {
   const terrainLayer = terrainCanvases.value[floorIndex];
   if (overlays.terrain && terrainLayer) {
     ctx.drawImage(terrainLayer, left, top, map.width * tile, map.height * tile);
+    drawFixtureSymbols(ctx, fixtureSymbols.value[floorIndex], layout, box, renderScale);
   }
   drawPlanningOverlays(ctx, map, floorIndex, left, top, tile);
   const itemLayer = itemCanvases.value?.[floorIndex];
@@ -3448,6 +3463,7 @@ watch(overlays, (preferences) => {
   catch { /* Keep overlay controls usable when browser storage is unavailable. */ }
 }, { deep: true });
 onMounted(() => {
+  document.fonts?.load('16px "Material Icons"').then(drawMap, () => {});
   reducedMotion.addEventListener('change', drawMap);
   window.addEventListener('keydown', handlePlanningHistoryKeydown);
   window.addEventListener('popstate', syncMapPageFromLocation);
