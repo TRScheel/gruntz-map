@@ -1525,10 +1525,10 @@ function drawLocationRings(ctx, markers) {
 }
 
 function drawCashLabels(ctx, markers, tile, renderScale) {
-  const minimumFontSize = 10;
-  if (tile < minimumFontSize) return;
-  const labelWidth = tile * 0.9;
+  const fontSize = Math.floor(tile / 4);
+  if (fontSize < 10) return;
   ctx.save();
+  ctx.font = `700 ${fontSize}px system-ui, sans-serif`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillStyle = '#f3f7ee';
@@ -1538,13 +1538,7 @@ function drawCashLabels(ctx, markers, tile, renderScale) {
   for (const { x, y, itemMatch } of markers) {
     const value = itemMatch?.cashValue;
     if (!value) continue;
-    const label = value >= 1000 ? `$${value / 1000}k` : `$${value}`;
-    ctx.font = `700 ${minimumFontSize}px system-ui, sans-serif`;
-    const widthAtMinimum = ctx.measureText(label).width;
-    const fontSize = Math.floor(Math.min(labelWidth, minimumFontSize * labelWidth / widthAtMinimum));
-    if (fontSize < minimumFontSize) continue;
-    ctx.font = `700 ${fontSize}px system-ui, sans-serif`;
-    ctx.fillText(label, x, y);
+    ctx.fillText(`$${value}`, x, y);
   }
   ctx.restore();
 }

@@ -4,7 +4,7 @@
 
 - Show item markers only for active search results, and let the Items toggle show or hide those matches.
 - Size the solid circles for item search results to half a tile across.
-- Label zoomed-in spacecash search dots with tile-width amounts such as `$1k`, with a subtle shadow for contrast.
+- Label zoomed-in spacecash search dots with full amounts such as `$1000`. All amounts use the same zoom-based font size and a subtle shadow.
 
 - Align isolated fence segments with nearby walls, including the vertical fence at Soro (131,93).
 
