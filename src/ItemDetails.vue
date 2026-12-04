@@ -1,6 +1,9 @@
 <template>
   <main class="item-details">
-    <a href="/items" class="catalog-link"><q-icon name="arrow_back" aria-hidden="true" /> Items</a>
+    <a href="/items" class="catalog-link">
+      <q-icon name="arrow_back" aria-hidden="true" />
+      <span>Items</span>
+    </a>
     <p v-if="loading" role="status">Loading item…</p>
     <template v-else-if="item">
       <header class="item-heading">
@@ -77,7 +80,9 @@ onMounted(async () => {
 
 <style scoped>
 .item-details { width:min(100%, 880px); margin-inline:auto; }
-.catalog-link { display:inline-flex; align-items:center; gap:var(--space-2); color:var(--color-positive-outline); text-underline-offset:.2em; }
+.catalog-link { display:inline-flex; align-items:center; gap:var(--space-2); color:var(--color-positive-outline); text-decoration:none; }
+.catalog-link .q-icon { font-size:1em; }
+.catalog-link > span { text-decoration:underline; text-underline-offset:.2em; }
 .item-heading { margin-block:var(--space-4); }
 .item-details h1 { margin:var(--space-3) 0 var(--space-2); font-size:clamp(26px, 5vw, 38px); line-height:1.1; overflow-wrap:anywhere; }
 .item-details h2 { margin:var(--space-4) 0 var(--space-3); font-size:20px; line-height:1.25; }
