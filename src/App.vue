@@ -1049,24 +1049,33 @@ async function loadAtlasPages(data) {
   return new Map(loaded.filter(Boolean));
 }
 
-function drawReducedSprite(context, entry, x, y, fallbackColor) {
+function drawReducedSprite(context, entry, x, y, fallbackColor, footprintEntry = entry) {
   const sprite = entry?.sprite;
+  const footprint = footprintEntry?.sprite || sprite;
+  if (!footprint) {
+    context.fillStyle = fallbackColor;
+    context.fillRect(x * tileRasterScale + 1, y * tileRasterScale + 1, tileRasterScale - 2, tileRasterScale - 2);
+    return;
+  }
+  const unitScale = tileRasterScale / 32;
+  const dx = x * tileRasterScale + (footprint.offsetX || 0) * unitScale;
+  const dy = y * tileRasterScale + (footprint.offsetY || 0) * unitScale;
+  const dw = footprint.width * unitScale, dh = footprint.height * unitScale;
   const page = sprite && atlasPages.value.get(sprite.page);
   if (!page) {
     context.fillStyle = fallbackColor;
-    context.fillRect(x * tileRasterScale + 1, y * tileRasterScale + 1, tileRasterScale - 2, tileRasterScale - 2);
+    context.fillRect(dx, dy, dw, dh);
     return;
   }
   const sourceScale = 2;
   const sx = sprite.x / sourceScale, sy = sprite.y / sourceScale;
   const sw = sprite.width / sourceScale, sh = sprite.height / sourceScale;
-  const inset = 0.35;
-  const size = tileRasterScale - inset * 2;
-  const scale = Math.min(size / sw, size / sh);
-  const dw = sw * scale, dh = sh * scale;
+  // Keep one shared representative sprite per palette category, but size and
+  // place it using the map record's own frame crop. Buttons and edge windows
+  // therefore stay small/aligned, and multi-tile doors keep their footprint.
   context.drawImage(page, sx, sy, sw, sh,
-    x * tileRasterScale + (tileRasterScale - dw) / 2,
-    y * tileRasterScale + (tileRasterScale - dh) / 2,
+    dx,
+    dy,
     dw, dh);
 }
 
@@ -1085,9 +1094,17 @@ function reducedStructureKind(entry) {
   // Door.Window entries are wall-window pieces, while DoorControl/Brbutton
   // entries are controls beside doors rather than doors themselves.
   if (/(?:^|\.)Window(?:Frame)?(?:\.|$)|\.Door\.Window(?:\.|$)/i.test(def)) return 'window';
-  if (/DoorControl|DoorDisplay|DoorButton|DoorConsole|Sign\..*BulkheadDoor/i.test(def)) return 'object';
+  if (/DoorControl|DoorDisplay|DoorButton|DoorConsole/i.test(def)) return 'control';
+  if (/Sign\..*BulkheadDoor/i.test(def)) return 'object';
   if (/Airlock|Poddoor|ElevatorDoor|MineralDoor|(?:^|\.)Door(?:\.|$)/i.test(def)) return 'door';
   return 'object';
+}
+
+function isSingleTileSprite(entry) {
+  const sprite = entry?.sprite;
+  return sprite && sprite.width >= 28 && sprite.width <= 36
+    && sprite.height >= 28 && sprite.height <= 36
+    && (sprite.offsetX || 0) === 0 && (sprite.offsetY || 0) === 0;
 }
 
 function buildReducedTerrainCanvases(map, defs, cells) {
@@ -1318,20 +1335,34 @@ function buildRasterLayers() {
     return [category, layer];
   })));
   const palette = data.palette;
-  const doorSprite = palette.find((entry) => entry.category === 'structures' && reducedStructureKind(entry) === 'door' && entry.sprite);
-  const windowSprite = palette.find((entry) => entry.category === 'structures' && reducedStructureKind(entry) === 'window' && entry.sprite);
+  const doors = palette.filter((entry) => entry.category === 'structures' && reducedStructureKind(entry) === 'door' && isSingleTileSprite(entry));
+  const windows = palette.filter((entry) => entry.category === 'structures' && reducedStructureKind(entry) === 'window' && isSingleTileSprite(entry));
+  const doorSprite = doors.find((entry) => /Airlock.*Generic/i.test(entry.def) && !/Rusted|Open|MultiTile/i.test(entry.def))
+    || doors.find((entry) => /Airlock/i.test(entry.def) && !/Open/i.test(entry.def)) || doors[0];
+  const windowSprite = windows.find((entry) => /Window\.Framed/i.test(entry.def)) || windows[0];
   const objectSprite = palette.find((entry) => entry.category === 'structures' && reducedStructureKind(entry) === 'object' && entry.sprite)
     || palette.find((entry) => entry.sprite && reducedStructureKind(entry) === 'object');
   const reducedFallbackColors = { doors: '#e6b75c', windows: '#68c9e8', objects: '#d0a45a' };
+  const structurePlacements = [];
   for (let i = 0; i < values.length; i += 4) {
     const x = values[i], y = values[i + 1], layer = values[i + 2];
     const entry = palette[values[i + 3]];
-    const categoryLayer = layers[layer]?.[entry?.category];
-    if (!categoryLayer) continue;
+    if (!layers[layer]?.structures || entry?.category !== 'structures') continue;
     const structureKind = reducedStructureKind(entry);
+    const priority = structureKind === 'object' ? 0 : structureKind === 'window' ? 1 : structureKind === 'door' ? 2 : 3;
+    structurePlacements.push({ x, y, layer, entry, structureKind, priority });
+  }
+  // Props can share a tile with wall windows or doors. Draw those openings
+  // after furniture so their position and type remain visible.
+  structurePlacements.sort((a, b) => a.priority - b.priority);
+  const structureContexts = layers.map((layer) => layer.structures.getContext('2d'));
+  for (const placement of structurePlacements) {
+    const { x, y, layer, entry, structureKind } = placement;
     const kind = structureKind === 'door' ? 'doors' : structureKind === 'window' ? 'windows' : 'objects';
-    const representative = structureKind === 'door' ? doorSprite : structureKind === 'window' ? windowSprite : objectSprite;
-    drawReducedSprite(categoryLayer.getContext('2d'), representative, x, y, reducedFallbackColors[kind]);
+    const representative = structureKind === 'door' ? doorSprite
+      : structureKind === 'window' ? windowSprite
+        : structureKind === 'control' ? entry : objectSprite;
+    drawReducedSprite(structureContexts[layer], representative, x, y, reducedFallbackColors[kind], entry);
   }
   rasterLayers.value = layers;
   updateMatches();
