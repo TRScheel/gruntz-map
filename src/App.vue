@@ -1371,7 +1371,6 @@ function paintMapPlacements() {
   const fenceTiles = Array.from({ length: map.layers }, () => new Map());
   const edgeBars = Array.from({ length: map.layers }, () => new Map());
   const windowTiles = Array.from({ length: map.layers }, () => new Map());
-  const reinforcedTables = Array.from({ length: map.layers }, () => new Set());
   const glassDoorEdges = Array.from({ length: map.layers }, () => new Map());
   const addEdgeBar = (x, y, floor, direction, color, dashed, iconId) => {
     const edge = tileEdgesByDirection[direction];
@@ -1401,7 +1400,6 @@ function paintMapPlacements() {
       continue;
     }
     const key = y * map.width + x;
-    if (/^Obj\.Structure\.Surface\.Table\.Reinforced(?:\.|$)/i.test(entry.def)) reinforcedTables[floor].add(key);
     if (kind) {
       if (kind === 'window') {
         if (!windowTiles[floor].has(key)) windowTiles[floor].set(key, new Set());
@@ -1452,9 +1450,9 @@ function paintMapPlacements() {
     const paintTile = (column, row) => {
       const key = row * map.width + column;
       // Keep lone wall-run doors centered. Use the recorded edge for the
-      // secure artwork and for doors sharing a tile with a barrier or counter.
+      // secure artwork and for doors sharing a tile with a pane or rail.
       const edgeMounted = glassAxis != null && (glassDoorEdges[floor].get(key)?.size > 1
-        || /^(?:left|right)secure/i.test(entry.state) || reinforcedTables[floor].has(key)
+        || /^(?:left|right)secure/i.test(entry.state)
         || windowTiles[floor].has(key) || tileEdgesByDirection.some((_, index) => edgeBars[floor].has(key * 4 + index)));
       if (kind === 'wall' || (kind === 'inflatableWall' && !broken)) wallFixtures[floor].add(key);
       else wallFixtures[floor].delete(key);
