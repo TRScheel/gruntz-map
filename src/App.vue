@@ -1095,7 +1095,8 @@ function reducedStructureKind(entry) {
   // entries are controls beside doors rather than doors themselves.
   if (/(?:^|\.)Window(?:Frame)?(?:\.|$)|\.Door\.Window(?:\.|$)/i.test(def)) return 'window';
   if (/DoorControl|DoorDisplay|DoorButton|DoorConsole/i.test(def)) return 'control';
-  if (/Sign\..*BulkheadDoor/i.test(def)) return 'object';
+  // Safety signs and popped inflatable doors are nearby props, not openings.
+  if (/\.Sign\./i.test(def) || /Inflatable\.Popped\.Door(?:\.|$)/i.test(def)) return 'object';
   if (/Airlock|Poddoor|ElevatorDoor|MineralDoor|(?:^|\.)Door(?:\.|$)/i.test(def)) return 'door';
   return 'object';
 }
