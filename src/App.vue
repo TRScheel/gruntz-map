@@ -311,6 +311,7 @@
               <q-toggle v-model="overlays.blockingProps" dense label="Blocking" class="overlay-toggle blocking-props-toggle" />
               <q-toggle v-model="overlays.hoverObstacles" dense label="Hover Obstacles" class="overlay-toggle hover-obstacles-toggle" />
               <q-toggle v-model="overlays.vegetation" dense label="Vegetation" class="overlay-toggle vegetation-props-toggle" />
+              <q-toggle v-model="overlays.otherProps" dense label="Other" class="overlay-toggle other-props-toggle" />
             </div>
             <q-toggle :model-value="planningOverlayVisible" :disable="!hasCurrentMapPlan" dense label="Planning" class="overlay-toggle planning-overlay-toggle" @update:model-value="setPlanningOverlay" />
             <q-toggle v-model="overlays.landmarks" dense color="info" label="Named Locations" class="overlay-toggle" />
@@ -512,6 +513,7 @@
                   <q-toggle v-model="overlays.blockingProps" dense label="Blocking" class="overlay-toggle blocking-props-toggle" />
                   <q-toggle v-model="overlays.hoverObstacles" dense label="Hover Obstacles" class="overlay-toggle hover-obstacles-toggle" />
                   <q-toggle v-model="overlays.vegetation" dense label="Vegetation" class="overlay-toggle vegetation-props-toggle" />
+                  <q-toggle v-model="overlays.otherProps" dense label="Other" class="overlay-toggle other-props-toggle" />
                 </div>
                 <q-toggle :model-value="planningOverlayVisible" :disable="!hasCurrentMapPlan" dense label="Planning" class="overlay-toggle planning-overlay-toggle" @update:model-value="setPlanningOverlay" />
                 <q-toggle v-model="overlays.landmarks" dense color="info" label="Named Locations" class="overlay-toggle" />
@@ -732,6 +734,8 @@ const terrainCanvases = shallowRef([]);
 const blockingPropsByFloor = shallowRef([]);
 const hoverObstaclesByFloor = shallowRef([]);
 const vegetationByFloor = shallowRef([]);
+const otherPropsByFloor = shallowRef([]);
+const atmLandmarks = shallowRef([]);
 let blockingPropsCache = null;
 let vegetationCache = null;
 const wallDetailCanvases = shallowRef([]);
@@ -1091,12 +1095,14 @@ const landmarkOverlayOptions = [
   { key: 'spawnLocations', label: 'Spawn Locations', color: 'warning' },
   { key: 'extractionLocations', label: 'Extraction Locations', color: 'negative' },
   { key: 'loiterLocations', label: 'Loiter Locations', color: 'light-blue-3' },
+  { key: 'atmLocations', label: 'ATMs', color: 'light-blue-3' },
 ];
 const overlayDefaults = {
-  terrain: true, items: false, props: false, blockingProps: true, hoverObstacles: true, vegetation: false, landmarks: true,
+  terrain: true, items: false, props: false, blockingProps: true, hoverObstacles: true, vegetation: false, otherProps: false, landmarks: true,
   ...Object.fromEntries(landmarkOverlayOptions.map(({ key }) => [key, true])),
 };
-const landmarkColors = { loiter: '#87cefa', extraction: '#ff9d7a', spawn: '#f2ca72', named: '#80d5ed' };
+const skyBlue = '#87cefa';
+const landmarkColors = { loiter: skyBlue, atm: skyBlue, extraction: '#ff9d7a', spawn: '#f2ca72', named: '#80d5ed' };
 
 function landmarkKind(landmark) {
   if (landmark.kind === 'loiter' || /(?:^|\.)Loiter(?:\.|$)/i.test(landmark.id)) return 'loiter';
@@ -1152,8 +1158,8 @@ const cashTypes = computed(() => (mapData.value?.cashTypes || []).map((type) => 
 const resultCount = computed(() => matchingPlacements.value.length);
 const visibleLandmarks = computed(() => {
   if (!selectedMap.value || !overlays.landmarks) return [];
-  const enabled = { spawn: overlays.spawnLocations, extraction: overlays.extractionLocations, loiter: overlays.loiterLocations };
-  return (mapData.value?.landmarks || []).filter((landmark) => {
+  const enabled = { spawn: overlays.spawnLocations, extraction: overlays.extractionLocations, loiter: overlays.loiterLocations, atm: overlays.atmLocations };
+  return [...(mapData.value?.landmarks || []), ...atmLandmarks.value].filter((landmark) => {
     if (!landmark.layers.includes(selectedLayer.value)) return false;
     const kind = landmarkKind(landmark);
     return enabled[kind] !== false;
@@ -1295,6 +1301,8 @@ async function selectMap(map) {
   blockingPropsByFloor.value = [];
   hoverObstaclesByFloor.value = [];
   vegetationByFloor.value = [];
+  otherPropsByFloor.value = [];
+  atmLandmarks.value = [];
   blockingPropsCache = null;
   vegetationCache = null;
   wallDetailCanvases.value = [];
@@ -1452,17 +1460,22 @@ function getBlockingPropsLayer(map, floor) {
   return layer;
 }
 
-function drawHoverObstacles(ctx, tiles, mapWidth, { left, top, tile }, box) {
+function drawCenteredPropMarkers(ctx, tiles, mapWidth, { left, top, tile }, box, { circle = false, isCovered } = {}) {
   if (!tiles?.size) return;
   const radius = tile / 3;
   ctx.fillStyle = blockingPropColor;
   ctx.beginPath();
   for (const key of tiles) {
+    if (isCovered?.(key)) continue;
     const x = left + (key % mapWidth + 0.5) * tile;
     const y = top + (Math.floor(key / mapWidth) + 0.5) * tile;
     if (x + radius < 0 || x - radius > box.width || y + radius < 0 || y - radius > box.height) continue;
-    ctx.moveTo(x + radius, y);
-    ctx.arc(x, y, radius, 0, Math.PI * 2);
+    if (circle) {
+      ctx.moveTo(x + radius, y);
+      ctx.arc(x, y, radius, 0, Math.PI * 2);
+    } else {
+      ctx.rect(x - radius, y - radius, radius * 2, radius * 2);
+    }
   }
   ctx.fill();
 }
@@ -1558,12 +1571,19 @@ function paintMapPlacements() {
   const propTiles = Array.from({ length: map.layers }, () => new Uint8Array(floorSize));
   const hoverObstacleTiles = Array.from({ length: map.layers }, () => new Set());
   const vegetationTiles = Array.from({ length: map.layers }, () => new Set());
+  const otherPropTiles = Array.from({ length: map.layers }, () => new Set());
+  const atms = new Map();
   const terrainAt = (floor, x, y) => data.terrainPalette[cells[floor * floorSize + y * map.width + x]];
   const isOpenSpace = (floor, x, y) => /^Turf\.OpenSpace(?:\.|$)/i.test(terrainAt(floor, x, y)?.def || '');
   const fixtureKinds = data.palette.map((entry) => {
     const kind = mapFixtureKind(entry);
     const vegetation = /^Obj\.Structure\.Flora\./i.test(entry.def);
-    return { kind, broken: mapFixtureIsBroken(kind, entry), vegetation };
+    const atm = /^Obj\.Structure\.Machinery\.Atm(?:\.|$)/i.test(entry.def);
+    const otherProp = !kind && !vegetation && !atm && !entry.hoverObstacle && !entry.blockingPropFootprint && !isItemPlacement(entry)
+      && /^(?:Obj\.Structure\.|Structure\.Elevator\.Button\.)/i.test(entry.def)
+      && !/^Obj\.Structure\.(?:Blocker|Roof|PlatformDecoration)(?:\.|$)|\.Hidden(?:\.|$)/i.test(entry.def)
+      && Boolean(entry.icon) && !entry.icon.startsWith('icons/landmarks.');
+    return { kind, broken: mapFixtureIsBroken(kind, entry), vegetation, otherProp, atm };
   });
   const fixtures = [];
   const fenceTiles = Array.from({ length: map.layers }, () => new Map());
@@ -1578,9 +1598,15 @@ function paintMapPlacements() {
   for (let i = 0; i < values.length; i += 4) {
     const x = values[i], y = values[i + 1], floor = values[i + 2], paletteIndex = values[i + 3];
     const entry = data.palette[paletteIndex];
-    const { kind, broken, vegetation } = fixtureKinds[paletteIndex];
-    if (entry.hoverObstacle) hoverObstacleTiles[floor].add(y * map.width + x);
-    if (vegetation) vegetationTiles[floor].add(y * map.width + x);
+    const { kind, broken, vegetation, otherProp, atm } = fixtureKinds[paletteIndex];
+    const key = y * map.width + x;
+    if (entry.hoverObstacle) hoverObstacleTiles[floor].add(key);
+    if (vegetation) vegetationTiles[floor].add(key);
+    if (otherProp) otherPropTiles[floor].add(key);
+    if (atm) {
+      const id = `atm:${floor}:${key}`;
+      atms.set(id, { id, kind: 'atm', name: 'ATM', x, y, layers: [floor + 1] });
+    }
     const footprint = entry.blockingPropFootprint;
     if (!kind && footprint) {
       const type = footprint.climbable ? blockingPropTile.climbable : blockingPropTile.solid;
@@ -1612,7 +1638,6 @@ function paintMapPlacements() {
       }
       continue;
     }
-    const key = y * map.width + x;
     if (kind) {
       if (kind === 'window') {
         if (!windowTiles[floor].has(key)) windowTiles[floor].set(key, new Set());
@@ -1717,6 +1742,8 @@ function paintMapPlacements() {
   blockingPropsByFloor.value = propTiles;
   hoverObstaclesByFloor.value = hoverObstacleTiles;
   vegetationByFloor.value = vegetationTiles;
+  otherPropsByFloor.value = otherPropTiles;
+  atmLandmarks.value = [...atms.values()];
   const wallLookups = buildWallLookups(map, data.terrainPalette, cells, wallOverrides);
   wallDetailCanvases.value = wallLookups.map((wallAt) => buildWallCanvas(map, wallAt, terrainWallPalette));
   planningOverlayCanvases.value = buildPlanningOverlayCanvases(map, data.terrainPalette, cells, wallLookups, surfaceOverrides);
@@ -1998,7 +2025,7 @@ function renderMap(targetCanvas, renderScale, { includeLegends = true } = {}) {
     if (vegetationLayer) ctx.drawImage(vegetationLayer, left, top, map.width * tile, map.height * tile);
   }
   if (overlays.props && overlays.hoverObstacles) {
-    drawHoverObstacles(ctx, hoverObstaclesByFloor.value[floorIndex], map.width, layout, box);
+    drawCenteredPropMarkers(ctx, hoverObstaclesByFloor.value[floorIndex], map.width, layout, box, { circle: true });
   }
   if (overlays.props && overlays.blockingProps) {
     const blockingPropsLayer = getBlockingPropsLayer(map, floorIndex);
@@ -2008,6 +2035,16 @@ function renderMap(targetCanvas, renderScale, { includeLegends = true } = {}) {
     ctx.drawImage(terrainLayers.fixtures, left, top, map.width * tile, map.height * tile);
     const wallDetails = wallDetailCanvases.value[floorIndex];
     if (wallDetails) ctx.drawImage(wallDetails, left, top, map.width * tile, map.height * tile);
+  }
+  if (overlays.props && overlays.otherProps) {
+    const blocking = overlays.blockingProps ? blockingPropsByFloor.value[floorIndex] : null;
+    const hover = overlays.hoverObstacles ? hoverObstaclesByFloor.value[floorIndex] : null;
+    const vegetation = overlays.vegetation ? vegetationByFloor.value[floorIndex] : null;
+    drawCenteredPropMarkers(ctx, otherPropsByFloor.value[floorIndex], map.width, layout, box, {
+      isCovered: (key) => blocking?.[key] || hover?.has(key) || vegetation?.has(key),
+    });
+  }
+  if (terrainLayers) {
     drawFixtureBars(ctx, fixtureBars.value[floorIndex], layout, box);
     drawFixtureSymbols(ctx, fixtureSymbols.value[floorIndex], layout, box, renderScale);
   }
@@ -4331,7 +4368,8 @@ h1 { margin:6px 0 4px; color:#f0f5f0; font-size:22px; font-weight:650; letter-sp
 .props-visibility-toggle :deep(.q-toggle__inner--truthy),
 .blocking-props-toggle :deep(.q-toggle__inner--truthy),
 .hover-obstacles-toggle :deep(.q-toggle__inner--truthy),
-.vegetation-props-toggle :deep(.q-toggle__inner--truthy) { color:v-bind(blockingPropColor); }
+.vegetation-props-toggle :deep(.q-toggle__inner--truthy),
+.other-props-toggle :deep(.q-toggle__inner--truthy) { color:v-bind(blockingPropColor); }
 .planning-overlay-toggle :deep(.q-toggle__inner--truthy) { color:#a87954; }
 .results-section { min-height:112px; }
 .result-summary { display:flex; align-items:center; gap:var(--space-field); }

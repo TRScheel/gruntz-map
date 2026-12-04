@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add ATMs under Named Locations. They appear as pulsing sky-blue markers on their floor.
+- Add an Other toggle under Props for furniture, controls, and remaining props. It draws centered pink squares two-thirds of a tile wide.
 - Add a Vegetation toggle under Props. It draws plants as pink tiles with the six diagonal lines used for the weakest walls.
 - Add a Hover Obstacles toggle under Props. It draws features such as trees and streetlights as solid pink circles two-thirds of a tile wide.
 - Mark climbable blocking props with three dark pink diagonal lines that align across shared tile edges.
