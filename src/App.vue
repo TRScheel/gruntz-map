@@ -90,6 +90,7 @@
         <div ref="stage" class="map-stage map-only-stage" @pointerdown="startPan" @pointermove="movePointer" @pointerup="endPan" @pointercancel="endPan" @contextmenu="preventMiddleContextMenu" @wheel.prevent="wheelZoom" @pointerleave="leaveMap">
           <canvas ref="canvas" aria-label="Map canvas" />
           <canvas ref="markerCanvas" class="marker-canvas" aria-hidden="true" />
+          <div v-if="hoverTile" class="tile-highlight" :style="hoverTile" />
         </div>
         <div class="map-page-top-stack" :class="{ 'with-legend': mapSidebarNeedsBackdrop && (mapPageColorLegendVisible || mapPageWallLegendVisible) }">
           <section v-if="mapSidebarNeedsBackdrop && mapPageColorLegendVisible" class="map-page-color-legend map-page-legend-mobile" aria-label="Planning color legend">
@@ -128,6 +129,7 @@
           <div v-if="planningMode" class="map-page-plan-layer-indicator" role="group" aria-label="Plan layer visibility" aria-live="polite">
             <span v-for="planLayer in planDrawingLayers" :key="planLayer" role="img" class="map-page-plan-layer-status" :class="{ selected: selectedPlanDrawingLayer === planLayer, faded: !isPlanLayerVisible(planLayer) }" :aria-current="selectedPlanDrawingLayer === planLayer ? 'true' : undefined" :aria-label="`Plan layer ${planLayer}: ${selectedPlanDrawingLayer === planLayer ? 'selected' : isPlanLayerVisible(planLayer) ? 'visible' : 'hidden'}`" :title="`Plan layer ${planLayer}: ${selectedPlanDrawingLayer === planLayer ? 'selected' : isPlanLayerVisible(planLayer) ? 'visible' : 'hidden'}`">{{ planLayer }}</span>
           </div>
+          <div v-if="cursorPosition" class="coordinate-readout map-page-coordinate-readout">{{ cursorPosition }}</div>
         </div>
         <div
           v-if="(mapPageSidebarOpen || mapPageLeftSidebarOpen) && mapSidebarNeedsBackdrop"
@@ -1113,7 +1115,10 @@ function mapFixtureKind(entry) {
   const def = entry?.def || '';
   if (def === 'Structure.Elevator.Marker') return 'elevator';
   if (!/^Obj\.Structure\./i.test(def)) return null;
-  if (/\.Sign\.|DoorControl|DoorDisplay|DoorButton|DoorConsole|Inflatable\.Popped/i.test(def)) return null;
+  if (/\.Sign\.|DoorControl|DoorDisplay|DoorButton|DoorConsole/i.test(def)) return null;
+  if (/^Obj\.Structure\.Inflatable\.Popped(?:\.|$)/i.test(def)) {
+    return /\.Popped\.Door(?:\.|$)/i.test(def) ? 'brokenDoor' : null;
+  }
   if (/\.(?:Window|WindowFrame)(?:\.|$)/i.test(def)) return 'window';
   if (/^Obj\.Structure\.(?:Machinery\.Door|Inflatable\.Door|Fence\..*\.Door|Prop\..*\.ElevatorDoor)(?:\.|$)/i.test(def)) {
     return /(?:^|\.)Open(?:\.|$)|OpenShutters/i.test(def) || /^(?:door_)?open$/i.test(entry.state) ? 'openDoor' : 'door';
@@ -1366,7 +1371,8 @@ function paintMapPlacements() {
     const { width, east } = isDoor ? doorSpan(entry) : { width: 1, east: false };
     const id = fixtureIconId(kind, entry, width);
     const fixture = { east };
-    const color = isDoor ? doorAccessColors[entry.doorAccess] || doorAccessColors.unknown
+    const color = kind === 'brokenDoor' ? terrainColors.openDoor
+      : isDoor ? doorAccessColors[entry.doorAccess] || doorAccessColors.unknown
       : terrainColors[kind === 'elevator' ? 'platform' : kind];
     const paintTile = (column, row) => {
       const key = row * map.width + column;
@@ -1374,8 +1380,9 @@ function paintMapPlacements() {
       else inflatableWalls[floor].delete(key);
       const turf = terrainAt(floor, column, row);
       const terrainKind = reducedTerrainKind(turf);
-      const floorBelow = /^Turf\.Open\./i.test(turf?.def || '') && !['water', 'lava', 'void'].includes(terrainKind);
-      const opening = isDoor || kind === 'window';
+      const floorBelow = kind === 'brokenDoor'
+        || (/^Turf\.Open\./i.test(turf?.def || '') && !['water', 'lava', 'void'].includes(terrainKind));
+      const opening = isDoor || kind === 'window' || kind === 'brokenDoor';
       if (opening) {
         openingTiles[floor].set(key, {
           x: column, y: row, kind, entry, color, floorBelow, east: width > 1 ? east : null,
@@ -2724,13 +2731,14 @@ function movePointer(event) {
   if (drag.active) {
     if (drag.kind === 'placeable') {
       const point = coordinateAt(event);
-      if (point) cursorTile.value = point;
+      if (point) updateTileReadout(point);
       if (Math.abs(event.clientX - drag.x) + Math.abs(event.clientY - drag.y) > 3) drag.moved = true;
       drawMap();
       return;
     }
     if (drag.kind === 'draw' && planningMode.value && drawingTool.value !== 'pan') {
       const point = coordinateAt(event);
+      if (mapOnlyPage.value) updateTileReadout(point);
       if (drawingTool.value === 'draw' && point) {
         const stroke = activeStrokes.value.at(-1);
         const last = stroke?.points.at(-1);
@@ -2751,39 +2759,51 @@ function movePointer(event) {
       return;
     }
     if (Math.abs(event.clientX - drag.x) + Math.abs(event.clientY - drag.y) > 3) drag.moved = true;
+    if (mapOnlyPage.value && drag.moved) updateTileReadout(null);
     pan.x = drag.originX + event.clientX - drag.x;
     pan.y = drag.originY + event.clientY - drag.y;
     hoverTile.value = null;
     drawMap();
     return;
   }
-  const tile = coordinateAt(event);
   const position = mapPositionAt(event);
-  cursorTile.value = tile;
-  cursorPosition.value = tile ? `X ${tile.x}  /  Y ${tile.y}  /  FLOOR ${selectedLayer.value}` : '';
+  updateTileReadout(position);
   if (planningMode.value && ['structure', 'explosive'].includes(drawingTool.value)) drawMap();
   if (planningMode.value && drawingTool.value === 'edge') {
     edgePreview.value = position ? nearestEdge(position) : null;
     drawMap();
   }
-  if (tile) {
+  if (position) {
     const box = stage.value.getBoundingClientRect();
     const { tile: size, left, top } = mapLayout(box);
-    hoverTile.value = { left: `${left + tile.x * size}px`, top: `${top + tile.y * size}px`, width: `${size}px`, height: `${size}px` };
+    hoverTile.value = { left: `${left + position.x * size}px`, top: `${top + position.y * size}px`, width: `${size}px`, height: `${size}px` };
   } else hoverTile.value = null;
+}
+
+function updateTileReadout(tile) {
+  cursorTile.value = tile && { x: tile.x, y: tile.y };
+  cursorPosition.value = tile ? `X ${tile.x}  /  Y ${tile.y}  /  FLOOR ${selectedLayer.value}` : '';
 }
 
 function inspectTile(event) {
   if (planningMode.value) return;
   if (suppressInspect.value) { suppressInspect.value = false; return; }
-  const tile = coordinateAt(event);
-  if (!tile || !selectedMap.value) return;
+  showTileContents(coordinateAt(event));
+}
+
+function showTileContents(tile) {
+  const map = selectedMap.value;
+  if (!tile || !map || !mapData.value) return;
   const found = [];
   const values = placements.value || [];
   const palette = mapData.value?.palette || [];
   for (let i = 0; i < values.length; i += 4) if (values[i] === tile.x && values[i + 1] === tile.y && values[i + 2] === selectedLayerIndex.value) found.push(palette[values[i + 3]]?.def || 'Unknown');
-  const landmark = selectedMap.value.landmarks.find((item) => item.tiles.some((point) => point.x === tile.x && point.y === tile.y && point.layer === selectedLayer.value));
-  const lines = [`${selectedMap.value.id} · tile ${tile.x}, ${tile.y}`, `${found.length} placement${found.length === 1 ? '' : 's'} at this tile`, ...found.slice(0, 8).map((def) => def.replace('Obj.', '').replaceAll('.', ' · '))];
+  const landmark = map.landmarks.find((item) => item.tiles.some((point) => point.x === tile.x && point.y === tile.y && point.layer === selectedLayer.value));
+  const cell = (selectedLayerIndex.value * map.height + tile.y) * map.width + tile.x;
+  const turf = mapData.value.terrainPalette[terrain.value?.[cell]]?.def;
+  const lines = [`${map.id} · tile ${tile.x}, ${tile.y}`];
+  if (turf) lines.push(`Terrain: ${turf.replace(/^Turf\./, '').replaceAll('.', ' · ')}`);
+  lines.push(`${found.length} placement${found.length === 1 ? '' : 's'} at this tile`, ...found.slice(0, 8).map((def) => def.replace('Obj.', '').replaceAll('.', ' · ')));
   if (landmark) lines.push(`Location: ${landmark.name}`);
   window.navigator.clipboard?.writeText(`${selectedMap.value.id} ${tile.x},${tile.y},${selectedLayer.value}`).catch(() => {});
   Notify.create({ message: lines.join(' / '), timeout: 4000, position: 'bottom', color: 'dark' });
@@ -2791,6 +2811,7 @@ function inspectTile(event) {
 
 function startPan(event) {
   if (event.pointerType === 'touch') {
+    if (mapOnlyPage.value) updateTileReadout(null);
     activeTouchPointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
     if (pinchGesture) {
       stage.value?.setPointerCapture?.(event.pointerId);
@@ -2809,7 +2830,7 @@ function startPan(event) {
     const position = mapPositionAt(event);
     const point = position && { x: position.x, y: position.y };
     if (!point) return;
-    cursorTile.value = point;
+    updateTileReadout(point);
     if (drawingTool.value === 'flag') {
       flagName.value = '';
       flagDraft.value = point;
@@ -2938,6 +2959,13 @@ function endPan(event) {
     savePlanDrawings();
     drag.active = false;
     return;
+  }
+  if (mapOnlyPage.value && drag.active && drag.kind === 'pan' && drag.button === 0
+    && event.type === 'pointerup' && event.button === 0 && !drag.moved
+    && Math.abs(event.clientX - drag.x) + Math.abs(event.clientY - drag.y) <= 3) {
+    const tile = coordinateAt(event);
+    updateTileReadout(tile);
+    if (!planningMode.value || drawingTool.value === 'pan') showTileContents(tile);
   }
   if (drag.active && drag.moved) suppressInspect.value = true;
   drag.active = false;
@@ -3155,7 +3183,13 @@ function saveFlag() {
   addAnnotation({ type: 'flag', x: flagDraft.value.x, y: flagDraft.value.y, name: flagName.value.trim(), color: drawingColor.value });
   flagDialogOpen.value = false;
 }
-function leaveMap() { cursorPosition.value = ''; hoverTile.value = null; cursorTile.value = null; edgePreview.value = null; if (planningMode.value && ['structure', 'edge', 'explosive'].includes(drawingTool.value)) drawMap(); }
+function leaveMap(event) {
+  if (!mapOnlyPage.value || event.pointerType !== 'touch') cursorPosition.value = '';
+  hoverTile.value = null;
+  cursorTile.value = null;
+  edgePreview.value = null;
+  if (planningMode.value && ['structure', 'edge', 'explosive'].includes(drawingTool.value)) drawMap();
+}
 function zoomBy(factor) {
   zoom.value = Math.max(mapOnlyPage.value ? 1 : 0.55, Math.min(maxZoomForCurrentPage(), zoom.value * factor));
   if (mapOnlyPage.value && zoom.value === 1) { pan.x = 0; pan.y = 0; }
@@ -3489,6 +3523,10 @@ watch(planningMode, async () => {
   drawMap();
 });
 watch(selectedLayer, updateMatches);
+watch([selectedMap, selectedLayer, mapOnlyPage], () => {
+  updateTileReadout(null);
+  hoverTile.value = null;
+});
 watch(planningOverlays, (preferences) => {
   drawMap();
   try { window.localStorage.setItem(planningOverlayStorageKey, JSON.stringify(preferences)); }
@@ -3811,6 +3849,7 @@ h1 { margin:6px 0 4px; color:#f0f5f0; font-size:22px; font-weight:650; letter-sp
 .map-card-title .q-icon { color:#92c782; font-size:15px; }
 .map-card-muted { color:#78857b; font-weight:400; }
 .coordinate-readout { color:#8ed783; font:600 9px 'IBM Plex Mono',monospace; letter-spacing:.25px; }
+.map-page-coordinate-readout { align-self:center; padding:var(--space-2) var(--space-control); border-radius:var(--radius-xs); background:var(--color-map-background); font-size:11px; white-space:nowrap; }
 .map-stage { position:relative; min-height:310px; flex:1; overflow:hidden; touch-action:none; cursor:crosshair; background:var(--color-map-background); }
 .map-stage:active { cursor:grabbing; }
 .map-stage canvas { position:absolute; inset:0; display:block; }

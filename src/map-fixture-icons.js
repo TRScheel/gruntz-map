@@ -1,6 +1,7 @@
 import { recommendedMapIcons } from './map-icon-options.js';
 
 export function fixtureIconId(kind, entry, width) {
+  if (kind === 'brokenDoor') return 'inflatable';
   if (kind === 'manhole') return 'ladder';
   if (kind === 'stairs' || kind === 'ladder' || kind === 'elevator') return kind;
   if (kind !== 'door' && kind !== 'openDoor') return null;
@@ -71,7 +72,8 @@ export function collectOpeningBars(openings, fences, map, isWall) {
     const { x, y, kind, entry, color, floorBelow } = opening;
     if (!floorBelow) continue;
     const fraction = kind === 'window' ? 1 / 5 : 1 / 3;
-    const corner = opening.east == null && barrierCorner(
+    const broken = kind === 'brokenDoor';
+    const corner = !broken && opening.east == null && barrierCorner(
       barrierNeighbors(x, y, map, (key) => openings.has(key) || fences.has(key), isWall),
     );
     if (corner) {
@@ -93,7 +95,7 @@ export function collectOpeningBars(openings, fences, map, isWall) {
       ? frame.width > frame.height : null;
     const east = opening.east ?? (horizontal === vertical ? frameAxis ?? entry.dir < 2 : horizontal > vertical);
     bars.push({
-      x, y, color, fraction,
+      x, y, color, fraction, broken,
       west: east, east, north: !east, south: !east,
     });
   }
@@ -102,11 +104,22 @@ export function collectOpeningBars(openings, fences, map, isWall) {
 
 export function drawFixtureBars(ctx, bars, { left, top, tile }, box) {
   if (!bars?.length) return;
-  for (const { x, y, west, east, north, south, color, fraction } of bars) {
+  for (const { x, y, west, east, north, south, color, fraction, broken } of bars) {
     const px = left + x * tile, py = top + y * tile;
     if (px > box.width || py > box.height || px + tile < 0 || py + tile < 0) continue;
     ctx.fillStyle = color;
     const thickness = tile * fraction, inset = (tile - thickness) / 2;
+    if (broken) {
+      const end = tile / 4;
+      if (east) {
+        ctx.fillRect(px, py + inset, end, thickness);
+        ctx.fillRect(px + tile - end, py + inset, end, thickness);
+      } else {
+        ctx.fillRect(px + inset, py, thickness, end);
+        ctx.fillRect(px + inset, py + tile - end, thickness, end);
+      }
+      continue;
+    }
     if (west || east) ctx.fillRect(px + (west ? 0 : inset), py + inset,
       tile - (west && east ? 0 : inset), thickness);
     if (north || south) ctx.fillRect(px + inset, py + (north ? 0 : inset),
