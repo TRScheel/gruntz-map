@@ -106,7 +106,7 @@
           <section v-if="mapSidebarNeedsBackdrop && mapPageWallLegendVisible" class="map-page-wall-legend map-page-legend-mobile" aria-label="Wall strength legend">
             <div class="map-page-wall-legend-title">WALL STRENGTH</div>
             <div v-for="level in wallDurabilityLegendEntries" :key="wallDurabilityKey(level)" class="map-page-wall-legend-item" :title="level.label">
-              <i class="map-page-wall-swatch" :class="{ striped: level.rank }" :style="{ '--wall-rank': level.rank }" />
+              <canvas :ref="(el) => drawWallDurabilitySwatch(el, level)" class="map-page-wall-swatch" aria-hidden="true" />
               <span>{{ level.label }}</span>
             </div>
           </section>
@@ -246,7 +246,7 @@
           <section v-if="!mapSidebarNeedsBackdrop && mapPageWallLegendVisible" class="map-page-wall-legend map-page-legend-wide" aria-label="Wall strength legend">
             <div class="map-page-wall-legend-title">WALL STRENGTH</div>
             <div v-for="level in wallDurabilityLegendEntries" :key="wallDurabilityKey(level)" class="map-page-wall-legend-item" :title="level.label">
-              <i class="map-page-wall-swatch" :class="{ striped: level.rank }" :style="{ '--wall-rank': level.rank }" />
+              <canvas :ref="(el) => drawWallDurabilitySwatch(el, level)" class="map-page-wall-swatch" aria-hidden="true" />
               <span>{{ level.label }}</span>
             </div>
           </section>
@@ -738,6 +738,12 @@ function wallDurabilityKey(durability) {
   return durability.kind === 'breakable' ? `health:${durability.healthCenti}` : durability.kind;
 }
 
+function wallDurabilityLabel(level) {
+  if (level.kind === 'unbreakable') return 'Unbreakable';
+  if (level.kind === 'unknown') return 'HP unknown';
+  return `${(level.healthCenti / 100).toLocaleString()} HP`;
+}
+
 function compareWallStrength(a, b) {
   if (a.kind === 'unbreakable') return b.kind === 'unbreakable' ? 0 : -1;
   if (b.kind === 'unbreakable') return 1;
@@ -768,6 +774,17 @@ function drawWallDurabilityCell(ctx, x, y, size, durability) {
   }
   ctx.restore();
 }
+
+function drawWallDurabilitySwatch(canvas, level) {
+  if (!canvas) return;
+  const size = 14;
+  const pixels = Math.round(size * (window.devicePixelRatio || 1));
+  canvas.width = canvas.height = pixels;
+  const context = canvas.getContext('2d');
+  context.scale(pixels / size, pixels / size);
+  drawWallDurabilityCell(context, 0, 0, size, level);
+}
+
 function readPlanningOverlayPreferences() {
   try {
     const saved = JSON.parse(window.localStorage.getItem(planningOverlayStorageKey) || 'null');
@@ -840,7 +857,7 @@ const planningLegendEntries = computed(() => drawingPalette.filter((profile) => 
 const mapPageColorLegendVisible = computed(() => planningMode.value && showPlanningLegend.value && planningLegendEntries.value.length > 0);
 const wallDurabilityLegendEntries = computed(() => (planningOverlayCanvases.value[selectedLayerIndex.value]?.wallDurabilityLevels || []).map((level) => ({
   ...level,
-  label: level.kind === 'unbreakable' ? 'Unbreakable' : level.kind === 'unknown' ? 'HP unknown' : `${Math.round(level.healthCenti / 100).toLocaleString()} HP`,
+  label: wallDurabilityLabel(level),
 })));
 const mapPageWallLegendVisible = computed(() => planningMode.value && planningOverlays.wallOutlines && showPlanningLegend.value && wallDurabilityLegendEntries.value.length > 0);
 const customColorPicker = ref(null);
@@ -1746,7 +1763,7 @@ function drawMarkerPulse(time) {
   markerFrame = requestAnimationFrame(drawMarkerPulse);
 }
 
-function renderMap(targetCanvas, renderScale) {
+function renderMap(targetCanvas, renderScale, { includeWallLegend = true } = {}) {
   const el = targetCanvas;
   const box = stage.value?.getBoundingClientRect();
   if (!el || !box || box.width < 10 || box.height < 10) return;
@@ -1814,7 +1831,7 @@ function renderMap(targetCanvas, renderScale) {
   if (planningMode.value && drawingTool.value === 'explosive' && cursorTile.value) {
     drawPlanningAnnotation(ctx, { type: 'explosive', ...cursorTile.value, explosiveType: selectedExplosive.value.id, color: drawingColor.value, showBlastRadius: showExplosiveBlastRadius.value, preview: true }, left, top, tile, map);
   }
-  drawWallDurabilityLegend(ctx, box.width, box.height, floorIndex);
+  if (includeWallLegend) drawWallDurabilityLegend(ctx, box.width, box.height, floorIndex);
   drawPlanningLegend(ctx, box.width, box.height);
   return { box, markers };
 }
@@ -1839,10 +1856,9 @@ function drawWallDurabilityLegend(ctx, viewportWidth, viewportHeight, floorIndex
     const swatchSize = 14;
     const sy = y + padding + 17 + index * rowHeight + (rowHeight - swatchSize) / 2;
     drawWallDurabilityCell(ctx, x + padding, sy, swatchSize, level);
-    const label = level.kind === 'unbreakable' ? 'Unbreakable' : level.kind === 'unknown' ? 'HP unknown' : `${Math.round(level.healthCenti / 100).toLocaleString()} HP`;
     ctx.fillStyle = '#e5e9e5';
     ctx.font = '500 9px Inter, sans-serif';
-    ctx.fillText(label, x + padding + swatchSize + 7, sy + swatchSize / 2);
+    ctx.fillText(wallDurabilityLabel(level), x + padding + swatchSize + 7, sy + swatchSize / 2);
   });
   ctx.restore();
 }
@@ -3597,7 +3613,7 @@ function exportPng() {
   const minimumExportTilePx = 32;
   const exportScale = Math.max(screenScale, minimumExportTilePx / layout.tile);
   const exportCanvas = document.createElement('canvas');
-  renderMap(exportCanvas, exportScale);
+  renderMap(exportCanvas, exportScale, { includeWallLegend: !mapSidebarNeedsBackdrop.value });
   const context = exportCanvas.getContext('2d');
   if (!context) return;
   if (mapSidebarNeedsBackdrop.value) {
@@ -3778,8 +3794,7 @@ onBeforeUnmount(() => {
 .map-page-wall-legend-title { margin-bottom:5px; color:#f5d8ed; font-size:9px; font-weight:800; letter-spacing:.55px; }
 .map-page-wall-legend-item { display:flex; min-width:0; align-items:center; gap:var(--space-inline); height:18px; overflow:hidden; color:#e5e9e5; font-size:9px; white-space:nowrap; }
 .map-page-wall-legend-item span { min-width:0; overflow:hidden; text-overflow:ellipsis; }
-.map-page-wall-swatch { width:14px; height:14px; flex:0 0 14px; border:1px solid var(--color-wall-strength); background-color:var(--color-wall-strength); }
-.map-page-wall-swatch.striped { background-color:var(--wall-overlay-color); }
+.map-page-wall-swatch { width:14px; height:14px; flex:0 0 14px; }
 .map-page-top-controls { display:flex; align-items:center; gap:9px; pointer-events:auto; }
 .map-page-floor-selector { display:flex; align-items:center; gap:var(--space-1); padding:5px var(--space-2); border:1px solid var(--color-border-control); border-radius:var(--radius-panel); background:var(--color-surface-floating); box-shadow:0 3px 16px var(--shadow-overlay); backdrop-filter:blur(10px); }
 .map-page-floor-label { padding:0 4px; color:#8e9d91; font-size:8px; font-weight:800; letter-spacing:.7px; }

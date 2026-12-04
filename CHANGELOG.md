@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Match the full map's wall strength legend to the diagonal patterns shown on the map, and show the legend once in narrow PNG exports.
 - Draw fillable creeks in a lighter blue than ordinary water.
 - Give Khe Suong and Sorokyne Strata green jungle ground, with darker olive mud.
 
