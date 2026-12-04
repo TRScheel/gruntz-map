@@ -212,6 +212,7 @@
                   </q-item>
                 </q-list>
               </q-btn-dropdown>
+              <q-btn dense no-caps icon="approval" label="Stamp" class="planning-tool stamp-tool ink-tool" :class="{ 'tool-selected': drawingTool === 'stamp' }" :style="{ '--drawing-color': drawingColor }" :aria-pressed="drawingTool === 'stamp'" @click="openStampDialog" />
               <q-btn dense flat no-caps icon="delete_outline" label="Clear" title="Clear marks on this planning layer" class="planning-tool" :disable="!activeStrokes.length" @click="clearConfirmOpen = true" />
             </div>
 
@@ -433,22 +434,25 @@
                 </q-item>
               </q-list>
             </q-btn-dropdown>
-            <q-btn-dropdown split dense no-caps :unelevated="drawingTool === 'explosive'" :aria-pressed="drawingTool === 'explosive'" icon="crisis_alert" :label="`Explosive · ${selectedExplosive.label}`" title="Place the selected explosive with the planning zones" content-class="planning-dropdown-menu" class="planning-tool explosive-picker ink-tool" :class="{ 'tool-selected': drawingTool === 'explosive' }" :style="{ '--drawing-color': drawingColor }" @click="drawingTool = 'explosive'">
-              <q-list dense>
-                <q-item v-for="item in explosiveTypes" :key="item.id" v-close-popup clickable :active="selectedExplosive.id === item.id" @click="selectExplosive(item)">
-                  <q-item-section avatar><span class="explosive-symbol" :style="{ '--explosive-color': drawingColor }">
-                    <q-icon :name="planningIcon(item).icon" />
-                    <span>{{ planningIcon(item).letters }}</span>
-                  </span></q-item-section>
-                  <q-item-section><q-item-label>{{ item.label }}</q-item-label><q-item-label caption>{{ item.safetyRange }}-tile safety radius</q-item-label></q-item-section>
-                </q-item>
-                <q-separator dark />
-                <q-item clickable :active="showExplosiveBlastRadius" @click="showExplosiveBlastRadius = !showExplosiveBlastRadius">
-                  <q-item-section avatar><q-icon :name="showExplosiveBlastRadius ? 'check_box' : 'check_box_outline_blank'" /></q-item-section>
-                  <q-item-section><q-item-label>Show blast radius</q-item-label><q-item-label caption>Include the planning zones around the marker</q-item-label></q-item-section>
-                </q-item>
-              </q-list>
-            </q-btn-dropdown>
+            <div class="planning-explosive-tools">
+              <q-btn-dropdown split dense no-caps :unelevated="drawingTool === 'explosive'" :aria-pressed="drawingTool === 'explosive'" icon="crisis_alert" :label="`Explosive · ${selectedExplosive.label}`" title="Place the selected explosive with the planning zones" content-class="planning-dropdown-menu" class="planning-tool explosive-picker ink-tool" :class="{ 'tool-selected': drawingTool === 'explosive' }" :style="{ '--drawing-color': drawingColor }" @click="drawingTool = 'explosive'">
+                <q-list dense>
+                  <q-item v-for="item in explosiveTypes" :key="item.id" v-close-popup clickable :active="selectedExplosive.id === item.id" @click="selectExplosive(item)">
+                    <q-item-section avatar><span class="explosive-symbol" :style="{ '--explosive-color': drawingColor }">
+                      <q-icon :name="planningIcon(item).icon" />
+                      <span>{{ planningIcon(item).letters }}</span>
+                    </span></q-item-section>
+                    <q-item-section><q-item-label>{{ item.label }}</q-item-label><q-item-label caption>{{ item.safetyRange }}-tile safety radius</q-item-label></q-item-section>
+                  </q-item>
+                  <q-separator dark />
+                  <q-item clickable :active="showExplosiveBlastRadius" @click="showExplosiveBlastRadius = !showExplosiveBlastRadius">
+                    <q-item-section avatar><q-icon :name="showExplosiveBlastRadius ? 'check_box' : 'check_box_outline_blank'" /></q-item-section>
+                    <q-item-section><q-item-label>Show blast radius</q-item-label><q-item-label caption>Include the planning zones around the marker</q-item-label></q-item-section>
+                  </q-item>
+                </q-list>
+              </q-btn-dropdown>
+              <q-btn dense no-caps icon="approval" label="Stamp" class="planning-tool stamp-tool ink-tool" :class="{ 'tool-selected': drawingTool === 'stamp' }" :style="{ '--drawing-color': drawingColor }" :aria-pressed="drawingTool === 'stamp'" @click="openStampDialog" />
+            </div>
             <q-btn dense no-caps text-color="white" :unelevated="drawingTool === 'erase'" :aria-pressed="drawingTool === 'erase'" icon="backspace" label="Erase" title="Erase a planning mark" class="planning-tool erase-tool" :class="{ 'tool-selected': drawingTool === 'erase' }" @click="drawingTool = 'erase'" />
             <q-btn dense flat no-caps icon="undo" label="Undo" class="planning-tool" :disable="!canUndoPlanning" @click="undoStroke" />
             <q-btn dense flat no-caps icon="redo" label="Redo" class="planning-tool" :disable="!canRedoPlanning" @click="redoStroke" />
@@ -607,6 +611,47 @@
         </main>
       </q-page>
     </q-page-container>
+
+    <q-dialog v-model="stampDialogOpen" aria-labelledby="stamp-dialog-title">
+      <q-card class="stamp-dialog-card">
+        <q-card-section>
+          <h2 id="stamp-dialog-title" class="text-h6 q-ma-none">Choose a stamp</h2>
+        </q-card-section>
+        <q-card-section class="stamp-dialog-controls q-pt-none">
+          <q-input v-model="stampQuery" label="Search icons or enter one letter or digit" dark outlined dense @keyup.enter="applyTypedStamp" />
+          <div v-if="typedStampCharacter" class="stamp-typed-mark">Stamp character <strong>{{ typedStampCharacter }}</strong></div>
+          <div v-if="stampIconPaths" class="stamp-icon-grid" role="group" aria-label="Stamp icons">
+            <q-btn v-for="{ value, label } in visibleStampIcons" :key="value" dense
+              :icon="stampIconPaths[value]" :title="label" :aria-label="label"
+              :aria-pressed="effectiveStampMark.kind === 'icon' && effectiveStampMark.value === value"
+              :class="{ selected: effectiveStampMark.kind === 'icon' && effectiveStampMark.value === value }"
+              @click="selectStampIcon(value)" />
+          </div>
+          <div v-if="stampIconLoadError" class="text-caption" role="status">Icons could not load. You can still enter a letter or digit.</div>
+          <div v-else-if="!stampIconPaths" class="text-caption" role="status">Loading icons…</div>
+          <div v-else-if="!matchingStampIcons.length && !typedStampCharacter" class="text-caption" role="status">No matching icons.</div>
+          <q-btn v-if="matchingStampIcons.length > stampIconLimit && stampIconPaths" flat dense no-caps label="Show more icons" @click="stampIconLimit += stampIconPageSize" />
+          <div class="stamp-options">
+            <div>
+              <span id="stamp-background-label" class="stamp-field-label">Background</span>
+              <q-btn-toggle v-model="stampDraft.background" :options="stampBackgroundOptions" aria-labelledby="stamp-background-label"
+                dense no-caps color="dark" toggle-color="positive" unelevated />
+            </div>
+            <div v-if="stampDraft.background !== 'none'">
+              <span id="stamp-shape-label" class="stamp-field-label">Shape</span>
+              <q-btn-toggle v-model="stampDraft.shape" :options="stampShapeOptions" aria-labelledby="stamp-shape-label"
+                dense no-caps color="dark" toggle-color="positive" unelevated />
+            </div>
+            <q-input v-model.number="stampDraft.size" type="number" min="1" :max="maxStampSize" step="1"
+              label="Size (tiles per side)" dark outlined dense class="stamp-size-input" />
+          </div>
+        </q-card-section>
+        <q-card-actions align="right">
+          <q-btn flat no-caps label="Cancel" color="grey-5" v-close-popup />
+          <q-btn unelevated no-caps label="Use stamp" color="positive" :disable="!canApplyStamp" @click="applyStamp" />
+        </q-card-actions>
+      </q-card>
+    </q-dialog>
 
     <q-dialog v-model="flagDialogOpen" persistent @hide="flagDraft = null">
       <q-card class="flag-dialog">
@@ -773,6 +818,7 @@ import { Notify } from 'quasar';
 import { mapIconGroups } from './map-icon-options.js';
 import { collectFenceBars, collectFixtureSymbols, collectOpeningBars, drawCoveredLadder, drawFixtureBars, drawFixtureSymbols, fixtureIconId, isGlassDoor } from './map-fixture-icons.js';
 import { mergeHazardBoundaries } from './map-hazard-boundaries.js';
+import { defaultStampIcons, drawPlanningStamp, isStampCharacter, stampBackgroundOptions, stampIcons, stampShapeOptions, validStampStyle } from './planning-stamps.js';
 
 const maps = shallowRef([]);
 const selectedMap = shallowRef(null);
@@ -921,9 +967,40 @@ const mapPageDrawingTools = [
   { id: 'flag', label: 'Flag', icon: 'flag' },
   { id: 'structure', label: 'Structure', icon: 'foundation' },
   { id: 'explosive', label: 'Explosive', icon: 'crisis_alert' },
+  { id: 'stamp', label: 'Stamp', icon: 'approval' },
 ];
 const selectedMapPageDrawingTool = computed(() => mapPageDrawingTools.find((tool) => tool.id === (drawingTool.value === 'pan' || drawingTool.value === 'erase' ? rememberedPlanningTool.value : drawingTool.value)) || mapPageDrawingTools[0]);
 const drawingColor = ref('#ff6b6b');
+const selectedStamp = shallowRef({ mark: { kind: 'icon', value: 'matStar' }, background: 'filled', shape: 'circle', size: 1 });
+const stampDraft = ref({ ...selectedStamp.value });
+const stampDialogOpen = ref(false);
+const stampQuery = ref('');
+const stampIconPaths = shallowRef(null);
+const stampIconLoadError = ref(false);
+const stampIconPageSize = 36;
+const stampIconLimit = ref(stampIconPageSize);
+let stampIconLoad;
+const maxStampSize = computed(() => selectedMap.value ? Math.min(selectedMap.value.width, selectedMap.value.height) : 1);
+const typedStampCharacter = computed(() => {
+  const query = stampQuery.value.trim();
+  return isStampCharacter(query) ? query : '';
+});
+const matchingStampIcons = computed(() => {
+  const query = stampQuery.value.toLowerCase().replace(/[^a-z0-9]+/g, '');
+  if (!query) {
+    const { mark } = stampDraft.value;
+    if (mark.kind !== 'icon' || defaultStampIcons.some(({ value }) => value === mark.value)) return defaultStampIcons;
+    const current = stampIcons.find(({ value }) => value === mark.value);
+    return current ? [current, ...defaultStampIcons] : defaultStampIcons;
+  }
+  return stampIcons.filter(({ label }) => label.toLowerCase().replaceAll(' ', '').includes(query));
+});
+const visibleStampIcons = computed(() => matchingStampIcons.value.slice(0, stampIconLimit.value));
+const effectiveStampMark = computed(() => typedStampCharacter.value
+  ? { kind: 'character', value: typedStampCharacter.value }
+  : stampDraft.value.mark);
+const canApplyStamp = computed(() => validStampStyle({ ...stampDraft.value, mark: effectiveStampMark.value }, maxStampSize.value)
+  && (effectiveStampMark.value.kind === 'character' || Boolean(stampIconPaths.value)));
 const drawingPaletteStorageKey = 'gruntz-mapper-drawing-color-labels';
 const drawingPaletteVersionStorageKey = 'gruntz-mapper-drawing-color-labels-version';
 const blockingPropColor = '#ed85ac';
@@ -1255,6 +1332,8 @@ const visibleLandmarks = computed(() => {
   });
 });
 const planningOverlayVisible = computed(() => showPlanOverlay.value && (hasCurrentMapPlan.value || planningMode.value));
+const hasVisibleIconStamps = computed(() => planningOverlayVisible.value && (planDrawings[activeDrawingKey.value] || [])
+  .some((annotation) => annotation.type === 'stamp' && annotation.mark?.kind === 'icon' && isPlanLayerVisible(planLayerOf(annotation))));
 const activeOverlayCount = computed(() => [overlays.terrain, overlays.search && recentSearches.value.length > 0, overlays.hazards, overlays.props, planningOverlayVisible.value, overlays.landmarks].filter(Boolean).length);
 const queryKindLabel = computed(() => ({ cash: 'CASH', items: 'ITEMS', name: 'FILTER' })[queryKind.value] || '');
 const scaleLabel = computed(() => `${Math.max(1, Math.round(zoom.value * 100))}%`);
@@ -2511,12 +2590,10 @@ function renderMap(targetCanvas, renderScale, { includeLegends = true, minimumPl
     if (planningMode.value && drawingTool.value === 'edge' && edgePreview.value) {
       drawPlanningAnnotation(ctx, { type: 'edge', ...edgePreview.value, color: drawingColor.value, preview: true }, left, top, tile);
     }
-    if (planningMode.value && drawingTool.value === 'structure' && cursorTile.value) {
-      const bounds = structureBounds(cursorTile.value, selectedStructure.value);
-      drawPlanningAnnotation(ctx, { type: 'structure', ...bounds, structureId: selectedStructure.value.id, direction: emplacementFacing.value, color: drawingColor.value, preview: true }, left, top, tile, map, minimumLabelSize);
-    }
-    if (planningMode.value && drawingTool.value === 'explosive' && cursorTile.value) {
-      drawPlanningAnnotation(ctx, { type: 'explosive', ...cursorTile.value, explosiveType: selectedExplosive.value.id, color: drawingColor.value, showBlastRadius: showExplosiveBlastRadius.value, preview: true }, left, top, tile, map, minimumLabelSize);
+    const placeable = planningMode.value && cursorTile.value && currentPlaceable();
+    if (placeable) {
+      const preview = { ...placeableAt(placeable, cursorTile.value), color: drawingColor.value, preview: true };
+      drawPlanningAnnotation(ctx, preview, left, top, tile, map, minimumLabelSize);
     }
   }
   if (includeLegends) {
@@ -2980,6 +3057,8 @@ function drawPlanningAnnotation(ctx, annotation, left, top, tile, map = selected
       x: labelX, y: labelY, iconSize: span * 0.56, labelSize: Math.max(minimumLabelSize, span * 0.24), labelLimit: span * 0.55,
       color: structureColor, badgeTextColor: '#111812',
     });
+  } else if (type === 'stamp') {
+    drawPlanningStamp(ctx, annotation, left, top, tile, stampIconPaths.value);
   } else if (type === 'flag') {
     const cellX = left + annotation.x * tile, cellY = top + annotation.y * tile;
     const x = cellX + tile / 2, y = cellY + tile / 2;
@@ -3078,6 +3157,46 @@ function selectExplosive(explosive) {
   drawingTool.value = 'explosive';
   drawMap();
 }
+
+function loadStampIcons() {
+  if (!stampIconLoad) {
+    stampIconLoadError.value = false;
+    stampIconLoad = import('@quasar/extras/material-icons').then((icons) => {
+      stampIconPaths.value = icons;
+      drawMap();
+    }).catch((error) => {
+      stampIconLoad = null;
+      stampIconLoadError.value = true;
+      throw error;
+    });
+  }
+  return stampIconLoad;
+}
+
+function openStampDialog() {
+  stampDraft.value = { ...selectedStamp.value, size: Math.min(selectedStamp.value.size, maxStampSize.value) };
+  stampQuery.value = stampDraft.value.mark.kind === 'character' ? stampDraft.value.mark.value : '';
+  stampIconLimit.value = stampIconPageSize;
+  stampDialogOpen.value = true;
+  loadStampIcons().catch(() => {});
+}
+
+function selectStampIcon(value) {
+  if (typedStampCharacter.value) stampQuery.value = '';
+  stampDraft.value.mark = { kind: 'icon', value };
+}
+
+function applyStamp() {
+  if (!canApplyStamp.value) return;
+  selectedStamp.value = { ...stampDraft.value, mark: effectiveStampMark.value };
+  drawingTool.value = 'stamp';
+  stampDialogOpen.value = false;
+  drawMap();
+}
+
+function applyTypedStamp() {
+  if (typedStampCharacter.value) applyStamp();
+}
 function isCustomDrawingProfile(id) { return typeof id === 'string' && id.startsWith('custom-'); }
 function openCustomColorPicker() { customColorPicker.value?.click(); }
 function persistDrawingPalette() {
@@ -3144,10 +3263,29 @@ function addEdgeAt(edge) {
   current.push({ type: 'edge', x: edge.x, y: edge.y, side: edge.side, color: drawingColor.value, planLayer: selectedPlanDrawingLayer.value });
   drawMap();
 }
-function structureBounds(point, structure) {
+function currentPlaceable() {
+  if (drawingTool.value === 'stamp') {
+    return { type: 'stamp', ...selectedStamp.value, size: Math.min(selectedStamp.value.size, maxStampSize.value) };
+  }
+  if (drawingTool.value === 'explosive') {
+    return { type: 'explosive', explosiveType: selectedExplosive.value.id, showBlastRadius: showExplosiveBlastRadius.value };
+  }
+  if (drawingTool.value === 'structure') {
+    const structure = selectedStructure.value;
+    return { type: 'structure', structureId: structure.id, ...(structure.kind === 'emplacement' ? { direction: emplacementFacing.value } : {}) };
+  }
+  return null;
+}
+
+function placeableAt(placeable, point) {
+  const footprint = placeable.type === 'stamp'
+    ? { width: placeable.size, height: placeable.size }
+    : structures.find((entry) => entry.id === placeable.structureId);
+  if (!footprint) return { ...placeable, ...point };
   return {
-    x: Math.max(0, Math.min(point.x, selectedMap.value.width - structure.width)),
-    y: Math.max(0, Math.min(point.y, selectedMap.value.height - structure.height)),
+    ...placeable,
+    x: Math.max(0, Math.min(point.x, selectedMap.value.width - footprint.width)),
+    y: Math.max(0, Math.min(point.y, selectedMap.value.height - footprint.height)),
   };
 }
 function savePlanDrawings() {
@@ -3517,6 +3655,13 @@ function validatePlanAnnotations(annotations, map) {
       if (!validPlanColor(color)) throw new Error('An explosive color is invalid.');
       return { type, x: annotation.x, y: annotation.y, explosiveType, showBlastRadius: annotation.showBlastRadius !== false, color };
     }
+    if (type === 'stamp') {
+      const { x, y, size, mark, background, shape, color } = annotation;
+      if (!isPlanCoordinate(x, y, map) || !validStampStyle(annotation, Math.min(map.width - x, map.height - y)) || !validPlanColor(color)) {
+        throw new Error('A stamp annotation is invalid.');
+      }
+      return { type, x, y, size, mark: { kind: mark.kind, value: mark.value }, background, shape, color };
+    }
     if (type === 'flag') {
       if (!isPlanCoordinate(annotation.x, annotation.y, map) || typeof annotation.name !== 'string' || !annotation.name.trim() || annotation.name.length > 200) throw new Error('A named flag annotation is invalid.');
       const color = annotation.color === undefined ? '#fff0a6' : annotation.color;
@@ -3708,7 +3853,7 @@ function movePointer(event) {
   if (event.pointerType !== 'touch') hoveredHazardBubble.value = hazardBubbleAt(event);
   const position = mapPositionAt(event);
   updateTileReadout(position);
-  if (planningMode.value && ['structure', 'explosive'].includes(drawingTool.value)) drawMap();
+  if (planningMode.value && ['structure', 'explosive', 'stamp'].includes(drawingTool.value)) drawMap();
   if (planningMode.value && drawingTool.value === 'edge') {
     edgePreview.value = position ? nearestEdge(position) : null;
     drawMap();
@@ -3787,22 +3932,11 @@ function startPan(event) {
       flagDialogOpen.value = true;
       return;
     }
-    if (drawingTool.value === 'explosive') {
+    const placeable = currentPlaceable();
+    if (placeable) {
       drag.active = true;
       drag.kind = 'placeable';
-      drag.placeable = { type: 'explosive', explosiveType: selectedExplosive.value.id, showBlastRadius: showExplosiveBlastRadius.value };
-      drag.moved = false;
-      drag.x = event.clientX;
-      drag.y = event.clientY;
-      cursorTile.value = point;
-      stage.value?.setPointerCapture?.(event.pointerId);
-      drawMap();
-      return;
-    }
-    if (drawingTool.value === 'structure') {
-      drag.active = true;
-      drag.kind = 'placeable';
-      drag.placeable = { type: 'structure', structureId: selectedStructure.value.id, ...(selectedStructure.value.kind === 'emplacement' ? { direction: emplacementFacing.value } : {}) };
+      drag.placeable = placeable;
       drag.moved = false;
       drag.x = event.clientX;
       drag.y = event.clientY;
@@ -3874,12 +4008,7 @@ function endPan(event) {
   }
   if (drag.kind === 'placeable' && drag.active) {
     const point = coordinateAt(event) || cursorTile.value;
-    if (point && drag.placeable) {
-      const annotation = drag.placeable.type === 'structure'
-        ? { ...drag.placeable, ...structureBounds(point, structures.find((entry) => entry.id === drag.placeable.structureId) || selectedStructure.value) }
-        : { ...drag.placeable, ...point };
-      addAnnotation(annotation);
-    }
+    if (event.type === 'pointerup' && point && drag.placeable) addAnnotation(placeableAt(drag.placeable, point));
     drag.active = false;
     drag.placeable = null;
     drawMap();
@@ -4065,13 +4194,16 @@ function eraseAt(point) {
   for (let candidate = strokes.length - 1; candidate >= 0; candidate--) {
     const item = strokes[candidate];
     const type = item.type || 'stroke';
+    const structure = type === 'structure' ? structures.find((entry) => entry.id === item.structureId) : null;
+    const width = structure?.width ?? (type === 'stamp' ? item.size : item.width);
+    const height = structure?.height ?? (type === 'stamp' ? item.size : item.height);
     const hit = type === 'stroke'
       ? item.points.some((sample) => Math.hypot(sample.x - point.x, sample.y - point.y) <= 1.5)
       : type === 'flag' ? Math.hypot(item.x - point.x, item.y - point.y) <= 2
         : type === 'edge' ? item.x === point.x && item.y === point.y
           : type === 'explosive' ? Math.abs(item.x - point.x) <= (explosiveTypes.find((explosive) => explosive.id === item.explosiveType)?.safetyRange || 4) && Math.abs(item.y - point.y) <= (explosiveTypes.find((explosive) => explosive.id === item.explosiveType)?.safetyRange || 4)
-            : point.x >= item.x && point.x < item.x + (type === 'structure' ? structures.find((entry) => entry.id === item.structureId)?.width || 1 : item.width)
-              && point.y >= item.y && point.y < item.y + (type === 'structure' ? structures.find((entry) => entry.id === item.structureId)?.height || 1 : item.height);
+            : point.x >= item.x && point.x < item.x + (width ?? 1)
+              && point.y >= item.y && point.y < item.y + (height ?? 1);
     if (isFillAnnotation(item)) {
       if (fillRectangles(item).some((rect) => point.x >= rect.x && point.x < rect.x + rect.width && point.y >= rect.y && point.y < rect.y + rect.height)) { index = candidate; break; }
     } else if (hit) { index = candidate; break; }
@@ -4148,7 +4280,7 @@ function leaveMap(event) {
   hoverTile.value = null;
   cursorTile.value = null;
   edgePreview.value = null;
-  if (planningMode.value && ['structure', 'edge', 'explosive'].includes(drawingTool.value)) drawMap();
+  if (planningMode.value && ['structure', 'edge', 'explosive', 'stamp'].includes(drawingTool.value)) drawMap();
 }
 function zoomBy(factor) {
   zoom.value = Math.max(mapOnlyPage.value ? 1 : 0.55, Math.min(maxZoomForCurrentPage(), zoom.value * factor));
@@ -4391,7 +4523,15 @@ function drawMobileExportMetadata(context, exportCanvas, planName, map, floor, r
   for (const line of rangeLines) { context.fillText(line, x + padding, textY); textY += lineHeight; }
   context.restore();
 }
-function exportPng() {
+async function exportPng() {
+  if (hasVisibleIconStamps.value && !stampIconPaths.value) {
+    try {
+      await loadStampIcons();
+    } catch {
+      Notify.create({ message: 'Could not load the stamp icons for export.', color: 'negative', position: 'bottom' });
+      return;
+    }
+  }
   if (!canvas.value || !selectedMap.value) return;
   const map = selectedMap.value;
   const planName = hasCurrentMapPlan.value ? activePlanName.value : map.name;
@@ -4463,6 +4603,10 @@ async function loadData() {
 }
 
 watch([selectedLayer, visibleLandmarks, zoom, visibleSearchResults], drawMap);
+watch(stampQuery, () => { stampIconLimit.value = stampIconPageSize; });
+watch(hasVisibleIconStamps, (visible) => {
+  if (visible) loadStampIcons().catch(() => {});
+});
 watch([hoveredHazardBubble, pinnedHazardBubble], drawMap);
 watch([selectedMap, selectedLayer, mapOnlyPage, () => overlays.hazards, () => overlays.hazardsMerged], () => {
   hoveredHazardBubble.value = null;
@@ -4739,6 +4883,7 @@ h1 { margin:6px 0 4px; color:#f0f5f0; font-size:22px; font-weight:650; letter-sp
 .fit-button { border-color:#364238; color:#c0ccc2; font-size:10px; }
 .planning-active { border-color:#89ce78; color:#c4f2b7; background:#263a29; }
 .planning-tools { display:flex; min-width:0; flex:0 0 auto; flex-wrap:wrap; align-content:flex-start; align-items:center; gap:var(--space-inline); margin:0 0 9px; }
+.planning-explosive-tools { display:grid; justify-items:start; gap:var(--space-inline); min-width:0; }
 .planning-tool { box-sizing:border-box; width:auto; min-width:72px; height:var(--height-control-compact); min-height:var(--height-control-compact); flex:0 0 auto; padding:0 var(--space-field); border:1px solid var(--color-border-control); border-radius:var(--radius-control); color:var(--color-text-secondary); background:var(--color-surface-control); font-size:10px; white-space:nowrap; }
 .planning-tool :deep(.q-btn),.planning-tool :deep(.q-btn__content),.planning-tool :deep(.block) { font-size:inherit; font-weight:inherit; }
 .planning-tool :deep(.q-btn__content) { flex-wrap:nowrap; white-space:nowrap; }
@@ -4804,6 +4949,21 @@ h1 { margin:6px 0 4px; color:#f0f5f0; font-size:22px; font-weight:650; letter-sp
 :global(.planning-dropdown-menu .q-icon) { color:#a5c99a; }
 :global(.planning-dropdown-menu .q-separator) { background:var(--color-border-subtle); }
 .plan-name-dialog { min-width:min(380px,90vw); color:var(--color-text-primary); background:var(--color-surface-dialog); }
+.stamp-dialog-card { width:min(510px, 92vw); color:var(--color-text-primary); background:var(--color-surface-dialog); }
+.stamp-dialog-controls { display:grid; gap:var(--space-3); }
+.stamp-icon-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(40px, 1fr)); gap:var(--space-1); }
+.stamp-icon-grid .q-btn {
+  min-height:var(--height-control-action);
+  border:1px solid var(--color-border-control);
+  border-radius:var(--radius-control);
+  background:var(--color-surface-control);
+}
+.stamp-icon-grid .q-btn.selected { border-color:#95d887; color:#c8f2bd; background:#2a3a2b; }
+.stamp-icon-grid .q-icon { font-size:20px; }
+.stamp-options { display:flex; flex-wrap:wrap; align-items:flex-end; gap:var(--space-3); }
+.stamp-field-label { display:block; margin-bottom:var(--space-1); font-size:12px; }
+.stamp-size-input { width:135px; }
+.stamp-typed-mark strong { display:inline-block; margin-inline-start:var(--space-control); color:#c8f2bd; }
 .flag-name-input :deep(input),.flag-name-input :deep(.q-field__native) { color:var(--color-white) !important; -webkit-text-fill-color:var(--color-white); caret-color:var(--color-white); }
 .flag-name-input :deep(.q-field__label) { color:#bdc9bf !important; }
 .plan-library-card { display:flex; width:min(920px,94vw); max-height:88vh; flex-direction:column; overflow:hidden; color:var(--color-text-primary); background:var(--color-surface-panel); }
