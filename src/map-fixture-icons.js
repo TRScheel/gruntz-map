@@ -201,7 +201,10 @@ export function collectFixtureSymbols(tiles, mapWidth) {
   const add = (cells, id, vertical = false) => {
     const minX = Math.min(...cells.map(({ x }) => x)), minY = Math.min(...cells.map(({ y }) => y));
     const maxX = Math.max(...cells.map(({ x }) => x)), maxY = Math.max(...cells.map(({ y }) => y));
-    symbols.push({ x: minX, y: minY, width: maxX - minX + 1, height: maxY - minY + 1, id, vertical, broken: cells[0].broken });
+    symbols.push({
+      x: minX, y: minY, width: maxX - minX + 1, height: maxY - minY + 1,
+      id, vertical, broken: cells[0].broken, elevatorHome: cells.some((cell) => cell.elevatorHome),
+    });
   };
 
   for (const cell of [...tiles.values()].sort((a, b) => a.y - b.y || a.x - b.x)) {
@@ -292,7 +295,7 @@ export function drawFixtureSymbols(ctx, symbols, { left, top, tile }, box, rende
   ctx.font = `${tile * 0.78}px "Material Icons"`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  for (const { x, y, width, height, id, vertical, broken } of symbols) {
+  for (const { x, y, width, height, id, vertical, broken, elevatorHome } of symbols) {
     const w = width * tile, h = height * tile;
     const ox = left + x * tile, oy = top + y * tile;
     if (ox > box.width || oy > box.height || ox + w < 0 || oy + h < 0) continue;
@@ -310,6 +313,11 @@ export function drawFixtureSymbols(ctx, symbols, { left, top, tile }, box, rende
       drawCoveredLadder(ctx, tile, symbol);
     } else if (symbol === 'ladder-mark') {
       drawLadderMark(ctx, tile);
+    } else if (elevatorHome) {
+      ctx.font = `${tile * 0.68}px "Material Icons"`;
+      ctx.fillText(symbol, -tile * 0.15, 0);
+      ctx.font = `${tile * 0.38}px "Material Icons"`;
+      ctx.fillText('home', tile * 0.31, 0);
     } else {
       if (vertical && ['double', 'cargo', 'elevatorDoor'].includes(id)) ctx.rotate(Math.PI / 2);
       ctx.fillText(symbol, 0, 0);

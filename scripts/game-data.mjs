@@ -478,7 +478,7 @@ async function loadMap(id) {
         palette[index].fenceFamily = definition?.fenceFamily || structureDefinitions.get(fenceDef)?.fenceFamily
           || structureDefinitions.get(`${fenceDef}.Broken`)?.fenceFamily || fenceDef;
       }
-      if (entry.LinkId && /\.(?:Door|ElevatorDoor|Elevator\.Marker)(?:\.|$)/i.test(entry.Def || '')) {
+      if (entry.LinkId && /\.(?:Door|ElevatorDoor|Elevator\.Marker|Elevator\.Button\.Level)(?:\.|$)/i.test(entry.Def || '')) {
         palette[index].linkId = entry.LinkId;
       }
       if (!/\.(?:Door|ElevatorDoor)(?:\.|$)/i.test(entry.Def || '')) continue;

@@ -1355,10 +1355,15 @@ function paintMapPlacements() {
   });
   const fixtures = [];
   const fenceTiles = Array.from({ length: map.layers }, () => new Map());
+  const elevatorStops = new Map();
   for (let i = 0; i < values.length; i += 4) {
     const x = values[i], y = values[i + 1], floor = values[i + 2], paletteIndex = values[i + 3];
     const entry = data.palette[paletteIndex];
     const { kind, broken } = fixtureKinds[paletteIndex];
+    if (entry.linkId && (entry.elevatorDoor || /^Structure\.Elevator\.Button\.Level(?:\.|$)/i.test(entry.def))) {
+      if (!elevatorStops.has(entry.linkId)) elevatorStops.set(entry.linkId, new Set());
+      elevatorStops.get(entry.linkId).add(floor);
+    }
     if (kind === 'fence' || /^Obj\.Structure\.Fence\./i.test(entry?.def || '')) {
       fenceTiles[floor]?.set(y * map.width + x, { x, y, dir: entry.dir, family: entry.fenceFamily, gate: kind !== 'fence', broken });
       if (kind === 'fence') continue;
@@ -1366,7 +1371,16 @@ function paintMapPlacements() {
     if (kind) {
       const priority = kind === 'door' ? 3 : kind === 'window' ? 2 : kind === 'platform' ? 0
         : kind === 'elevator' ? 0.5 : kind === 'manhole' ? 1.5 : 1;
-      fixtures.push({ x, y, floor, entry, kind, broken, priority });
+      fixtures.push({ x, y, floor, entry, kind, broken, priority, elevatorHome: kind === 'elevator' });
+    }
+  }
+
+  // Carriage markers describe the footprint on its starting floor. Linked
+  // landing doors and call buttons mark the floors that use the same shaft.
+  for (const carriage of fixtures.filter(({ elevatorHome }) => elevatorHome)) {
+    for (const floor of elevatorStops.get(carriage.entry.linkId) || []) {
+      if (floor === carriage.floor) continue;
+      fixtures.push({ ...carriage, floor, elevatorHome: false });
     }
   }
 
@@ -1378,7 +1392,7 @@ function paintMapPlacements() {
   const iconTiles = Array.from({ length: map.layers }, () => new Map());
   const openingTiles = Array.from({ length: map.layers }, () => new Map());
   const wallFixtures = Array.from({ length: map.layers }, () => new Set());
-  for (const { x, y, floor, entry, kind, broken } of fixtures) {
+  for (const { x, y, floor, entry, kind, broken, elevatorHome } of fixtures) {
     const context = terrainContexts[floor];
     if (!context || (kind === 'platform' && reducedTerrainKind(terrainAt(floor, x, y)) === 'wall')) continue;
     const isDoor = kind === 'door' || kind === 'openDoor';
@@ -1406,7 +1420,7 @@ function paintMapPlacements() {
         context.fillStyle = opening && (floorBelow || broken) ? terrainColors[terrainKind] : color;
         context.fillRect(column, row, 1, 1);
       }
-      if (id) iconTiles[floor].set(key, { x: column, y: row, entry, id, fixture, broken });
+      if (id) iconTiles[floor].set(key, { x: column, y: row, entry, id, fixture, broken, elevatorHome });
       else iconTiles[floor].delete(key);
     };
     paintTile(x, y);
