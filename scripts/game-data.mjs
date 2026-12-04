@@ -3,8 +3,12 @@ import path from 'node:path';
 import os from 'node:os';
 import { deflateSync, zstdDecompressSync } from 'node:zlib';
 import { createHazardLookup, mergeHazards } from './map-hazards.mjs';
+import { createItemComparisons } from './item-comparisons.mjs';
+import { itemDefinitionBucket, itemDefinitionBucketCount } from '../src/item-definition-bucket.js';
+import { spacecashDenomination, spacecashId } from '../src/item-search.js';
 
-export const gameRoot = process.env.AHWOO_GAME_DIR || path.join(os.homedir(), 'Games/Ahwoo/Gruntz');
+const defaultGameRoot = path.join(os.homedir(), 'Games/Ahwoo/Gruntz');
+export const gameRoot = process.env.AHWOO_GAME_DIR || defaultGameRoot;
 const mapRoot = path.join(gameRoot, 'Content/Core/Maps');
 const defsRoot = path.join(gameRoot, 'Content/Core/Defs');
 const convertedDefsRoot = path.join(gameRoot, 'Content/Core/Converted/Defs');
@@ -16,8 +20,13 @@ let turfDiggingPromise;
 let turfDurabilityPromise;
 let entityDefinitionsPromise;
 let modePointReferencesPromise;
+let aircraftProfilesPromise;
+let itemCatalogPromise;
+let itemDefinitionBucketsPromise;
+let itemComparisonsPromise;
 const atlasPngCache = new Map();
 const atlasScale = 2;
+const gameTilePixels = 32;
 
 const attribute = (tag, name) => tag.match(new RegExp(`\\b${name}="([^"]*)"`))?.[1] ?? '';
 
@@ -30,6 +39,64 @@ function xmlElements(xml, section, itemTag) {
 
 function parseAttributes(tag) {
   return Object.fromEntries([...tag.matchAll(/([\w]+)="([^"]*)"/g)].map(([, key, value]) => [key, value]));
+}
+
+function tailRotorTiles(box, frame) {
+  const left = Number(box.X) - Number(frame?.OriginX);
+  const top = Number(box.Y) - Number(frame?.OriginY);
+  const width = Number(box.Width), height = Number(box.Height);
+  if (![left, top, width, height].every(Number.isFinite) || width <= 0 || height <= 0) return [];
+  // Collision boxes use sprite pixels. Include each tile the box overlaps,
+  // using the frame origin to align it with the top-left tile of the hull.
+  const tiles = [];
+  for (let y = Math.floor(top / gameTilePixels); y < Math.ceil((top + height) / gameTilePixels); y++) {
+    for (let x = Math.floor(left / gameTilePixels); x < Math.ceil((left + width) / gameTilePixels); x++) {
+      tiles.push([x, y]);
+    }
+  }
+  return tiles;
+}
+
+function getAircraftProfiles() {
+  aircraftProfilesPromise ??= readFile(path.join(defsRoot, 'Vehicles.xml'), 'utf8').then((xml) => {
+    const vehicles = new Map([...xml.matchAll(/<Vehicle\s+([^>]+)>([\s\S]*?)<\/Vehicle>/g)]
+      .map(([, tag, body]) => [attribute(tag, 'Id'), body]));
+    const hulls = new Map([...xml.matchAll(/<VehicleHull\s+([^>]+)>/g)]
+      .map(([, tag]) => [attribute(tag, 'Def'), parseAttributes(tag)]));
+    const families = [
+      { id: 'little-bird', label: 'Little Bird', def: 'Vehicle.MH6J' },
+      { id: 'huey', label: 'Huey', def: 'Vehicle.UH1H' },
+      { id: 'cobra', label: 'Cobra', def: 'Vehicle.AH1G' },
+    ];
+    return families.flatMap(({ id, label, def }) => {
+      const hull = hulls.get(def);
+      const width = Number(hull?.Width), height = Number(hull?.Height);
+      if (!Number.isInteger(width) || !Number.isInteger(height) || width < 1 || height < 1) return [];
+      const body = vehicles.get(def) || '';
+      const frames = new Map([...body.matchAll(/<Frame\s+([^>]+)>/g)].map(([, tag]) => {
+        const frame = parseAttributes(tag);
+        return [frame.Heading, frame];
+      }));
+      const tailBoxes = xmlElements(body, 'Collision', 'Box').filter(({ Part }) => Part === 'TailRotor');
+      const clearance = {};
+      for (const { Heading, X, Y, Rows } of xmlElements(body, 'Clearance', 'Tiles')) {
+        const x = Number(X), y = Number(Y);
+        if (!Number.isInteger(x) || !Number.isInteger(y) || !/^[.#]+(?:\|[.#]+)*$/.test(Rows || '')) continue;
+        const tail = tailBoxes.filter((box) => box.Heading === Heading)
+          .flatMap((box) => tailRotorTiles(box, frames.get(Heading)));
+        if (!tail.length) continue;
+        const landing = Rows.split('|').flatMap((row, dy) =>
+          Array.from(row).flatMap((tile, dx) => tile === '#' ? [[x + dx, y + dy]] : []));
+        clearance[Heading] = [...new Map([...landing, ...tail].map((tile) => [tile.join(','), tile])).values()];
+      }
+      if (!['North', 'South', 'East', 'West'].every((heading) => clearance[heading]?.length)) return [];
+      return [{ id, label, width, height, clearance }];
+    });
+  }).catch((error) => {
+    if (error.code === 'ENOENT') return [];
+    throw error;
+  });
+  return aircraftProfilesPromise;
 }
 
 function readInventoryComponents(components) {
@@ -49,8 +116,10 @@ async function getEntityDefinitions() {
       const definitions = new Map();
       for (const directory of [defsRoot, convertedDefsRoot]) {
         for (const filename of (await readdir(directory)).filter((name) => name.endsWith('.xml'))) {
-          const xml = await readFile(path.join(directory, filename), 'utf8');
-          for (const [, tag, body] of xml.matchAll(/<Entity\b([^>]*?)(?:\/>|>([\s\S]*?)<\/Entity>)/g)) {
+          const file = path.join(directory, filename);
+          const source = path.relative(path.join(gameRoot, 'Content/Core'), file).split(path.sep).join('/');
+          const xml = await readFile(file, 'utf8');
+          for (const [declaration, tag, body] of xml.matchAll(/<Entity\b([^>]*?)(?:\/>|>([\s\S]*?)<\/Entity>)/g)) {
             const entity = parseAttributes(tag);
             if (!entity.Id) continue;
             const components = (body || '').replace(/<!--[\s\S]*?-->/g, '');
@@ -60,13 +129,21 @@ async function getEntityDefinitions() {
             const shuttlePart = /^Obj\.Structure\.Shuttle\.Part\./i.test(entity.Id);
             const fence = /^Obj\.Structure\.(?:Prop\.)?Fence(?:\.|$)/i.test(entity.Id);
             const hoverObstacle = /<HoverObstacle\b/.test(components);
+            const denomination = spacecashDenomination(entity.Id);
+            const spacecashValue = denomination === null ? null
+              : (Number(attribute(components.match(/<Stack\b[^>]*>/)?.[0] || '', 'Count')) || denomination);
             const blockingProp = /^Obj\.Structure\./i.test(entity.Id) && entity.Dense === 'true'
               && entity.Border !== 'true' && entity.Hidden !== 'true' && !shuttlePart && !fence
               && !/<(?:Door|DoorControl|EdgeJoin)\b/.test(components);
             const junction = fence ? parseAttributes(components.match(/<Junction\s+([^>]+)>/)?.[1] || '') : {};
             definitions.set(entity.Id, {
               name: entity.Name?.replace(/^~/, '').trim(),
+              displayName: attribute(components.match(/<DisplayName\b[^>]*>/)?.[0] || '', 'Text').replace(/^~/, '').trim(),
+              abstract: entity.Abstract === 'true',
               parent: entity.Parent,
+              source,
+              declaration,
+              spacecashValue,
               inventory: readInventoryComponents(components),
               hazardComponents: Object.fromEntries(
                 [...components.matchAll(/<(Explode|Fuse|CookOff|Activate|AmmoBox|Magazine|Fuel)\b([^>]*)>/g)]
@@ -138,6 +215,7 @@ function createStartingContentsLookup(definitions) {
     visit(id, false);
     const contents = [...found].map(([def, count]) => ({
       def, count, name: definitions.get(def)?.name,
+      spacecashValue: definitions.get(def)?.spacecashValue ?? undefined,
       category: classify(def) === 'cash' ? 'cash' : 'items',
     }));
     startingContents.set(id, contents);
@@ -555,6 +633,7 @@ async function loadMap(id) {
     for (const [index, entry] of spawnEntries.entries()) {
       const definition = entityDefinitions.get(entry.Def);
       if (definition?.name) palette[index].name = definition.name;
+      if (definition?.spacecashValue != null) palette[index].spacecashValue = definition.spacecashValue;
       const startingContents = getStartingContents(entry.Def);
       if (startingContents.length) palette[index].startingContents = startingContents;
       if (definition?.solidShuttlePart) palette[index].solidShuttlePart = true;
@@ -635,16 +714,176 @@ export async function getMaps() {
   return Promise.all(mapIds.map(async (id) => summary(await loadMap(id))));
 }
 
+const itemFamilies = {
+  AmmoBox: ['Ammunition', 'Ammo boxes'],
+  AmmoCasing: ['Ammunition', 'Casings'],
+  AmmoHandful: ['Ammunition', 'Loose rounds'],
+  AmmoMagazine: ['Ammunition', 'Magazines'],
+  CasingPile: ['Ammunition', 'Casing piles'],
+  Attachable: ['Weapons', 'Attachments'],
+  Card: ['Cards and identification'],
+  Coin: ['Currency', 'Coins'],
+  Device: ['Devices'],
+  Explosive: ['Explosives'],
+  FuelCell: ['Power and fuel', 'Fuel cells'],
+  Moneybag: ['Currency', 'Money bags'],
+  ReagentContainer: ['Chemistry', 'Reagent containers'],
+  Spacecash: ['Currency', 'Spacecash'],
+  Stack: ['Supplies and materials'],
+  Tool: ['Tools'],
+  Weapon: ['Weapons'],
+};
+
+function itemCategoryLabel(segment) {
+  return segment
+    .replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2')
+    .replace(/([a-z])([A-Z])/g, '$1 $2');
+}
+
+function itemCategories(id) {
+  if (id === 'Obj.Structure.Machinery.Deployable.Barrier') return ['Deployables', 'Barriers'];
+  const [family, ...segments] = id.replace(/^Obj\.Item\./i, '').split('.');
+  const root = itemFamilies[family] || (segments.length ? [itemCategoryLabel(family)] : ['Miscellaneous']);
+  return [...root, ...segments.slice(0, -1).map(itemCategoryLabel)];
+}
+
+function itemDisplayName(name) {
+  const entities = { amp: '&', apos: "'", gt: '>', lt: '<', quot: '"' };
+  return name.replace(/&(?:amp|apos|gt|lt|quot);/g, (entity) => entities[entity.slice(1, -1)]);
+}
+
+async function buildItemCatalog() {
+  const [definitions, maps] = await Promise.all([getEntityDefinitions(), Promise.all(mapIds.map(loadMap))]);
+  const catalog = new Map();
+  const itemInheritance = new Map([['BaseItem', true]]);
+  function inheritsItem(id) {
+    const trail = new Set();
+    let parent = id;
+    while (parent && !itemInheritance.has(parent) && !trail.has(parent)) {
+      trail.add(parent);
+      parent = definitions.get(parent)?.parent;
+    }
+    const result = itemInheritance.get(parent) === true;
+    for (const part of trail) itemInheritance.set(part, result);
+    return result;
+  }
+  function collect(id) {
+    if (spacecashDenomination(id) !== null) id = spacecashId;
+    if (catalog.has(id)) return catalog.get(id);
+    const definition = definitions.get(id);
+    if (definition?.abstract || /^(?:test|testing)/i.test(id)) return null;
+    if (!['items', 'cash'].includes(classify(id)) && !inheritsItem(id)) return null;
+    const parent = definitions.get(definition?.parent);
+    const name = id === spacecashId ? 'Spacecash' : definition?.displayName || definition?.name || parent?.displayName || parent?.name
+      || itemCategoryLabel(id.split('.').at(-1));
+    const item = { id, name: itemDisplayName(name), categories: itemCategories(id), maps: [], mapCounts: {} };
+    if (id === spacecashId) {
+      item.denominations = [];
+      item.aliases = ['Space cash', 'Dollars'];
+    } else if (/^Obj\.Item\.Explosive\.Plastic(?:\.Armed|\.Hybrisa\.Mining)?$/.test(id)) {
+      item.aliases = ['C4'];
+    }
+    catalog.set(id, item);
+    return item;
+  }
+  for (const [id, definition] of definitions) {
+    const item = collect(id);
+    if (item?.denominations && definition.spacecashValue != null) {
+      item.denominations.push({ id, value: definition.spacecashValue });
+    }
+  }
+  catalog.get(spacecashId)?.denominations.sort((a, b) => a.value - b.value);
+  for (const { metadata, placements, palette } of maps) {
+    const placed = new Map();
+    for (let offset = 0; offset < placements.length; offset += 8) {
+      const index = placements.readUInt16LE(offset + 6);
+      placed.set(index, (placed.get(index) || 0) + 1);
+    }
+    function addPlacement(id, count) {
+      const item = collect(id);
+      if (!item) return;
+      const amount = item.id === spacecashId ? definitions.get(id)?.spacecashValue ?? spacecashDenomination(id) ?? 0 : 1;
+      if (amount <= 0 || count <= 0) return;
+      if (!Object.hasOwn(item.mapCounts, metadata.id)) item.maps.push(metadata.id);
+      item.mapCounts[metadata.id] = (item.mapCounts[metadata.id] || 0) + count * amount;
+    }
+    for (const [index, count] of placed) {
+      const entry = palette[index];
+      addPlacement(entry.def, count);
+      for (const item of entry.startingContents || []) addPlacement(item.def, count * item.count);
+    }
+  }
+  const assigned = new Set();
+  const itemSlugs = new Map([...catalog.keys()].sort().map((id) => [id,
+    id.replace(/^Obj\.Item\./i, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'item',
+  ]));
+  const reserved = new Set(itemSlugs.values());
+  for (const [id, base] of itemSlugs) {
+    let slug = base;
+    if (assigned.has(base)) {
+      let suffix = 2;
+      do { slug = `${base}-${suffix++}`; } while (reserved.has(slug) || assigned.has(slug));
+    }
+    assigned.add(slug);
+    catalog.get(id).slug = slug;
+  }
+  return {
+    maps: maps.map(({ metadata: { id, name } }) => ({ id, name })),
+    items: [...catalog.values()].sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id)),
+  };
+}
+
+export function getItemCatalog() {
+  itemCatalogPromise ??= buildItemCatalog();
+  return itemCatalogPromise;
+}
+
+export function getItemComparisons() {
+  itemComparisonsPromise ??= Promise.all([getItemCatalog(), getEntityDefinitions()])
+    .then(([catalog, definitions]) => createItemComparisons(catalog, definitions, parseAttributes));
+  return itemComparisonsPromise;
+}
+
+export function getItemDefinitionBuckets() {
+  itemDefinitionBucketsPromise ??= Promise.all([getItemCatalog(), getEntityDefinitions()]).then(([catalog, definitions]) => {
+    const buckets = Array.from({ length: itemDefinitionBucketCount }, () => ({
+      items: Object.create(null),
+      definitions: Object.create(null),
+      maps: catalog.maps,
+    }));
+    for (const item of catalog.items) {
+      const bucket = buckets[itemDefinitionBucket(item.slug)];
+      bucket.items[item.slug] = item;
+      // An item's parent declarations explain inherited fields without guessing
+      // how the game merges or replaces its components.
+      const definitionIds = item.denominations?.map(({ id }) => id) || [item.id];
+      for (const definitionId of definitionIds) {
+        for (let id = definitionId; id && !Object.hasOwn(bucket.definitions, id);) {
+          const definition = definitions.get(id);
+          if (!definition) break;
+          const { parent, source, declaration } = definition;
+          bucket.definitions[id] = { parent, source, xml: declaration.replace(/\r\n/g, '\n') };
+          id = parent;
+        }
+      }
+    }
+    return buckets;
+  });
+  return itemDefinitionBucketsPromise;
+}
+
 export async function getMapDetails(id) {
   const map = await loadMap(id);
-  const [palette, terrainPalette] = await Promise.all([
+  const [palette, terrainPalette, aircraft] = await Promise.all([
     Promise.all(map.palette.map(attachSprite)),
     Promise.all(map.terrainPalette.map(attachSprite)),
+    getAircraftProfiles(),
   ]);
   return {
     ...summary(map),
     palette,
     terrainPalette,
+    aircraft,
     hazardsByFloor: map.hazardsByFloor,
     cashTypes: map.cashTypes,
   };
@@ -660,4 +899,24 @@ export async function getTerrain(id) {
 
 export function getHealth() {
   return { ok: true, gameRoot };
+}
+
+export async function getGameVersion() {
+  const version = process.env.AHWOO_GAME_VERSION?.trim();
+  if (version) return version;
+  if (path.resolve(gameRoot) !== defaultGameRoot) return null;
+  const configRoot = process.env.XDG_CONFIG_HOME || path.join(os.homedir(), '.config');
+  const directory = path.join(configRoot, 'Ahwoo/Manifests');
+  const filenames = await readdir(directory).catch(() => []);
+  for (const filename of filenames) {
+    if (!filename.endsWith('.adf')) continue;
+    try {
+      const manifest = JSON.parse(await readFile(path.join(directory, filename), 'utf8'));
+      if (manifest.Name !== 'Gruntz' || !Array.isArray(manifest.Builds)) continue;
+      const build = manifest.Builds.find(({ InstallDirectory, UserDefinedVersion }) =>
+        InstallDirectory === path.basename(gameRoot) && typeof UserDefinedVersion === 'string' && UserDefinedVersion.trim());
+      if (build) return build.UserDefinedVersion.trim();
+    } catch { /* Ignore unreadable launcher manifests. */ }
+  }
+  return null;
 }

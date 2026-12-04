@@ -1,0 +1,122 @@
+<template>
+  <main class="item-details">
+    <a href="/items" class="catalog-link">
+      <q-icon name="arrow_back" aria-hidden="true" />
+      <span>Items</span>
+    </a>
+    <p v-if="loading" role="status">Loading item…</p>
+    <template v-else-if="item">
+      <header class="item-heading">
+        <h1>{{ item.name }}</h1>
+        <code>{{ item.id }}</code>
+      </header>
+      <dl class="item-summary">
+        <div><dt>Category</dt><dd>{{ item.categories.join(' › ') }}</dd></div>
+        <div v-if="item.aliases?.length"><dt>Also known as</dt><dd>{{ item.aliases.join(', ') }}</dd></div>
+        <div>
+          <dt>Fixed map placements</dt>
+          <dd v-if="availableMaps.length">
+            <ul class="item-map-placements">
+              <li v-for="{ id, name, count } in availableMaps" :key="id">
+                <a :href="mapSearchHref(id)">{{ name }}</a>
+                <strong>{{ item.denominations ? '$' : '' }}{{ count.toLocaleString() }}</strong>
+              </li>
+            </ul>
+          </dd>
+          <dd v-else>None recorded</dd>
+        </div>
+      </dl>
+      <section class="game-definition">
+        <h2>Game definition</h2>
+        <ItemDefinition v-if="definition" :definition="definition" />
+        <div v-else-if="item.denominations" class="inherited-definitions">
+          <details v-for="{ id, value } in item.denominations" :key="id">
+            <summary>${{ value.toLocaleString() }} <code>{{ id }}</code></summary>
+            <ItemDefinition :definition="bucket.definitions[id]" />
+          </details>
+        </div>
+        <p v-else>No entity declaration was found for this item.</p>
+      </section>
+      <section v-if="parents.length" class="inherited-definitions">
+        <h2>Parent definitions</h2>
+        <details v-for="parent in parents" :key="parent.id">
+          <summary><code>{{ parent.id }}</code></summary>
+          <ItemDefinition :definition="parent" />
+        </details>
+      </section>
+    </template>
+    <template v-else>
+      <h1>{{ loadError ? 'Item could not load' : 'Item not found' }}</h1>
+      <p v-if="loadError" role="alert">Refresh the page to try again.</p>
+      <p v-else>This item is unavailable in the current game catalog.</p>
+    </template>
+  </main>
+</template>
+
+<script setup>
+import { computed, onMounted, ref, shallowRef } from 'vue';
+import ItemDefinition from './ItemDefinition.vue';
+import { itemDefinitionBucket } from './item-definition-bucket.js';
+
+const props = defineProps({ slug: { type: String, required: true } });
+const bucket = shallowRef(null);
+const loading = ref(true);
+const loadError = ref(false);
+const item = computed(() => bucket.value && Object.hasOwn(bucket.value.items, props.slug)
+  ? bucket.value.items[props.slug] : null);
+const definition = computed(() => item.value && bucket.value.definitions[item.value.id]);
+const availableMaps = computed(() => (bucket.value?.maps || [])
+  .map((map) => ({ ...map, count: item.value?.mapCounts?.[map.id] ?? 0 }))
+  .filter(({ count }) => count > 0));
+function mapSearchHref(mapId) {
+  return `/map?${new URLSearchParams({ map: mapId, item: item.value.id })}`;
+}
+const parents = computed(() => {
+  if (!definition.value) return [];
+  const ancestors = [];
+  const seen = new Set([item.value.id]);
+  for (let id = definition.value.parent; id && !seen.has(id);) {
+    const parent = bucket.value.definitions[id];
+    if (!parent) break;
+    ancestors.push({ id, ...parent });
+    seen.add(id);
+    id = parent.parent;
+  }
+  return ancestors;
+});
+
+onMounted(async () => {
+  try {
+    if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(props.slug)) return;
+    const response = await fetch(`/api/item-definitions/${itemDefinitionBucket(props.slug)}.json`);
+    if (!response.ok) throw new Error('Could not load item definitions');
+    bucket.value = await response.json();
+    if (item.value) document.title = `${item.value.name} | Gruntz Mapper`;
+  } catch {
+    loadError.value = true;
+  } finally {
+    loading.value = false;
+  }
+});
+</script>
+
+<style scoped>
+.item-details { width:min(100%, 880px); margin-inline:auto; }
+.catalog-link { display:inline-flex; align-items:center; gap:var(--space-2); color:var(--color-positive-outline); text-decoration:none; }
+.catalog-link .q-icon { font-size:1em; }
+.catalog-link > span { text-decoration:underline; text-underline-offset:.2em; }
+.item-heading { margin-block:var(--space-4); }
+.item-details h1 { margin:var(--space-3) 0 var(--space-2); font-size:clamp(26px, 5vw, 38px); line-height:1.1; overflow-wrap:anywhere; }
+.item-details h2 { margin:var(--space-4) 0 var(--space-3); font-size:20px; line-height:1.25; }
+.item-summary { display:grid; grid-template-columns:repeat(auto-fit, minmax(min(100%, 250px), 1fr)); gap:var(--space-3); margin:0; }
+.item-summary > div,.inherited-definitions > details { padding:var(--space-3); border:1px solid var(--color-border-subtle); border-radius:var(--radius-panel); background:var(--color-surface-panel); }
+.item-summary dt,.item-heading code { color:var(--color-text-soft); }
+.item-summary dd { margin:var(--space-1) 0 0; }
+.item-map-placements { display:grid; gap:var(--space-1); margin:0; padding:0; list-style:none; }
+.item-map-placements li { display:flex; justify-content:space-between; gap:var(--space-2); }
+.item-map-placements a { color:var(--color-positive-outline); text-underline-offset:.18em; }
+.item-map-placements strong { font-variant-numeric:tabular-nums; }
+.item-details code { overflow-wrap:anywhere; }
+.inherited-definitions > details { margin-block:var(--space-2); }
+.inherited-definitions summary { cursor:pointer; }
+</style>

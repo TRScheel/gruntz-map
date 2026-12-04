@@ -10,6 +10,8 @@ Gruntz Mapper is a tool for viewing Ahwoo Gruntz maps outside the game. It shoul
 - Make maps viewable and explorable without launching the game.
 - Let users switch maps and floors, and control which placement categories are visible.
 - Let users search the map itself for tools, items, and other placed objects, then quickly locate results.
+- Let users browse and search game item definitions and filter them by map.
+- Let users compare equipment by slot and weapons by type using the game's declared stats.
 - Let users draw on maps to plan routes, strategies, and other in-game activities.
 - Make map coordinates and floor information easy to inspect.
 - Support saving the current map view as a PNG.
@@ -25,10 +27,9 @@ Gruntz Mapper is a tool for viewing Ahwoo Gruntz maps outside the game. It shoul
 
 ## Current Scope
 
-The viewer currently supports four maps, floor selection, terrain and placement layers, search for cash and items, named locations, coordinate inspection, and PNG export. Drawing and planning directly on the map are project goals that are not yet implemented. These notes distinguish the current product baseline from intended future capabilities.
+The homepage links to the full map viewer at `/map`, the item catalog at `/items`, and the comparison tables at `/equipment` and `/weapons`. The viewer supports four maps, floor selection, terrain and placement layers, search, named locations, coordinate inspection, PNG export, and drawing and saving plans. The item catalog lists game definitions and filters by fixed item placements and fixed container contents.
 
 ## Outside the Current Scope
 
 - Replacing or modifying the game installation or its assets.
-- Drawing and saving map annotations for planning.
 - Treating the local development API as a public hosted service.

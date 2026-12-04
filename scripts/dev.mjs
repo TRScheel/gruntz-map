@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:http';
-import { getAtlasPagePng, getHealth, getMapDetails, getMaps, getPlacements, getTerrain } from './game-data.mjs';
+import { getAtlasPagePng, getGameVersion, getHealth, getItemCatalog, getItemComparisons, getItemDefinitionBuckets, getMapDetails, getMaps, getPlacements, getTerrain } from './game-data.mjs';
 
 const apiPort = 4179;
 const vitePort = Number(process.env.PORT || 5173);
@@ -10,7 +10,7 @@ const api = createServer(async (request, response) => {
   try {
     if (request.url === '/api/health' || request.url === '/api/health.json') {
       response.setHeader('Content-Type', 'application/json; charset=utf-8');
-      response.end(JSON.stringify(getHealth()));
+      response.end(JSON.stringify({ ...getHealth(), gameVersion: await getGameVersion() }));
       return;
     }
     const atlasMatch = request.url.match(/^\/api\/atlas\/(\d+)\.png$/);
@@ -25,6 +25,26 @@ const api = createServer(async (request, response) => {
     if (request.url === '/api/maps' || request.url === '/api/maps.json') {
       response.setHeader('Content-Type', 'application/json; charset=utf-8');
       response.end(JSON.stringify(await getMaps()));
+      return;
+    }
+    if (request.url === '/api/items.json') {
+      response.setHeader('Content-Type', 'application/json; charset=utf-8');
+      response.end(JSON.stringify(await getItemCatalog()));
+      return;
+    }
+    const comparisonMatch = request.url.match(/^\/api\/(equipment|weapons)\.json$/);
+    if (comparisonMatch) {
+      const comparisons = await getItemComparisons();
+      response.setHeader('Content-Type', 'application/json; charset=utf-8');
+      response.end(JSON.stringify(comparisons[comparisonMatch[1]]));
+      return;
+    }
+    const itemMatch = request.url.match(/^\/api\/item-definitions\/(\d+)\.json$/);
+    if (itemMatch) {
+      const bucket = (await getItemDefinitionBuckets())[Number(itemMatch[1])];
+      response.statusCode = bucket ? 200 : 404;
+      response.setHeader('Content-Type', 'application/json; charset=utf-8');
+      response.end(JSON.stringify(bucket || { error: 'Item definitions not found' }));
       return;
     }
     const detailMatch = request.url.match(/^\/api\/maps\/([A-Z0-9]+)(?:\.json)?$/);

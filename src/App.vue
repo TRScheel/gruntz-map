@@ -1,98 +1,13 @@
 <template>
-  <q-layout view="hHh Lpr lFf" class="app-layout" :class="{ 'map-only-mode': mapOnlyPage }">
-    <q-header v-if="!mapOnlyPage && !iconsPage && !mapIconsPage" class="topbar">
-      <q-toolbar class="toolbar-inner">
-        <div class="brand-mark">G</div>
-        <div class="brand-word">gruntz<span>mapper</span></div>
-        <q-separator vertical dark class="toolbar-separator" />
-        <div class="crumb"><span>WORLD DATA</span><q-icon name="chevron_right" /><strong>Map viewer</strong></div>
-        <q-space />
-        <div class="source-pill" :class="{ 'source-offline': !!loadError }">
-          <span class="status-dot" /> {{ loadError ? 'DATA SOURCE OFFLINE' : 'MAP DATA READY' }}
-        </div>
-      </q-toolbar>
-    </q-header>
-
+  <q-layout view="hHh Lpr lFf" class="app-layout map-only-mode">
     <q-page-container>
-      <q-page v-if="mapIconsPage" class="icons-page">
-        <header class="icons-page-header">
-          <div>
-            <h1>Map icon options</h1>
-            <p>Compare each symbol at 32 and 16 pixels per tile. Option .1 is the recommendation. Use the option numbers to refer to your picks.</p>
-          </div>
-          <a class="icons-back-link" href="/">Back to mapper</a>
-        </header>
-        <section v-for="group in mapIconGroups" :key="group.title" class="icon-gallery-group">
-          <h2>{{ group.title }}</h2>
-          <article v-for="feature in group.features" :key="feature.number" class="icon-gallery-item">
-            <header class="icon-gallery-item-heading">
-              <h3>{{ feature.number }}. {{ feature.label }}</h3>
-            </header>
-            <div class="icon-gallery-options">
-              <div v-for="([symbol, label], index) in feature.options" :key="symbol" class="map-icon-option">
-                <span class="icon-gallery-option-number">{{ feature.number }}.{{ index + 1 }}<b v-if="index === 0">RECOMMENDED</b></span>
-                <div class="map-icon-samples" aria-hidden="true">
-                  <span v-for="size in [32, 16]" :key="size" class="map-icon-tile" :style="{
-                    '--tile-size': size + 'px',
-                    '--tile-span': feature.span || 1,
-                    '--tile-rows': feature.rows || 1,
-                    backgroundColor: feature.hazardLetter ? 'var(--color-map-background)' : feature.access ? doorAccessColors[feature.access] : terrainColors[feature.color],
-                    color: feature.hazardLetter ? hazardColor : '#101811',
-                  }">
-                    <span v-if="feature.hazardLetter && index === 0" class="map-hazard-preview" :class="symbol">{{ feature.hazardLetter }}</span>
-                    <canvas v-else-if="feature.id === 'manhole'" :ref="(el) => drawCoveredLadderPreview(el, size, symbol)" class="map-icon-preview" />
-                    <i v-else-if="symbol === 'ladder-mark'" class="map-icon-ladder"><b /></i>
-                    <i v-else-if="symbol === 'gate-bar'" class="map-icon-gate-bar" />
-                    <i v-else-if="symbol === 'gate-segments'" class="map-icon-gate-segments">
-                      <b v-for="segment in feature.span" :key="segment" />
-                    </i>
-                    <strong v-else-if="/^[A-Z$]+$/.test(symbol)">{{ symbol }}</strong>
-                    <q-icon v-else :name="symbol" />
-                  </span>
-                </div>
-                <span>{{ label }}</span>
-              </div>
-            </div>
-          </article>
-        </section>
-      </q-page>
-      <q-page v-else-if="iconsPage" class="icons-page">
-        <header class="icons-page-header">
-          <div>
-            <div class="eyebrow">TEMPORARY REFERENCE</div>
-            <h1>Planning icon options</h1>
-            <p>Each numbered item shows a recommended icon combination first (.1), followed by alternatives. Tell me which numbers to use, such as “1.1 and 2.3.”</p>
-          </div>
-          <a class="icons-back-link" href="/">Back to mapper</a>
-        </header>
-        <section v-for="group in iconGalleryGroups" :key="group.title" class="icon-gallery-group">
-          <h2>{{ group.title }}</h2>
-          <article v-for="item in group.items" :key="item.id" class="icon-gallery-item">
-            <header class="icon-gallery-item-heading">
-              <h3>{{ item.number }}. {{ item.label }}</h3>
-              <span v-if="item.kind === 'emplacement'">Gun · {{ item.range }}-tile range · {{ item.arc }}° arc</span>
-              <span v-else-if="item.width && item.height">{{ item.width }} × {{ item.height }} tiles</span>
-              <span v-else>{{ item.safetyRange }}-tile safety radius</span>
-            </header>
-            <div class="icon-gallery-options">
-              <div v-for="(option, optionIndex) in item.iconOptions" :key="`${item.id}-${optionIndex}`" class="icon-gallery-option" :class="{ recommended: optionIndex === 0 }">
-                <span class="icon-gallery-option-number">{{ item.number }}.{{ optionIndex + 1 }}<b v-if="optionIndex === 0">RECOMMENDED</b></span>
-                <div class="icon-gallery-mark" :class="{ 'letter-only': !option.icon }">
-                  <q-icon v-if="option.icon" :name="option.icon" />
-                  <span v-if="option.letters" class="icon-gallery-letters">{{ option.letters }}</span>
-                </div>
-                <div class="icon-gallery-combination"><code>{{ option.icon || 'No icon' }}</code><span>+</span><strong>{{ option.letters || 'no letters' }}</strong></div>
-                <div v-if="option.note" class="icon-gallery-option-note">{{ option.note }}</div>
-              </div>
-            </div>
-          </article>
-        </section>
-      </q-page>
-      <q-page v-else-if="mapOnlyPage" class="map-only-page">
-        <div ref="stage" class="map-stage map-only-stage" @pointerdown="startPan" @pointermove="movePointer" @pointerup="endPan" @pointercancel="endPan" @contextmenu="preventMiddleContextMenu" @wheel.prevent="wheelZoom" @pointerleave="leaveMap">
+      <q-page class="map-only-page">
+        <div ref="stage" class="map-stage map-only-stage" :class="{ 'with-thumb-tools': planningMode }" @pointerdown="startPan" @pointermove="movePointer" @pointerup="endPan" @pointercancel="endPan" @contextmenu="preventMiddleContextMenu" @wheel.prevent="wheelZoom" @pointerleave="leaveMap">
           <canvas ref="canvas" aria-label="Map canvas" />
           <canvas ref="markerCanvas" class="marker-canvas" aria-hidden="true" />
           <div v-if="hoverTile" class="tile-highlight" :style="hoverTile" />
+          <div v-if="loadError" class="map-error" role="alert">{{ loadError }}</div>
+          <div v-if="showClearableAircraftNote" class="aircraft-clearable-note" role="status">Clearable assumes blocking props are removed.</div>
         </div>
         <div class="map-page-top-stack" :class="{ 'with-legend': mapSidebarNeedsBackdrop && (colorLegendVisible || wallLegendVisible) }">
           <section v-if="mapSidebarNeedsBackdrop && colorLegendVisible" class="map-page-color-legend map-page-legend-mobile" aria-label="Planning color legend">
@@ -149,7 +64,14 @@
           @click.stop="mapPageSidebarOpen = false; mapPageLeftSidebarOpen = false"
         />
         <aside id="map-left-sidebar" class="map-page-left-sidebar" :class="{ open: mapPageLeftSidebarOpen }" :aria-hidden="!mapPageLeftSidebarOpen" aria-label="Map and planning tools" @pointerdown.stop @pointermove.stop @pointerup.stop @pointercancel.stop @wheel.stop @touchstart.stop @touchmove.stop @touchend.stop>
-          <div class="map-page-left-sidebar-title">{{ hasCurrentMapPlan ? activePlanName : (selectedMap?.name || 'Loading map…') }}</div>
+          <a href="/" class="map-page-home-link" aria-label="Gruntz Mapper home">
+            <img class="brand-mark" src="/favicon.svg" alt="" width="29" height="29" />
+            <span class="brand-word">gruntz<span>mapper</span></span>
+          </a>
+          <div class="map-page-left-sidebar-title">
+            <span>{{ hasCurrentMapPlan ? activePlanName : (selectedMap?.name || 'Loading map…') }}</span>
+            <q-btn v-if="hasCurrentMapPlan" flat round dense size="sm" icon="edit" aria-label="Edit plan name" class="plan-title-edit" @click="openPlanNameEditor" />
+          </div>
           <q-btn
             dense
             no-caps
@@ -180,7 +102,10 @@
               <q-btn-dropdown split dense no-caps :unelevated="drawingTool === 'structure'" :aria-pressed="drawingTool === 'structure'" icon="foundation" :label="selectedStructure.label" title="Place the selected structure; use the arrow to choose a structure" content-class="planning-dropdown-menu" class="planning-tool structure-picker ink-tool" :class="{ 'tool-selected': drawingTool === 'structure' }" :style="{ '--drawing-color': drawingColor }" @click="drawingTool = 'structure'">
                 <q-list dense>
                   <q-item v-for="structure in structures" :key="structure.id" v-close-popup clickable :active="selectedStructure.id === structure.id" @click="selectStructure(structure)">
-                    <q-item-section avatar><span class="structure-symbol" :class="{ 'emplacement-symbol': structure.kind === 'emplacement' }" :style="{ '--structure-color': drawingColor }">{{ structure.symbol }}</span></q-item-section>
+                    <q-item-section avatar><span class="structure-symbol" :class="{ 'emplacement-symbol': structure.kind === 'emplacement' }" :style="{ '--structure-color': drawingColor }">
+                      <q-icon v-if="planningIcon(structure).icon" :name="planningIcon(structure).icon" />
+                      <span>{{ planningIcon(structure).letters }}</span>
+                    </span></q-item-section>
                     <q-item-section><q-item-label>{{ structure.label }}</q-item-label><q-item-label caption>{{ structure.kind === 'emplacement' ? `${structure.range}-tile range · ${structure.arc}° arc` : `${structure.width} × ${structure.height} tiles` }}</q-item-label></q-item-section>
                   </q-item>
                 </q-list>
@@ -196,7 +121,10 @@
               <q-btn-dropdown split dense no-caps :unelevated="drawingTool === 'explosive'" :aria-pressed="drawingTool === 'explosive'" icon="crisis_alert" :label="`Explosive · ${selectedExplosive.label}`" title="Place the selected explosive with the planning zones" content-class="planning-dropdown-menu" class="planning-tool explosive-picker ink-tool" :class="{ 'tool-selected': drawingTool === 'explosive' }" :style="{ '--drawing-color': drawingColor }" @click="drawingTool = 'explosive'">
                 <q-list dense>
                   <q-item v-for="item in explosiveTypes" :key="item.id" v-close-popup clickable :active="selectedExplosive.id === item.id" @click="selectExplosive(item)">
-                    <q-item-section avatar><span class="explosive-symbol" :style="{ '--explosive-color': drawingColor }">{{ item.symbol }}</span></q-item-section>
+                    <q-item-section avatar><span class="explosive-symbol" :style="{ '--explosive-color': drawingColor }">
+                      <q-icon :name="planningIcon(item).icon" />
+                      <span>{{ planningIcon(item).letters }}</span>
+                    </span></q-item-section>
                     <q-item-section><q-item-label>{{ item.label }}</q-item-label><q-item-label caption>{{ item.safetyRange }}-tile safety radius</q-item-label></q-item-section>
                   </q-item>
                   <q-separator dark />
@@ -206,6 +134,11 @@
                   </q-item>
                 </q-list>
               </q-btn-dropdown>
+              <q-btn dense no-caps class="planning-tool stamp-tool ink-tool" :class="{ 'tool-selected': drawingTool === 'stamp' }" :style="{ '--drawing-color': drawingColor }" :aria-pressed="drawingTool === 'stamp'" @click="openStampDialog">
+                <q-icon name="approval" />
+                <span>Stamp</span>
+              </q-btn>
+              <q-btn dense no-caps icon="chat" label="Callout" class="planning-tool callout-tool ink-tool" :class="{ 'tool-selected': drawingTool === 'callout' }" :style="{ '--drawing-color': drawingColor }" :aria-pressed="drawingTool === 'callout'" @click="drawingTool = 'callout'" />
               <q-btn dense flat no-caps icon="delete_outline" label="Clear" title="Clear marks on this planning layer" class="planning-tool" :disable="!activeStrokes.length" @click="clearConfirmOpen = true" />
             </div>
 
@@ -232,6 +165,8 @@
             </div>
           </template>
           <q-btn dense no-caps icon="image" label="Export PNG" class="planning-tool map-page-planning-export" @click="exportPng" />
+          <q-btn dense no-caps icon="center_focus_strong" label="Fit map" class="planning-tool" @click="fitMap" />
+          <SiteAttribution compact />
         </aside>
         <button
           type="button"
@@ -256,7 +191,10 @@
         <div v-if="planningMode" class="map-page-bottom-right" :class="{ shifted: !mapSidebarNeedsBackdrop && mapPageSidebarOpen }">
           <div class="map-page-bottom-right-tools">
             <q-btn round dense :unelevated="drawingTool === 'erase'" :color="drawingTool === 'erase' ? 'positive' : 'dark'" text-color="white" icon="backspace" class="map-page-thumb-tool map-page-thumb-erase" :class="{ active: drawingTool === 'erase' }" :aria-pressed="drawingTool === 'erase'" aria-label="Toggle erase tool" title="Erase planning marks" @click.stop="toggleMapPageErase" />
-            <q-btn round dense :unelevated="drawingTool !== 'pan' && drawingTool !== 'erase'" :color="drawingTool !== 'pan' && drawingTool !== 'erase' ? 'positive' : 'dark'" text-color="white" :icon="selectedMapPageDrawingTool.icon" class="map-page-thumb-tool map-page-thumb-current-tool" :class="{ active: drawingTool !== 'pan' && drawingTool !== 'erase' }" :style="{ '--drawing-color': drawingColor }" :aria-pressed="drawingTool !== 'pan' && drawingTool !== 'erase'" :aria-label="`Use ${selectedMapPageDrawingTool.label} tool`" :title="`Use ${selectedMapPageDrawingTool.label} tool`" @click.stop="activateMapPageDrawingTool" />
+            <q-btn round dense :unelevated="drawingTool !== 'pan' && drawingTool !== 'erase'" :color="drawingTool !== 'pan' && drawingTool !== 'erase' ? 'positive' : 'dark'" text-color="white" :icon="selectedMapPageDrawingTool.id === 'stamp' ? selectedStampIcon : selectedMapPageDrawingTool.icon" class="map-page-thumb-tool map-page-thumb-current-tool" :class="{ active: drawingTool !== 'pan' && drawingTool !== 'erase' }" :style="{ '--drawing-color': drawingColor }" :aria-pressed="drawingTool !== 'pan' && drawingTool !== 'erase'" :aria-label="`Use ${selectedMapPageDrawingTool.label} tool`" :title="`Use ${selectedMapPageDrawingTool.label} tool`" @click.stop="activateMapPageDrawingTool">
+              <span v-if="selectedMapPageDrawingTool.id === 'stamp' && selectedStampCharacter" class="stamp-thumb-character" aria-hidden="true">{{ selectedStampCharacter }}</span>
+              <span v-if="selectedMapPageDrawingTool.id === 'stamp'" class="stamp-thumb-badge" aria-hidden="true"><q-icon name="approval" /></span>
+            </q-btn>
           </div>
           <section v-if="!mapSidebarNeedsBackdrop && colorLegendVisible" class="map-page-color-legend map-page-legend-wide" aria-label="Planning color legend">
             <div v-for="entry in planningLegendEntries" :key="entry.id" class="map-page-legend-category">
@@ -302,6 +240,7 @@
             >
               <template #append><q-btn round dense flat icon="search" aria-label="Search map" @click="applyQuery" /></template>
             </q-input>
+            <p v-if="appliedSearchKey" class="map-page-result-count" role="status">{{ resultCount.toLocaleString() }} matching placements on this floor</p>
           </section>
           <section class="map-page-sidebar-section">
             <div class="map-page-sidebar-heading">MAP VISIBILITY</div>
@@ -333,6 +272,15 @@
               <q-toggle v-for="{ key, label, color } in landmarkOverlayOptions" :key="key"
                 v-model="overlays[key]" dense :color="color" :label="label" class="overlay-toggle" />
             </div>
+            <q-toggle v-model="overlays.aircraft" :disable="!aircraftOptions.length" dense color="blue-8" label="Aircraft" class="overlay-toggle" />
+            <div v-if="overlays.aircraft && aircraftOptions.length" class="overlay-subset" role="group" aria-label="Aircraft landing clearance">
+              <q-toggle v-for="{ id, label } in aircraftOptions" :key="id" :model-value="overlays.aircraftSelection === id"
+                dense color="blue-8" :label="label" class="overlay-toggle"
+                title="Show landing footprints with clearance for both headings on this axis"
+                @update:model-value="overlays.aircraftSelection = $event ? id : ''" />
+              <q-btn-toggle v-model="aircraftLandingMode" :options="aircraftLandingModes" class="aircraft-landing-mode"
+                role="group" aria-label="Aircraft landing mode" spread dense no-caps unelevated color="dark" toggle-color="blue-8" />
+            </div>
           </section>
         </aside>
         <button
@@ -345,256 +293,69 @@
           @click.stop="toggleMapPageRightSidebar"
         ><q-icon :name="mapPageSidebarOpen ? 'chevron_right' : 'chevron_left'" /></button>
       </q-page>
-      <q-page v-else class="workspace-page">
-        <aside class="rail">
-          <div class="rail-eyebrow">MAP SELECT</div>
-          <button
-            v-for="map in maps"
-            :key="map.id"
-            class="map-choice"
-            :class="{ active: selectedMap?.id === map.id }"
-            type="button"
-            @click="selectMap(map)"
-          >
-            <span class="map-code">{{ map.id }}</span>
-            <span class="map-name">{{ map.name }}</span>
-            <span class="map-size">{{ map.width }} × {{ map.height }}</span>
-          </button>
-          <div class="rail-bottom">
-            <div class="data-chip"><q-icon name="memory" /> GMAP v3</div>
-            <div class="source-path">{{ sourceFolder }}</div>
-          </div>
-        </aside>
-
-        <main class="main-column">
-          <section class="title-row">
-            <div>
-              <div class="eyebrow">GRUNTZ / {{ selectedMap?.id || 'LOADING' }}</div>
-              <h1 class="title-heading">
-                <span>{{ hasCurrentMapPlan ? activePlanName : (selectedMap?.name || 'Loading game maps…') }}</span>
-                <q-btn v-if="hasCurrentMapPlan" flat round dense size="sm" icon="edit" aria-label="Edit plan name" class="plan-title-edit" @click="openPlanNameEditor" />
-              </h1>
-              <p v-if="selectedMap" class="subtitle">
-                <template v-if="hasCurrentMapPlan">{{ selectedMap.name }}</template>
-                <template v-else>
-                  {{ selectedMap.width }} × {{ selectedMap.height }} tiles
-                  <span class="sub-dot">·</span> {{ selectedMap.itemCount.toLocaleString() }} placed records
-                </template>
-              </p>
-            </div>
-            <div class="title-actions">
-              <q-btn outline no-caps icon="draw" :label="planningMode ? 'Exit planning' : 'Planning mode'" class="fit-button planning-toggle" :class="{ 'planning-active': planningMode }" :aria-pressed="planningMode" @click="planningMode = !planningMode" />
-              <q-btn outline no-caps icon="map" label="Open map page" class="fit-button map-page-toggle" @click="openMapPage" />
-              <q-btn outline no-caps icon="image" label="Export PNG" class="fit-button" @click="exportPng" />
-              <q-btn outline no-caps icon="center_focus_strong" label="Fit map" class="fit-button" @click="fitMap" />
-              <q-btn flat round dense icon="remove" aria-label="Zoom out" class="title-zoom-button" @click="zoomBy(0.8)" />
-              <q-btn flat round dense icon="add" aria-label="Zoom in" class="title-zoom-button" @click="zoomBy(1.25)" />
-            </div>
-          </section>
-
-          <div v-if="planningMode" class="planning-tools" aria-label="Planning drawing tools">
-            <q-btn dense no-caps icon="note_add" label="New" title="Start a new plan" class="planning-tool new-plan-button" :disable="!mapData" @click="requestNewPlan" />
-            <q-btn dense no-caps icon="folder_open" label="Load / Save" title="Load a saved plan or manage your plan folders" class="planning-tool" @click="openPlanLibrary" />
-            <q-btn dense no-caps :unelevated="drawingTool === 'pan'" :aria-pressed="drawingTool === 'pan'" icon="pan_tool" label="Pan" class="planning-tool" :class="{ 'tool-selected': drawingTool === 'pan' }" @click="drawingTool = 'pan'" />
-            <q-btn-dropdown dense no-caps :unelevated="activePlanningOverlayCount > 0" :aria-pressed="activePlanningOverlayCount > 0" icon="layers" :label="`Overlays · ${activePlanningOverlayCount}`" content-class="planning-dropdown-menu" class="planning-tool overlay-picker" :class="{ 'tool-selected': activePlanningOverlayCount > 0 }">
-              <q-list dense>
-                <q-item v-for="option in planningOverlayOptions" :key="option.key" clickable :disable="!planningOverlaySource(option)" :active="planningOverlays[option.key]" @click="togglePlanningOverlay(option.key)">
-                  <q-item-section avatar><q-icon :name="planningOverlays[option.key] ? 'check_box' : 'check_box_outline_blank'" /></q-item-section>
-                  <q-item-section><q-item-label>{{ option.label }}</q-item-label><q-item-label caption>{{ option.description }}</q-item-label></q-item-section>
-                </q-item>
-              </q-list>
-            </q-btn-dropdown>
-            <q-btn dense no-caps :unelevated="drawingTool === 'draw'" :aria-pressed="drawingTool === 'draw'" icon="edit" label="Freehand" class="planning-tool ink-tool" :class="{ 'tool-selected': drawingTool === 'draw' }" :style="{ '--drawing-color': drawingColor }" @click="drawingTool = 'draw'" />
-            <q-btn dense no-caps :unelevated="drawingTool === 'edge'" :aria-pressed="drawingTool === 'edge'" icon="border_outer" label="Edge" class="planning-tool ink-tool" :class="{ 'tool-selected': drawingTool === 'edge' }" :style="{ '--drawing-color': drawingColor }" @click="drawingTool = 'edge'" />
-            <q-btn dense no-caps :unelevated="drawingTool === 'fill'" :aria-pressed="drawingTool === 'fill'" icon="format_color_fill" label="Fill" class="planning-tool ink-tool" :class="{ 'tool-selected': drawingTool === 'fill' }" :style="{ '--drawing-color': drawingColor }" @click="drawingTool = 'fill'" />
-            <q-btn dense no-caps :unelevated="drawingTool === 'flag'" :aria-pressed="drawingTool === 'flag'" icon="flag" label="Flag" class="planning-tool flag-tool" :class="{ 'tool-selected': drawingTool === 'flag' }" :style="{ '--drawing-color': drawingColor }" @click="drawingTool = 'flag'" />
-            <q-btn-dropdown split dense no-caps :unelevated="drawingTool === 'structure'" :aria-pressed="drawingTool === 'structure'" icon="foundation" :label="selectedStructure.label" title="Place the selected structure; use the arrow to choose a structure" content-class="planning-dropdown-menu" class="planning-tool structure-picker ink-tool" :class="{ 'tool-selected': drawingTool === 'structure' }" :style="{ '--drawing-color': drawingColor }" @click="drawingTool = 'structure'">
-              <q-list dense>
-                <q-item v-for="structure in structures" :key="structure.id" v-close-popup clickable :active="selectedStructure.id === structure.id" @click="selectStructure(structure)">
-                  <q-item-section avatar><span class="structure-symbol" :class="{ 'emplacement-symbol': structure.kind === 'emplacement' }" :style="{ '--structure-color': drawingColor }">{{ structure.symbol }}</span></q-item-section>
-                  <q-item-section><q-item-label>{{ structure.label }}</q-item-label><q-item-label caption>{{ structure.kind === 'emplacement' ? `${structure.range}-tile range · ${structure.arc}° arc` : `${structure.width} × ${structure.height} tiles` }}</q-item-label></q-item-section>
-                </q-item>
-              </q-list>
-            </q-btn-dropdown>
-            <q-btn-dropdown v-if="selectedStructure.kind === 'emplacement'" dense no-caps :unelevated="drawingTool === 'structure'" icon="navigation" :label="`Facing · ${emplacementFacingLabel}`" content-class="planning-dropdown-menu" class="planning-tool facing-picker" :class="{ 'tool-selected': drawingTool === 'structure' }">
-              <q-list dense>
-                <q-item v-for="direction in facingDirections" :key="direction.value" v-close-popup clickable :active="emplacementFacing === direction.value" @click="emplacementFacing = direction.value; drawMap()">
-                  <q-item-section avatar><q-icon :name="direction.icon" /></q-item-section>
-                  <q-item-section>{{ direction.label }}</q-item-section>
-                </q-item>
-              </q-list>
-            </q-btn-dropdown>
-            <q-btn-dropdown split dense no-caps :unelevated="drawingTool === 'explosive'" :aria-pressed="drawingTool === 'explosive'" icon="crisis_alert" :label="`Explosive · ${selectedExplosive.label}`" title="Place the selected explosive with the planning zones" content-class="planning-dropdown-menu" class="planning-tool explosive-picker ink-tool" :class="{ 'tool-selected': drawingTool === 'explosive' }" :style="{ '--drawing-color': drawingColor }" @click="drawingTool = 'explosive'">
-              <q-list dense>
-                <q-item v-for="item in explosiveTypes" :key="item.id" v-close-popup clickable :active="selectedExplosive.id === item.id" @click="selectExplosive(item)">
-                  <q-item-section avatar><span class="explosive-symbol" :style="{ '--explosive-color': drawingColor }">{{ item.symbol }}</span></q-item-section>
-                  <q-item-section><q-item-label>{{ item.label }}</q-item-label><q-item-label caption>{{ item.safetyRange }}-tile safety radius</q-item-label></q-item-section>
-                </q-item>
-                <q-separator dark />
-                <q-item clickable :active="showExplosiveBlastRadius" @click="showExplosiveBlastRadius = !showExplosiveBlastRadius">
-                  <q-item-section avatar><q-icon :name="showExplosiveBlastRadius ? 'check_box' : 'check_box_outline_blank'" /></q-item-section>
-                  <q-item-section><q-item-label>Show blast radius</q-item-label><q-item-label caption>Include the planning zones around the marker</q-item-label></q-item-section>
-                </q-item>
-              </q-list>
-            </q-btn-dropdown>
-            <q-btn dense no-caps text-color="white" :unelevated="drawingTool === 'erase'" :aria-pressed="drawingTool === 'erase'" icon="backspace" label="Erase" title="Erase a planning mark" class="planning-tool erase-tool" :class="{ 'tool-selected': drawingTool === 'erase' }" @click="drawingTool = 'erase'" />
-            <q-btn dense flat no-caps icon="undo" label="Undo" class="planning-tool" :disable="!canUndoPlanning" @click="undoStroke" />
-            <q-btn dense flat no-caps icon="redo" label="Redo" class="planning-tool" :disable="!canRedoPlanning" @click="redoStroke" />
-            <q-btn dense flat no-caps icon="delete_outline" label="Clear" title="Clear marks on this planning layer" class="planning-tool" :disable="!activeStrokes.length" @click="clearConfirmOpen = true" />
-          </div>
-
-          <div v-if="planningMode" class="planning-layer-row" aria-label="Plan drawing layers">
-            <span class="plan-layer-heading">PLAN LAYERS</span>
-            <div class="plan-layer-list" role="group" aria-label="Select a plan drawing layer">
-              <div v-for="planLayer in planDrawingLayers" :key="planLayer" class="plan-layer-control" :class="{ 'layer-hidden': !isPlanLayerVisible(planLayer) }">
-                <button type="button" class="plan-layer-select" :class="{ selected: selectedPlanDrawingLayer === planLayer }" :aria-pressed="selectedPlanDrawingLayer === planLayer" :title="`Select and show only plan layer ${planLayer}`" @click="selectAndSoloPlanLayer(planLayer)">{{ planLayer }}</button>
-                <button type="button" class="plan-layer-visibility" :class="{ 'layer-hidden': !isPlanLayerVisible(planLayer) }" :disabled="selectedPlanDrawingLayer === planLayer" :aria-label="selectedPlanDrawingLayer === planLayer ? `Plan layer ${planLayer} is always visible` : `${isPlanLayerVisible(planLayer) ? 'Hide' : 'Show'} plan layer ${planLayer}`" :aria-pressed="isPlanLayerVisible(planLayer)" :title="selectedPlanDrawingLayer === planLayer ? `Selected layer ${planLayer} is always visible` : `${isPlanLayerVisible(planLayer) ? 'Hide' : 'Show'} plan layer ${planLayer}`" @click="togglePlanLayerVisibility(planLayer)"><q-icon :name="isPlanLayerVisible(planLayer) ? 'visibility' : 'visibility_off'" /></button>
-              </div>
-            </div>
-            <q-btn dense no-caps class="planning-tool plan-layer-others" :unelevated="planLayerButtonSelected" :aria-pressed="planLayerButtonSelected" :class="{ 'tool-selected': planLayerButtonSelected }" :label="hideOtherLayersMode ? 'Hide other layers' : 'Show other layers'" :title="hideOtherLayersMode ? 'Show every plan layer' : 'Hide every plan layer except the selected layer'" @click="toggleOtherPlanLayers" />
-          </div>
-
-          <div v-if="planningMode" class="planning-color-row" aria-label="Drawing color">
-            <span class="planning-colors">
-              <button v-for="profile in drawingPalette" :key="profile.id" type="button" class="planning-color" :class="{ selected: drawingColor === profile.color }" :style="{ '--swatch': profile.color }" :aria-label="`${profile.category || profile.color} drawing color; click again to edit its legend labels`" :aria-pressed="drawingColor === profile.color" :title="profile.category || 'Unnamed color'" @click="selectOrEditDrawingColor(profile)">{{ profile.category }}</button>
-              <button type="button" class="planning-color add-color" aria-label="Add drawing color" title="Add drawing color" @click="openCustomColorPicker">+</button>
-              <input ref="customColorPicker" class="color-picker-input" type="color" value="#ffffff" aria-label="New drawing color" @change="setCustomDrawingColor" />
-            </span>
-            <q-btn dense no-caps class="planning-tool legend-toggle colors-legend-toggle" :class="{ 'tool-selected': showColorsLegend }" :unelevated="showColorsLegend" :aria-pressed="showColorsLegend" label="Show colors legend" @click="showColorsLegend = !showColorsLegend; drawMap()" />
-            <q-btn dense no-caps class="planning-tool legend-toggle wall-legend-toggle" :class="{ 'tool-selected': showWallLegend }" :unelevated="showWallLegend" :aria-pressed="showWallLegend" label="Show wall legend" @click="showWallLegend = !showWallLegend; drawMap()" />
-          </div>
-
-          <section class="layer-toolbar" aria-label="Map layer controls">
-            <div class="floor-selector">
-              <span class="toolbar-label">FLOOR</span>
-              <button
-                v-for="layer in layerOptions"
-                :key="layer"
-                type="button"
-                class="floor-button"
-                :class="{ selected: selectedLayer === layer }"
-                @click="selectedLayer = layer"
-              >{{ layer }}</button>
-            </div>
-            <q-separator vertical dark />
-            <q-input
-              v-model="query"
-              dense
-              borderless
-              clearable
-              class="map-search"
-              placeholder="Try “cash”, “fuel”, or “tool”"
-              aria-label="Search map objects"
-              @clear="clearSearch"
-              @keyup.enter="applyQuery"
-            >
-              <template #prepend><q-icon name="search" /></template>
-              <template #append><q-chip v-if="queryKind" dense class="query-chip">{{ queryKindLabel }}</q-chip></template>
-            </q-input>
-            <q-btn unelevated no-caps label="Search" class="search-button" @click="applyQuery" />
-          </section>
-
-          <div class="viewer-row">
-            <section class="map-card">
-              <div class="map-card-top">
-                <div class="map-card-title"><q-icon name="layers" /><span>Floor {{ selectedLayer }}</span><span class="map-card-muted">/ placement view</span></div>
-                <div class="coordinate-readout">{{ cursorPosition || 'HOVER MAP FOR COORDINATES' }}</div>
-              </div>
-              <div ref="stage" class="map-stage" :class="{ 'planning-canvas': planningMode }" @pointerdown="startPan" @pointermove="movePointer" @pointerup="endPan" @pointercancel="endPan" @contextmenu="preventMiddleContextMenu" @wheel.prevent="wheelZoom" @pointerleave="leaveMap" @click="inspectTile">
-                <canvas ref="canvas" aria-label="Map placement canvas" />
-                <canvas ref="markerCanvas" class="marker-canvas" aria-hidden="true" />
-                <div v-if="hoverTile" class="tile-highlight" :style="hoverTile" />
-                <div class="north-mark"><span>N</span><q-icon name="north" /></div>
-                <div v-if="loadError" class="map-error"><q-icon name="error_outline" /> {{ loadError }}</div>
-                <div class="map-scale"><span />{{ scaleLabel }}</div>
-              </div>
-              <div class="map-card-bottom">
-                <span><i class="legend-dot terrain-dot" />Map Terrain</span>
-                <span><i class="legend-dot search-dot" />Search results</span>
-                <span><i class="legend-dot landmark-dot" />Named locations</span>
-                <span><i class="legend-dot spawn-dot" />Spawns</span>
-                <span><i class="legend-dot extraction-dot" />Extracts</span>
-              </div>
-            </section>
-
-            <aside class="inspector">
-              <section class="inspector-section">
-                <div class="section-title"><span>MAP VISIBILITY</span><span class="section-count">{{ activeOverlayCount }} ON</span></div>
-                <q-toggle v-model="overlays.terrain" dense color="positive" label="Map Terrain" class="overlay-toggle" />
-                <q-toggle :model-value="overlays.search && recentSearches.length > 0" :disable="!recentSearches.length" @update:model-value="overlays.search = $event" dense label="Search" class="overlay-toggle search-visibility-toggle" :style="{ '--search-toggle-color': searchColors[0] }" />
-                <div v-if="recentSearches.length" class="overlay-subset">
-                  <q-toggle v-for="(color, index) in searchColors" :key="index" :model-value="recentSearches[index]?.enabled ?? false"
-                    :disable="!overlays.search || !recentSearches[index]" dense :label="recentSearches[index]?.term || 'Not set'" :title="recentSearches[index]?.term"
-                    class="overlay-toggle search-visibility-toggle search-slot-toggle" :style="{ '--search-toggle-color': color }"
-                    @update:model-value="setSearchEnabled(index, $event)" />
-                </div>
-                <q-toggle v-model="overlays.hazards" dense label="Hazards" title="Estimated open-ground danger. L = Low, M = Medium, H = High." class="overlay-toggle hazards-visibility-toggle" />
-                <div v-if="overlays.hazards" class="overlay-subset">
-                  <q-toggle v-for="{ level, label } in hazardOverlayLevels" :key="level" :model-value="!overlays.hazardsMerged && overlays[`hazardLevel${level}`]"
-                    @update:model-value="setHazardLevel(level, $event)"
-                    dense :label="label" class="overlay-toggle hazards-visibility-toggle hazard-level-toggle" />
-                  <q-toggle v-model="overlays.hazardsMerged" dense label="Merged" class="overlay-toggle hazards-visibility-toggle hazard-merged-toggle" />
-                </div>
-                <q-toggle v-model="overlays.props" dense label="Props" class="overlay-toggle props-visibility-toggle" />
-                <div v-if="overlays.props" class="overlay-subset">
-                  <q-toggle v-model="overlays.blockingProps" dense label="Blocking" class="overlay-toggle blocking-props-toggle" />
-                  <q-toggle v-model="overlays.hoverObstacles" dense label="Hover Obstacles" class="overlay-toggle hover-obstacles-toggle" />
-                  <q-toggle v-model="overlays.vegetation" dense label="Vegetation" class="overlay-toggle vegetation-props-toggle" />
-                  <q-toggle v-model="overlays.otherProps" dense label="Other" class="overlay-toggle other-props-toggle" />
-                </div>
-                <q-toggle :model-value="planningOverlayVisible" :disable="!hasCurrentMapPlan" dense label="Planning" class="overlay-toggle planning-overlay-toggle" @update:model-value="setPlanningOverlay" />
-                <q-toggle v-model="overlays.landmarks" dense color="info" label="Named Locations" class="overlay-toggle" />
-                <div v-if="overlays.landmarks" class="overlay-subset">
-                  <q-toggle v-for="{ key, label, color } in landmarkOverlayOptions" :key="key"
-                    v-model="overlays[key]" dense :color="color" :label="label" class="overlay-toggle" />
-                </div>
-              </section>
-
-              <q-separator dark />
-
-              <section class="inspector-section results-section">
-                <div class="section-title"><span>QUERY RESULTS</span><span class="section-count">{{ resultCount }}</span></div>
-                <div v-if="queryKind === 'cash' && selectedMap" class="result-summary">
-                  <div class="result-icon"><q-icon name="paid" /></div>
-                  <div><strong>{{ resultCount }} cash placements</strong><small>{{ selectedMap.name }} · floor {{ selectedLayer }}</small></div>
-                </div>
-                <div v-else-if="queryKind && selectedMap" class="result-summary">
-                  <div class="result-icon"><q-icon name="inventory_2" /></div>
-                  <div><strong>{{ resultCount }} matching placements</strong><small>{{ selectedMap.name }} · floor {{ selectedLayer }}</small></div>
-                </div>
-                <div v-else class="empty-results">Search for cash, items, or an object name to pin matching placements.</div>
-                <div v-if="queryKind === 'cash' && cashTypes.length" class="type-list">
-                  <div v-for="type in cashTypes" :key="type.name" class="type-row"><span>{{ type.name }}</span><b>{{ type.count }}</b></div>
-                </div>
-              </section>
-
-              <q-separator dark />
-
-              <section class="inspector-section landmark-section">
-                <div class="section-title"><span>LOCATIONS</span><span class="section-count">{{ visibleLandmarks.length }}</span></div>
-                <button v-for="landmark in visibleLandmarks.slice(0, 8)" :key="landmark.id" class="landmark-row" type="button" @click="focusLandmark(landmark)">
-                  <span class="landmark-pin"><q-icon name="place" /></span>
-                  <span class="landmark-name">{{ landmark.name }}</span>
-                  <span class="landmark-coord">{{ Math.round(landmark.x) }}, {{ Math.round(landmark.y) }}</span>
-                </button>
-                <div v-if="visibleLandmarks.length > 8" class="more-locations">+ {{ visibleLandmarks.length - 8 }} more named locations</div>
-                <div v-if="!visibleLandmarks.length" class="empty-results">No named location anchors on this floor.</div>
-              </section>
-
-            </aside>
-          </div>
-
-          <footer class="statusbar">
-            <span><i class="status-dot" /> DATA LOADED FROM {{ sourceLabel }}</span>
-            <span>Source: Content/Core/Maps + Defs/Spawns.*.xml</span>
-          </footer>
-          <footer class="attribution-footer">
-            <span>GRUNTZ and its associated game content are the property of RocketWerkz. © RocketWerkz.</span>
-            <span>Gruntz Mapper is an independent fan-made project and is not affiliated with or endorsed by RocketWerkz. <a href="https://ahwoo.com/app/118197/gruntz" target="_blank" rel="noopener noreferrer">Visit the official GRUNTZ site</a>.</span>
-          </footer>
-        </main>
-      </q-page>
     </q-page-container>
+
+    <q-dialog v-model="calloutDialogOpen" aria-labelledby="callout-dialog-title" @hide="resetCallout">
+      <q-card class="callout-dialog-card">
+        <q-card-section>
+          <h2 id="callout-dialog-title" class="text-h6 q-ma-none">Add callout</h2>
+        </q-card-section>
+        <q-card-section class="callout-dialog-fields q-pt-none">
+          <q-input v-model="calloutText" label="Callout text" type="textarea" autofocus dark outlined
+            :maxlength="maxCalloutLength" autogrow />
+          <div>
+            <span id="callout-size-label" class="planning-dialog-field-label">Font size</span>
+            <q-btn-toggle v-model="calloutFontSize" :options="calloutSizeOptions" aria-labelledby="callout-size-label"
+              dense no-caps color="dark" toggle-color="positive" unelevated />
+          </div>
+        </q-card-section>
+        <q-card-actions align="right">
+          <q-btn flat no-caps label="Cancel" color="grey-5" v-close-popup />
+          <q-btn unelevated no-caps label="Place callout" color="positive" :disable="!calloutText.trim()" @click="saveCallout" />
+        </q-card-actions>
+      </q-card>
+    </q-dialog>
+
+    <q-dialog v-model="stampDialogOpen" aria-labelledby="stamp-dialog-title">
+      <q-card class="stamp-dialog-card">
+        <q-card-section>
+          <h2 id="stamp-dialog-title" class="text-h6 q-ma-none">Choose a stamp</h2>
+        </q-card-section>
+        <q-card-section class="stamp-dialog-controls q-pt-none">
+          <q-input v-model="stampQuery" label="Search icons or enter one letter or digit" dark outlined dense @keyup.enter="applyTypedStamp" />
+          <div v-if="typedStampCharacter" class="stamp-typed-mark">Stamp character <strong>{{ typedStampCharacter }}</strong></div>
+          <div v-if="stampIconPaths" class="stamp-icon-grid" role="group" aria-label="Stamp icons">
+            <q-btn v-for="{ value, label } in visibleStampIcons" :key="value" dense
+              :icon="stampIconPaths[value]" :title="label" :aria-label="label"
+              :aria-pressed="effectiveStampMark.kind === 'icon' && effectiveStampMark.value === value"
+              :class="{ selected: effectiveStampMark.kind === 'icon' && effectiveStampMark.value === value }"
+              @click="selectStampIcon(value)" />
+          </div>
+          <div v-if="stampIconLoadError" class="text-caption" role="status">Icons could not load. You can still enter a letter or digit.</div>
+          <div v-else-if="!stampIconPaths" class="text-caption" role="status">Loading icons…</div>
+          <div v-else-if="!matchingStampIcons.length && !typedStampCharacter" class="text-caption" role="status">No matching icons.</div>
+          <q-btn v-if="matchingStampIcons.length > stampIconLimit && stampIconPaths" flat dense no-caps label="Show more icons" @click="stampIconLimit += stampIconPageSize" />
+          <div class="stamp-options">
+            <div>
+              <span id="stamp-background-label" class="planning-dialog-field-label">Background</span>
+              <q-btn-toggle v-model="stampDraft.background" :options="stampBackgroundOptions" aria-labelledby="stamp-background-label"
+                dense no-caps color="dark" toggle-color="positive" unelevated />
+            </div>
+            <div v-if="stampDraft.background !== 'none'">
+              <span id="stamp-shape-label" class="planning-dialog-field-label">Shape</span>
+              <q-btn-toggle v-model="stampDraft.shape" :options="stampShapeOptions" aria-labelledby="stamp-shape-label"
+                dense no-caps color="dark" toggle-color="positive" unelevated />
+            </div>
+            <q-input v-model.number="stampDraft.size" type="number" min="1" :max="maxStampSize" step="1"
+              label="Size (tiles per side)" dark outlined dense class="stamp-size-input" />
+          </div>
+        </q-card-section>
+        <q-card-actions align="right">
+          <q-btn flat no-caps label="Cancel" color="grey-5" v-close-popup />
+          <q-btn unelevated no-caps label="Use stamp" color="positive" :disable="!canApplyStamp" @click="applyStamp" />
+        </q-card-actions>
+      </q-card>
+    </q-dialog>
 
     <q-dialog v-model="flagDialogOpen" persistent @hide="flagDraft = null">
       <q-card class="flag-dialog">
@@ -742,6 +503,9 @@
       </q-card>
     </q-dialog>
     <Teleport v-if="stage" :to="stage">
+      <div v-if="planningMode && drawingTool === 'callout' && !calloutDialogOpen" class="callout-placement-hint" role="status">
+        {{ calloutAnchor ? 'Choose where the text goes' : 'Choose a tile to reference' }}
+      </div>
       <Transition name="search-callout">
         <div v-if="searchCallout" class="search-item-callout" :style="searchCallout.style" role="status">
           <ul>
@@ -758,9 +522,13 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, shallowRef, watch } from 'vue';
 import { Notify } from 'quasar';
-import { mapIconGroups } from './map-icon-options.js';
-import { collectFenceBars, collectFixtureSymbols, collectOpeningBars, drawCoveredLadder, drawFixtureBars, drawFixtureSymbols, fixtureIconId, isGlassDoor } from './map-fixture-icons.js';
+import SiteAttribution from './SiteAttribution.vue';
+import { collectFenceBars, collectFixtureSymbols, collectOpeningBars, drawFixtureBars, drawFixtureSymbols, fixtureIconId, isGlassDoor } from './map-fixture-icons.js';
+import { matchesItemDefinition, spacecashDenomination, spacecashId } from './item-search.js';
 import { mergeHazardBoundaries } from './map-hazard-boundaries.js';
+import { aircraftAxes, aircraftLandingTiles, buildAircraftSurfaces } from './aircraft-landing.js';
+import { defaultStampIcons, drawPlanningStamp, isStampCharacter, stampBackgroundOptions, stampIcons, stampShapeOptions, validStampStyle } from './planning-stamps.js';
+import { calloutFontSizes, drawCalloutGuide, drawPlanningCallout, maxCalloutLength, planningCalloutHit } from './planning-callouts.js';
 
 const maps = shallowRef([]);
 const selectedMap = shallowRef(null);
@@ -779,28 +547,27 @@ const wallDetailCanvases = shallowRef([]);
 const fixtureSymbols = shallowRef([]);
 const fixtureBars = shallowRef([]);
 const planningOverlayCanvases = shallowRef([]);
+let buildMapAircraftSurfaces = null;
+const aircraftSurfacesByMode = new Map();
+const aircraftOverlayCanvases = new Map();
 // The UI and map metadata use game floor numbers (1–4); GMAP layer arrays are zero-based.
 const selectedLayer = ref(1);
 const loadError = ref('');
-const sourceFolder = ref('');
-const sourceLabel = ref('LOCAL INSTALL');
-const mapOnlyPage = ref(window.location.pathname.replace(/\/+$/, '') === '/map');
-const iconsPage = ref(window.location.pathname.replace(/\/+$/, '') === '/icons');
-const mapIconsPage = ref(window.location.pathname.replace(/\/+$/, '') === '/map-icons');
 const mapPageSidebarOpen = ref(false);
 const mapPageLeftSidebarOpen = ref(false);
 const mapSidebarViewportWidth = ref(window.innerWidth);
 const mapSidebarNeedsBackdrop = computed(() => mapSidebarViewportWidth.value < Math.min(mapSidebarViewportWidth.value * 0.86, 340) * 5);
 const query = ref('');
-const appliedQuery = ref('');
+const appliedSearchKey = ref('');
 const searchColors = ['#ff4d5e', '#ff9749', '#ffda57'];
 const searchHistoryStorageKey = 'gruntz-mapper-search-history';
+const c4SearchKey = 'explosive.plastic';
+const riotChargeSearchKey = 'explosive.plastic.breachingcharge.rubber';
 const recentSearches = ref(readRecentSearches());
 const hoveredSearchCallout = shallowRef(null);
 const pinnedSearchCallout = shallowRef(null);
 const searchCallout = computed(projectSearchCallout);
 let searchCalloutTimer;
-const queryKind = computed(() => appliedQuery.value ? searchKind(appliedQuery.value) : '');
 const planningMode = ref(false);
 const showPlanOverlay = ref(false);
 const planningOverlayStorageKey = 'gruntz-mapper-planning-overlays';
@@ -909,9 +676,49 @@ const mapPageDrawingTools = [
   { id: 'flag', label: 'Flag', icon: 'flag' },
   { id: 'structure', label: 'Structure', icon: 'foundation' },
   { id: 'explosive', label: 'Explosive', icon: 'crisis_alert' },
+  { id: 'stamp', label: 'Stamp', icon: 'approval' },
+  { id: 'callout', label: 'Callout', icon: 'chat' },
 ];
 const selectedMapPageDrawingTool = computed(() => mapPageDrawingTools.find((tool) => tool.id === (drawingTool.value === 'pan' || drawingTool.value === 'erase' ? rememberedPlanningTool.value : drawingTool.value)) || mapPageDrawingTools[0]);
 const drawingColor = ref('#ff6b6b');
+const selectedStamp = shallowRef({ mark: { kind: 'icon', value: 'matStar' }, background: 'filled', shape: 'circle', size: 1 });
+const stampDraft = ref({ ...selectedStamp.value });
+const stampDialogOpen = ref(false);
+const stampQuery = ref('');
+const stampIconPaths = shallowRef(null);
+const selectedStampCharacter = computed(() => selectedStamp.value.mark.kind === 'character' ? selectedStamp.value.mark.value : '');
+const selectedStampIcon = computed(() => selectedStampCharacter.value ? undefined : stampIconPaths.value?.[selectedStamp.value.mark.value] || 'star');
+const stampIconLoadError = ref(false);
+const stampIconPageSize = 36;
+const stampIconLimit = ref(stampIconPageSize);
+let stampIconLoad;
+const maxStampSize = computed(() => selectedMap.value ? Math.min(selectedMap.value.width, selectedMap.value.height) : 1);
+const typedStampCharacter = computed(() => {
+  const query = stampQuery.value.trim();
+  return isStampCharacter(query) ? query : '';
+});
+const matchingStampIcons = computed(() => {
+  const query = stampQuery.value.toLowerCase().replace(/[^a-z0-9]+/g, '');
+  if (!query) {
+    const { mark } = stampDraft.value;
+    if (mark.kind !== 'icon' || defaultStampIcons.some(({ value }) => value === mark.value)) return defaultStampIcons;
+    const current = stampIcons.find(({ value }) => value === mark.value);
+    return current ? [current, ...defaultStampIcons] : defaultStampIcons;
+  }
+  return stampIcons.filter(({ label }) => label.toLowerCase().replaceAll(' ', '').includes(query));
+});
+const visibleStampIcons = computed(() => matchingStampIcons.value.slice(0, stampIconLimit.value));
+const effectiveStampMark = computed(() => typedStampCharacter.value
+  ? { kind: 'character', value: typedStampCharacter.value }
+  : stampDraft.value.mark);
+const canApplyStamp = computed(() => validStampStyle({ ...stampDraft.value, mark: effectiveStampMark.value }, maxStampSize.value)
+  && (effectiveStampMark.value.kind === 'character' || Boolean(stampIconPaths.value)));
+const calloutAnchor = shallowRef(null);
+const calloutLabelTile = shallowRef(null);
+const calloutDialogOpen = ref(false);
+const calloutText = ref('');
+const calloutFontSize = ref(calloutFontSizes[1]);
+const calloutSizeOptions = calloutFontSizes.map((size) => ({ value: size, label: `${size} px` }));
 const drawingPaletteStorageKey = 'gruntz-mapper-drawing-color-labels';
 const drawingPaletteVersionStorageKey = 'gruntz-mapper-drawing-color-labels-version';
 const blockingPropColor = '#ed85ac';
@@ -999,79 +806,71 @@ const cursorTile = ref(null);
 const planningUndoHistory = reactive({});
 const planningRedoHistory = reactive({});
 const explosiveTypes = [
-  { id: 'c4', label: 'C4', symbol: 'C4', color: '#ff6b45', safetyRange: 9 },
-  { id: 'fuel-cell', label: 'Fuel cell', symbol: 'FC', color: '#56d4ed', safetyRange: 9 },
-  { id: 'landmine', label: 'Landmine', symbol: 'M', color: '#c38aff', safetyRange: 9 },
-  { id: 'pavn-grenade', label: 'PAVN grenade', symbol: 'T6', color: '#67d48d', safetyRange: 4 },
-  { id: 'uscm-grenade', label: 'USCM grenade', symbol: 'US', color: '#76a8ff', safetyRange: 9 },
-  { id: 'generic', label: 'Generic explosive', symbol: '?', color: '#e2e6df', safetyRange: 9 },
+  { id: 'c4', label: 'C4', color: '#ff6b45', safetyRange: 9 },
+  { id: 'fuel-cell', label: 'Fuel cell', color: '#56d4ed', safetyRange: 9 },
+  { id: 'landmine', label: 'Landmine', color: '#c38aff', safetyRange: 9 },
+  { id: 'pavn-grenade', label: 'PAVN grenade', color: '#67d48d', safetyRange: 4 },
+  { id: 'uscm-grenade', label: 'USCM grenade', color: '#76a8ff', safetyRange: 9 },
+  { id: 'generic', label: 'Generic explosive', color: '#e2e6df', safetyRange: 9 },
 ];
 const selectedExplosive = ref(explosiveTypes[0]);
 const showExplosiveBlastRadius = ref(true);
 const structures = [
-  { id: 'bunker', label: 'Hardened bunker', symbol: 'B', width: 3, height: 4, kind: 'bunker', color: '#f28c5b' },
-  { id: 'bunker-large', label: 'Large hardened bunker', symbol: 'B+', width: 5, height: 4, kind: 'bunker', color: '#f28c5b' },
-  { id: 'pillbox', label: 'Pillbox', symbol: 'PB', width: 2, height: 2, kind: 'pillbox', color: '#ffb15e' },
-  { id: 'helipad', label: 'Helipad', symbol: 'H', width: 6, height: 6, kind: 'helipad', color: '#e7ca72' },
-  { id: 'helipad-long', label: 'Long helipad', symbol: 'H', width: 4, height: 11, kind: 'helipad', color: '#e7ca72' },
-  { id: 'helipad-long-turned', label: 'Long helipad, turned', symbol: 'H', width: 12, height: 4, kind: 'helipad', color: '#e7ca72' },
-  { id: 'tent-command', label: 'Command tent', symbol: 'CT', width: 2, height: 4, kind: 'tent', color: '#6dd5a0' },
-  { id: 'tent-medical', label: 'Medical tent', symbol: 'MD', width: 2, height: 4, kind: 'tent', color: '#63d6db' },
-  { id: 'tent-engineering', label: 'Engineering tent', symbol: 'EN', width: 2, height: 4, kind: 'tent', color: '#87c9f1' },
-  { id: 'tent-big', label: 'Big tent', symbol: 'BT', width: 3, height: 4, kind: 'tent', color: '#6dd5a0' },
-  { id: 'tent-workshop', label: 'Engineering workshop tent', symbol: 'EW', width: 3, height: 4, kind: 'tent', color: '#87c9f1' },
-  { id: 'tent-ward', label: 'Medical ward tent', symbol: 'MW', width: 3, height: 4, kind: 'tent', color: '#63d6db' },
-  { id: 'tent-mess-hall', label: 'Mess hall tent', symbol: 'MH', width: 3, height: 4, kind: 'tent', color: '#d0c17a' },
-  { id: 'tent-supply', label: 'Supply depot tent', symbol: 'SD', width: 3, height: 4, kind: 'tent', color: '#d0c17a' },
-  { id: 'tent-requisitions', label: 'Requisitions tent', symbol: 'R', width: 4, height: 4, kind: 'tent', color: '#d0c17a' },
-  { id: 'tent-mess', label: 'Mess tent', symbol: 'MS', width: 4, height: 4, kind: 'tent', color: '#d0c17a' },
-  { id: 'tent-engineering-large', label: 'Large engineering tent', symbol: 'LE', width: 4, height: 4, kind: 'tent', color: '#87c9f1' },
-  { id: 'tent-medical-large', label: 'Large medical tent', symbol: 'LM', width: 4, height: 4, kind: 'tent', color: '#63d6db' },
-  { id: 'emplacement-m2', label: 'M2 Browning', symbol: 'M2', width: 1, height: 1, kind: 'emplacement', range: 12, arc: 140, color: '#f0c96d' },
-  { id: 'emplacement-m60', label: 'M60', symbol: 'M60', width: 1, height: 1, kind: 'emplacement', range: 12, arc: 140, color: '#a9c88c' },
-  { id: 'emplacement-flamer', label: 'Flamethrower turret', symbol: 'FL', width: 1, height: 1, kind: 'emplacement', range: 10, arc: 140, color: '#f28c5b' },
-  { id: 'emplacement-sentry', label: 'Sentry', symbol: 'S', width: 1, height: 1, kind: 'emplacement', range: 8, arc: 90, color: '#7fcbd0' },
+  { id: 'bunker', label: 'Hardened bunker', width: 3, height: 4, kind: 'bunker', color: '#f28c5b' },
+  { id: 'bunker-large', label: 'Large hardened bunker', width: 5, height: 4, kind: 'bunker', color: '#f28c5b' },
+  { id: 'pillbox', label: 'Pillbox', width: 2, height: 2, kind: 'pillbox', color: '#ffb15e' },
+  { id: 'helipad', label: 'Helipad', width: 6, height: 6, kind: 'helipad', color: '#e7ca72' },
+  { id: 'helipad-long', label: 'Long helipad', width: 4, height: 11, kind: 'helipad', color: '#e7ca72' },
+  { id: 'helipad-long-turned', label: 'Long helipad, turned', width: 12, height: 4, kind: 'helipad', color: '#e7ca72' },
+  { id: 'tent-command', label: 'Command tent', width: 2, height: 4, kind: 'tent', color: '#6dd5a0' },
+  { id: 'tent-medical', label: 'Medical tent', width: 2, height: 4, kind: 'tent', color: '#63d6db' },
+  { id: 'tent-engineering', label: 'Engineering tent', width: 2, height: 4, kind: 'tent', color: '#87c9f1' },
+  { id: 'tent-big', label: 'Big tent', width: 3, height: 4, kind: 'tent', color: '#6dd5a0' },
+  { id: 'tent-workshop', label: 'Engineering workshop tent', width: 3, height: 4, kind: 'tent', color: '#87c9f1' },
+  { id: 'tent-ward', label: 'Medical ward tent', width: 3, height: 4, kind: 'tent', color: '#63d6db' },
+  { id: 'tent-mess-hall', label: 'Mess hall tent', width: 3, height: 4, kind: 'tent', color: '#d0c17a' },
+  { id: 'tent-supply', label: 'Supply depot tent', width: 3, height: 4, kind: 'tent', color: '#d0c17a' },
+  { id: 'tent-requisitions', label: 'Requisitions tent', width: 4, height: 4, kind: 'tent', color: '#d0c17a' },
+  { id: 'tent-mess', label: 'Mess tent', width: 4, height: 4, kind: 'tent', color: '#d0c17a' },
+  { id: 'tent-engineering-large', label: 'Large engineering tent', width: 4, height: 4, kind: 'tent', color: '#87c9f1' },
+  { id: 'tent-medical-large', label: 'Large medical tent', width: 4, height: 4, kind: 'tent', color: '#63d6db' },
+  { id: 'emplacement-m2', label: 'M2 Browning', width: 1, height: 1, kind: 'emplacement', range: 12, arc: 140, color: '#f0c96d' },
+  { id: 'emplacement-m60', label: 'M60', width: 1, height: 1, kind: 'emplacement', range: 12, arc: 140, color: '#a9c88c' },
+  { id: 'emplacement-flamer', label: 'Flamethrower turret', width: 1, height: 1, kind: 'emplacement', range: 10, arc: 140, color: '#f28c5b' },
+  { id: 'emplacement-sentry', label: 'Sentry', width: 1, height: 1, kind: 'emplacement', range: 8, arc: 90, color: '#7fcbd0' },
 ];
-const iconGalleryDesigns = {
-  bunker: [{ icon: 'fort', letters: 'B' }, { icon: 'shield', letters: 'B' }, { icon: 'foundation', letters: 'HB' }],
-  'bunker-large': [{ icon: 'fort', letters: 'LB' }, { icon: 'shield', letters: 'L' }, { icon: 'foundation', letters: 'B+' }],
-  pillbox: [{ icon: 'security', letters: 'PB' }, { icon: 'shield', letters: 'PB' }, { icon: 'door_front', letters: 'P' }],
-  helipad: [{ icon: 'flight', letters: 'H' }, { icon: 'helicopter', letters: 'H' }, { icon: 'local_airport', letters: 'HP' }],
-  'helipad-long': [{ icon: 'flight_takeoff', letters: 'LH' }, { icon: 'flight', letters: 'LP' }, { icon: 'helicopter', letters: 'L' }],
-  'helipad-long-turned': [{ icon: 'rotate_90_degrees_cw', letters: 'HT' }, { icon: 'flight_takeoff', letters: 'HR' }, { icon: 'flight', letters: 'T' }],
-  'tent-command': [{ icon: 'flag', letters: 'CT' }, { icon: 'outlined_flag', letters: 'C' }, { icon: 'camping', letters: 'CT' }],
-  'tent-medical': [{ icon: 'medical_services', letters: 'MT' }, { icon: 'medical_information', letters: 'M' }, { icon: 'health_and_safety', letters: 'T' }],
-  'tent-engineering': [{ icon: 'construction', letters: 'ET' }, { icon: 'engineering', letters: 'E' }, { icon: 'build', letters: 'T' }],
-  'tent-big': [{ icon: 'camping', letters: 'BT' }, { icon: 'tent', letters: 'B' }, { icon: 'house', letters: 'T' }],
-  'tent-workshop': [{ icon: 'home_repair_service', letters: 'EW' }, { icon: 'build', letters: 'W' }, { icon: 'construction', letters: 'T' }],
-  'tent-ward': [{ icon: 'local_hospital', letters: 'MW' }, { icon: 'emergency', letters: 'M' }, { icon: 'medical_services', letters: 'W' }],
-  'tent-mess-hall': [{ icon: 'restaurant', letters: 'MH' }, { icon: 'food_bank', letters: 'M' }, { icon: 'dinner_dining', letters: 'H' }],
-  'tent-supply': [{ icon: 'warehouse', letters: 'SD' }, { icon: 'inventory_2', letters: 'S' }, { icon: 'local_shipping', letters: 'D' }],
-  'tent-requisitions': [{ icon: 'inventory_2', letters: 'RT' }, { icon: 'storefront', letters: 'R' }, { icon: 'point_of_sale', letters: 'Q' }],
-  'tent-mess': [{ icon: 'dinner_dining', letters: 'MS' }, { icon: 'restaurant', letters: 'M' }, { icon: 'soup_kitchen', letters: 'T' }],
-  'tent-engineering-large': [{ icon: 'engineering', letters: 'LE' }, { icon: 'construction', letters: 'L' }, { icon: 'build', letters: 'E' }],
-  'tent-medical-large': [{ icon: 'emergency', letters: 'LM' }, { icon: 'medical_services', letters: 'L' }, { icon: 'local_hospital', letters: 'M' }],
-  'emplacement-m2': [{ icon: 'my_location', letters: 'M2' }, { icon: 'gps_fixed', letters: 'M2' }, { icon: 'navigation', letters: 'M2' }],
-  'emplacement-m60': [{ icon: 'gps_fixed', letters: 'M60' }, { icon: 'my_location', letters: 'M60' }, { icon: 'adjust', letters: 'M60' }],
-  'emplacement-flamer': [{ icon: 'local_fire_department', letters: 'FL' }, { icon: 'whatshot', letters: 'FL' }, { icon: 'fireplace', letters: 'F' }],
-  'emplacement-sentry': [{ icon: 'radar', letters: 'S' }, { icon: 'crisis_alert', letters: 'S' }, { icon: 'security', letters: 'S' }],
-  c4: [{ icon: 'dangerous', letters: 'C4' }, { icon: 'crisis_alert', letters: 'C4' }, { icon: 'warning', letters: 'C4' }],
-  'fuel-cell': [{ icon: 'battery_charging_full', letters: 'FC' }, { icon: 'propane_tank', letters: 'FC' }, { icon: 'ev_station', letters: 'F' }],
-  landmine: [{ icon: 'warning', letters: 'M' }, { icon: 'report_problem', letters: 'M' }, { icon: 'dangerous', letters: 'M' }],
-  'pavn-grenade': [{ icon: 'sports_baseball', letters: 'T6' }, { icon: 'military_tech', letters: 'T6' }, { icon: 'dangerous', letters: 'T6' }],
-  'uscm-grenade': [{ icon: 'military_tech', letters: 'US' }, { icon: 'sports_baseball', letters: 'US' }, { icon: 'warning', letters: 'US' }],
-  generic: [{ icon: 'help_outline', letters: '?' }, { icon: 'circle', letters: '?' }, { icon: 'crisis_alert', letters: '?' }],
+const planningIcons = {
+  bunker: { icon: 'fort', letters: 'B' },
+  'bunker-large': { icon: 'fort', letters: 'LB' },
+  pillbox: { icon: 'security', letters: 'PB' },
+  'tent-command': { icon: 'flag', letters: 'CT' },
+  'tent-medical': { icon: 'medical_services', letters: 'MT' },
+  'tent-engineering': { icon: 'construction', letters: 'ET' },
+  'tent-big': { icon: 'house', letters: 'T' },
+  'tent-workshop': { icon: 'home_repair_service', letters: 'EW' },
+  'tent-ward': { icon: 'local_hospital', letters: 'MW' },
+  'tent-mess-hall': { icon: 'restaurant', letters: 'MH' },
+  'tent-supply': { icon: 'warehouse', letters: 'SD' },
+  'tent-requisitions': { icon: 'inventory_2', letters: 'RT' },
+  'tent-mess': { icon: 'dinner_dining', letters: 'MS' },
+  'tent-engineering-large': { icon: 'engineering', letters: 'LE' },
+  'tent-medical-large': { icon: 'emergency', letters: 'LM' },
+  'emplacement-m2': { icon: 'my_location', letters: 'M2' },
+  'emplacement-m60': { icon: 'gps_fixed', letters: 'M60' },
+  'emplacement-flamer': { icon: 'local_fire_department', letters: 'FL' },
+  'emplacement-sentry': { icon: 'radar', letters: 'S' },
+  c4: { icon: 'dangerous', letters: 'C4' },
+  'fuel-cell': { icon: 'battery_charging_full', letters: 'FC' },
+  landmine: { icon: 'warning', letters: 'M' },
+  'pavn-grenade': { icon: 'sports_baseball', letters: 'T6' },
+  'uscm-grenade': { icon: 'sports_baseball', letters: 'US' },
+  generic: { icon: 'help_outline', letters: '?' },
 };
-const iconGalleryGroups = computed(() => {
-  const items = [
-    ...structures.map((item, index) => ({ ...item, number: index + 1, iconOptions: iconGalleryDesigns[item.id] })),
-    ...explosiveTypes.map((item, index) => ({ ...item, number: structures.length + index + 1, iconOptions: iconGalleryDesigns[item.id] })),
-  ];
-  return [
-    { title: 'Structures and emplacements', items: items.slice(0, structures.length) },
-    { title: 'Explosives', items: items.slice(structures.length) },
-  ];
-});
+const helipadMark = { icon: null, letters: 'H' };
+function planningIcon(item) {
+  if (item.kind === 'helipad') return helipadMark;
+  return planningIcons[item.id];
+}
 const selectedStructure = ref(structures[0]);
 const facingDirections = [
   { value: 'north', label: 'North', icon: 'north' },
@@ -1127,7 +926,6 @@ let markerFrame = 0;
 let markerPulseView = null;
 const cursorPosition = ref('');
 const hoverTile = ref(null);
-const suppressInspect = ref(false);
 const zoom = ref(1);
 const pan = reactive({ x: 0, y: 0 });
 const drag = reactive({ active: false, moved: false, historyRecorded: false, kind: 'pan', button: 0, x: 0, y: 0, originX: 0, originY: 0, placeable: null });
@@ -1146,8 +944,13 @@ const landmarkOverlayOptions = [
   { key: 'loiterLocations', label: 'Loiter Locations', color: 'light-blue-3' },
   { key: 'atmLocations', label: 'ATMs', color: 'light-blue-3' },
 ];
+const aircraftLandingModes = [
+  { label: 'Safe', value: 'safe' },
+  { label: 'Clearable', value: 'clearable' },
+];
 const overlayDefaults = {
-  terrain: true, search: false, hazards: false, hazardsMerged: false, props: false, blockingProps: true, hoverObstacles: true, vegetation: false, otherProps: false, landmarks: true,
+  terrain: true, search: false, hazards: false, hazardsMerged: false, props: false, blockingProps: true, hoverObstacles: true, vegetation: false, otherProps: false, landmarks: true, aircraft: false, aircraftSelection: '',
+  aircraftLandingMode: 'safe',
   ...Object.fromEntries(hazardOverlayLevels.map(({ level }) => [`hazardLevel${level}`, true])),
   ...Object.fromEntries(landmarkOverlayOptions.map(({ key }) => [key, true])),
 };
@@ -1166,13 +969,23 @@ function readOverlayPreferences() {
   try {
     const saved = JSON.parse(window.localStorage.getItem(overlayStorageKey) || 'null');
     return Object.fromEntries(Object.entries(overlayDefaults).map(([name, fallback]) => [
-      name, typeof saved?.[name] === 'boolean' ? saved[name] : name === 'search' && typeof saved?.items === 'boolean' ? saved.items : fallback,
+      name, typeof saved?.[name] === typeof fallback ? saved[name] : name === 'search' && typeof saved?.items === 'boolean' ? saved.items : fallback,
     ]));
   } catch {
     return { ...overlayDefaults };
   }
 }
 const overlays = reactive(readOverlayPreferences());
+const aircraftOptions = computed(() => (mapData.value?.aircraft || []).flatMap((profile) =>
+  aircraftAxes.map((axis) => ({ id: `${profile.id}-${axis.id}`, label: `${profile.label} · ${axis.label}`, profile, axis }))));
+const selectedAircraft = computed(() => overlays.aircraft
+  ? aircraftOptions.value.find(({ id }) => id === overlays.aircraftSelection) : null);
+const aircraftLandingMode = computed({
+  get: () => overlays.aircraftLandingMode === 'clearable' ? 'clearable' : 'safe',
+  set: (mode) => { overlays.aircraftLandingMode = mode; },
+});
+const showClearableAircraftNote = computed(() =>
+  overlays.aircraft && aircraftOptions.value.length > 0 && aircraftLandingMode.value === 'clearable');
 function setHazardLevel(level, enabled) {
   if (overlays.hazardsMerged) {
     for (const option of hazardOverlayLevels) overlays[`hazardLevel${option.level}`] = option.level === level;
@@ -1181,9 +994,7 @@ function setHazardLevel(level, enabled) {
   overlays[`hazardLevel${level}`] = enabled;
 }
 let resizeObserver;
-const maxZoom = 32;
-const mapPageMaxZoom = 48;
-function maxZoomForCurrentPage() { return mapOnlyPage.value ? mapPageMaxZoom : maxZoom; }
+const maxZoom = 48;
 const defaultOpenLayer = 2;
 
 const layerOptions = computed(() => Array.from({ length: selectedMap.value?.layers || 4 }, (_, index) => index + 1));
@@ -1218,7 +1029,6 @@ const selectedPlanFolder = computed(() => planFolders.value.find((folder) => fol
 const planEntriesForLibrary = computed(() => selectedPlanFolder.value
   ? selectedPlanFolder.value.plans.map((plan) => ({ ...plan, folderName: selectedPlanFolder.value.name }))
   : planFolders.value.flatMap((folder) => folder.plans.map((plan) => ({ ...plan, folderName: folder.name }))));
-const cashTypes = computed(() => (mapData.value?.cashTypes || []).map((type) => ({ ...type, name: type.name.replace('Obj.Item.', '').replaceAll('.', ' · ') })));
 const searchResults = computed(collectSearchResults);
 const visibleSearchResults = computed(() => {
   if (!overlays.search) return [];
@@ -1226,7 +1036,7 @@ const visibleSearchResults = computed(() => {
     .map((result, index) => ({ ...result, color: searchColors[index], enabled: recentSearches.value[index]?.enabled }))
     .filter(({ enabled }) => enabled);
 });
-const resultCount = computed(() => searchResults.value.find(({ key }) => key === normalizeSearchTerm(appliedQuery.value))?.count || 0);
+const resultCount = computed(() => searchResults.value.find(({ key }) => key === appliedSearchKey.value)?.count || 0);
 const visibleLandmarks = computed(() => {
   if (!selectedMap.value || !overlays.landmarks) return [];
   const enabled = { spawn: overlays.spawnLocations, extraction: overlays.extractionLocations, loiter: overlays.loiterLocations, atm: overlays.atmLocations };
@@ -1237,9 +1047,8 @@ const visibleLandmarks = computed(() => {
   });
 });
 const planningOverlayVisible = computed(() => showPlanOverlay.value && (hasCurrentMapPlan.value || planningMode.value));
-const activeOverlayCount = computed(() => [overlays.terrain, overlays.search && recentSearches.value.length > 0, overlays.hazards, overlays.props, planningOverlayVisible.value, overlays.landmarks].filter(Boolean).length);
-const queryKindLabel = computed(() => ({ cash: 'CASH', items: 'ITEMS', name: 'FILTER' })[queryKind.value] || '');
-const scaleLabel = computed(() => `${Math.max(1, Math.round(zoom.value * 100))}%`);
+const hasVisibleIconStamps = computed(() => planningOverlayVisible.value && (planDrawings[activeDrawingKey.value] || [])
+  .some((annotation) => annotation.type === 'stamp' && annotation.mark?.kind === 'icon' && isPlanLayerVisible(planLayerOf(annotation))));
 
 const terrainColors = {
   void: '#101811', wall: terrainWallPalette.fill, water: '#3979bd', creek: '#61a8cf', lava: '#bc4739',
@@ -1261,15 +1070,6 @@ function offsetTileEdge({ dir, pixelX, pixelY }) {
   return inward > 16 ? dir ^ 1 : dir;
 }
 
-function drawCoveredLadderPreview(canvas, size, symbol) {
-  if (!canvas) return;
-  const scale = window.devicePixelRatio || 1;
-  canvas.width = canvas.height = Math.round(size * scale);
-  const context = canvas.getContext('2d');
-  context.translate(canvas.width / 2, canvas.height / 2);
-  context.fillStyle = '#101811';
-  drawCoveredLadder(context, canvas.width, symbol);
-}
 
 function reducedTerrainKind(entry) {
   const def = entry?.def || '';
@@ -1380,10 +1180,13 @@ async function selectMap(map) {
   fixtureSymbols.value = [];
   fixtureBars.value = [];
   planningOverlayCanvases.value = [];
+  buildMapAircraftSurfaces = null;
+  aircraftSurfacesByMode.clear();
+  aircraftOverlayCanvases.clear();
   wallAboveCache = null;
   selectedLayer.value = Math.min(defaultOpenLayer, map?.layers || defaultOpenLayer);
   query.value = '';
-  appliedQuery.value = '';
+  appliedSearchKey.value = '';
   zoom.value = 1;
   pan.x = 0;
   pan.y = 0;
@@ -1569,14 +1372,15 @@ function getVegetationLayer(map, floor) {
   return layer;
 }
 
-function buildPlanningOverlayCanvases(map, defs, cells, wallLookups, surfaceOverrides) {
+function mapSurfaceType(entry) {
+  if (/^Turf\.OpenSpace(?:\.|$)/i.test(entry.def || '')) return 'sky';
+  if (!/^Turf\.Open\./i.test(entry.def || '')) return null;
+  return ['water', 'lava'].includes(reducedTerrainKind(entry)) ? 'liquid' : 'floor';
+}
+
+function buildPlanningOverlayCanvases(map, terrainTypes, cells, wallLookups, surfaceOverrides) {
   const { width, height } = map;
   const cellCount = width * height;
-  const terrainTypes = defs.map((entry) => {
-    if (/^Turf\.OpenSpace(?:\.|$)/i.test(entry.def || '')) return 'sky';
-    if (!/^Turf\.Open\./i.test(entry.def || '')) return null;
-    return ['water', 'lava'].includes(reducedTerrainKind(entry)) ? 'liquid' : 'floor';
-  });
   return wallLookups.map((wallAt, floor) => {
     const openSpaceBelow = createTileLayer(map);
     const openSpaceAbove = createTileLayer(map);
@@ -1603,7 +1407,8 @@ function buildPlanningOverlayCanvases(map, defs, cells, wallLookups, surfaceOver
 
 function normalizeSearchTerm(value) {
   const key = value.toLowerCase().trim();
-  if (key === 'c4' || /^explosive\s*-\s*plastic$/.test(key)) return 'explosive.plastic';
+  if (key === 'c4' || /^explosive\s*-\s*plastic$/.test(key)) return c4SearchKey;
+  if (key === 'riot charge' || key === 'x17 riot charge') return riotChargeSearchKey;
   return key;
 }
 
@@ -1613,6 +1418,14 @@ function searchKind(value) {
   return 'name';
 }
 
+function validItemDefinition(id) {
+  return typeof id === 'string' && /^[a-z0-9_.-]{1,160}$/i.test(id);
+}
+
+function searchKey(term, itemDef) {
+  return itemDef ? `definition:${itemDef}` : normalizeSearchTerm(term);
+}
+
 function readRecentSearches() {
   try {
     const saved = JSON.parse(window.localStorage.getItem(searchHistoryStorageKey) || '[]');
@@ -1620,9 +1433,10 @@ function readRecentSearches() {
     const ranked = new Map();
     for (const hit of saved) {
       const term = typeof hit?.term === 'string' ? hit.term.trim() : '';
-      const key = normalizeSearchTerm(term);
+      const itemDef = validItemDefinition(hit?.itemDef) ? hit.itemDef : undefined;
+      const key = searchKey(term, itemDef);
       if (!key || ranked.has(key)) continue;
-      ranked.set(key, { key, term, enabled: hit.enabled !== false });
+      ranked.set(key, { key, term, itemDef, enabled: hit.enabled !== false });
       if (ranked.size === searchColors.length) break;
     }
     return [...ranked.values()];
@@ -1635,11 +1449,25 @@ function applyQuery() {
     clearSearch();
     return;
   }
-  const key = normalizeSearchTerm(term);
-  appliedQuery.value = term;
-  recentSearches.value = [{ key, term, enabled: true }, ...recentSearches.value.filter((search) => search.key !== key)]
+  const active = recentSearches.value.find(({ key }) => key === appliedSearchKey.value);
+  const itemDef = active?.term === term ? active.itemDef : undefined;
+  if (!itemDef) clearLinkedItemParameter();
+  activateSearch(term, itemDef);
+}
+
+function activateSearch(term, itemDef) {
+  const key = searchKey(term, itemDef);
+  appliedSearchKey.value = key;
+  recentSearches.value = [{ key, term, itemDef, enabled: true }, ...recentSearches.value.filter((search) => search.key !== key)]
     .slice(0, searchColors.length);
   overlays.search = true;
+}
+
+function clearLinkedItemParameter() {
+  const url = new URL(window.location.href);
+  if (!url.searchParams.has('item')) return;
+  url.searchParams.delete('item');
+  window.history.replaceState(window.history.state, '', url);
 }
 
 function setSearchEnabled(index, enabled) {
@@ -1648,11 +1476,11 @@ function setSearchEnabled(index, enabled) {
 }
 
 function clearSearch() {
-  const key = normalizeSearchTerm(appliedQuery.value);
-  const search = recentSearches.value.find((entry) => entry.key === key);
+  const search = recentSearches.value.find((entry) => entry.key === appliedSearchKey.value);
   if (search) search.enabled = false;
+  clearLinkedItemParameter();
   query.value = '';
-  appliedQuery.value = '';
+  appliedSearchKey.value = '';
 }
 
 function paintMapPlacements() {
@@ -1688,6 +1516,7 @@ function paintMapPlacements() {
   const edgeBars = Array.from({ length: map.layers }, () => new Map());
   const windowTiles = Array.from({ length: map.layers }, () => new Map());
   const glassDoorEdges = Array.from({ length: map.layers }, () => new Map());
+  const aircraftFixtureObstacles = Array.from({ length: map.layers }, () => new Set());
   const addEdgeBar = (x, y, floor, direction, color, dashed, iconId) => {
     const edge = tileEdgesByDirection[direction];
     if (edge) edgeBars[floor].set((y * map.width + x) * 4 + direction, { x, y, edge, color, fraction: 1 / 5, dashed, iconId });
@@ -1698,6 +1527,9 @@ function paintMapPlacements() {
     const entry = data.palette[paletteIndex];
     const { kind, broken, vegetation, otherProp, atm } = fixtureKinds[paletteIndex];
     const key = y * map.width + x;
+    if (/^Obj\.Structure\.Blocker\.(?:InvisibleWall|Forcefield)(?:\.|$)/i.test(entry.def)) {
+      aircraftFixtureObstacles[floor].add(key);
+    }
     if (entry.hoverObstacle) hoverObstacleTiles[floor].add(key);
     if (vegetation) vegetationTiles[floor].add(key);
     if (otherProp) otherPropTiles[floor].add(key);
@@ -1799,6 +1631,9 @@ function paintMapPlacements() {
       const terrainKind = reducedTerrainKind(turf);
       const floorBelow = /^Turf\.Open\./i.test(turf?.def || '') && !['water', 'lava', 'void'].includes(terrainKind);
       const opening = isDoor || kind === 'window' || kind === 'girder';
+      if (!broken && (kind === 'door' || kind === 'window' || kind === 'counter')) {
+        aircraftFixtureObstacles[floor].add(key);
+      }
       if (opening) {
         const previous = openingTiles[floor].get(key);
         const perpendicular = edgeMounted && previous?.edgeMounted && previous.east !== glassAxis;
@@ -1844,7 +1679,18 @@ function paintMapPlacements() {
   atmLandmarks.value = [...atms.values()];
   const wallLookups = buildWallLookups(map, data.terrainPalette, cells, wallOverrides);
   wallDetailCanvases.value = wallLookups.map((wallAt) => buildWallCanvas(map, wallAt, terrainWallPalette));
-  planningOverlayCanvases.value = buildPlanningOverlayCanvases(map, data.terrainPalette, cells, wallLookups, surfaceOverrides);
+  const terrainTypes = data.terrainPalette.map(mapSurfaceType);
+  planningOverlayCanvases.value = buildPlanningOverlayCanvases(map, terrainTypes, cells, wallLookups, surfaceOverrides);
+  if (data.aircraft?.length) {
+    buildMapAircraftSurfaces = (mode) => buildAircraftSurfaces(map,
+      (floor, key) => surfaceOverrides[floor].get(key) || terrainTypes[cells[floor * floorSize + key]],
+      (floor, key, x, y) => wallLookups[floor](x, y)
+        || (mode === 'safe' && propTiles[floor][key])
+        || hoverObstacleTiles[floor].has(key) || aircraftFixtureObstacles[floor].has(key)
+        || (fenceTiles[floor].has(key) && !fenceTiles[floor].get(key).broken)
+        || tileEdgesByDirection.some((_, direction) => edgeBars[floor].has(key * 4 + direction)),
+    );
+  }
   const hasStairs = (floor, key, x, y) => iconTiles[floor]?.get(key)?.id === 'stairs'
     || reducedTerrainKind(terrainAt(floor, x, y)) === 'stairs';
   fixtureSymbols.value = iconTiles.map((layer, floor) => {
@@ -1886,42 +1732,47 @@ function isItemPlacement(entry) {
   return entry?.category === 'items' || entry?.category === 'cash';
 }
 
-function searchItemName(candidate, spacecash) {
-  if (spacecash) return spacecash[1] ? `$${spacecash[1]} spacecash` : 'Spacecash';
+function searchItemName(candidate, denomination = null) {
+  if (denomination !== null) return `$${denomination} spacecash`;
   const name = candidate.name || candidate.def.split('.').at(-1).replace(/([a-z])([A-Z])/g, '$1 $2');
   return name.charAt(0).toUpperCase() + name.slice(1);
 }
 
 function collectSearchResults() {
-  const results = recentSearches.value.map(({ key }) => ({ key, kind: searchKind(key), count: 0, tiles: new Map() }));
+  const results = recentSearches.value.map(({ key, itemDef }) => ({
+    key, itemDef,
+    kind: itemDef ? (itemDef === spacecashId || spacecashDenomination(itemDef) !== null ? 'cash' : 'name') : searchKind(key),
+    count: 0, tiles: new Map(),
+  }));
   const values = placements.value;
   const data = mapData.value;
   const map = selectedMap.value;
   if (!results.length || !values || !data || !map) return results;
   const paletteMatches = data.palette.map((entry) => {
     const searchable = [...(entry.startingContents || [])];
-    if (isItemPlacement(entry) || mapFixtureKind(entry)) {
-      searchable.push({ def: entry.def, name: entry.name, category: entry.category, count: 1 });
+    if (isItemPlacement(entry) || mapFixtureKind(entry) || results.some(({ itemDef }) => itemDef === entry.def)) {
+      searchable.push({ ...entry, count: 1 });
     }
     if (!searchable.length) return null;
     const totals = new Map();
     for (const candidate of searchable) {
-      const name = `${candidate.def} ${candidate.category}`.toLowerCase();
-      const matches = results.filter(({ key, kind }) => (
-        kind === 'cash' ? candidate.category === 'cash' : kind === 'items' ? isItemPlacement(candidate) : name.includes(key)
-      ));
+      const def = candidate.def.toLowerCase();
+      const name = `${def} ${candidate.category}`;
+      const riotCharge = def === `obj.item.${riotChargeSearchKey}` || def.startsWith(`obj.item.${riotChargeSearchKey}.`);
+      const matches = results.filter(({ key, kind, itemDef }) => {
+        if (itemDef) return matchesItemDefinition(candidate.def, itemDef);
+        return (kind === 'cash' ? candidate.category === 'cash' : kind === 'items' ? isItemPlacement(candidate) : name.includes(key))
+          && !(key === c4SearchKey && riotCharge);
+      });
       if (!matches.length) continue;
-      const spacecash = candidate.def.match(/^Obj\.Item\.Spacecash(?:\.C(\d+)|\.[^.]+)?$/i);
-      const itemName = searchItemName(candidate, spacecash);
+      const denomination = candidate.spacecashValue ?? spacecashDenomination(candidate.def);
+      const itemName = searchItemName(candidate, denomination);
       for (const search of matches) {
-        if (!totals.has(search)) totals.set(search, { count: 0, cashValue: 0, spacecashCount: 0, items: new Map() });
+        if (!totals.has(search)) totals.set(search, { count: 0, cashValue: 0, items: new Map() });
         const total = totals.get(search);
         total.items.set(itemName, (total.items.get(itemName) || 0) + candidate.count);
         total.count += candidate.count;
-        if (spacecash) {
-          total.spacecashCount += candidate.count;
-          total.cashValue += Number(spacecash[1] || 0) * candidate.count;
-        }
+        if (denomination !== null) total.cashValue += denomination * candidate.count;
       }
     }
     return totals.size ? totals : null;
@@ -1936,18 +1787,38 @@ function collectSearchResults() {
       search.count += total.count;
       let tile = search.tiles.get(key);
       if (!tile) {
-        tile = { count: 0, cashValue: 0, spacecashCount: 0, items: new Map() };
+        tile = { count: 0, cashValue: 0, items: new Map() };
         search.tiles.set(key, tile);
       }
       for (const [name, count] of total.items) {
         tile.items.set(name, (tile.items.get(name) || 0) + count);
       }
       tile.count += total.count;
-      tile.spacecashCount += total.spacecashCount;
       tile.cashValue += total.cashValue;
     }
   }
   return results;
+}
+
+function loadItemSearch(itemDef, keepFloor) {
+  if (!validItemDefinition(itemDef) || !mapData.value || !placements.value) return;
+  const candidates = new Map();
+  for (const [index, entry] of mapData.value.palette.entries()) {
+    const match = matchesItemDefinition(entry.def, itemDef) ? entry
+      : entry.startingContents?.find(({ def }) => matchesItemDefinition(def, itemDef));
+    if (match) candidates.set(index, match);
+  }
+  const floors = new Set();
+  let candidate;
+  for (let index = 0; index < placements.value.length; index += 4) {
+    const match = candidates.get(placements.value[index + 3]);
+    if (!match) continue;
+    candidate ??= match;
+    floors.add(placements.value[index + 2] + 1);
+  }
+  if (!keepFloor && floors.size && !floors.has(selectedLayer.value)) selectedLayer.value = Math.min(...floors);
+  query.value = itemDef === spacecashId ? 'Spacecash' : searchItemName(candidate || { def: itemDef });
+  activateSearch(query.value, itemDef);
 }
 
 const searchDotOffsets = [
@@ -2064,20 +1935,26 @@ function hazardBubbleAt(event, includeArea = false) {
   const padding = (event.pointerType === 'touch' ? 6 : 3) / tile;
   let iconHit = null;
   let areaHit = null;
-  let nearest = Infinity;
+  let nearestIcon = Infinity;
+  let nearestSource = Infinity;
   for (const bubble of floorHazardBoundaries.value) {
     const dx = x - bubble.center.x;
     const dy = y - bubble.center.y;
     const iconSize = mergedHazardIconSize(tile, bubble.level) / tile;
     if (hitsHazardIcon(bubble.level, dx, dy, iconSize, padding)) {
       const distance = Math.hypot(dx, dy);
-      if (distance < nearest) {
+      if (distance < nearestIcon) {
         iconHit = bubble;
-        nearest = distance;
+        nearestIcon = distance;
       }
     }
-    if (includeArea && !areaHit && bubble.circles.some((circle) => Math.hypot(x - circle.x, y - circle.y) <= circle.radius)) {
-      areaHit = bubble;
+    if (includeArea) {
+      for (const circle of bubble.circles) {
+        const distance = Math.hypot(x - circle.x, y - circle.y);
+        if (distance > circle.radius || distance >= nearestSource) continue;
+        areaHit = bubble;
+        nearestSource = distance;
+      }
     }
   }
   return iconHit || areaHit;
@@ -2094,14 +1971,14 @@ function projectHazards({ tile, left, top }, box) {
     const { level, center, circles } = bubble;
     if (!merged && !overlays[`hazardLevel${level}`]) continue;
     const emphasized = merged && (bubble === hoveredHazardBubble.value || bubble === pinnedHazardBubble.value);
-    for (const { x, y, radius, boundary } of circles) {
+    for (const { x, y, radius, level: tileLevel, boundary } of circles) {
       const screenX = left + x * tile;
       const screenY = top + y * tile;
       const reach = radius * tile;
       if ((boundary.length || emphasized) && isVisible(screenX, screenY, reach)) {
         rings.push({ x: screenX, y: screenY, reach, boundary, emphasized });
       }
-      if (!merged && isVisible(screenX, screenY, size)) icons.push({ x: screenX, y: screenY, level, size });
+      if (!merged && isVisible(screenX, screenY, size)) icons.push({ x: screenX, y: screenY, level: tileLevel, size });
     }
     if (merged) {
       const bubbleSize = mergedHazardIconSize(tile, level);
@@ -2226,10 +2103,10 @@ function projectMapMarkers({ tile, left, top }, box) {
     }
   }
   for (const { color, kind, tiles } of visibleSearchResults.value) {
-    for (const [key, { count, cashValue, spacecashCount }] of tiles) {
+    for (const [key, { count, cashValue }] of tiles) {
       const marker = markerAt(key);
       if (!marker) continue;
-      const value = kind === 'cash' ? cashValue || (spacecashCount === 1 ? 1 : 0) : count;
+      const value = kind === 'cash' ? cashValue : count;
       const label = value ? (kind === 'cash' ? `$${value}` : String(value)) : '';
       marker.searchDots.push({ color, label });
     }
@@ -2401,7 +2278,7 @@ function drawMarkerPulse(time) {
   markerFrame = requestAnimationFrame(drawMarkerPulse);
 }
 
-function renderMap(targetCanvas, renderScale, { includeLegends = true } = {}) {
+function renderMap(targetCanvas, renderScale, { minimumPlanningLabelPixels = 0 } = {}) {
   const el = targetCanvas;
   const box = stage.value?.getBoundingClientRect();
   if (!el || !box || box.width < 10 || box.height < 10) return;
@@ -2453,6 +2330,8 @@ function renderMap(targetCanvas, renderScale, { includeLegends = true } = {}) {
     drawFixtureBars(ctx, fixtureBars.value[floorIndex], layout, box);
     drawFixtureSymbols(ctx, fixtureSymbols.value[floorIndex], layout, box, renderScale);
   }
+  const aircraftLayer = getAircraftOverlayLayer(map, floorIndex);
+  if (aircraftLayer) ctx.drawImage(aircraftLayer, left, top, map.width * tile, map.height * tile);
   drawPlanningOverlays(ctx, map, left, top, tile);
   const { rings: hazardRings, icons: hazardIcons } = projectHazards(layout, box);
   const hasHazards = hazardRings.length || hazardIcons.length;
@@ -2470,6 +2349,7 @@ function renderMap(targetCanvas, renderScale, { includeLegends = true } = {}) {
   drawMapMarkerLabels(ctx, markers, tile, box, renderScale);
 
   if (planningOverlayVisible.value) {
+    const minimumLabelSize = minimumPlanningLabelPixels / renderScale;
     for (const planLayer of planDrawingLayers) {
       if (!isPlanLayerVisible(planLayer)) continue;
       const annotations = annotationsForPlanLayer(planLayer);
@@ -2479,24 +2359,21 @@ function renderMap(targetCanvas, renderScale, { includeLegends = true } = {}) {
       for (const region of getPlanLayerFillRegions(map, planLayer, fillDraft)) drawPlanningAnnotation(ctx, region, left, top, tile);
       for (const annotation of annotations) {
         if (isFillAnnotation(annotation)) continue;
-        drawPlanningAnnotation(ctx, annotation, left, top, tile);
+        drawPlanningAnnotation(ctx, annotation, left, top, tile, map, minimumLabelSize);
       }
     }
     if (drawDraft.value && !(drawDraft.value.type === 'rect' && drawDraft.value.tool === 'fill')) drawPlanningAnnotation(ctx, drawDraft.value, left, top, tile);
     if (planningMode.value && drawingTool.value === 'edge' && edgePreview.value) {
       drawPlanningAnnotation(ctx, { type: 'edge', ...edgePreview.value, color: drawingColor.value, preview: true }, left, top, tile);
     }
-    if (planningMode.value && drawingTool.value === 'structure' && cursorTile.value) {
-      const bounds = structureBounds(cursorTile.value, selectedStructure.value);
-      drawPlanningAnnotation(ctx, { type: 'structure', ...bounds, structureId: selectedStructure.value.id, direction: emplacementFacing.value, color: drawingColor.value, preview: true }, left, top, tile);
+    const placeable = planningMode.value && cursorTile.value && currentPlaceable();
+    if (placeable) {
+      const preview = { ...placeableAt(placeable, cursorTile.value), color: drawingColor.value, preview: true };
+      drawPlanningAnnotation(ctx, preview, left, top, tile, map, minimumLabelSize);
     }
-    if (planningMode.value && drawingTool.value === 'explosive' && cursorTile.value) {
-      drawPlanningAnnotation(ctx, { type: 'explosive', ...cursorTile.value, explosiveType: selectedExplosive.value.id, color: drawingColor.value, showBlastRadius: showExplosiveBlastRadius.value, preview: true }, left, top, tile, map);
+    if (el === canvas.value && planningMode.value && drawingTool.value === 'callout' && calloutAnchor.value) {
+      drawCalloutGuide(ctx, calloutAnchor.value, calloutLabelTile.value || cursorTile.value, drawingColor.value, layout);
     }
-  }
-  if (includeLegends) {
-    drawWallDurabilityLegend(ctx, box.height);
-    drawPlanningLegend(ctx, box.width, box.height);
   }
   if (hasHazards) {
     drawHazardIcons(ctx, hazardIcons);
@@ -2505,8 +2382,8 @@ function renderMap(targetCanvas, renderScale, { includeLegends = true } = {}) {
   return { box, markers, hazardIcons };
 }
 
-function drawWallDurabilityLegend(ctx, viewportHeight, includeMapPageExport = false) {
-  if ((mapOnlyPage.value && !includeMapPageExport) || !wallLegendVisible.value) return;
+function drawWallDurabilityLegend(ctx, viewportHeight) {
+  if (!wallLegendVisible.value) return;
   const levels = wallDurabilityLegendEntries;
   const padding = 9, rowHeight = 21, panelWidth = 154;
   const panelHeight = padding * 2 + 17 + levels.length * rowHeight;
@@ -2531,8 +2408,8 @@ function drawWallDurabilityLegend(ctx, viewportHeight, includeMapPageExport = fa
   ctx.restore();
 }
 
-function drawPlanningLegend(ctx, viewportWidth, viewportHeight, includeMapPageExport = false, reservedBottom = 0) {
-  if ((mapOnlyPage.value && !includeMapPageExport) || !colorLegendVisible.value) return;
+function drawPlanningLegend(ctx, viewportWidth, viewportHeight, reservedBottom = 0) {
+  if (!colorLegendVisible.value) return;
   const entries = planningLegendEntries.value;
   if (!entries.length) return;
   const padding = 9;
@@ -2590,6 +2467,25 @@ function titleCaseLegendName(value) {
 function setPlanningOverlay(visible) {
   showPlanOverlay.value = visible;
   if (!visible) planningMode.value = false;
+}
+
+function getAircraftOverlayLayer(map, floor) {
+  const choice = selectedAircraft.value;
+  if (!choice || !buildMapAircraftSurfaces) return null;
+  const mode = aircraftLandingMode.value;
+  const cacheKey = `${mode}:${floor}:${choice.id}`;
+  if (!aircraftOverlayCanvases.has(cacheKey)) {
+    if (!aircraftSurfacesByMode.has(mode)) aircraftSurfacesByMode.set(mode, buildMapAircraftSurfaces(mode));
+    const surfaces = aircraftSurfacesByMode.get(mode)[floor];
+    const layer = createTileLayer(map);
+    const context = layer.getContext('2d');
+    context.fillStyle = 'rgba(49, 116, 207, 0.55)';
+    for (const key of aircraftLandingTiles(map, surfaces, choice.profile, choice.axis)) {
+      context.fillRect(key % map.width, Math.floor(key / map.width), 1, 1);
+    }
+    aircraftOverlayCanvases.set(cacheKey, layer);
+  }
+  return aircraftOverlayCanvases.get(cacheKey);
 }
 
 function planningOverlaySource(option) {
@@ -2723,7 +2619,27 @@ function getPlanLayerFillRegions(map, planLayer, fillDraft) {
   return mergeFillAnnotations([...committed, fillDraft], map.width).filter((annotation) => annotation.type === 'fill-region');
 }
 
-function drawPlanningAnnotation(ctx, annotation, left, top, tile, map = selectedMap.value) {
+function drawPlanningMark(ctx, mark, { x, y, iconSize, labelSize, labelLimit, color, badgeTextColor }) {
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = color;
+  ctx.font = `${iconSize}px "Material Icons"`;
+  ctx.fillText(mark.icon, x, y);
+  ctx.font = `900 ${labelSize}px Inter, sans-serif`;
+  const padding = labelSize * 0.13;
+  const textWidth = Math.min(ctx.measureText(mark.letters).width, labelLimit);
+  const width = textWidth + padding * 2;
+  const height = labelSize * 0.88;
+  const right = x + Math.max(iconSize * 0.67, width / 2 + padding);
+  const top = y + iconSize * 0.22;
+  ctx.beginPath();
+  ctx.roundRect(right - width, top, width, height, height * 0.2);
+  ctx.fill();
+  ctx.fillStyle = badgeTextColor;
+  ctx.fillText(mark.letters, right - width / 2, top + height / 2, textWidth);
+}
+
+function drawPlanningAnnotation(ctx, annotation, left, top, tile, map = selectedMap.value, minimumLabelSize = 0) {
   const type = annotation.type || 'stroke';
   ctx.save();
   if (type === 'stroke') {
@@ -2788,6 +2704,7 @@ function drawPlanningAnnotation(ctx, annotation, left, top, tile, map = selected
     ctx.strokeRect(x + ctx.lineWidth / 2, y + ctx.lineWidth / 2, Math.max(0, width - ctx.lineWidth), Math.max(0, height - ctx.lineWidth));
   } else if (type === 'explosive') {
     const explosive = explosiveTypes.find((item) => item.id === annotation.explosiveType) || explosiveTypes[0];
+    const mark = planningIcon(explosive);
     const explosiveColor = annotation.color || explosive.color;
     const centerX = left + (annotation.x + 0.5) * tile;
     const centerY = top + (annotation.y + 0.5) * tile;
@@ -2825,15 +2742,16 @@ function drawPlanningAnnotation(ctx, annotation, left, top, tile, map = selected
     ctx.strokeStyle = '#fff1d0';
     ctx.lineWidth = Math.max(1.5, tile * 0.06);
     ctx.beginPath(); ctx.arc(centerX, centerY, radius, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = '#171b17';
-    ctx.font = `900 ${Math.max(6, Math.min(18, tile * (explosive.symbol.length > 1 ? 0.22 : 0.3)))}px Inter, sans-serif`;
-    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillText(explosive.symbol, centerX, centerY + 0.5);
+    drawPlanningMark(ctx, mark, {
+      x: centerX, y: centerY, iconSize: tile * 0.61, labelSize: Math.max(minimumLabelSize, tile * 0.29), labelLimit: tile * 0.64,
+      color: '#171b17', badgeTextColor: explosiveColor,
+    });
     ctx.restore();
   } else if (type === 'structure') {
     const structure = structures.find((entry) => entry.id === annotation.structureId);
     if (!structure) { ctx.restore(); return; }
     const structureColor = annotation.color || structure.color;
+    const mark = planningIcon(structure);
     const x = left + annotation.x * tile, y = top + annotation.y * tile;
     const width = structure.width * tile, height = structure.height * tile;
     if (structure.kind === 'emplacement') {
@@ -2861,11 +2779,12 @@ function drawPlanningAnnotation(ctx, annotation, left, top, tile, map = selected
       ctx.lineWidth = Math.max(1.5, Math.min(2.5, tile * 0.1));
       ctx.beginPath(); ctx.moveTo(tile * 0.46, 0); ctx.lineTo(-tile * 0.34, tile * 0.43); ctx.lineTo(-tile * 0.34, -tile * 0.43); ctx.closePath(); ctx.fill(); ctx.stroke();
       ctx.restore();
-      const labelSize = tile * 0.32;
-      ctx.font = `900 ${labelSize}px Inter, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      const labelX = centerX - Math.cos(heading) * tile * 0.073;
-      const labelY = centerY - Math.sin(heading) * tile * 0.073;
-      ctx.fillStyle = '#111812'; ctx.fillText(structure.symbol, labelX, labelY);
+      const dx = Math.cos(heading) * tile;
+      const dy = Math.sin(heading) * tile;
+      drawPlanningMark(ctx, mark, {
+        x: centerX - dx * 0.1, y: centerY - dy * 0.08, iconSize: tile * 0.43,
+        labelSize: Math.max(minimumLabelSize, tile * 0.29), labelLimit: tile * 0.5, color: '#111812', badgeTextColor: structureColor,
+      });
       ctx.restore();
       return;
     }
@@ -2921,15 +2840,21 @@ function drawPlanningAnnotation(ctx, annotation, left, top, tile, map = selected
       }
       ctx.setLineDash([]);
     }
-    const fontSize = Math.max(10, Math.min(16, tile * 1.1));
-    ctx.font = `800 ${fontSize}px Inter, sans-serif`;
-    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    const labelWidth = Math.max(width * 0.72, ctx.measureText(structure.symbol).width + 8);
-    const labelHeight = fontSize + 4;
+    const span = Math.min(width, height);
+    const labelWidth = span * 0.8;
+    const labelHeight = span * 0.75;
+    const labelX = x + width / 2;
+    const labelY = y + height / 2;
     ctx.fillStyle = '#111812e8';
-    ctx.beginPath(); ctx.roundRect(x + (width - labelWidth) / 2, y + (height - labelHeight) / 2, labelWidth, labelHeight, 4); ctx.fill();
-    ctx.fillStyle = structureColor;
-    ctx.fillText(structure.symbol, x + width / 2, y + height / 2);
+    ctx.beginPath(); ctx.roundRect(labelX - labelWidth / 2, labelY - labelHeight / 2, labelWidth, labelHeight, labelHeight * 0.22); ctx.fill();
+    drawPlanningMark(ctx, mark, {
+      x: labelX, y: labelY, iconSize: span * 0.56, labelSize: Math.max(minimumLabelSize, span * 0.24), labelLimit: span * 0.55,
+      color: structureColor, badgeTextColor: '#111812',
+    });
+  } else if (type === 'stamp') {
+    drawPlanningStamp(ctx, annotation, left, top, tile, stampIconPaths.value);
+  } else if (type === 'callout') {
+    drawPlanningCallout(ctx, annotation, { left, top, tile });
   } else if (type === 'flag') {
     const cellX = left + annotation.x * tile, cellY = top + annotation.y * tile;
     const x = cellX + tile / 2, y = cellY + tile / 2;
@@ -2959,8 +2884,7 @@ function mapLayout(box) {
 }
 
 function mapFitTile(box, map) {
-  const inset = mapOnlyPage.value ? 0 : 76;
-  return Math.min((box.width - inset) / map.width, (box.height - inset) / map.height);
+  return Math.min(box.width / map.width, box.height / map.height);
 }
 
 function captureMapCameraAnchor() {
@@ -2980,7 +2904,7 @@ function restoreMapCameraAnchor(anchor) {
   if (!anchor || !box || !map || box.width < 10 || box.height < 10) return;
   const fitTile = mapFitTile(box, map);
   if (fitTile <= 0) return;
-  zoom.value = Math.max(mapOnlyPage.value ? 1 : 0.55, Math.min(maxZoomForCurrentPage(), anchor.tileSize / fitTile));
+  zoom.value = Math.max(1, Math.min(maxZoom, anchor.tileSize / fitTile));
   const tile = fitTile * zoom.value;
   const baseLeft = (box.width - map.width * tile) / 2;
   const baseTop = (box.height - map.height * tile) / 2;
@@ -3027,6 +2951,46 @@ function selectExplosive(explosive) {
   selectedExplosive.value = explosive;
   drawingTool.value = 'explosive';
   drawMap();
+}
+
+function loadStampIcons() {
+  if (!stampIconLoad) {
+    stampIconLoadError.value = false;
+    stampIconLoad = import('@quasar/extras/material-icons').then((icons) => {
+      stampIconPaths.value = icons;
+      drawMap();
+    }).catch((error) => {
+      stampIconLoad = null;
+      stampIconLoadError.value = true;
+      throw error;
+    });
+  }
+  return stampIconLoad;
+}
+
+function openStampDialog() {
+  stampDraft.value = { ...selectedStamp.value, size: Math.min(selectedStamp.value.size, maxStampSize.value) };
+  stampQuery.value = stampDraft.value.mark.kind === 'character' ? stampDraft.value.mark.value : '';
+  stampIconLimit.value = stampIconPageSize;
+  stampDialogOpen.value = true;
+  loadStampIcons().catch(() => {});
+}
+
+function selectStampIcon(value) {
+  if (typedStampCharacter.value) stampQuery.value = '';
+  stampDraft.value.mark = { kind: 'icon', value };
+}
+
+function applyStamp() {
+  if (!canApplyStamp.value) return;
+  selectedStamp.value = { ...stampDraft.value, mark: effectiveStampMark.value };
+  drawingTool.value = 'stamp';
+  stampDialogOpen.value = false;
+  drawMap();
+}
+
+function applyTypedStamp() {
+  if (typedStampCharacter.value) applyStamp();
 }
 function isCustomDrawingProfile(id) { return typeof id === 'string' && id.startsWith('custom-'); }
 function openCustomColorPicker() { customColorPicker.value?.click(); }
@@ -3094,10 +3058,29 @@ function addEdgeAt(edge) {
   current.push({ type: 'edge', x: edge.x, y: edge.y, side: edge.side, color: drawingColor.value, planLayer: selectedPlanDrawingLayer.value });
   drawMap();
 }
-function structureBounds(point, structure) {
+function currentPlaceable() {
+  if (drawingTool.value === 'stamp') {
+    return { type: 'stamp', ...selectedStamp.value, size: Math.min(selectedStamp.value.size, maxStampSize.value) };
+  }
+  if (drawingTool.value === 'explosive') {
+    return { type: 'explosive', explosiveType: selectedExplosive.value.id, showBlastRadius: showExplosiveBlastRadius.value };
+  }
+  if (drawingTool.value === 'structure') {
+    const structure = selectedStructure.value;
+    return { type: 'structure', structureId: structure.id, ...(structure.kind === 'emplacement' ? { direction: emplacementFacing.value } : {}) };
+  }
+  return null;
+}
+
+function placeableAt(placeable, point) {
+  const footprint = placeable.type === 'stamp'
+    ? { width: placeable.size, height: placeable.size }
+    : structures.find((entry) => entry.id === placeable.structureId);
+  if (!footprint) return { ...placeable, ...point };
   return {
-    x: Math.max(0, Math.min(point.x, selectedMap.value.width - structure.width)),
-    y: Math.max(0, Math.min(point.y, selectedMap.value.height - structure.height)),
+    ...placeable,
+    x: Math.max(0, Math.min(point.x, selectedMap.value.width - footprint.width)),
+    y: Math.max(0, Math.min(point.y, selectedMap.value.height - footprint.height)),
   };
 }
 function savePlanDrawings() {
@@ -3333,7 +3316,8 @@ async function showPlanShareUrl(plan) {
       'This plan is too large to encode into a share link. Download the plan JSON to share it instead.',
     );
     const payload = bytesToBase64Url(compressed);
-    const url = new URL(window.location.href);
+    const url = new URL('/map', window.location.origin);
+    url.search = window.location.search;
     url.hash = `plan=${payload}`;
     if (url.href.length > maxShareUrlLength) {
       throw new Error(`This plan would make a ${url.href.length.toLocaleString()}-character link, over the ${maxShareUrlLength.toLocaleString()}-character limit. Download the plan JSON to share it instead.`);
@@ -3466,6 +3450,21 @@ function validatePlanAnnotations(annotations, map) {
       const color = annotation.color === undefined ? explosive.color : annotation.color;
       if (!validPlanColor(color)) throw new Error('An explosive color is invalid.');
       return { type, x: annotation.x, y: annotation.y, explosiveType, showBlastRadius: annotation.showBlastRadius !== false, color };
+    }
+    if (type === 'stamp') {
+      const { x, y, size, mark, background, shape, color } = annotation;
+      if (!isPlanCoordinate(x, y, map) || !validStampStyle(annotation, Math.min(map.width - x, map.height - y)) || !validPlanColor(color)) {
+        throw new Error('A stamp annotation is invalid.');
+      }
+      return { type, x, y, size, mark: { kind: mark.kind, value: mark.value }, background, shape, color };
+    }
+    if (type === 'callout') {
+      const { x, y, labelX, labelY, text, fontSize, color } = annotation;
+      if (!isPlanCoordinate(x, y, map) || !isPlanCoordinate(labelX, labelY, map) || !validPlanColor(color)
+        || typeof text !== 'string' || !text.trim() || text.length > maxCalloutLength || !calloutFontSizes.includes(fontSize)) {
+        throw new Error('A callout annotation is invalid.');
+      }
+      return { type, x, y, labelX, labelY, text: text.trim(), fontSize, color };
     }
     if (type === 'flag') {
       if (!isPlanCoordinate(annotation.x, annotation.y, map) || typeof annotation.name !== 'string' || !annotation.name.trim() || annotation.name.length > 200) throw new Error('A named flag annotation is invalid.');
@@ -3618,7 +3617,7 @@ function movePointer(event) {
     }
   }
   if (drag.active) {
-    if (drag.kind === 'placeable') {
+    if (drag.kind === 'placeable' || drag.kind === 'callout') {
       const point = coordinateAt(event);
       if (point) updateTileReadout(point);
       if (Math.abs(event.clientX - drag.x) + Math.abs(event.clientY - drag.y) > 3) drag.moved = true;
@@ -3627,7 +3626,7 @@ function movePointer(event) {
     }
     if (drag.kind === 'draw' && planningMode.value && drawingTool.value !== 'pan') {
       const point = coordinateAt(event);
-      if (mapOnlyPage.value) updateTileReadout(point);
+      updateTileReadout(point);
       if (drawingTool.value === 'draw' && point) {
         const stroke = activeStrokes.value.at(-1);
         const last = stroke?.points.at(-1);
@@ -3643,12 +3642,12 @@ function movePointer(event) {
       else if (drawingTool.value === 'fill' && point && drawDraft.value) {
         const start = drawDraft.value.start;
         drawDraft.value = { ...drawDraft.value, end: point, x: Math.min(start.x, point.x), y: Math.min(start.y, point.y), width: Math.abs(start.x - point.x) + 1, height: Math.abs(start.y - point.y) + 1 };
-      } else if (drawingTool.value === 'erase' && point) eraseAt(point);
+      } else if (drawingTool.value === 'erase' && point) eraseAt(point, event);
       drawMap();
       return;
     }
     if (Math.abs(event.clientX - drag.x) + Math.abs(event.clientY - drag.y) > 3) drag.moved = true;
-    if (mapOnlyPage.value && drag.moved) updateTileReadout(null);
+    if (drag.moved) updateTileReadout(null);
     pan.x = drag.originX + event.clientX - drag.x;
     pan.y = drag.originY + event.clientY - drag.y;
     hoverTile.value = null;
@@ -3658,7 +3657,8 @@ function movePointer(event) {
   if (event.pointerType !== 'touch') hoveredHazardBubble.value = hazardBubbleAt(event);
   const position = mapPositionAt(event);
   updateTileReadout(position);
-  if (planningMode.value && ['structure', 'explosive'].includes(drawingTool.value)) drawMap();
+  if (planningMode.value && ['structure', 'explosive', 'stamp'].includes(drawingTool.value)) drawMap();
+  if (planningMode.value && drawingTool.value === 'callout' && calloutAnchor.value) drawMap();
   if (planningMode.value && drawingTool.value === 'edge') {
     edgePreview.value = position ? nearestEdge(position) : null;
     drawMap();
@@ -3683,12 +3683,6 @@ function updateTileReadout(tile) {
   cursorPosition.value = tile ? `X ${tile.x}  /  Y ${tile.y}  /  FLOOR ${selectedLayer.value}` : '';
 }
 
-function inspectTile(event) {
-  if (planningMode.value) return;
-  if (suppressInspect.value) { suppressInspect.value = false; return; }
-  showTileContents(coordinateAt(event));
-}
-
 function showTileContents(tile) {
   const map = selectedMap.value;
   if (!tile || !map || !mapData.value) return;
@@ -3711,7 +3705,7 @@ function startPan(event) {
   hoveredSearchCallout.value = null;
   hoveredHazardBubble.value = null;
   if (event.pointerType === 'touch') {
-    if (mapOnlyPage.value) updateTileReadout(null);
+    updateTileReadout(null);
     activeTouchPointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
     if (pinchGesture) {
       stage.value?.setPointerCapture?.(event.pointerId);
@@ -3737,22 +3731,11 @@ function startPan(event) {
       flagDialogOpen.value = true;
       return;
     }
-    if (drawingTool.value === 'explosive') {
+    const placeable = currentPlaceable();
+    if (placeable || drawingTool.value === 'callout') {
       drag.active = true;
-      drag.kind = 'placeable';
-      drag.placeable = { type: 'explosive', explosiveType: selectedExplosive.value.id, showBlastRadius: showExplosiveBlastRadius.value };
-      drag.moved = false;
-      drag.x = event.clientX;
-      drag.y = event.clientY;
-      cursorTile.value = point;
-      stage.value?.setPointerCapture?.(event.pointerId);
-      drawMap();
-      return;
-    }
-    if (drawingTool.value === 'structure') {
-      drag.active = true;
-      drag.kind = 'placeable';
-      drag.placeable = { type: 'structure', structureId: selectedStructure.value.id, ...(selectedStructure.value.kind === 'emplacement' ? { direction: emplacementFacing.value } : {}) };
+      drag.kind = placeable ? 'placeable' : 'callout';
+      drag.placeable = placeable;
       drag.moved = false;
       drag.x = event.clientX;
       drag.y = event.clientY;
@@ -3787,7 +3770,7 @@ function startPan(event) {
       drawDraft.value = { type: 'rect', tool: drawingTool.value, color: drawingColor.value, planLayer: selectedPlanDrawingLayer.value, start: point, end: point, x: point.x, y: point.y, width: 1, height: 1, preview: true };
     } else if (drawingTool.value === 'erase') {
       drag.historyRecorded = false;
-      eraseAt(point);
+      eraseAt(point, event);
     }
     stage.value?.setPointerCapture?.(event.pointerId);
     drawMap();
@@ -3816,7 +3799,6 @@ function endPan(event) {
         drag.placeable = null;
         drawDraft.value = null;
         edgePreview.value = null;
-        suppressInspect.value = true;
         drawMap();
       }
       return;
@@ -3824,14 +3806,24 @@ function endPan(event) {
   }
   if (drag.kind === 'placeable' && drag.active) {
     const point = coordinateAt(event) || cursorTile.value;
-    if (point && drag.placeable) {
-      const annotation = drag.placeable.type === 'structure'
-        ? { ...drag.placeable, ...structureBounds(point, structures.find((entry) => entry.id === drag.placeable.structureId) || selectedStructure.value) }
-        : { ...drag.placeable, ...point };
-      addAnnotation(annotation);
-    }
+    if (event.type === 'pointerup' && point && drag.placeable) addAnnotation(placeableAt(drag.placeable, point));
     drag.active = false;
     drag.placeable = null;
+    drawMap();
+    return;
+  }
+  if (drag.kind === 'callout' && drag.active) {
+    drag.active = false;
+    const point = coordinateAt(event);
+    if (point && event.type === 'pointerup' && !drag.moved
+      && Math.abs(event.clientX - drag.x) + Math.abs(event.clientY - drag.y) <= 3) {
+      if (!calloutAnchor.value) calloutAnchor.value = point;
+      else {
+        calloutLabelTile.value = point;
+        calloutText.value = '';
+        calloutDialogOpen.value = true;
+      }
+    }
     drawMap();
     return;
   }
@@ -3865,17 +3857,14 @@ function endPan(event) {
     && Math.abs(event.clientX - drag.x) + Math.abs(event.clientY - drag.y) <= 3) {
     const tile = coordinateAt(event);
     updateTileReadout(tile);
-    if (pinSearchCallout(event, tile)) {
-      suppressInspect.value = !mapOnlyPage.value;
-    } else {
+    if (!pinSearchCallout(event, tile)) {
       const bubble = hazardBubbleAt(event, true);
       if (bubble) {
         pinnedHazardBubble.value = pinnedHazardBubble.value === bubble ? null : bubble;
-        suppressInspect.value = !mapOnlyPage.value;
-      } else if (mapOnlyPage.value) showTileContents(tile);
+      } else showTileContents(tile);
     }
   }
-  if (drag.active && drag.moved) suppressInspect.value = true;
+
   drag.active = false;
 }
 
@@ -3940,7 +3929,7 @@ function beginPinchZoom(event) {
   edgeLastPosition.value = null;
   edgePreview.value = null;
   hoverTile.value = null;
-  suppressInspect.value = true;
+
   for (const [pointerId] of pointers) {
     stage.value?.setPointerCapture?.(pointerId);
   }
@@ -3957,11 +3946,11 @@ function updatePinchZoom() {
   const distance = Math.max(1, Math.hypot(second.x - first.x, second.y - first.y));
   const midpointX = (first.x + second.x) / 2 - box.left;
   const midpointY = (first.y + second.y) / 2 - box.top;
-  const nextZoom = Math.max(mapOnlyPage.value ? 1 : 0.55, Math.min(maxZoomForCurrentPage(), pinchGesture.zoom * distance / pinchGesture.distance));
+  const nextZoom = Math.max(1, Math.min(maxZoom, pinchGesture.zoom * distance / pinchGesture.distance));
   const fitTile = mapFitTile(box, map);
   const nextTile = fitTile * nextZoom;
   zoom.value = nextZoom;
-  if (mapOnlyPage.value && nextZoom === 1) {
+  if (nextZoom === 1) {
     pan.x = 0;
     pan.y = 0;
   } else {
@@ -3971,57 +3960,35 @@ function updatePinchZoom() {
   drawMap();
 }
 
-async function openMapPage() {
-  const params = new URLSearchParams();
-  if (selectedMap.value) params.set('map', selectedMap.value.id);
-  if (selectedLayer.value) params.set('floor', String(selectedLayer.value));
-  const queryString = params.toString();
-  window.history.pushState({ mapPage: true }, '', `/map${queryString ? `?${queryString}` : ''}`);
-  planningMode.value = false;
-  zoom.value = 1;
-  pan.x = 0;
-  pan.y = 0;
-  mapOnlyPage.value = true;
-  await nextTick();
-  drawMap();
-}
-
-async function syncMapPageFromLocation() {
-  const pathname = window.location.pathname.replace(/\/+$/, '');
-  const isMapPage = pathname === '/map';
-  iconsPage.value = pathname === '/icons';
-  mapIconsPage.value = pathname === '/map-icons';
-  if (isMapPage && maps.value.length) {
-    const params = new URLSearchParams(window.location.search);
-    const requestedMap = maps.value.find((map) => map.id === params.get('map'));
-    if (requestedMap && selectedMap.value?.id !== requestedMap.id) await selectMap(requestedMap);
-    const requestedFloor = Number(params.get('floor'));
-    if (Number.isInteger(requestedFloor) && requestedFloor >= 1 && requestedFloor <= (selectedMap.value?.layers || defaultOpenLayer)) {
-      selectedLayer.value = requestedFloor;
-    }
-  }
-  if (!iconsPage.value && !mapIconsPage.value && !maps.value.length) await loadData();
-  if (isMapPage) planningMode.value = false;
-  mapOnlyPage.value = isMapPage;
-}
-
 function preventMiddleContextMenu(event) {
   if (event.button === 1) event.preventDefault();
 }
 function updateMapSidebarViewportWidth() { mapSidebarViewportWidth.value = window.innerWidth; }
-function eraseAt(point) {
+function eraseAt(point, event) {
   const strokes = activeStrokes.value;
+  const box = stage.value?.getBoundingClientRect();
+  const view = box && mapLayout(box);
   let index = -1;
   for (let candidate = strokes.length - 1; candidate >= 0; candidate--) {
     const item = strokes[candidate];
     const type = item.type || 'stroke';
+    if (type === 'callout') {
+      if (view && canvas.value && planningCalloutHit(canvas.value.getContext('2d'), item, view, { x: event.clientX - box.left, y: event.clientY - box.top })) {
+        index = candidate;
+        break;
+      }
+      continue;
+    }
+    const structure = type === 'structure' ? structures.find((entry) => entry.id === item.structureId) : null;
+    const width = structure?.width ?? (type === 'stamp' ? item.size : item.width);
+    const height = structure?.height ?? (type === 'stamp' ? item.size : item.height);
     const hit = type === 'stroke'
       ? item.points.some((sample) => Math.hypot(sample.x - point.x, sample.y - point.y) <= 1.5)
       : type === 'flag' ? Math.hypot(item.x - point.x, item.y - point.y) <= 2
         : type === 'edge' ? item.x === point.x && item.y === point.y
           : type === 'explosive' ? Math.abs(item.x - point.x) <= (explosiveTypes.find((explosive) => explosive.id === item.explosiveType)?.safetyRange || 4) && Math.abs(item.y - point.y) <= (explosiveTypes.find((explosive) => explosive.id === item.explosiveType)?.safetyRange || 4)
-            : point.x >= item.x && point.x < item.x + (type === 'structure' ? structures.find((entry) => entry.id === item.structureId)?.width || 1 : item.width)
-              && point.y >= item.y && point.y < item.y + (type === 'structure' ? structures.find((entry) => entry.id === item.structureId)?.height || 1 : item.height);
+            : point.x >= item.x && point.x < item.x + (width ?? 1)
+              && point.y >= item.y && point.y < item.y + (height ?? 1);
     if (isFillAnnotation(item)) {
       if (fillRectangles(item).some((rect) => point.x >= rect.x && point.x < rect.x + rect.width && point.y >= rect.y && point.y < rect.y + rect.height)) { index = candidate; break; }
     } else if (hit) { index = candidate; break; }
@@ -4075,6 +4042,10 @@ function confirmClearStrokes() {
   clearStrokes();
 }
 function handlePlanningHistoryKeydown(event) {
+  if (event.key === 'Escape' && drawingTool.value === 'callout' && calloutAnchor.value && !calloutDialogOpen.value) {
+    resetCallout();
+    return;
+  }
   if (!planningMode.value || !(event.ctrlKey || event.metaKey) || event.altKey) return;
   if (event.target instanceof HTMLElement && event.target.closest('input, textarea, select, [contenteditable="true"], .q-field')) return;
   const key = event.key.toLowerCase();
@@ -4091,26 +4062,42 @@ function saveFlag() {
   addAnnotation({ type: 'flag', x: flagDraft.value.x, y: flagDraft.value.y, name: flagName.value.trim(), color: drawingColor.value });
   flagDialogOpen.value = false;
 }
+function saveCallout() {
+  const anchor = calloutAnchor.value;
+  const label = calloutLabelTile.value;
+  const text = calloutText.value.trim();
+  if (!anchor || !label || !text) return;
+  addAnnotation({
+    type: 'callout', ...anchor, labelX: label.x, labelY: label.y,
+    text, fontSize: calloutFontSize.value, color: drawingColor.value,
+  });
+  resetCallout();
+}
+
+function resetCallout() {
+  const needsRedraw = Boolean(calloutAnchor.value);
+  calloutAnchor.value = null;
+  calloutLabelTile.value = null;
+  calloutDialogOpen.value = false;
+  if (needsRedraw) drawMap();
+}
+
 function leaveMap(event) {
   hoveredSearchCallout.value = null;
   hoveredHazardBubble.value = null;
-  if (!mapOnlyPage.value || event.pointerType !== 'touch') cursorPosition.value = '';
+  if (event.pointerType !== 'touch') cursorPosition.value = '';
   hoverTile.value = null;
   cursorTile.value = null;
   edgePreview.value = null;
-  if (planningMode.value && ['structure', 'edge', 'explosive'].includes(drawingTool.value)) drawMap();
-}
-function zoomBy(factor) {
-  zoom.value = Math.max(mapOnlyPage.value ? 1 : 0.55, Math.min(maxZoomForCurrentPage(), zoom.value * factor));
-  if (mapOnlyPage.value && zoom.value === 1) { pan.x = 0; pan.y = 0; }
-  drawMap();
+  if (planningMode.value && ['structure', 'edge', 'explosive', 'stamp'].includes(drawingTool.value)) drawMap();
+  if (planningMode.value && drawingTool.value === 'callout' && calloutAnchor.value) drawMap();
 }
 function wheelZoom(event) {
   const box = stage.value?.getBoundingClientRect();
   const map = selectedMap.value;
   const layout = box && mapLayout(box);
   if (!box || !map || !layout || layout.tile <= 0) return;
-  const nextZoom = Math.max(mapOnlyPage.value ? 1 : 0.55, Math.min(maxZoomForCurrentPage(), zoom.value * (event.deltaY < 0 ? 1.12 : 0.9)));
+  const nextZoom = Math.max(1, Math.min(maxZoom, zoom.value * (event.deltaY < 0 ? 1.12 : 0.9)));
   if (nextZoom === zoom.value) return;
 
   const cursorX = event.clientX - box.left;
@@ -4120,7 +4107,7 @@ function wheelZoom(event) {
   const fitTile = mapFitTile(box, map);
   const nextTile = fitTile * nextZoom;
   zoom.value = nextZoom;
-  if (mapOnlyPage.value && nextZoom === 1) {
+  if (nextZoom === 1) {
     pan.x = 0;
     pan.y = 0;
   } else {
@@ -4341,7 +4328,15 @@ function drawMobileExportMetadata(context, exportCanvas, planName, map, floor, r
   for (const line of rangeLines) { context.fillText(line, x + padding, textY); textY += lineHeight; }
   context.restore();
 }
-function exportPng() {
+async function exportPng() {
+  if (hasVisibleIconStamps.value && !stampIconPaths.value) {
+    try {
+      await loadStampIcons();
+    } catch {
+      Notify.create({ message: 'Could not load the stamp icons for export.', color: 'negative', position: 'bottom' });
+      return;
+    }
+  }
   if (!canvas.value || !selectedMap.value) return;
   const map = selectedMap.value;
   const planName = hasCurrentMapPlan.value ? activePlanName.value : map.name;
@@ -4355,19 +4350,16 @@ function exportPng() {
   const minimumExportTilePx = 32;
   const exportScale = Math.max(screenScale, minimumExportTilePx / layout.tile);
   const exportCanvas = document.createElement('canvas');
-  renderMap(exportCanvas, exportScale, { includeLegends: !mapSidebarNeedsBackdrop.value });
+  renderMap(exportCanvas, exportScale, { minimumPlanningLabelPixels: 10 });
   const context = exportCanvas.getContext('2d');
   if (!context) return;
   if (mapSidebarNeedsBackdrop.value) {
     drawMobileExportLegends(context, exportCanvas);
     drawMobileExportMetadata(context, exportCanvas, planName, map, floor, range);
   } else {
-    if (mapOnlyPage.value) {
-      drawWallDurabilityLegend(context, box.height, true);
-      // Keep the footer coordinate badge clear while placing the plan legend
-      // in the lower-right corner of the exported map.
-      drawPlanningLegend(context, box.width, box.height, true, 38);
-    }
+    drawWallDurabilityLegend(context, box.height);
+    // Keep the coordinate badge clear of the plan legend.
+    drawPlanningLegend(context, box.width, box.height, 38);
     drawExportTitle(context, exportCanvas, planName, map, floor, range);
   }
   exportCanvas.toBlob((blob) => {
@@ -4380,31 +4372,21 @@ function exportPng() {
     setTimeout(() => URL.revokeObjectURL(url), 0);
   }, 'image/png');
 }
-function focusLandmark(landmark) {
-  if (!landmark.layers.includes(selectedLayer.value)) selectedLayer.value = landmark.layers[0];
-  const box = stage.value?.getBoundingClientRect();
-  if (!box || !selectedMap.value) return;
-  const tile = mapFitTile(box, selectedMap.value) * zoom.value;
-  pan.x = (selectedMap.value.width / 2 - landmark.x) * tile;
-  pan.y = (selectedMap.value.height / 2 - landmark.y) * tile;
-  drawMap();
-}
-
 async function loadData() {
   try {
     const response = await fetch('/api/maps.json');
     const data = await response.json();
     if (!response.ok) throw new Error(data.error || 'Could not load game maps');
     maps.value = data;
-    const requestedMapId = new URLSearchParams(window.location.search).get('map');
+    const params = new URLSearchParams(window.location.search);
+    const requestedMapId = params.get('map');
     const initialMap = data.find((map) => map.id === requestedMapId) || data.find((map) => map.id === 'LV759') || data[0] || null;
-    const health = await fetch('/api/health.json').then((result) => result.json());
-    sourceFolder.value = health.gameRoot || 'Static map bundle';
-    sourceLabel.value = health.sourceLabel || 'LOCAL INSTALL';
     if (initialMap) {
       await selectMap(initialMap);
-      const requestedFloor = Number(new URLSearchParams(window.location.search).get('floor'));
-      if (Number.isInteger(requestedFloor) && requestedFloor >= 1 && requestedFloor <= (initialMap.layers || defaultOpenLayer)) selectedLayer.value = requestedFloor;
+      const requestedFloor = Number(params.get('floor'));
+      const keepFloor = Number.isInteger(requestedFloor) && requestedFloor >= 1 && requestedFloor <= (initialMap.layers || defaultOpenLayer);
+      if (keepFloor) selectedLayer.value = requestedFloor;
+      loadItemSearch(params.get('item'), keepFloor);
     }
     await loadSharedPlanFromUrl();
   } catch (error) {
@@ -4413,25 +4395,25 @@ async function loadData() {
 }
 
 watch([selectedLayer, visibleLandmarks, zoom, visibleSearchResults], drawMap);
+watch(stampQuery, () => { stampIconLimit.value = stampIconPageSize; });
+watch(hasVisibleIconStamps, (visible) => {
+  if (visible) loadStampIcons().catch(() => {});
+});
 watch([hoveredHazardBubble, pinnedHazardBubble], drawMap);
-watch([selectedMap, selectedLayer, mapOnlyPage, () => overlays.hazards, () => overlays.hazardsMerged], () => {
+watch([selectedMap, selectedLayer, () => overlays.hazards, () => overlays.hazardsMerged], () => {
   hoveredHazardBubble.value = null;
   pinnedHazardBubble.value = null;
 });
-watch([selectedMap, selectedLayer, mapOnlyPage, visibleSearchResults, planningMode], clearSearchCallout);
+watch([selectedMap, selectedLayer, visibleSearchResults, planningMode], clearSearchCallout);
 watch(zoom, () => {
   hoveredSearchCallout.value = null;
   hoveredHazardBubble.value = null;
 });
 watch(drawingTool, (tool) => {
   if (tool !== 'pan' && tool !== 'erase') rememberedPlanningTool.value = tool;
+  if (tool !== 'pan' && tool !== 'callout') resetCallout();
 });
-watch(mapOnlyPage, async () => {
-  await nextTick();
-  resizeObserver?.disconnect();
-  if (stage.value) resizeObserver?.observe(stage.value);
-  drawMap();
-});
+watch([activeDrawingKey, selectedPlanDrawingLayer, planningMode], resetCallout);
 watch(query, (value) => {
   if (String(value || '').trim()) return;
   clearSearch();
@@ -4443,7 +4425,7 @@ watch(recentSearches, (searches) => {
 watch(showPlanOverlay, drawMap);
 watch(planningMode, async (enabled) => {
   if (enabled) {
-    if (mapOnlyPage.value) drawingTool.value = 'pan';
+    drawingTool.value = 'pan';
     showPlanOverlay.value = true;
   }
   const anchor = captureMapCameraAnchor();
@@ -4451,7 +4433,7 @@ watch(planningMode, async (enabled) => {
   restoreMapCameraAnchor(anchor);
   drawMap();
 });
-watch([selectedMap, selectedLayer, mapOnlyPage], () => {
+watch([selectedMap, selectedLayer], () => {
   updateTileReadout(null);
   hoverTile.value = null;
 });
@@ -4469,14 +4451,13 @@ onMounted(() => {
   document.fonts?.load('16px "Material Icons"').then(drawMap, () => {});
   reducedMotion.addEventListener('change', drawMap);
   window.addEventListener('keydown', handlePlanningHistoryKeydown);
-  window.addEventListener('popstate', syncMapPageFromLocation);
   window.addEventListener('resize', updateMapSidebarViewportWidth);
   resizeObserver = new ResizeObserver(([entry]) => {
     stageSize.value = { width: entry.contentRect.width, height: entry.contentRect.height };
     drawMap();
   });
   if (stage.value) resizeObserver.observe(stage.value);
-  if (!mapIconsPage.value) loadData();
+  loadData();
 });
 onBeforeUnmount(() => {
   clearTimeout(searchCalloutTimer);
@@ -4484,64 +4465,12 @@ onBeforeUnmount(() => {
   cancelAnimationFrame(markerFrame);
   resizeObserver?.disconnect();
   window.removeEventListener('keydown', handlePlanningHistoryKeydown);
-  window.removeEventListener('popstate', syncMapPageFromLocation);
   window.removeEventListener('resize', updateMapSidebarViewportWidth);
 });
 </script>
 
 <style scoped>
 .app-layout { background: var(--color-app-background); color: var(--color-text-primary); }
-.icons-page { width:min(1160px,100%); min-height:100dvh; margin:0 auto; padding:clamp(16px,4vw,42px); background:var(--color-app-background); }
-.icons-page-header { display:flex; align-items:flex-start; justify-content:space-between; gap:24px; margin-bottom:34px; padding-bottom:22px; border-bottom:1px solid var(--color-border-subtle); }
-.icons-page-header h1 { margin:5px 0 8px; color:var(--color-text-primary); font-size:clamp(25px,4vw,38px); }
-.icons-page-header p { max-width:680px; margin:0; color:var(--color-text-soft); font-size:13px; line-height:1.55; }
-.icons-back-link { flex:0 0 auto; padding:9px 13px; border:1px solid var(--color-border-control); border-radius:var(--radius-control); color:#dce7de; background:var(--color-surface-control); font-size:12px; text-decoration:none; }
-.icons-back-link:hover { border-color:#65815f; color:#efffeb; }
-.icon-gallery-group { display:flex; flex-direction:column; gap:12px; margin:0 0 32px; }
-.icon-gallery-group > h2 { margin:0; color:#b7d9ac; font-size:19px; }
-.icon-gallery-item { padding:14px; border:1px solid var(--color-border-subtle); border-radius:var(--radius-panel); background:var(--color-surface-panel); }
-.icon-gallery-item-heading { display:flex; align-items:baseline; justify-content:space-between; gap:12px; margin-bottom:12px; }
-.icon-gallery-item-heading h3 { margin:0; color:var(--color-text-primary); font-size:14px; }
-.icon-gallery-item-heading > span { color:var(--color-text-muted); font-size:10px; text-align:right; }
-.icon-gallery-options { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:9px; }
-.icon-gallery-option { display:grid; min-width:0; grid-template-columns:44px minmax(0,1fr); align-items:center; gap:4px 10px; padding:9px; border:1px solid #354238; border-radius:var(--radius-card); background:#151d17; }
-.icon-gallery-option.recommended { border-color:#64885c; background:#1c2a1e; box-shadow:inset 0 0 0 1px #38583a; }
-.icon-gallery-option-number { display:flex; grid-column:1 / -1; align-items:center; gap:8px; color:#bdc9bf; font:700 10px 'IBM Plex Mono',monospace; }
-.icon-gallery-option-number b { color:#9dd78e; font:800 8px 'IBM Plex Mono',monospace; letter-spacing:.6px; }
-.icon-gallery-mark { position:relative; display:grid; width:42px; height:42px; place-items:center; border:1px solid #536557; border-radius:10px; color:#e7f1e7; background:#253329; }
-.icon-gallery-mark > .q-icon { font-size:27px; }
-.icon-gallery-letters { position:absolute; right:-5px; bottom:-5px; display:grid; min-width:21px; height:19px; place-items:center; padding:0 3px; border:1px solid #96bb89; border-radius:6px; color:#101811; background:#c0e5b4; font:900 9px 'IBM Plex Mono',monospace; }
-.icon-gallery-combination { display:flex; min-width:0; align-items:center; flex-wrap:wrap; gap:4px; color:#aebbb0; font-size:10px; }
-.icon-gallery-combination code { overflow-wrap:anywhere; color:#c5d7c3; font-size:9px; }
-.icon-gallery-combination strong { color:#f0f5ef; font:800 10px 'IBM Plex Mono',monospace; }
-.icon-gallery-option-note { grid-column:1 / -1; color:var(--color-text-muted); font-size:9px; }
-.map-icon-option { display:grid; grid-template-rows:auto 1fr auto; align-items:center; gap:8px; padding:10px; background:var(--color-app-background); color:var(--color-text-primary); }
-.map-icon-samples { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
-.map-icon-tile { display:grid; place-items:center; width:calc(var(--tile-size) * var(--tile-span)); height:calc(var(--tile-size) * var(--tile-rows)); font-size:calc(var(--tile-size) * .78); }
-.map-hazard-preview {
-  display:grid;
-  place-items:center;
-  box-sizing:border-box;
-  width:88%;
-  height:88%;
-  background:v-bind(hazardColor);
-  color:var(--color-map-background);
-  font:800 calc(var(--tile-size) * .44) / 1 system-ui, sans-serif;
-}
-.map-hazard-preview.circle-badge { border-radius:50%; }
-.map-hazard-preview.diamond-badge { clip-path:polygon(50% 0, 100% 50%, 50% 100%, 0 50%); }
-.map-hazard-preview.triangle-badge { clip-path:polygon(50% 0, 100% 100%, 0 100%); padding-top:calc(var(--tile-size) * .28); }
-.map-icon-preview { width:100%; height:100%; }
-.map-icon-gate-bar { position:relative; width:92%; height:.75em; border-inline:.13em solid currentColor; }
-.map-icon-gate-bar::before { position:absolute; inset-inline:0; top:40%; height:20%; background:currentColor; content:''; }
-.map-icon-gate-segments { display:flex; justify-content:space-around; width:100%; }
-.map-icon-gate-segments b { width:.65em; height:.36em; background:currentColor; }
-.map-icon-tile strong { font:800 calc(var(--tile-size) * .5) 'IBM Plex Mono',monospace; }
-.map-icon-ladder { position:relative; width:.46em; height:.72em; border-inline:.075em solid currentColor; }
-.map-icon-ladder::before,.map-icon-ladder::after,.map-icon-ladder b { position:absolute; inset-inline:0; height:.075em; background:currentColor; content:''; }
-.map-icon-ladder::before { top:15%; }
-.map-icon-ladder b { top:45%; }
-.map-icon-ladder::after { top:75%; }
 .map-only-mode { width:100vw; height:100dvh; min-height:100dvh; overflow:hidden; background:var(--color-map-background); }
 .map-only-page { width:100vw; height:100dvh; min-height:100dvh; padding:0; overflow:hidden; background:var(--color-map-background); }
 .map-only-stage { position:fixed; z-index:1; inset:0; width:100vw; height:100dvh; min-height:0; touch-action:none; background:var(--color-map-background); }
@@ -4583,7 +4512,12 @@ onBeforeUnmount(() => {
 .map-page-sidebar-backdrop { position:fixed; z-index:10; inset:0; background:#0508068c; backdrop-filter:blur(5px); -webkit-backdrop-filter:blur(5px); touch-action:none; }
 .map-page-left-sidebar { position:fixed; z-index:20; top:0; bottom:0; left:0; display:flex; width:var(--sidebar-width); flex-direction:column; overflow-x:hidden; overflow-y:auto; padding:calc(env(safe-area-inset-top) + 18px) 15px calc(env(safe-area-inset-bottom) + 18px); border-right:1px solid var(--color-border-control); color:var(--color-text-primary); background:#141b16f5; box-shadow:0 0 28px var(--shadow-overlay); transform:translateX(-102%); transition:transform var(--motion-standard) ease, visibility 0s linear var(--motion-standard); visibility:hidden; pointer-events:none; }
 .map-page-left-sidebar.open { transform:translateX(0); transition:transform var(--motion-standard) ease; visibility:visible; pointer-events:auto; overscroll-behavior:contain; touch-action:pan-y; -webkit-overflow-scrolling:touch; }
-.map-page-left-sidebar-title { flex:0 0 auto; overflow:hidden; padding:3px 4px 14px; border-bottom:1px solid var(--color-border-section); color:#e4eee5; font-size:16px; font-weight:700; letter-spacing:-.2px; text-overflow:ellipsis; white-space:nowrap; }
+.map-page-home-link { display:flex; min-height:var(--height-control-action); flex:0 0 auto; align-items:center; margin-bottom:var(--space-2); padding:0 var(--space-1); border-radius:var(--radius-control); text-decoration:none; }
+.map-page-home-link:hover { background:var(--color-surface-control); }
+.map-page-home-link:focus-visible { outline:2px solid var(--color-positive-outline); outline-offset:-2px; }
+.map-page-left-sidebar-title { display:flex; flex:0 0 auto; align-items:center; justify-content:space-between; gap:var(--space-1); padding:3px 4px 14px; border-bottom:1px solid var(--color-border-section); color:#e4eee5; font-size:16px; font-weight:700; letter-spacing:-.2px; text-overflow:ellipsis; white-space:nowrap; }
+.map-page-left-sidebar-title > span { min-width:0; overflow:hidden; text-overflow:ellipsis; }
+.map-page-result-count { margin:var(--space-2) 0 0; color:var(--color-text-soft); font-size:11px; }
 .map-page-planning-toggle { min-height:var(--height-control-action); flex:0 0 auto; justify-content:flex-start; margin:11px 0 3px; padding:0 var(--space-field); border:1px solid var(--color-border-control); border-radius:var(--radius-control); color:var(--color-text-secondary); background:var(--color-surface-control); font-size:11px; }
 .map-page-planning-toggle.planning-active { border-color:#89ce78; color:#c4f2b7; background:#263a29; }
 .map-page-planning-tools { flex-direction:column; align-items:stretch; gap:var(--space-control); margin:11px 0; }
@@ -4630,13 +4564,13 @@ onBeforeUnmount(() => {
 .map-page-thumb-tool { position:relative; display:grid; width:var(--size-control-thumb); height:var(--size-control-thumb); border:1px solid #789477; border-radius:var(--radius-circle); background:#1b281fef; box-shadow:0 3px 15px #000a; }
 .map-page-thumb-pan { flex:0 0 var(--size-control-thumb); }
 .map-page-thumb-erase { flex:0 0 var(--size-control-thumb); }
-.map-page-thumb-erase :deep(.q-icon) { color:var(--color-white); }
+.map-page-thumb-erase:not(.bg-positive) :deep(.q-icon) { color:var(--color-white); }
 .map-page-thumb-current-tool { flex:0 0 var(--size-control-thumb); }
 .map-page-thumb-tool :deep(.q-icon) { font-size:24px; }
 .map-page-thumb-pan.active { border-color:var(--color-positive-outline); color:var(--color-white); background:var(--color-positive-selected); box-shadow:0 0 0 2px var(--color-positive-glow); }
 .map-page-thumb-erase.active { border-color:var(--color-positive-outline); color:var(--color-white); background:var(--color-positive-selected); box-shadow:0 0 0 2px var(--color-positive-glow); }
 .map-page-thumb-current-tool.active { border-color:var(--color-positive-outline); color:var(--color-white); background:var(--color-positive-selected); box-shadow:0 0 0 2px var(--color-positive-glow); }
-.map-page-thumb-current-tool :deep(.q-icon) { color:var(--drawing-color, var(--color-text-primary)); }
+.map-page-thumb-current-tool:not(.bg-positive) :deep(.q-icon) { color:var(--drawing-color, var(--color-text-primary)); }
 .map-page-plan-layer-indicator { display:flex; align-items:center; align-self:center; gap:3px; margin-top:0; padding:4px; border:1px solid var(--color-border-control); border-radius:var(--radius-card); background:var(--color-surface-floating); box-shadow:0 3px 12px #0008; pointer-events:none; }
 .map-page-plan-layer-status { display:grid; width:22px; height:24px; place-items:center; border:1px solid transparent; border-radius:4px; color:#d7e0d8; font:800 10px 'IBM Plex Mono',monospace; }
 .map-page-plan-layer-status.faded { position:relative; color:#aeb8b0; background:#252d27; }
@@ -4647,48 +4581,10 @@ onBeforeUnmount(() => {
 .map-page-left-sidebar-toggle.open { left:calc(var(--sidebar-width) - 24px); }
 .map-page-left-sidebar-toggle .q-icon { font-size:27px; }
 .map-page-left-sidebar-toggle:not(.open) .q-icon { transform:translateX(9px); }
-.topbar { background: #151b17; border-bottom: 1px solid var(--color-border-divider); }
-.toolbar-inner { height: 58px; padding: 0 22px; }
-.brand-mark { display:grid; place-items:center; width:29px; height:29px; border-radius:var(--radius-card); background:#78c76f; color:#112015; font-weight:900; font-size:16px; }
-.brand-word { margin-left:10px; color:#eef5ee; font-weight:800; letter-spacing:-.7px; font-size:15px; }
-.brand-word span { color:#7f8a81; font-weight:500; }
-.toolbar-separator { height:23px; margin:0 22px; opacity:.3; }
-.crumb { display:flex; align-items:center; gap:9px; color:#89968b; font-size:11px; }
-.crumb span { font-weight:700; font-size:9px; letter-spacing:1px; }
-.crumb strong { color:#d8e3d9; font-weight:600; }
-.source-pill { display:flex; align-items:center; gap:var(--space-inline); color:#a9b8aa; font-size:9px; font-weight:700; letter-spacing:.8px; }
-.source-offline { color:#f39583; }
-.status-dot { display:inline-block; width:7px; height:7px; border-radius:var(--radius-circle); background:#8ed783; box-shadow:0 0 9px #8ed78355; }
-.source-offline .status-dot { background:#e98570; box-shadow:none; }
-.help-button { margin-left:15px; color:#9aa69c; }
-.workspace-page { display:flex; min-height:calc(100vh - 58px); }
-.rail { display:flex; flex:0 0 226px; flex-direction:column; padding:24px 12px 14px; border-right:1px solid var(--color-border-divider); background:#131915; }
-.rail-eyebrow,.eyebrow,.toolbar-label,.section-title,.statusbar { color:#77847a; font-size:9px; font-weight:700; letter-spacing:1px; }
-.rail-eyebrow { padding:0 var(--space-field) 12px; }
-.map-choice { display:flex; flex-direction:column; align-items:flex-start; gap:var(--space-1); margin-bottom:5px; padding:11px 10px; border:1px solid transparent; border-radius:var(--radius-card); color:#c6d1c8; background:transparent; text-align:left; cursor:pointer; }
-.map-choice:hover { background:#1a231c; }
-.map-choice.active { border-color:#34503a; background:#1d2a20; }
-.map-code { color:#95d58a; font-size:10px; font-weight:800; letter-spacing:.7px; }
-.map-name { font-size:12px; font-weight:600; }
-.map-size { color:#7c897f; font-size:10px; }
-.rail-bottom { margin-top:auto; padding:12px 9px 0; border-top:1px solid var(--color-border-divider); }
-.data-chip { display:flex; align-items:center; gap:var(--space-control); color:#8da08f; font-size:10px; }
-.source-path { margin-top:10px; overflow-wrap:anywhere; color:#536056; font-size:9px; line-height:1.45; }
-.main-column { display:flex; min-width:0; flex:1; flex-direction:column; padding:23px 24px 10px; }
-.title-row { display:flex; align-items:center; justify-content:space-between; margin-bottom:17px; }
-.title-row > div:first-child { min-width:0; }
-.eyebrow { color:#8aca7d; }
-h1 { margin:6px 0 4px; color:#f0f5f0; font-size:22px; font-weight:650; letter-spacing:-.5px; }
-.title-heading { display:flex; min-width:0; align-items:center; gap:var(--space-1); }
-.title-heading > span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .plan-title-edit { color:#9ba99d; }
 .plan-title-edit:hover { color:#e4f1e5; background:#28362b; }
-.subtitle { margin:0; color:#869389; font-size:11px; }
-.sub-dot { padding:0 5px; color:#49564b; }
-.title-actions { display:flex; align-items:center; gap:var(--space-1); color:#9ba79d; }
-.fit-button { border-color:#364238; color:#c0ccc2; font-size:10px; }
-.planning-active { border-color:#89ce78; color:#c4f2b7; background:#263a29; }
 .planning-tools { display:flex; min-width:0; flex:0 0 auto; flex-wrap:wrap; align-content:flex-start; align-items:center; gap:var(--space-inline); margin:0 0 9px; }
+.planning-explosive-tools { display:grid; justify-items:start; gap:var(--space-inline); min-width:0; }
 .planning-tool { box-sizing:border-box; width:auto; min-width:72px; height:var(--height-control-compact); min-height:var(--height-control-compact); flex:0 0 auto; padding:0 var(--space-field); border:1px solid var(--color-border-control); border-radius:var(--radius-control); color:var(--color-text-secondary); background:var(--color-surface-control); font-size:10px; white-space:nowrap; }
 .planning-tool :deep(.q-btn),.planning-tool :deep(.q-btn__content),.planning-tool :deep(.block) { font-size:inherit; font-weight:inherit; }
 .planning-tool :deep(.q-btn__content) { flex-wrap:nowrap; white-space:nowrap; }
@@ -4724,6 +4620,20 @@ h1 { margin:6px 0 4px; color:#f0f5f0; font-size:22px; font-weight:650; letter-sp
 .structure-symbol { display:grid; width:24px; height:24px; place-items:center; border:1px solid var(--structure-color); border-radius:var(--radius-control); color:var(--structure-color); background:#172019; font-size:9px; font-weight:800; }
 .structure-symbol.emplacement-symbol { border:0; clip-path:polygon(50% 0,100% 90%,0 90%); color:#111812; background:var(--structure-color); }
 .explosive-symbol { display:grid; width:24px; height:24px; place-items:center; border:1px solid var(--explosive-color); border-radius:var(--radius-circle); color:var(--explosive-color); background:#172019; font-size:8px; font-weight:900; }
+.structure-symbol:has(> .q-icon),.explosive-symbol:has(> .q-icon) { position:relative; line-height:1; }
+.structure-symbol > .q-icon,.explosive-symbol > .q-icon { font-size:15px; }
+.structure-symbol:has(> .q-icon) > span,.explosive-symbol > span {
+  position:absolute;
+  right:0;
+  bottom:0;
+  padding:1px 2px;
+  border-radius:var(--radius-xs);
+  background:var(--structure-color, var(--explosive-color));
+  color:#111812;
+  font-size:7px;
+}
+.structure-symbol.emplacement-symbol > .q-icon { font-size:10px; }
+.structure-symbol.emplacement-symbol > span { right:4px; bottom:3px; background:#111812; color:var(--structure-color); font-size:6px; }
 .flag-dialog { min-width:320px; color:var(--color-text-primary); background:var(--color-surface-dialog); }
 .clear-confirm-dialog { min-width:320px; color:var(--color-text-primary); background:var(--color-surface-dialog); }
 .color-label-dialog { width:min(430px,92vw); color:var(--color-text-primary); background:var(--color-surface-dialog); }
@@ -4740,6 +4650,54 @@ h1 { margin:6px 0 4px; color:#f0f5f0; font-size:22px; font-weight:650; letter-sp
 :global(.planning-dropdown-menu .q-icon) { color:#a5c99a; }
 :global(.planning-dropdown-menu .q-separator) { background:var(--color-border-subtle); }
 .plan-name-dialog { min-width:min(380px,90vw); color:var(--color-text-primary); background:var(--color-surface-dialog); }
+.stamp-dialog-card { width:min(510px, 92vw); color:var(--color-text-primary); background:var(--color-surface-dialog); }
+.callout-dialog-card { width:min(440px, 92vw); color:var(--color-text-primary); background:var(--color-surface-dialog); }
+.callout-dialog-fields { display:grid; gap:var(--space-3); }
+.callout-placement-hint {
+  position:absolute;
+  left:50%;
+  bottom:var(--space-4);
+  z-index:3;
+  transform:translateX(-50%);
+  padding:var(--space-control) var(--space-field);
+  border:1px solid var(--color-border-control);
+  border-radius:var(--radius-control);
+  color:var(--color-text-primary);
+  background:var(--color-surface-floating);
+  font-size:12px;
+  white-space:nowrap;
+  pointer-events:none;
+}
+.stamp-tool :deep(.q-icon) { margin-inline-end:var(--space-2); }
+.stamp-thumb-character { color:var(--drawing-color); font-weight:800; }
+.stamp-thumb-character { font-size:24px; }
+.map-page-thumb-current-tool.bg-positive .stamp-thumb-character { color:var(--color-on-positive); }
+.stamp-thumb-badge {
+  position:absolute;
+  inset-inline-end:var(--space-1);
+  inset-block-end:var(--space-1);
+  display:grid;
+  place-items:center;
+  padding:2px;
+  border-radius:var(--radius-circle);
+  color:var(--color-text-primary);
+  background:var(--color-surface-floating);
+}
+.map-page-thumb-current-tool .stamp-thumb-badge :deep(.q-icon) { color:inherit; font-size:12px; }
+.stamp-dialog-controls { display:grid; gap:var(--space-3); }
+.stamp-icon-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(40px, 1fr)); gap:var(--space-1); }
+.stamp-icon-grid .q-btn {
+  min-height:var(--height-control-action);
+  border:1px solid var(--color-border-control);
+  border-radius:var(--radius-control);
+  background:var(--color-surface-control);
+}
+.stamp-icon-grid .q-btn.selected { border-color:#95d887; color:#c8f2bd; background:#2a3a2b; }
+.stamp-icon-grid .q-icon { font-size:20px; }
+.stamp-options { display:flex; flex-wrap:wrap; align-items:flex-end; gap:var(--space-3); }
+.planning-dialog-field-label { display:block; margin-bottom:var(--space-1); font-size:12px; }
+.stamp-size-input { width:135px; }
+.stamp-typed-mark strong { display:inline-block; margin-inline-start:var(--space-control); color:#c8f2bd; }
 .flag-name-input :deep(input),.flag-name-input :deep(.q-field__native) { color:var(--color-white) !important; -webkit-text-fill-color:var(--color-white); caret-color:var(--color-white); }
 .flag-name-input :deep(.q-field__label) { color:#bdc9bf !important; }
 .plan-library-card { display:flex; width:min(920px,94vw); max-height:88vh; flex-direction:column; overflow:hidden; color:var(--color-text-primary); background:var(--color-surface-panel); }
@@ -4774,38 +4732,38 @@ h1 { margin:6px 0 4px; color:#f0f5f0; font-size:22px; font-weight:650; letter-sp
 .share-url-text { color:var(--color-white) !important; font-family:'IBM Plex Mono',monospace; font-size:10px; }
 .share-url-meta { color:#87958a; font:10px 'IBM Plex Mono',monospace; text-align:right; }
 .plan-file-input { display:none; }
-.layer-toolbar { display:flex; height:var(--height-toolbar); align-items:center; gap:var(--space-3); padding:0 var(--space-field); border:1px solid var(--color-border-subtle); border-radius:var(--radius-panel); background:var(--color-surface-card); }
 .floor-selector { display:flex; align-items:center; gap:var(--space-compact); }
-.toolbar-label { margin-right:5px; font-size:8px; }
-.floor-button { min-width:var(--size-floor-button-compact); height:var(--size-floor-button-compact); border:1px solid transparent; border-radius:var(--radius-control); color:#94a096; background:transparent; cursor:pointer; font-size:10px; }
-.floor-button:hover { color:#e3ece4; background:#202921; }
-.floor-button.selected { border-color:#4a6a4e; color:#c8f2bd; background:#2a3a2b; }
-.map-search { flex:1; min-width:180px; color:#dce6de; }
-.map-search :deep(.q-field__prepend) { color:#829086; }
-.map-search :deep(input) { color:#f0f5f0; font-size:11px; }
-.map-search :deep(input::placeholder) { color:#a4b2a7; opacity:1; }
-.map-search :deep(.q-field__focusable-action) { color:var(--color-white); }
-.query-chip { color:#f3d796; background:#473a20; font-size:8px; }
-.search-button { height:var(--height-control-dense); padding:0 15px; border-radius:var(--radius-control); color:#162014; background:#95d887; font-size:10px; font-weight:700; }
-.viewer-row { display:flex; min-height:0; flex:1; gap:14px; margin-top:13px; }
-.map-card { display:flex; min-width:0; flex:1; flex-direction:column; overflow:hidden; border:1px solid var(--color-border-subtle); border-radius:var(--radius-panel); background:#111812; }
-.map-card-top,.map-card-bottom { display:flex; height:37px; flex:0 0 37px; align-items:center; justify-content:space-between; padding:0 12px; border-bottom:1px solid #263128; background:var(--color-surface-card); }
-.map-card-title { display:flex; align-items:center; gap:var(--space-inline); color:#c5d2c7; font-size:10px; font-weight:600; }
-.map-card-title .q-icon { color:#92c782; font-size:15px; }
-.map-card-muted { color:#78857b; font-weight:400; }
 .coordinate-readout { color:#8ed783; font:600 9px 'IBM Plex Mono',monospace; letter-spacing:.25px; }
 .map-page-coordinate-readout { align-self:center; padding:var(--space-2) var(--space-control); border-radius:var(--radius-xs); background:var(--color-map-background); font-size:11px; white-space:nowrap; }
 .map-stage { position:relative; min-height:310px; flex:1; overflow:hidden; touch-action:none; cursor:crosshair; background:var(--color-map-background); }
 .map-stage:active { cursor:grabbing; }
 .map-stage canvas { position:absolute; inset:0; display:block; }
 .map-stage .marker-canvas { width:100%; height:100%; pointer-events:none; }
+.aircraft-clearable-note {
+  position:absolute;
+  z-index:4;
+  inset-inline-start:50%;
+  inset-block-end:var(--space-2);
+  inline-size:max-content;
+  max-inline-size:calc(100% - 2 * var(--space-4));
+  padding:var(--space-control) var(--space-field);
+  border:1px solid var(--color-border-control);
+  border-radius:var(--radius-control);
+  color:var(--color-text-primary);
+  background:var(--color-surface-floating);
+  font-size:11px;
+  text-align:center;
+  transform:translateX(-50%);
+  pointer-events:none;
+}
+.map-only-stage .aircraft-clearable-note { inset-block-end:calc(env(safe-area-inset-bottom) + var(--space-3)); }
+.map-only-stage.with-thumb-tools .aircraft-clearable-note { max-inline-size:calc(100% - 2 * var(--size-control-thumb) - 4 * var(--space-4)); }
 @media (prefers-reduced-motion: reduce) {
   .map-stage .marker-canvas { display:none; }
 }
 .map-stage.planning-canvas,.map-stage.planning-canvas:active { cursor:crosshair; }
 .map-stage.planning-pan,.map-stage.planning-pan:active { cursor:grab; }
 .map-stage.planning-pan:active { cursor:grabbing; }
-.search-dot { background:v-bind('searchColors[0]'); }
 .tile-highlight { position:absolute; z-index:2; background:#bbef9b35; pointer-events:none; }
 .search-item-callout {
   position:absolute;
@@ -4827,24 +4785,11 @@ h1 { margin:6px 0 4px; color:#f0f5f0; font-size:22px; font-weight:650; letter-sp
 @media (prefers-reduced-motion: reduce) {
   .search-callout-leave-active { transition:none; }
 }
-.north-mark { position:absolute; top:12px; right:13px; display:flex; align-items:center; flex-direction:column; color:#bacabb; font-size:9px; font-weight:700; pointer-events:none; }
-.north-mark .q-icon { color:#87c47b; font-size:18px; }
-.map-error { position:absolute; top:15px; left:15px; display:flex; gap:var(--space-control); color:#ff9d89; font-size:11px; }
-.map-scale { position:absolute; right:13px; bottom:13px; display:flex; align-items:center; gap:var(--space-compact); color:#9cab9d; font:10px 'IBM Plex Mono',monospace; }
-.map-scale span { display:block; width:23px; height:1px; background:#a8b8aa; }
-.map-card-bottom { height:var(--height-control-dense); flex-basis:var(--height-control-dense); justify-content:flex-start; gap:13px; border-top:1px solid #263128; border-bottom:0; color:#98a59a; font-size:9px; }
-.map-card-bottom span { display:flex; align-items:center; gap:var(--space-compact); white-space:nowrap; }
-.legend-dot { width:7px; height:7px; border-radius:var(--radius-circle); background:#799986; }
-.terrain-dot { background:#a8e9b8; }
-.landmark-dot { border:1px solid #80d5ed; background:#17323a; }
-.spawn-dot { border:1px solid #f2ca72; background:#332d1c; }
-.extraction-dot { border:1px solid #ff9d7a; background:#35221d; }
-.inspector { display:flex; width:263px; flex:0 0 263px; flex-direction:column; overflow:auto; border:1px solid var(--color-border-subtle); border-radius:var(--radius-panel); background:var(--color-surface-panel); }
-.inspector-section { padding:13px 13px 12px; }
-.section-title { display:flex; align-items:center; justify-content:space-between; margin-bottom:10px; color:var(--color-text-muted); font-size:8px; }
-.section-count { color:#849086; font:9px 'IBM Plex Mono',monospace; letter-spacing:0; }
+.map-error { position:absolute; z-index:2; inset:80px var(--space-4) auto; color:#ff9d89; font-size:13px; text-align:center; pointer-events:none; }
 .overlay-toggle { min-height:33px; color:var(--color-text-soft); font-size:11px; }
 .overlay-subset { display:flex; flex-direction:column; margin-left:15px; padding-left:7px; border-left:1px solid var(--color-border-subtle); }
+.aircraft-landing-mode { margin-block:var(--space-2) var(--space-1); border:1px solid var(--color-border-control); border-radius:var(--radius-control); }
+.aircraft-landing-mode :deep(.q-btn) { min-height:var(--height-control-dense); font-size:11px; }
 .overlay-toggle :deep(.q-toggle__label) { font-size:11px; }
 .search-visibility-toggle :deep(.q-toggle__inner--truthy) { color:var(--search-toggle-color); }
 .hazards-visibility-toggle :deep(.q-toggle__inner--truthy) { color:v-bind(hazardColor); }
@@ -4856,54 +4801,7 @@ h1 { margin:6px 0 4px; color:#f0f5f0; font-size:22px; font-weight:650; letter-sp
 .vegetation-props-toggle :deep(.q-toggle__inner--truthy),
 .other-props-toggle :deep(.q-toggle__inner--truthy) { color:v-bind(blockingPropColor); }
 .planning-overlay-toggle :deep(.q-toggle__inner--truthy) { color:#a87954; }
-.results-section { min-height:112px; }
-.result-summary { display:flex; align-items:center; gap:var(--space-field); }
-.result-icon { display:grid; width:31px; height:31px; place-items:center; border:1px solid #66512a; border-radius:var(--radius-card); color:#ffd278; background:#342b1b; }
-.result-summary strong,.result-summary small { display:block; }
-.result-summary strong { color:var(--color-text-primary); font-size:10px; }
-.result-summary small { margin-top:3px; color:#7f8c82; font-size:9px; }
-.empty-results { color:#78857b; font-size:10px; line-height:1.55; }
-.type-list { max-height:120px; margin-top:9px; overflow:auto; border-top:1px solid #2a342c; }
-.type-row { display:flex; justify-content:space-between; gap:var(--space-2); padding:5px 0; border-bottom:1px solid #242e26; color:#9aa79c; font-size:9px; }
-.type-row b { color:#e3c579; font:10px 'IBM Plex Mono',monospace; }
-.landmark-section { flex:1; }
-.landmark-row { display:flex; width:100%; align-items:center; gap:var(--space-inline); padding:5px 0; border:0; color:#b7c3b9; background:transparent; cursor:pointer; text-align:left; }
-.landmark-row:hover .landmark-name { color:#b8f3ff; }
-.landmark-pin { color:#71c5dc; font-size:14px; }
-.landmark-name { flex:1; font-size:9px; }
-.landmark-coord { color:#76847a; font:9px 'IBM Plex Mono',monospace; }
-.more-locations { padding:5px 0 0 21px; color:#6f7e73; font-size:9px; }
-.statusbar { display:flex; height:28px; flex:0 0 28px; align-items:center; justify-content:space-between; color:#68766c; font-size:8px; letter-spacing:.5px; }
-.statusbar > span:first-child { display:flex; align-items:center; gap:var(--space-control); }
-.statusbar .status-dot { width:6px; height:6px; }
-.attribution-footer { display:flex; flex-wrap:wrap; justify-content:center; gap:3px 12px; padding:5px 0 3px; color:#758278; font-size:9px; line-height:1.45; text-align:center; }
-.attribution-footer a { color:#9dc895; text-decoration:underline; text-underline-offset:2px; }
-.attribution-footer a:hover { color:#c8efbd; }
-
-
-@media (max-width: 1050px) {
-  .rail { flex-basis:185px; }
-  .inspector { width:230px; flex-basis:230px; }
-  .main-column { padding-right:14px; padding-left:14px; }
-}
 @media (max-width: 760px) {
-  .workspace-page { flex-direction:column; }
-  .rail { flex:0 0 auto; flex-direction:row; gap:var(--space-compact); overflow-x:auto; padding:8px; border-right:0; border-bottom:1px solid var(--color-border-divider); }
-  .rail-eyebrow,.rail-bottom { display:none; }
-  .map-choice { min-width:130px; margin:0; padding:7px 9px; }
-  .map-name { font-size:10px; }
-  .map-size { font-size:9px; }
-  .main-column { min-height:calc(100vh - 135px); padding:14px 10px 8px; }
-  .viewer-row { flex-direction:column; }
-  .map-card { min-height:55vh; }
-  .inspector { width:100%; flex-basis:auto; }
-  .layer-toolbar { gap:var(--space-control); padding:0 6px; }
-  .plan-layer-others { flex:0 0 auto; margin-left:0; }
-  .toolbar-label { display:none; }
-  .map-search { min-width:100px; }
-  .search-button { padding:0 9px; }
-  .title-actions { width:100%; flex:0 0 100%; flex-wrap:wrap; justify-content:flex-start; gap:var(--space-compact); }
-  .title-row { flex-wrap:wrap; gap:var(--space-2); }
   .plan-library-card { width:calc(100vw - 16px); height:calc(100dvh - 16px); max-height:calc(100dvh - 16px); }
   .plan-library-content { display:flex; min-height:0; flex-direction:column; gap:var(--space-2); overflow:hidden; }
   .plan-folder-panel { max-height:26dvh; flex:0 0 auto; overflow-y:auto; padding:0 0 10px; border-right:0; border-bottom:1px solid var(--color-border-subtle); }
@@ -4915,18 +4813,5 @@ h1 { margin:6px 0 4px; color:#f0f5f0; font-size:22px; font-weight:650; letter-sp
   .plan-transfer-row .q-btn { flex:1 1 calc(50% - var(--space-2)); justify-content:flex-start; }
   .plan-save-row { align-items:stretch; }
   .plan-save-row .plan-name-input,.plan-save-row > .q-btn { min-width:100%; flex:1 1 100%; }
-  .fit-button { display:none; }
-  .fit-button.planning-toggle,.fit-button.map-page-toggle { display:flex; }
-  .fit-button.map-page-toggle { order:1; width:100%; min-width:100%; min-height:var(--height-control-compact); flex:0 0 100%; justify-content:flex-start; padding:0 var(--space-field); }
-  .fit-button.map-page-toggle :deep(.block) { display:block; }
-  .statusbar { gap:var(--space-compact); font-size:7px; }
-  .toolbar-inner { padding:0 12px; }
-  .crumb,.toolbar-separator { display:none; }
-}
-@media (max-width: 600px) {
-  .icons-page-header { flex-direction:column; }
-  .icon-gallery-options { grid-template-columns:1fr; }
-  .icon-gallery-item-heading { align-items:flex-start; flex-direction:column; gap:4px; }
-  .icon-gallery-item-heading > span { text-align:left; }
 }
 </style>

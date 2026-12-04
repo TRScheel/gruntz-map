@@ -2,9 +2,28 @@
 
 ## Unreleased
 
-- Add a purple Hazards toggle in both map views, with Low, Medium, and High visibility switches. Overlapping danger areas share a dashed outline and use the highest rating in the group to show the potential reach of a chain reaction.
+- Give the homepage two destinations, Map Viewer and Items, and use the G on a green background for the logo and favicon. Retire the two temporary icon galleries.
+- Browse game item definitions by category, search them by name, or filter to fixed placements and container contents on a specific map.
+- Open any catalog item on its own page to see its game definition, parent definitions, and fixed map placements.
+- Align the Items back link and underline its label for a single navigation control.
+- Show fixed item counts per map and link directly to those items in the map search. Spacecash uses a single catalog entry with dollar totals per map.
+- Show C4 as an alias for plastic explosives and match it in the item catalog search.
+- Show the source game build in the attribution footer on each page and at the bottom of the map viewer’s left sidebar.
+- Add Equipment and Weapons pages with sortable comparison tables by equipment slot and weapon type.
+- Shade the full hull footprint of valid Little Bird, Huey, and Cobra landings in dark blue. Each north–south or east–west option checks tail clearance and open sky in both headings.
+- Check the full tail-rotor hitbox for every helicopter, including tiles beyond the game's landing mask.
+- Add Safe and Clearable buttons to the Aircraft overlay. Clearable shows where a helicopter could land after blocking props are removed and labels that assumption on the map.
+- Add a Gruntz Mapper home link above the plan name in the fullscreen viewer's left sidebar.
+- Add a Callout tool for pointing to one tile and placing text at another, with five font sizes.
+- Show the selected design on the full-map drawing shortcut with a small stamp badge. The planning toolbar keeps its stamp icon.
+- Use black labels and icons on bright green buttons and selected controls.
+- Add a Stamp tool with searchable icons, single-letter and digit marks, and filled, outlined, or bare stamps sized in tiles.
+- Give the X17 riot charge its own search result and exclude it from C4 searches.
+- Center the planning gallery’s icons in their markers, with smaller letters tucked into the bottom-right corner. Big tents use the house option, USCM grenades use the baseball option, and helipads keep their H markings.
+- Add a purple Hazards toggle in both map views, with Low, Medium, and High visibility switches. Hazards share a dashed outline only when one danger radius reaches another hazard's tile, including through a chain. The group uses its highest rating.
 - Add a Merged hazard view that shows one large rating icon per danger area. Hover over an icon to highlight its area. Click an area to pin the highlight and click it again to clear it.
 - Use a circle with L for Low hazards, a diamond with M for Medium hazards, and a triangle with H for High hazards. Merged icons are sized by rating.
+- Show each hazard tile's own rating on its individual icon, including inside higher-rated bubbles.
 - Preview distinct Low, Medium, and High hazard icons on the Map Icons page.
 - List matching item names as bullets in the search marker’s color, with a count for each item found more than once. Hover to see the list, or tap or click to keep it visible briefly.
 - Include fixed starting contents of toolboxes, lockers, crates, and equipment holders in search, including items nested inside them.
