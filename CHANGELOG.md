@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Call the right-hand display controls Map Visibility in both viewers.
 - Start in Pan when entering planning mode in the full-screen viewer.
 - Add planning overlays for open space, solid floors, and walls one floor above. Orange wall highlights use the same HP patterns as the wall legend.
 - Start a fresh plan from the planning tools, with a warning before discarding changes that aren’t saved in the plan library.

@@ -267,8 +267,8 @@
             </div>
           </section>
         </div>
-        <aside id="map-right-sidebar" class="map-page-sidebar" :class="{ open: mapPageSidebarOpen }" :aria-hidden="!mapPageSidebarOpen" aria-label="Map selection and overlays" @pointerdown.stop @pointermove.stop @pointerup.stop @pointercancel.stop @wheel.stop @touchstart.stop @touchmove.stop @touchend.stop>
-          <div class="map-page-sidebar-title">MAP &amp; OVERLAYS</div>
+        <aside id="map-right-sidebar" class="map-page-sidebar" :class="{ open: mapPageSidebarOpen }" :aria-hidden="!mapPageSidebarOpen" aria-label="Map tools" @pointerdown.stop @pointermove.stop @pointerup.stop @pointercancel.stop @wheel.stop @touchstart.stop @touchmove.stop @touchend.stop>
+          <div class="map-page-sidebar-title">MAP TOOLS</div>
           <section class="map-page-sidebar-section">
             <div class="map-page-sidebar-heading">SELECT MAP</div>
             <button
@@ -303,7 +303,7 @@
             </q-input>
           </section>
           <section class="map-page-sidebar-section">
-            <div class="map-page-sidebar-heading">OVERLAYS</div>
+            <div class="map-page-sidebar-heading">MAP VISIBILITY</div>
             <q-toggle v-model="overlays.terrain" dense color="positive" label="Map Terrain" class="overlay-toggle" />
             <q-toggle v-model="overlays.items" dense color="warning" label="Items" class="overlay-toggle" />
             <q-toggle :model-value="planningOverlayVisible" :disable="!hasCurrentMapPlan" dense color="positive" label="Planning" class="overlay-toggle planning-overlay-toggle" @update:model-value="setPlanningOverlay" />
@@ -320,7 +320,7 @@
           :class="{ open: mapPageSidebarOpen }"
           :aria-expanded="mapPageSidebarOpen"
           aria-controls="map-right-sidebar"
-          :aria-label="mapPageSidebarOpen ? 'Close map and overlay sidebar' : 'Open map and overlay sidebar'"
+          :aria-label="mapPageSidebarOpen ? 'Close map tools' : 'Open map tools'"
           @click.stop="toggleMapPageRightSidebar"
         ><q-icon :name="mapPageSidebarOpen ? 'chevron_right' : 'chevron_left'" /></button>
       </q-page>
@@ -498,7 +498,7 @@
 
             <aside class="inspector">
               <section class="inspector-section">
-                <div class="section-title"><span>OVERLAYS</span><span class="section-count">{{ activeOverlayCount }} ON</span></div>
+                <div class="section-title"><span>MAP VISIBILITY</span><span class="section-count">{{ activeOverlayCount }} ON</span></div>
                 <q-toggle v-model="overlays.terrain" dense color="positive" label="Map Terrain" class="overlay-toggle" />
                 <q-toggle v-model="overlays.items" dense color="warning" label="Items" class="overlay-toggle" />
                 <q-toggle :model-value="planningOverlayVisible" :disable="!hasCurrentMapPlan" dense color="positive" label="Planning" class="overlay-toggle planning-overlay-toggle" @update:model-value="setPlanningOverlay" />
