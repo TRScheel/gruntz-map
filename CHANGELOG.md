@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Add a purple Hazards toggle in both map views. Numbered icons show the highest hazard level on each tile, and dashed rings show the estimated danger radius.
 - List matching item names as bullets in the search marker’s color, with a count for each item found more than once. Hover to see the list, or tap or click to keep it visible briefly.
 - Include fixed starting contents of toolboxes, lockers, crates, and equipment holders in search, including items nested inside them.
 - Treat `c4` and `explosive - plastic` as the same search.

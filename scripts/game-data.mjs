@@ -2,6 +2,7 @@ import { readFile, readdir } from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
 import { deflateSync, zstdDecompressSync } from 'node:zlib';
+import { createHazardLookup, mergeHazards } from './map-hazards.mjs';
 
 export const gameRoot = process.env.AHWOO_GAME_DIR || path.join(os.homedir(), 'Games/Ahwoo/Gruntz');
 const mapRoot = path.join(gameRoot, 'Content/Core/Maps');
@@ -67,6 +68,10 @@ async function getEntityDefinitions() {
               name: entity.Name?.replace(/^~/, '').trim(),
               parent: entity.Parent,
               inventory: readInventoryComponents(components),
+              hazardComponents: Object.fromEntries(
+                [...components.matchAll(/<(Explode|Fuse|CookOff|Activate|AmmoBox|Magazine|Fuel)\b([^>]*)>/g)]
+                  .map(([, kind, attributes]) => [kind, parseAttributes(attributes)]),
+              ),
               door: door ? parseAttributes(door) : null,
               tileWidth: Number(entity.TileWidth) || 1,
               welded: weldable ? parseAttributes(weldable).Unweld === 'true' : false,
@@ -536,6 +541,7 @@ async function loadMap(id) {
     const { placements, terrain } = decoded;
     const entityDefinitions = await getEntityDefinitions();
     const getStartingContents = createStartingContentsLookup(entityDefinitions);
+    const hazardFor = createHazardLookup(entityDefinitions);
     const controlLinks = new Set();
     const elevatorLinks = new Set();
     for (let offset = 0; offset < placements.length; offset += 8) {
@@ -574,12 +580,21 @@ async function loadMap(id) {
       structures: 0, vegetation: 0, details: 0, items: 0, cash: 0, water: 0,
     }));
     const cashTypes = new Map();
+    const paletteHazards = palette.map(({ def, startingContents = [] }) => startingContents
+      .reduce((hazard, item) => mergeHazards(hazard, hazardFor(item.def)), hazardFor(def)));
+    const floorHazards = countsByLayer.map(() => new Map());
     for (let offset = 0; offset < placements.length; offset += 8) {
       const layer = placements.readUInt16LE(offset + 4);
-      const entry = palette[placements.readUInt16LE(offset + 6)];
+      const paletteIndex = placements.readUInt16LE(offset + 6);
+      const entry = palette[paletteIndex];
       if (!entry || !countsByLayer[layer]) continue;
       countsByLayer[layer][entry.category]++;
       if (entry.category === 'cash') cashTypes.set(entry.def, (cashTypes.get(entry.def) || 0) + 1);
+      const hazard = paletteHazards[paletteIndex];
+      if (hazard) {
+        const key = placements.readUInt16LE(offset + 2) * metadata.width + placements.readUInt16LE(offset);
+        floorHazards[layer].set(key, mergeHazards(floorHazards[layer].get(key), hazard));
+      }
     }
     const landmarks = await parseLandmarks(id);
     return {
@@ -591,6 +606,7 @@ async function loadMap(id) {
       placements,
       landmarks,
       countsByLayer,
+      hazardsByFloor: floorHazards.map((hazards) => Array.from(hazards, ([key, hazard]) => ({ key, ...hazard }))),
       itemCount: placements.length / 8,
       cashCount: countsByLayer.reduce((sum, count) => sum + count.cash, 0),
       cashTypes: [...cashTypes].map(([name, count]) => ({ name, count })).sort((a, b) => b.count - a.count),
@@ -629,6 +645,7 @@ export async function getMapDetails(id) {
     ...summary(map),
     palette,
     terrainPalette,
+    hazardsByFloor: map.hazardsByFloor,
     cashTypes: map.cashTypes,
   };
 }

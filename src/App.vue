@@ -312,6 +312,7 @@
                 class="overlay-toggle search-visibility-toggle search-slot-toggle" :style="{ '--search-toggle-color': color }"
                 @update:model-value="setSearchEnabled(index, $event)" />
             </div>
+            <q-toggle v-model="overlays.hazards" dense label="Hazards" title="Estimated open-ground danger. 1 is low and 3 is high." class="overlay-toggle hazards-visibility-toggle" />
             <q-toggle v-model="overlays.props" dense label="Props" class="overlay-toggle props-visibility-toggle" />
             <div v-if="overlays.props" class="overlay-subset">
               <q-toggle v-model="overlays.blockingProps" dense label="Blocking" class="overlay-toggle blocking-props-toggle" />
@@ -520,6 +521,7 @@
                     class="overlay-toggle search-visibility-toggle search-slot-toggle" :style="{ '--search-toggle-color': color }"
                     @update:model-value="setSearchEnabled(index, $event)" />
                 </div>
+                <q-toggle v-model="overlays.hazards" dense label="Hazards" title="Estimated open-ground danger. 1 is low and 3 is high." class="overlay-toggle hazards-visibility-toggle" />
                 <q-toggle v-model="overlays.props" dense label="Props" class="overlay-toggle props-visibility-toggle" />
                 <div v-if="overlays.props" class="overlay-subset">
                   <q-toggle v-model="overlays.blockingProps" dense label="Blocking" class="overlay-toggle blocking-props-toggle" />
@@ -1126,10 +1128,11 @@ const landmarkOverlayOptions = [
   { key: 'atmLocations', label: 'ATMs', color: 'light-blue-3' },
 ];
 const overlayDefaults = {
-  terrain: true, search: false, props: false, blockingProps: true, hoverObstacles: true, vegetation: false, otherProps: false, landmarks: true,
+  terrain: true, search: false, hazards: false, props: false, blockingProps: true, hoverObstacles: true, vegetation: false, otherProps: false, landmarks: true,
   ...Object.fromEntries(landmarkOverlayOptions.map(({ key }) => [key, true])),
 };
 const skyBlue = '#87cefa';
+const hazardColor = '#c58aff';
 const landmarkColors = { loiter: skyBlue, atm: skyBlue, extraction: '#ff9d7a', spawn: '#f2ca72', named: '#80d5ed' };
 
 function landmarkKind(landmark) {
@@ -1201,7 +1204,7 @@ const visibleLandmarks = computed(() => {
   });
 });
 const planningOverlayVisible = computed(() => showPlanOverlay.value && (hasCurrentMapPlan.value || planningMode.value));
-const activeOverlayCount = computed(() => [overlays.terrain, overlays.search && recentSearches.value.length > 0, overlays.props, planningOverlayVisible.value, overlays.landmarks].filter(Boolean).length);
+const activeOverlayCount = computed(() => [overlays.terrain, overlays.search && recentSearches.value.length > 0, overlays.hazards, overlays.props, planningOverlayVisible.value, overlays.landmarks].filter(Boolean).length);
 const queryKindLabel = computed(() => ({ cash: 'CASH', items: 'ITEMS', name: 'FILTER' })[queryKind.value] || '');
 const scaleLabel = computed(() => `${Math.max(1, Math.round(zoom.value * 100))}%`);
 
@@ -2005,6 +2008,62 @@ function drawMap() {
   syncMarkerPulse(view, scale);
 }
 
+function projectHazards(map, floor, { tile, left, top }, box) {
+  const points = [];
+  const size = Math.max(9, tile * 0.94);
+  for (const { key, level, radius } of mapData.value?.hazardsByFloor?.[floor] || []) {
+    const x = left + (key % map.width + 0.5) * tile;
+    const y = top + (Math.floor(key / map.width) + 0.5) * tile;
+    const reach = radius * tile;
+    if (x + reach < 0 || x - reach > box.width || y + reach < 0 || y - reach > box.height) continue;
+    points.push({ x, y, size, level, reach });
+  }
+  return points;
+}
+
+function drawHazardRings(ctx, hazards) {
+  ctx.save();
+  ctx.globalAlpha = 0.68;
+  ctx.strokeStyle = hazardColor;
+  ctx.lineWidth = 1.25;
+  ctx.setLineDash([5, 4]);
+  ctx.beginPath();
+  for (const { x, y, reach } of hazards) {
+    ctx.moveTo(x + reach, y);
+    ctx.arc(x, y, reach, 0, Math.PI * 2);
+  }
+  ctx.stroke();
+  ctx.restore();
+}
+
+function traceHazardIcon(ctx, { x, y, size }) {
+  ctx.beginPath();
+  ctx.moveTo(x, y - size * 0.52);
+  ctx.lineTo(x + size / 2, y + size * 0.4);
+  ctx.lineTo(x - size / 2, y + size * 0.4);
+  ctx.closePath();
+}
+
+function drawHazardIcons(ctx, hazards) {
+  ctx.save();
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.lineJoin = 'round';
+  ctx.lineWidth = 1.5;
+  ctx.strokeStyle = '#22162e';
+  for (const hazard of hazards) {
+    const { x, y, size, level } = hazard;
+    traceHazardIcon(ctx, hazard);
+    ctx.fillStyle = hazardColor;
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = ctx.strokeStyle;
+    ctx.font = `800 ${Math.max(6, Math.floor(size * 0.48))}px system-ui, sans-serif`;
+    ctx.fillText(String(level), x, y + size * 0.16);
+  }
+  ctx.restore();
+}
+
 function projectMapMarkers({ tile, left, top }, box) {
   const markers = new Map();
   const { width } = selectedMap.value;
@@ -2094,6 +2153,18 @@ function drawSearchLabels(ctx, markers, renderScale) {
   ctx.restore();
 }
 
+function drawSearchResults(ctx, markers, renderScale) {
+  for (const { searchDots } of markers) {
+    for (const { x, y, color, radius } of searchDots) {
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.arc(x, y, radius, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  drawSearchLabels(ctx, markers, renderScale);
+}
+
 function drawMapMarkerLabels(ctx, markers, tile, box, renderScale) {
   if (tile < 3.4) return;
   const fontSize = Math.max(10, Math.min(13, tile * 2.1)) + 2;
@@ -2158,7 +2229,10 @@ function syncMarkerPulse(view, scale) {
   if (layer.width !== width) layer.width = width;
   if (layer.height !== height) layer.height = height;
   context.setTransform(scale, 0, 0, scale, 0, 0);
-  markerPulseView = { ...view, markers, layer, context };
+  const namedMarkers = markers.filter(({ color }) => color);
+  const hazardMasks = view.hazardIcons.filter(({ x, y, size }) => namedMarkers.some((marker) =>
+    Math.hypot(x - marker.x, y - marker.y) <= size + marker.radius + 8));
+  markerPulseView = { ...view, markers, hazardMasks, layer, context };
   markerFrame = requestAnimationFrame(drawMarkerPulse);
 }
 
@@ -2166,19 +2240,33 @@ function drawMarkerPulse(time) {
   markerFrame = 0;
   const view = markerPulseView;
   if (!view || view.layer !== markerCanvas.value || reducedMotion.matches) return;
-  const { context, box, markers } = view;
+  const { context, box, markers, hazardMasks } = view;
   const phase = (time % 1500) / 1500;
   context.clearRect(0, 0, box.width, box.height);
   context.globalAlpha = 0.75 * (1 - phase);
   context.lineWidth = 1.5;
-  for (const marker of markers) {
-    for (const { x, y, color, radius } of [marker, ...marker.searchDots]) {
-      if (!color) continue;
-      context.strokeStyle = color;
-      context.beginPath();
-      context.arc(x, y, radius + 1 + phase * 6, 0, Math.PI * 2);
+  function drawPulse({ x, y, color, radius }) {
+    if (!color) return;
+    context.strokeStyle = color;
+    context.beginPath();
+    context.arc(x, y, radius + 1 + phase * 6, 0, Math.PI * 2);
+    context.stroke();
+  }
+  for (const marker of markers) drawPulse(marker);
+  if (hazardMasks.length) {
+    // Keep the named-location pulses behind the static hazard icons.
+    context.save();
+    context.globalCompositeOperation = 'destination-out';
+    context.globalAlpha = 1;
+    for (const hazard of hazardMasks) {
+      traceHazardIcon(context, hazard);
+      context.fill();
       context.stroke();
     }
+    context.restore();
+  }
+  for (const { searchDots } of markers) {
+    for (const dot of searchDots) drawPulse(dot);
   }
   context.globalAlpha = 1;
   markerFrame = requestAnimationFrame(drawMarkerPulse);
@@ -2237,18 +2325,19 @@ function renderMap(targetCanvas, renderScale, { includeLegends = true } = {}) {
     drawFixtureSymbols(ctx, fixtureSymbols.value[floorIndex], layout, box, renderScale);
   }
   drawPlanningOverlays(ctx, map, left, top, tile);
+  const hazards = overlays.hazards ? projectHazards(map, floorIndex, layout, box) : [];
+  const hazardIcons = hazards.filter(({ x, y, size }) => x >= -size && x <= box.width + size && y >= -size && y <= box.height + size);
+  if (hazards.length) drawHazardRings(ctx, hazards);
   const markers = projectMapMarkers(layout, box);
   drawLocationRings(ctx, markers);
-  for (const marker of markers) {
-    for (const { x, y, color, radius } of [marker, ...marker.searchDots]) {
-      if (!color) continue;
-      ctx.fillStyle = color;
-      ctx.beginPath();
-      ctx.arc(x, y, radius, 0, Math.PI * 2);
-      ctx.fill();
-    }
+  for (const { x, y, color, radius } of markers) {
+    if (!color) continue;
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.arc(x, y, radius, 0, Math.PI * 2);
+    ctx.fill();
   }
-  drawSearchLabels(ctx, markers, renderScale);
+  if (!hazards.length) drawSearchResults(ctx, markers, renderScale);
   drawMapMarkerLabels(ctx, markers, tile, box, renderScale);
 
   if (planningOverlayVisible.value) {
@@ -2280,7 +2369,11 @@ function renderMap(targetCanvas, renderScale, { includeLegends = true } = {}) {
     drawWallDurabilityLegend(ctx, box.height);
     drawPlanningLegend(ctx, box.width, box.height);
   }
-  return { box, markers };
+  if (hazards.length) {
+    drawHazardIcons(ctx, hazardIcons);
+    drawSearchResults(ctx, markers, renderScale);
+  }
+  return { box, markers, hazardIcons };
 }
 
 function drawWallDurabilityLegend(ctx, viewportHeight, includeMapPageExport = false) {
@@ -4594,6 +4687,7 @@ h1 { margin:6px 0 4px; color:#f0f5f0; font-size:22px; font-weight:650; letter-sp
 .overlay-subset { display:flex; flex-direction:column; margin-left:15px; padding-left:7px; border-left:1px solid var(--color-border-subtle); }
 .overlay-toggle :deep(.q-toggle__label) { font-size:11px; }
 .search-visibility-toggle :deep(.q-toggle__inner--truthy) { color:var(--search-toggle-color); }
+.hazards-visibility-toggle :deep(.q-toggle__inner--truthy) { color:v-bind(hazardColor); }
 .search-slot-toggle { max-width:100%; }
 .search-slot-toggle :deep(.q-toggle__label) { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .props-visibility-toggle :deep(.q-toggle__inner--truthy),
