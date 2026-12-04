@@ -1371,7 +1371,7 @@ function paintMapPlacements() {
     const { width, east } = isDoor ? doorSpan(entry) : { width: 1, east: false };
     const id = fixtureIconId(kind, entry, width);
     const fixture = { east };
-    const color = kind === 'brokenDoor' ? terrainColors.openDoor
+    const color = kind === 'brokenDoor' ? `${doorAccessColors.unlocked}80`
       : isDoor ? doorAccessColors[entry.doorAccess] || doorAccessColors.unknown
       : terrainColors[kind === 'elevator' ? 'platform' : kind];
     const paintTile = (column, row) => {

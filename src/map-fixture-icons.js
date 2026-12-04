@@ -1,7 +1,8 @@
 import { recommendedMapIcons } from './map-icon-options.js';
 
 export function fixtureIconId(kind, entry, width) {
-  if (kind === 'brokenDoor') return 'inflatable';
+  if (kind === 'brokenDoor') return 'brokenDoor';
+  if (kind === 'inflatableWall') return 'inflatable';
   if (kind === 'manhole') return 'ladder';
   if (kind === 'stairs' || kind === 'ladder' || kind === 'elevator') return kind;
   if (kind !== 'door' && kind !== 'openDoor') return null;
@@ -71,8 +72,8 @@ export function collectOpeningBars(openings, fences, map, isWall) {
   for (const opening of openings.values()) {
     const { x, y, kind, entry, color, floorBelow } = opening;
     if (!floorBelow) continue;
-    const fraction = kind === 'window' ? 1 / 5 : 1 / 3;
     const broken = kind === 'brokenDoor';
+    const fraction = kind === 'window' || broken ? 1 / 5 : 1 / 3;
     const corner = !broken && opening.east == null && barrierCorner(
       barrierNeighbors(x, y, map, (key) => openings.has(key) || fences.has(key), isWall),
     );
@@ -201,7 +202,8 @@ export function drawFixtureSymbols(ctx, symbols, { left, top, tile }, box, rende
     const w = width * tile, h = height * tile;
     const ox = left + x * tile, oy = top + y * tile;
     if (ox > box.width || oy > box.height || ox + w < 0 || oy + h < 0) continue;
-    const symbol = recommendedMapIcons[id];
+    const brokenDoor = id === 'brokenDoor';
+    const symbol = recommendedMapIcons[brokenDoor ? 'inflatable' : id];
     ctx.save();
     ctx.translate(ox + w / 2, oy + h / 2);
     ctx.fillStyle = id === 'elevator' ? '#f3f7ee' : '#101811';
@@ -219,6 +221,15 @@ export function drawFixtureSymbols(ctx, symbols, { left, top, tile }, box, rende
     } else {
       if (vertical && ['double', 'cargo', 'elevatorDoor'].includes(id)) ctx.rotate(Math.PI / 2);
       ctx.fillText(symbol, 0, 0);
+      if (brokenDoor) {
+        const end = tile * 0.27;
+        ctx.strokeStyle = '#c4d4bc';
+        ctx.lineWidth = tile * 0.07;
+        ctx.beginPath();
+        ctx.moveTo(-end, end);
+        ctx.lineTo(end, -end);
+        ctx.stroke();
+      }
     }
     ctx.restore();
   }

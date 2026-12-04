@@ -3,10 +3,10 @@
 ## Unreleased
 
 - Show tile coordinates in the full-map view on hover or tap. Click or tap to inspect the terrain and placed objects.
-- Mark popped inflatable doors with a broken doorway bar so the passage is still visible.
+- Mark popped inflatable doors with thin, faded green bars and a diagonal slash through the icon.
 
 - Let fence, door, and window bars turn at corners and connect to adjacent walls.
-- Show intact inflatable walls on the map.
+- Show intact inflatable walls on the map with the inflatable icon when zoomed in.
 - Draw doors and gates as center-third bars and windows as thinner bars where the map defines floor underneath. Keep full squares where no floor is defined.
 - Show fences as thin yellow bars over the floor color, following fence runs and corners.
 - Mark crowbar-access manhole entrances with the ladder icon on a muted sage tile.
