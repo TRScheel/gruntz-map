@@ -15,6 +15,39 @@ export function fixtureIconId(kind, entry, width) {
   return !entry.doorAccess || entry.doorAccess === 'unknown' ? 'unknown' : 'airlock';
 }
 
+export function collectFenceBars(tiles, mapWidth) {
+  const bars = [];
+  for (const [key, { x, y, dir, gate }] of tiles) {
+    if (gate) continue;
+    let west = x > 0 && tiles.has(key - 1), east = x + 1 < mapWidth && tiles.has(key + 1);
+    let north = tiles.has(key - mapWidth), south = tiles.has(key + mapWidth);
+    // Fence junctions follow their neighboring pieces. The facing value
+    // supplies an axis only when the placement has no neighboring fence.
+    if ((west || east) && !(north || south)) west = east = true;
+    if ((north || south) && !(west || east)) north = south = true;
+    if (!(west || east || north || south)) {
+      if (dir === 2 || dir === 3) north = south = true;
+      else west = east = true;
+    }
+    bars.push({ x, y, west, east, north, south });
+  }
+  return bars;
+}
+
+export function drawFenceBars(ctx, bars, { left, top, tile }, box) {
+  if (!bars?.length) return;
+  ctx.fillStyle = '#c7b963';
+  for (const { x, y, west, east, north, south } of bars) {
+    const px = left + x * tile, py = top + y * tile;
+    if (px > box.width || py > box.height || px + tile < 0 || py + tile < 0) continue;
+    const thickness = tile / 5;
+    if (west || east) ctx.fillRect(px + (west ? 0 : 0.4 * tile), py + 0.4 * tile,
+      tile * (west && east ? 1 : 0.6), thickness);
+    if (north || south) ctx.fillRect(px + 0.4 * tile, py + (north ? 0 : 0.4 * tile),
+      thickness, tile * (north && south ? 1 : 0.6));
+  }
+}
+
 // Resolve the icons from the cells the terrain renderer actually painted.
 export function collectFixtureSymbols(tiles, mapWidth) {
   const symbols = [];

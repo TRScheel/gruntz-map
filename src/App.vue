@@ -693,7 +693,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, shallowRef, watch } from 'vue';
 import { Notify } from 'quasar';
 import { mapIconGroups } from './map-icon-options.js';
-import { collectFixtureSymbols, drawFixtureSymbols, fixtureIconId } from './map-fixture-icons.js';
+import { collectFenceBars, collectFixtureSymbols, drawFenceBars, drawFixtureSymbols, fixtureIconId } from './map-fixture-icons.js';
 
 const maps = shallowRef([]);
 const selectedMap = shallowRef(null);
@@ -702,6 +702,7 @@ const placements = shallowRef(null);
 const terrain = shallowRef(null);
 const terrainCanvases = shallowRef([]);
 const fixtureSymbols = shallowRef([]);
+const fenceBars = shallowRef([]);
 const planningOverlayCanvases = shallowRef([]);
 const itemCanvases = shallowRef(null);
 const matchingPlacements = shallowRef([]);
@@ -1116,6 +1117,7 @@ function mapFixtureKind(entry) {
   if (/^Obj\.Structure\.(?:Machinery\.Door|Inflatable\.Door|Fence\..*\.Door|Prop\..*\.ElevatorDoor)(?:\.|$)/i.test(def)) {
     return /(?:^|\.)Open(?:\.|$)|OpenShutters/i.test(def) || /^(?:door_)?open$/i.test(entry.state) ? 'openDoor' : 'door';
   }
+  if (/^Obj\.Structure\.Fence(?:\.|$)/i.test(def)) return 'fence';
   if (/^Obj\.Structure\.Manhole$/i.test(def)) return 'manhole';
   if (/^Obj\.Structure\.(?:Ladder|Manhole\.Open)(?:\.|$)/i.test(def)) return 'ladder';
   if (/^Obj\.Structure\.Stairs(?:\.|$)/i.test(def)) return 'stairs';
@@ -1165,6 +1167,7 @@ async function selectMap(map) {
   terrain.value = null;
   terrainCanvases.value = [];
   fixtureSymbols.value = [];
+  fenceBars.value = [];
   planningOverlayCanvases.value = [];
   itemCanvases.value = null;
   matchingPlacements.value = [];
@@ -1326,10 +1329,15 @@ function paintMapPlacements() {
   const terrainContexts = terrainCanvases.value.map((layer) => layer.getContext('2d'));
   const fixtureKinds = data.palette.map(mapFixtureKind);
   const fixtures = [];
+  const fenceTiles = Array.from({ length: map.layers }, () => new Map());
   for (let i = 0; i < values.length; i += 4) {
     const x = values[i], y = values[i + 1], floor = values[i + 2], paletteIndex = values[i + 3];
     const entry = data.palette[paletteIndex];
     const kind = fixtureKinds[paletteIndex];
+    if (kind === 'fence' || /^Obj\.Structure\.Fence\./i.test(entry?.def || '')) {
+      fenceTiles[floor]?.set(y * map.width + x, { x, y, dir: entry.dir, gate: kind !== 'fence' });
+      if (kind === 'fence') continue;
+    }
     if (kind) {
       const priority = kind === 'door' ? 3 : kind === 'window' ? 2 : kind === 'platform' ? 0
         : kind === 'elevator' ? 0.5 : kind === 'manhole' ? 1.5 : 1;
@@ -1372,6 +1380,7 @@ function paintMapPlacements() {
     }
   }
   fixtureSymbols.value = iconTiles.map((layer) => collectFixtureSymbols(layer, map.width));
+  fenceBars.value = fenceTiles.map((layer) => collectFenceBars(layer, map.width));
   itemCanvases.value = itemLayers;
   updateMatches();
 }
@@ -1577,6 +1586,7 @@ function renderMap(targetCanvas, renderScale) {
   const terrainLayer = terrainCanvases.value[floorIndex];
   if (overlays.terrain && terrainLayer) {
     ctx.drawImage(terrainLayer, left, top, map.width * tile, map.height * tile);
+    drawFenceBars(ctx, fenceBars.value[floorIndex], layout, box);
     drawFixtureSymbols(ctx, fixtureSymbols.value[floorIndex], layout, box, renderScale);
   }
   drawPlanningOverlays(ctx, map, floorIndex, left, top, tile);
