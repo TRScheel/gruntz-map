@@ -180,7 +180,10 @@
               <q-btn-dropdown split dense no-caps :unelevated="drawingTool === 'structure'" :aria-pressed="drawingTool === 'structure'" icon="foundation" :label="selectedStructure.label" title="Place the selected structure; use the arrow to choose a structure" content-class="planning-dropdown-menu" class="planning-tool structure-picker ink-tool" :class="{ 'tool-selected': drawingTool === 'structure' }" :style="{ '--drawing-color': drawingColor }" @click="drawingTool = 'structure'">
                 <q-list dense>
                   <q-item v-for="structure in structures" :key="structure.id" v-close-popup clickable :active="selectedStructure.id === structure.id" @click="selectStructure(structure)">
-                    <q-item-section avatar><span class="structure-symbol" :class="{ 'emplacement-symbol': structure.kind === 'emplacement' }" :style="{ '--structure-color': drawingColor }">{{ structure.symbol }}</span></q-item-section>
+                    <q-item-section avatar><span class="structure-symbol" :class="{ 'emplacement-symbol': structure.kind === 'emplacement' }" :style="{ '--structure-color': drawingColor }">
+                      <q-icon v-if="planningIcon(structure).icon" :name="planningIcon(structure).icon" />
+                      <span>{{ planningIcon(structure).letters }}</span>
+                    </span></q-item-section>
                     <q-item-section><q-item-label>{{ structure.label }}</q-item-label><q-item-label caption>{{ structure.kind === 'emplacement' ? `${structure.range}-tile range · ${structure.arc}° arc` : `${structure.width} × ${structure.height} tiles` }}</q-item-label></q-item-section>
                   </q-item>
                 </q-list>
@@ -196,7 +199,10 @@
               <q-btn-dropdown split dense no-caps :unelevated="drawingTool === 'explosive'" :aria-pressed="drawingTool === 'explosive'" icon="crisis_alert" :label="`Explosive · ${selectedExplosive.label}`" title="Place the selected explosive with the planning zones" content-class="planning-dropdown-menu" class="planning-tool explosive-picker ink-tool" :class="{ 'tool-selected': drawingTool === 'explosive' }" :style="{ '--drawing-color': drawingColor }" @click="drawingTool = 'explosive'">
                 <q-list dense>
                   <q-item v-for="item in explosiveTypes" :key="item.id" v-close-popup clickable :active="selectedExplosive.id === item.id" @click="selectExplosive(item)">
-                    <q-item-section avatar><span class="explosive-symbol" :style="{ '--explosive-color': drawingColor }">{{ item.symbol }}</span></q-item-section>
+                    <q-item-section avatar><span class="explosive-symbol" :style="{ '--explosive-color': drawingColor }">
+                      <q-icon :name="planningIcon(item).icon" />
+                      <span>{{ planningIcon(item).letters }}</span>
+                    </span></q-item-section>
                     <q-item-section><q-item-label>{{ item.label }}</q-item-label><q-item-label caption>{{ item.safetyRange }}-tile safety radius</q-item-label></q-item-section>
                   </q-item>
                   <q-separator dark />
@@ -411,7 +417,10 @@
             <q-btn-dropdown split dense no-caps :unelevated="drawingTool === 'structure'" :aria-pressed="drawingTool === 'structure'" icon="foundation" :label="selectedStructure.label" title="Place the selected structure; use the arrow to choose a structure" content-class="planning-dropdown-menu" class="planning-tool structure-picker ink-tool" :class="{ 'tool-selected': drawingTool === 'structure' }" :style="{ '--drawing-color': drawingColor }" @click="drawingTool = 'structure'">
               <q-list dense>
                 <q-item v-for="structure in structures" :key="structure.id" v-close-popup clickable :active="selectedStructure.id === structure.id" @click="selectStructure(structure)">
-                  <q-item-section avatar><span class="structure-symbol" :class="{ 'emplacement-symbol': structure.kind === 'emplacement' }" :style="{ '--structure-color': drawingColor }">{{ structure.symbol }}</span></q-item-section>
+                  <q-item-section avatar><span class="structure-symbol" :class="{ 'emplacement-symbol': structure.kind === 'emplacement' }" :style="{ '--structure-color': drawingColor }">
+                    <q-icon v-if="planningIcon(structure).icon" :name="planningIcon(structure).icon" />
+                    <span>{{ planningIcon(structure).letters }}</span>
+                  </span></q-item-section>
                   <q-item-section><q-item-label>{{ structure.label }}</q-item-label><q-item-label caption>{{ structure.kind === 'emplacement' ? `${structure.range}-tile range · ${structure.arc}° arc` : `${structure.width} × ${structure.height} tiles` }}</q-item-label></q-item-section>
                 </q-item>
               </q-list>
@@ -427,7 +436,10 @@
             <q-btn-dropdown split dense no-caps :unelevated="drawingTool === 'explosive'" :aria-pressed="drawingTool === 'explosive'" icon="crisis_alert" :label="`Explosive · ${selectedExplosive.label}`" title="Place the selected explosive with the planning zones" content-class="planning-dropdown-menu" class="planning-tool explosive-picker ink-tool" :class="{ 'tool-selected': drawingTool === 'explosive' }" :style="{ '--drawing-color': drawingColor }" @click="drawingTool = 'explosive'">
               <q-list dense>
                 <q-item v-for="item in explosiveTypes" :key="item.id" v-close-popup clickable :active="selectedExplosive.id === item.id" @click="selectExplosive(item)">
-                  <q-item-section avatar><span class="explosive-symbol" :style="{ '--explosive-color': drawingColor }">{{ item.symbol }}</span></q-item-section>
+                  <q-item-section avatar><span class="explosive-symbol" :style="{ '--explosive-color': drawingColor }">
+                    <q-icon :name="planningIcon(item).icon" />
+                    <span>{{ planningIcon(item).letters }}</span>
+                  </span></q-item-section>
                   <q-item-section><q-item-label>{{ item.label }}</q-item-label><q-item-label caption>{{ item.safetyRange }}-tile safety radius</q-item-label></q-item-section>
                 </q-item>
                 <q-separator dark />
@@ -999,38 +1011,38 @@ const cursorTile = ref(null);
 const planningUndoHistory = reactive({});
 const planningRedoHistory = reactive({});
 const explosiveTypes = [
-  { id: 'c4', label: 'C4', symbol: 'C4', color: '#ff6b45', safetyRange: 9 },
-  { id: 'fuel-cell', label: 'Fuel cell', symbol: 'FC', color: '#56d4ed', safetyRange: 9 },
-  { id: 'landmine', label: 'Landmine', symbol: 'M', color: '#c38aff', safetyRange: 9 },
-  { id: 'pavn-grenade', label: 'PAVN grenade', symbol: 'T6', color: '#67d48d', safetyRange: 4 },
-  { id: 'uscm-grenade', label: 'USCM grenade', symbol: 'US', color: '#76a8ff', safetyRange: 9 },
-  { id: 'generic', label: 'Generic explosive', symbol: '?', color: '#e2e6df', safetyRange: 9 },
+  { id: 'c4', label: 'C4', color: '#ff6b45', safetyRange: 9 },
+  { id: 'fuel-cell', label: 'Fuel cell', color: '#56d4ed', safetyRange: 9 },
+  { id: 'landmine', label: 'Landmine', color: '#c38aff', safetyRange: 9 },
+  { id: 'pavn-grenade', label: 'PAVN grenade', color: '#67d48d', safetyRange: 4 },
+  { id: 'uscm-grenade', label: 'USCM grenade', color: '#76a8ff', safetyRange: 9 },
+  { id: 'generic', label: 'Generic explosive', color: '#e2e6df', safetyRange: 9 },
 ];
 const selectedExplosive = ref(explosiveTypes[0]);
 const showExplosiveBlastRadius = ref(true);
 const structures = [
-  { id: 'bunker', label: 'Hardened bunker', symbol: 'B', width: 3, height: 4, kind: 'bunker', color: '#f28c5b' },
-  { id: 'bunker-large', label: 'Large hardened bunker', symbol: 'B+', width: 5, height: 4, kind: 'bunker', color: '#f28c5b' },
-  { id: 'pillbox', label: 'Pillbox', symbol: 'PB', width: 2, height: 2, kind: 'pillbox', color: '#ffb15e' },
-  { id: 'helipad', label: 'Helipad', symbol: 'H', width: 6, height: 6, kind: 'helipad', color: '#e7ca72' },
-  { id: 'helipad-long', label: 'Long helipad', symbol: 'H', width: 4, height: 11, kind: 'helipad', color: '#e7ca72' },
-  { id: 'helipad-long-turned', label: 'Long helipad, turned', symbol: 'H', width: 12, height: 4, kind: 'helipad', color: '#e7ca72' },
-  { id: 'tent-command', label: 'Command tent', symbol: 'CT', width: 2, height: 4, kind: 'tent', color: '#6dd5a0' },
-  { id: 'tent-medical', label: 'Medical tent', symbol: 'MD', width: 2, height: 4, kind: 'tent', color: '#63d6db' },
-  { id: 'tent-engineering', label: 'Engineering tent', symbol: 'EN', width: 2, height: 4, kind: 'tent', color: '#87c9f1' },
-  { id: 'tent-big', label: 'Big tent', symbol: 'BT', width: 3, height: 4, kind: 'tent', color: '#6dd5a0' },
-  { id: 'tent-workshop', label: 'Engineering workshop tent', symbol: 'EW', width: 3, height: 4, kind: 'tent', color: '#87c9f1' },
-  { id: 'tent-ward', label: 'Medical ward tent', symbol: 'MW', width: 3, height: 4, kind: 'tent', color: '#63d6db' },
-  { id: 'tent-mess-hall', label: 'Mess hall tent', symbol: 'MH', width: 3, height: 4, kind: 'tent', color: '#d0c17a' },
-  { id: 'tent-supply', label: 'Supply depot tent', symbol: 'SD', width: 3, height: 4, kind: 'tent', color: '#d0c17a' },
-  { id: 'tent-requisitions', label: 'Requisitions tent', symbol: 'R', width: 4, height: 4, kind: 'tent', color: '#d0c17a' },
-  { id: 'tent-mess', label: 'Mess tent', symbol: 'MS', width: 4, height: 4, kind: 'tent', color: '#d0c17a' },
-  { id: 'tent-engineering-large', label: 'Large engineering tent', symbol: 'LE', width: 4, height: 4, kind: 'tent', color: '#87c9f1' },
-  { id: 'tent-medical-large', label: 'Large medical tent', symbol: 'LM', width: 4, height: 4, kind: 'tent', color: '#63d6db' },
-  { id: 'emplacement-m2', label: 'M2 Browning', symbol: 'M2', width: 1, height: 1, kind: 'emplacement', range: 12, arc: 140, color: '#f0c96d' },
-  { id: 'emplacement-m60', label: 'M60', symbol: 'M60', width: 1, height: 1, kind: 'emplacement', range: 12, arc: 140, color: '#a9c88c' },
-  { id: 'emplacement-flamer', label: 'Flamethrower turret', symbol: 'FL', width: 1, height: 1, kind: 'emplacement', range: 10, arc: 140, color: '#f28c5b' },
-  { id: 'emplacement-sentry', label: 'Sentry', symbol: 'S', width: 1, height: 1, kind: 'emplacement', range: 8, arc: 90, color: '#7fcbd0' },
+  { id: 'bunker', label: 'Hardened bunker', width: 3, height: 4, kind: 'bunker', color: '#f28c5b' },
+  { id: 'bunker-large', label: 'Large hardened bunker', width: 5, height: 4, kind: 'bunker', color: '#f28c5b' },
+  { id: 'pillbox', label: 'Pillbox', width: 2, height: 2, kind: 'pillbox', color: '#ffb15e' },
+  { id: 'helipad', label: 'Helipad', width: 6, height: 6, kind: 'helipad', color: '#e7ca72' },
+  { id: 'helipad-long', label: 'Long helipad', width: 4, height: 11, kind: 'helipad', color: '#e7ca72' },
+  { id: 'helipad-long-turned', label: 'Long helipad, turned', width: 12, height: 4, kind: 'helipad', color: '#e7ca72' },
+  { id: 'tent-command', label: 'Command tent', width: 2, height: 4, kind: 'tent', color: '#6dd5a0' },
+  { id: 'tent-medical', label: 'Medical tent', width: 2, height: 4, kind: 'tent', color: '#63d6db' },
+  { id: 'tent-engineering', label: 'Engineering tent', width: 2, height: 4, kind: 'tent', color: '#87c9f1' },
+  { id: 'tent-big', label: 'Big tent', width: 3, height: 4, kind: 'tent', color: '#6dd5a0' },
+  { id: 'tent-workshop', label: 'Engineering workshop tent', width: 3, height: 4, kind: 'tent', color: '#87c9f1' },
+  { id: 'tent-ward', label: 'Medical ward tent', width: 3, height: 4, kind: 'tent', color: '#63d6db' },
+  { id: 'tent-mess-hall', label: 'Mess hall tent', width: 3, height: 4, kind: 'tent', color: '#d0c17a' },
+  { id: 'tent-supply', label: 'Supply depot tent', width: 3, height: 4, kind: 'tent', color: '#d0c17a' },
+  { id: 'tent-requisitions', label: 'Requisitions tent', width: 4, height: 4, kind: 'tent', color: '#d0c17a' },
+  { id: 'tent-mess', label: 'Mess tent', width: 4, height: 4, kind: 'tent', color: '#d0c17a' },
+  { id: 'tent-engineering-large', label: 'Large engineering tent', width: 4, height: 4, kind: 'tent', color: '#87c9f1' },
+  { id: 'tent-medical-large', label: 'Large medical tent', width: 4, height: 4, kind: 'tent', color: '#63d6db' },
+  { id: 'emplacement-m2', label: 'M2 Browning', width: 1, height: 1, kind: 'emplacement', range: 12, arc: 140, color: '#f0c96d' },
+  { id: 'emplacement-m60', label: 'M60', width: 1, height: 1, kind: 'emplacement', range: 12, arc: 140, color: '#a9c88c' },
+  { id: 'emplacement-flamer', label: 'Flamethrower turret', width: 1, height: 1, kind: 'emplacement', range: 10, arc: 140, color: '#f28c5b' },
+  { id: 'emplacement-sentry', label: 'Sentry', width: 1, height: 1, kind: 'emplacement', range: 8, arc: 90, color: '#7fcbd0' },
 ];
 const iconGalleryDesigns = {
   bunker: [{ icon: 'fort', letters: 'B' }, { icon: 'shield', letters: 'B' }, { icon: 'foundation', letters: 'HB' }],
@@ -1062,6 +1074,12 @@ const iconGalleryDesigns = {
   'uscm-grenade': [{ icon: 'military_tech', letters: 'US' }, { icon: 'sports_baseball', letters: 'US' }, { icon: 'warning', letters: 'US' }],
   generic: [{ icon: 'help_outline', letters: '?' }, { icon: 'circle', letters: '?' }, { icon: 'crisis_alert', letters: '?' }],
 };
+const planningIconOverrides = { 'tent-big': 2, 'uscm-grenade': 1 };
+const helipadMark = { icon: null, letters: 'H' };
+function planningIcon(item) {
+  if (item.kind === 'helipad') return helipadMark;
+  return iconGalleryDesigns[item.id][planningIconOverrides[item.id] ?? 0];
+}
 const iconGalleryGroups = computed(() => {
   const items = [
     ...structures.map((item, index) => ({ ...item, number: index + 1, iconOptions: iconGalleryDesigns[item.id] })),
@@ -2729,6 +2747,26 @@ function getPlanLayerFillRegions(map, planLayer, fillDraft) {
   return mergeFillAnnotations([...committed, fillDraft], map.width).filter((annotation) => annotation.type === 'fill-region');
 }
 
+function drawPlanningMark(ctx, mark, { x, y, iconSize, labelSize, labelLimit, color, badgeTextColor }) {
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = color;
+  ctx.font = `${iconSize}px "Material Icons"`;
+  ctx.fillText(mark.icon, x - iconSize * 0.13, y - iconSize * 0.18);
+  ctx.font = `900 ${labelSize}px Inter, sans-serif`;
+  const padding = labelSize * 0.13;
+  const textWidth = Math.min(ctx.measureText(mark.letters).width, labelLimit);
+  const width = textWidth + padding * 2;
+  const height = labelSize * 0.88;
+  const right = x + iconSize * 0.58;
+  const top = y + iconSize * 0.04;
+  ctx.beginPath();
+  ctx.roundRect(right - width, top, width, height, height * 0.2);
+  ctx.fill();
+  ctx.fillStyle = badgeTextColor;
+  ctx.fillText(mark.letters, right - width / 2, top + height / 2, textWidth);
+}
+
 function drawPlanningAnnotation(ctx, annotation, left, top, tile, map = selectedMap.value) {
   const type = annotation.type || 'stroke';
   ctx.save();
@@ -2794,6 +2832,7 @@ function drawPlanningAnnotation(ctx, annotation, left, top, tile, map = selected
     ctx.strokeRect(x + ctx.lineWidth / 2, y + ctx.lineWidth / 2, Math.max(0, width - ctx.lineWidth), Math.max(0, height - ctx.lineWidth));
   } else if (type === 'explosive') {
     const explosive = explosiveTypes.find((item) => item.id === annotation.explosiveType) || explosiveTypes[0];
+    const mark = planningIcon(explosive);
     const explosiveColor = annotation.color || explosive.color;
     const centerX = left + (annotation.x + 0.5) * tile;
     const centerY = top + (annotation.y + 0.5) * tile;
@@ -2831,15 +2870,16 @@ function drawPlanningAnnotation(ctx, annotation, left, top, tile, map = selected
     ctx.strokeStyle = '#fff1d0';
     ctx.lineWidth = Math.max(1.5, tile * 0.06);
     ctx.beginPath(); ctx.arc(centerX, centerY, radius, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = '#171b17';
-    ctx.font = `900 ${Math.max(6, Math.min(18, tile * (explosive.symbol.length > 1 ? 0.22 : 0.3)))}px Inter, sans-serif`;
-    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillText(explosive.symbol, centerX, centerY + 0.5);
+    drawPlanningMark(ctx, mark, {
+      x: centerX, y: centerY, iconSize: tile * 0.61, labelSize: tile * 0.32, labelLimit: tile * 0.64,
+      color: '#171b17', badgeTextColor: explosiveColor,
+    });
     ctx.restore();
   } else if (type === 'structure') {
     const structure = structures.find((entry) => entry.id === annotation.structureId);
     if (!structure) { ctx.restore(); return; }
     const structureColor = annotation.color || structure.color;
+    const mark = planningIcon(structure);
     const x = left + annotation.x * tile, y = top + annotation.y * tile;
     const width = structure.width * tile, height = structure.height * tile;
     if (structure.kind === 'emplacement') {
@@ -2867,11 +2907,12 @@ function drawPlanningAnnotation(ctx, annotation, left, top, tile, map = selected
       ctx.lineWidth = Math.max(1.5, Math.min(2.5, tile * 0.1));
       ctx.beginPath(); ctx.moveTo(tile * 0.46, 0); ctx.lineTo(-tile * 0.34, tile * 0.43); ctx.lineTo(-tile * 0.34, -tile * 0.43); ctx.closePath(); ctx.fill(); ctx.stroke();
       ctx.restore();
-      const labelSize = tile * 0.32;
-      ctx.font = `900 ${labelSize}px Inter, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      const labelX = centerX - Math.cos(heading) * tile * 0.073;
-      const labelY = centerY - Math.sin(heading) * tile * 0.073;
-      ctx.fillStyle = '#111812'; ctx.fillText(structure.symbol, labelX, labelY);
+      const dx = Math.cos(heading) * tile;
+      const dy = Math.sin(heading) * tile;
+      drawPlanningMark(ctx, mark, {
+        x: centerX - dx * 0.1, y: centerY - dy * 0.08, iconSize: tile * 0.43,
+        labelSize: tile * 0.32, labelLimit: tile * 0.5, color: '#111812', badgeTextColor: structureColor,
+      });
       ctx.restore();
       return;
     }
@@ -2927,15 +2968,17 @@ function drawPlanningAnnotation(ctx, annotation, left, top, tile, map = selected
       }
       ctx.setLineDash([]);
     }
-    const fontSize = Math.max(10, Math.min(16, tile * 1.1));
-    ctx.font = `800 ${fontSize}px Inter, sans-serif`;
-    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    const labelWidth = Math.max(width * 0.72, ctx.measureText(structure.symbol).width + 8);
-    const labelHeight = fontSize + 4;
+    const span = Math.min(width, height);
+    const labelWidth = span * 0.8;
+    const labelHeight = span * 0.75;
+    const labelX = x + width / 2;
+    const labelY = y + height / 2;
     ctx.fillStyle = '#111812e8';
-    ctx.beginPath(); ctx.roundRect(x + (width - labelWidth) / 2, y + (height - labelHeight) / 2, labelWidth, labelHeight, 4); ctx.fill();
-    ctx.fillStyle = structureColor;
-    ctx.fillText(structure.symbol, x + width / 2, y + height / 2);
+    ctx.beginPath(); ctx.roundRect(labelX - labelWidth / 2, labelY - labelHeight / 2, labelWidth, labelHeight, labelHeight * 0.22); ctx.fill();
+    drawPlanningMark(ctx, mark, {
+      x: labelX, y: labelY, iconSize: span * 0.56, labelSize: span * 0.27, labelLimit: span * 0.55,
+      color: structureColor, badgeTextColor: '#111812',
+    });
   } else if (type === 'flag') {
     const cellX = left + annotation.x * tile, cellY = top + annotation.y * tile;
     const x = cellX + tile / 2, y = cellY + tile / 2;
@@ -4730,6 +4773,20 @@ h1 { margin:6px 0 4px; color:#f0f5f0; font-size:22px; font-weight:650; letter-sp
 .structure-symbol { display:grid; width:24px; height:24px; place-items:center; border:1px solid var(--structure-color); border-radius:var(--radius-control); color:var(--structure-color); background:#172019; font-size:9px; font-weight:800; }
 .structure-symbol.emplacement-symbol { border:0; clip-path:polygon(50% 0,100% 90%,0 90%); color:#111812; background:var(--structure-color); }
 .explosive-symbol { display:grid; width:24px; height:24px; place-items:center; border:1px solid var(--explosive-color); border-radius:var(--radius-circle); color:var(--explosive-color); background:#172019; font-size:8px; font-weight:900; }
+.structure-symbol:has(> .q-icon),.explosive-symbol:has(> .q-icon) { position:relative; line-height:1; }
+.structure-symbol > .q-icon,.explosive-symbol > .q-icon { position:absolute; top:2px; left:2px; font-size:15px; }
+.structure-symbol:has(> .q-icon) > span,.explosive-symbol > span {
+  position:absolute;
+  right:1px;
+  bottom:1px;
+  padding:1px 2px;
+  border-radius:var(--radius-xs);
+  background:var(--structure-color, var(--explosive-color));
+  color:#111812;
+  font-size:8px;
+}
+.structure-symbol.emplacement-symbol > .q-icon { top:6px; left:7px; font-size:10px; }
+.structure-symbol.emplacement-symbol > span { right:5px; bottom:4px; background:#111812; color:var(--structure-color); font-size:7px; }
 .flag-dialog { min-width:320px; color:var(--color-text-primary); background:var(--color-surface-dialog); }
 .clear-confirm-dialog { min-width:320px; color:var(--color-text-primary); background:var(--color-surface-dialog); }
 .color-label-dialog { width:min(430px,92vw); color:var(--color-text-primary); background:var(--color-surface-dialog); }
