@@ -779,7 +779,7 @@ const wallDurabilityLegendEntries = [
   })),
 ];
 
-function drawTileHatches(ctx, x, y, size, dashes, color) {
+function drawTileHatches(ctx, x, y, size, dashes, color, phase = 0.5) {
   ctx.save();
   ctx.beginPath(); ctx.rect(x, y, size, size); ctx.clip();
   ctx.strokeStyle = color;
@@ -788,7 +788,7 @@ function drawTileHatches(ctx, x, y, size, dashes, color) {
   ctx.lineWidth = Math.min(spacing * 0.32, size * (0.09 + (dashes - 2) * 0.012));
   // Use the same phase across neighboring tiles so the stripes meet at their edges.
   const edge = ctx.lineWidth;
-  const first = (Math.ceil((x + y - edge) / spacing - 0.5) + 0.5) * spacing;
+  const first = (Math.ceil((x + y - edge) / spacing - phase) + phase) * spacing;
   ctx.beginPath();
   for (let stripe = first; stripe < x + y + size * 2 + edge; stripe += spacing) {
     ctx.moveTo(x - edge, stripe - x + edge);
@@ -1426,17 +1426,15 @@ function getBlockingPropsLayer(map, floor) {
   const layer = tiles.some(Boolean) ? createTileLayer(map, size) : null;
   if (layer) {
     const ctx = layer.getContext('2d');
-    const climbableTile = createTileLayer({ width: 1, height: 1 }, size);
-    const climbableContext = climbableTile.getContext('2d');
-    climbableContext.fillStyle = blockingPropColor;
-    climbableContext.fillRect(0, 0, size, size);
-    drawTileHatches(climbableContext, 0, 0, size, 3, climbablePropHatchColor);
     ctx.fillStyle = blockingPropColor;
     for (let i = 0; i < tiles.length; i++) {
       if (!tiles[i]) continue;
       const x = (i % map.width) * size, y = Math.floor(i / map.width) * size;
-      if (tiles[i] === blockingPropTile.climbable) ctx.drawImage(climbableTile, x, y);
-      else ctx.fillRect(x, y, size, size);
+      ctx.fillRect(x, y, size, size);
+      if (tiles[i] === blockingPropTile.climbable) {
+        // A quarter-period offset keeps the three lines clear of tile corners.
+        drawTileHatches(ctx, x, y, size, 3, climbablePropHatchColor, 0.25);
+      }
     }
   }
   blockingPropsCache = { tiles, layer };

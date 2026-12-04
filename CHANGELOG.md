@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Mark climbable blocking props with three dark pink diagonal lines.
+- Mark climbable blocking props with three dark pink diagonal lines that align across shared tile edges.
 - Draw blocking props above the floor and beneath walls, doors, and other fixtures.
 - Show blocking props such as crates, barrels, vehicles, and floodlights as pink tiles under Map Visibility → Props → Blocking.
 - Recolor the Planning switch brown.
