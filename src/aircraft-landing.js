@@ -29,10 +29,7 @@ export function aircraftLandingTiles(map, { clear, ground }, profile, axis) {
   const hullWidth = axis.id === 'ns' ? profile.width : profile.height;
   const hullHeight = axis.id === 'ns' ? profile.height : profile.width;
   const clearance = axis.headings.flatMap((heading) => profile.clearance[heading]);
-  // The game defines offsets from the hull's top-left tile. Draw the center
-  // tile, favoring north and west when the hull has an even dimension.
-  const centerX = Math.floor((hullWidth - 1) / 2);
-  const centerY = Math.floor((hullHeight - 1) / 2);
+  // Clearance offsets are relative to the hull's top-left tile.
   const footprint = Array.from({ length: hullHeight }, (_, dy) =>
     Array.from({ length: hullWidth }, (_, dx) => dy * width + dx)).flat();
   const minX = Math.min(0, ...clearance.map(([x]) => x));
@@ -40,12 +37,12 @@ export function aircraftLandingTiles(map, { clear, ground }, profile, axis) {
   const maxX = Math.max(hullWidth - 1, ...clearance.map(([x]) => x));
   const maxY = Math.max(hullHeight - 1, ...clearance.map(([, y]) => y));
   const clearanceOffsets = [...new Set(clearance.map(([x, y]) => y * width + x))];
-  const tiles = [];
+  const tiles = new Set();
   for (let y = -minY; y < height - maxY; y++) {
     for (let x = -minX; x < width - maxX; x++) {
       const key = y * width + x;
       if (footprint.every((offset) => ground[key + offset]) && clearanceOffsets.every((offset) => clear[key + offset])) {
-        tiles.push(key + centerY * width + centerX);
+        for (const offset of footprint) tiles.add(key + offset);
       }
     }
   }

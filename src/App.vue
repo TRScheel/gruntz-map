@@ -351,7 +351,7 @@
             <div v-if="overlays.aircraft && aircraftOptions.length" class="overlay-subset" role="group" aria-label="Aircraft landing clearance">
               <q-toggle v-for="{ id, label } in aircraftOptions" :key="id" :model-value="overlays.aircraftSelection === id"
                 dense color="blue-8" :label="label" class="overlay-toggle"
-                title="Show landing centers with clearance for both headings on this axis"
+                title="Show landing footprints with clearance for both headings on this axis"
                 @update:model-value="overlays.aircraftSelection = $event ? id : ''" />
             </div>
           </section>
@@ -586,7 +586,7 @@
                 <div v-if="overlays.aircraft && aircraftOptions.length" class="overlay-subset" role="group" aria-label="Aircraft landing clearance">
                   <q-toggle v-for="{ id, label } in aircraftOptions" :key="id" :model-value="overlays.aircraftSelection === id"
                     dense color="blue-8" :label="label" class="overlay-toggle"
-                    title="Show landing centers with clearance for both headings on this axis"
+                    title="Show landing footprints with clearance for both headings on this axis"
                     @update:model-value="overlays.aircraftSelection = $event ? id : ''" />
                 </div>
               </section>
