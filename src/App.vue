@@ -1370,7 +1370,8 @@ function paintMapPlacements() {
   const fixtures = [];
   const fenceTiles = Array.from({ length: map.layers }, () => new Map());
   const edgeBars = Array.from({ length: map.layers }, () => new Map());
-  const windowTiles = Array.from({ length: map.layers }, () => new Set());
+  const windowTiles = Array.from({ length: map.layers }, () => new Map());
+  const reinforcedTables = Array.from({ length: map.layers }, () => new Set());
   const glassDoorEdges = Array.from({ length: map.layers }, () => new Map());
   const addEdgeBar = (x, y, floor, direction, color, dashed, iconId) => {
     const edge = tileEdgesByDirection[direction];
@@ -1399,9 +1400,15 @@ function paintMapPlacements() {
       }
       continue;
     }
+    const key = y * map.width + x;
+    if (/^Obj\.Structure\.Surface\.Table\.Reinforced(?:\.|$)/i.test(entry.def)) reinforcedTables[floor].add(key);
     if (kind) {
-      const key = y * map.width + x;
-      if (kind === 'window') windowTiles[floor].add(key);
+      if (kind === 'window') {
+        if (!windowTiles[floor].has(key)) windowTiles[floor].set(key, new Set());
+        if (/^Obj\.Structure\.Window(?:\.Reinforced)?$/i.test(entry.def)) {
+          windowTiles[floor].get(key).add(offsetTileEdge(entry));
+        }
+      }
       if (isGlassDoor(entry)) {
         const direction = offsetTileEdge(entry);
         if (tileEdgesByDirection[direction]) {
@@ -1444,9 +1451,10 @@ function paintMapPlacements() {
       : terrainColors[kind === 'girder' ? 'wall' : kind];
     const paintTile = (column, row) => {
       const key = row * map.width + column;
-      // A lone door in a wall run stays centered. Multiple placed edges or
-      // a pane or rail on the same tile indicate an edge-mounted door.
+      // Keep lone wall-run doors centered. Use the recorded edge for the
+      // secure artwork and for doors sharing a tile with a barrier or counter.
       const edgeMounted = glassAxis != null && (glassDoorEdges[floor].get(key)?.size > 1
+        || /^(?:left|right)secure/i.test(entry.state) || reinforcedTables[floor].has(key)
         || windowTiles[floor].has(key) || tileEdgesByDirection.some((_, index) => edgeBars[floor].has(key * 4 + index)));
       if (kind === 'wall' || (kind === 'inflatableWall' && !broken)) wallFixtures[floor].add(key);
       else wallFixtures[floor].delete(key);
@@ -1485,6 +1493,14 @@ function paintMapPlacements() {
     || reducedTerrainKind(terrainAt(floor, x, y)) === 'stairs';
   fixtureSymbols.value = iconTiles.map((layer, floor) => {
     const symbols = collectFixtureSymbols(layer, map.width);
+    for (const [key, directions] of windowTiles[floor]) {
+      const opening = openingTiles[floor].get(key);
+      if (!opening?.edgeMounted) continue;
+      for (const direction of directions) {
+        if (edgeBars[floor].has(key * 4 + direction)) continue;
+        addEdgeBar(opening.x, opening.y, floor, direction, terrainColors.window, false);
+      }
+    }
     for (const { x, y, edge, iconId, dashed } of edgeBars[floor].values()) {
       if (iconId) symbols.push({ x, y, width: 1, height: 1, id: iconId, edge, broken: dashed });
     }

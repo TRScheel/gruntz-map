@@ -320,7 +320,7 @@ export function drawFixtureSymbols(ctx, symbols, { left, top, tile }, box, rende
     ctx.translate(ox + w / 2, oy + h / 2);
     if (edge) {
       const [, dx, dy] = barrierDirections.find(([side]) => side === edge);
-      ctx.translate(dx * tile * 0.36, dy * tile * 0.36);
+      ctx.translate(dx * tile * 0.4, dy * tile * 0.4);
       ctx.font = `${tile * 0.42}px "Material Icons"`;
     }
     ctx.fillStyle = stairArrow ? 'rgba(243, 247, 238, 0.5)' : '#101811';
