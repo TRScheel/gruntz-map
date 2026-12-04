@@ -150,6 +150,10 @@
           @click.stop="mapPageSidebarOpen = false; mapPageLeftSidebarOpen = false"
         />
         <aside id="map-left-sidebar" class="map-page-left-sidebar" :class="{ open: mapPageLeftSidebarOpen }" :aria-hidden="!mapPageLeftSidebarOpen" aria-label="Map and planning tools" @pointerdown.stop @pointermove.stop @pointerup.stop @pointercancel.stop @wheel.stop @touchstart.stop @touchmove.stop @touchend.stop>
+          <a href="/" class="map-page-home-link" aria-label="Gruntz Mapper home">
+            <span class="brand-mark" aria-hidden="true">G</span>
+            <span class="brand-word">gruntz<span>mapper</span></span>
+          </a>
           <div class="map-page-left-sidebar-title">{{ hasCurrentMapPlan ? activePlanName : (selectedMap?.name || 'Loading map…') }}</div>
           <q-btn
             dense
@@ -4974,6 +4978,9 @@ onBeforeUnmount(() => {
 .map-page-sidebar-backdrop { position:fixed; z-index:10; inset:0; background:#0508068c; backdrop-filter:blur(5px); -webkit-backdrop-filter:blur(5px); touch-action:none; }
 .map-page-left-sidebar { position:fixed; z-index:20; top:0; bottom:0; left:0; display:flex; width:var(--sidebar-width); flex-direction:column; overflow-x:hidden; overflow-y:auto; padding:calc(env(safe-area-inset-top) + 18px) 15px calc(env(safe-area-inset-bottom) + 18px); border-right:1px solid var(--color-border-control); color:var(--color-text-primary); background:#141b16f5; box-shadow:0 0 28px var(--shadow-overlay); transform:translateX(-102%); transition:transform var(--motion-standard) ease, visibility 0s linear var(--motion-standard); visibility:hidden; pointer-events:none; }
 .map-page-left-sidebar.open { transform:translateX(0); transition:transform var(--motion-standard) ease; visibility:visible; pointer-events:auto; overscroll-behavior:contain; touch-action:pan-y; -webkit-overflow-scrolling:touch; }
+.map-page-home-link { display:flex; min-height:var(--height-control-action); flex:0 0 auto; align-items:center; margin-bottom:var(--space-2); padding:0 var(--space-1); border-radius:var(--radius-control); text-decoration:none; }
+.map-page-home-link:hover { background:var(--color-surface-control); }
+.map-page-home-link:focus-visible { outline:2px solid var(--color-positive-outline); outline-offset:-2px; }
 .map-page-left-sidebar-title { flex:0 0 auto; overflow:hidden; padding:3px 4px 14px; border-bottom:1px solid var(--color-border-section); color:#e4eee5; font-size:16px; font-weight:700; letter-spacing:-.2px; text-overflow:ellipsis; white-space:nowrap; }
 .map-page-planning-toggle { min-height:var(--height-control-action); flex:0 0 auto; justify-content:flex-start; margin:11px 0 3px; padding:0 var(--space-field); border:1px solid var(--color-border-control); border-radius:var(--radius-control); color:var(--color-text-secondary); background:var(--color-surface-control); font-size:11px; }
 .map-page-planning-toggle.planning-active { border-color:#89ce78; color:#c4f2b7; background:#263a29; }

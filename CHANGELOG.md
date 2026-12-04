@@ -5,6 +5,7 @@
 - Shade the full hull footprint of valid Little Bird, Huey, and Cobra landings in dark blue. Each north–south or east–west option checks tail clearance and open sky in both headings.
 - Check the full tail-rotor hitbox for every helicopter, including tiles beyond the game's landing mask.
 - Add Safe and Clearable buttons to the Aircraft overlay. Clearable shows where a helicopter could land after blocking props are removed and labels that assumption on the map.
+- Add a Gruntz Mapper home link above the plan name in the fullscreen viewer's left sidebar.
 - Add a Callout tool for pointing to one tile and placing text at another, with five font sizes.
 - Show the selected design on the full-map drawing shortcut with a small stamp badge. The planning toolbar keeps its stamp icon.
 - Use black labels and icons on bright green buttons and selected controls.
