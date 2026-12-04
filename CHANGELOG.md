@@ -6,6 +6,8 @@
 - Browse game item definitions by category, search them by name, or filter to fixed placements and container contents on a specific map.
 - Open any catalog item on its own page to see its game definition, parent definitions, and fixed map placements.
 - Align the Items back link and underline its label for a single navigation control.
+- Show fixed item counts per map and link directly to those items in the map search. Spacecash uses a single catalog entry with dollar totals per map.
+- Show C4 as an alias for plastic explosives and match it in the item catalog search.
 - Shade the full hull footprint of valid Little Bird, Huey, and Cobra landings in dark blue. Each north–south or east–west option checks tail clearance and open sky in both headings.
 - Check the full tail-rotor hitbox for every helicopter, including tiles beyond the game's landing mask.
 - Add Safe and Clearable buttons to the Aircraft overlay. Clearable shows where a helicopter could land after blocking props are removed and labels that assumption on the map.

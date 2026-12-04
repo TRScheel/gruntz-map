@@ -4,6 +4,7 @@ import os from 'node:os';
 import { deflateSync, zstdDecompressSync } from 'node:zlib';
 import { createHazardLookup, mergeHazards } from './map-hazards.mjs';
 import { itemDefinitionBucket, itemDefinitionBucketCount } from '../src/item-definition-bucket.js';
+import { spacecashDenomination, spacecashId } from '../src/item-search.js';
 
 export const gameRoot = process.env.AHWOO_GAME_DIR || path.join(os.homedir(), 'Games/Ahwoo/Gruntz');
 const mapRoot = path.join(gameRoot, 'Content/Core/Maps');
@@ -125,6 +126,9 @@ async function getEntityDefinitions() {
             const shuttlePart = /^Obj\.Structure\.Shuttle\.Part\./i.test(entity.Id);
             const fence = /^Obj\.Structure\.(?:Prop\.)?Fence(?:\.|$)/i.test(entity.Id);
             const hoverObstacle = /<HoverObstacle\b/.test(components);
+            const denomination = spacecashDenomination(entity.Id);
+            const spacecashValue = denomination === null ? null
+              : (Number(attribute(components.match(/<Stack\b[^>]*>/)?.[0] || '', 'Count')) || denomination);
             const blockingProp = /^Obj\.Structure\./i.test(entity.Id) && entity.Dense === 'true'
               && entity.Border !== 'true' && entity.Hidden !== 'true' && !shuttlePart && !fence
               && !/<(?:Door|DoorControl|EdgeJoin)\b/.test(components);
@@ -136,6 +140,7 @@ async function getEntityDefinitions() {
               parent: entity.Parent,
               source,
               declaration,
+              spacecashValue,
               inventory: readInventoryComponents(components),
               hazardComponents: Object.fromEntries(
                 [...components.matchAll(/<(Explode|Fuse|CookOff|Activate|AmmoBox|Magazine|Fuel)\b([^>]*)>/g)]
@@ -207,6 +212,7 @@ function createStartingContentsLookup(definitions) {
     visit(id, false);
     const contents = [...found].map(([def, count]) => ({
       def, count, name: definitions.get(def)?.name,
+      spacecashValue: definitions.get(def)?.spacecashValue ?? undefined,
       category: classify(def) === 'cash' ? 'cash' : 'items',
     }));
     startingContents.set(id, contents);
@@ -624,6 +630,7 @@ async function loadMap(id) {
     for (const [index, entry] of spawnEntries.entries()) {
       const definition = entityDefinitions.get(entry.Def);
       if (definition?.name) palette[index].name = definition.name;
+      if (definition?.spacecashValue != null) palette[index].spacecashValue = definition.spacecashValue;
       const startingContents = getStartingContents(entry.Def);
       if (startingContents.length) palette[index].startingContents = startingContents;
       if (definition?.solidShuttlePart) palette[index].solidShuttlePart = true;
@@ -758,28 +765,50 @@ async function buildItemCatalog() {
     return result;
   }
   function collect(id) {
+    if (spacecashDenomination(id) !== null) id = spacecashId;
     if (catalog.has(id)) return catalog.get(id);
     const definition = definitions.get(id);
     if (definition?.abstract || /^(?:test|testing)/i.test(id)) return null;
     if (!['items', 'cash'].includes(classify(id)) && !inheritsItem(id)) return null;
     const parent = definitions.get(definition?.parent);
-    const name = definition?.displayName || definition?.name || parent?.displayName || parent?.name
+    const name = id === spacecashId ? 'Spacecash' : definition?.displayName || definition?.name || parent?.displayName || parent?.name
       || itemCategoryLabel(id.split('.').at(-1));
-    const item = { id, name: itemDisplayName(name), categories: itemCategories(id), maps: [] };
+    const item = { id, name: itemDisplayName(name), categories: itemCategories(id), maps: [], mapCounts: {} };
+    if (id === spacecashId) {
+      item.denominations = [];
+      item.aliases = ['Space cash', 'Dollars'];
+    } else if (/^Obj\.Item\.Explosive\.Plastic(?:\.Armed|\.Hybrisa\.Mining)?$/.test(id)) {
+      item.aliases = ['C4'];
+    }
     catalog.set(id, item);
     return item;
   }
-  for (const id of definitions.keys()) collect(id);
-  for (const { metadata, placements, palette } of maps) {
-    const placed = new Set();
-    for (let offset = 0; offset < placements.length; offset += 8) placed.add(placements.readUInt16LE(offset + 6));
-    const present = new Set();
-    for (const index of placed) {
-      const entry = palette[index];
-      present.add(entry.def);
-      for (const { def } of entry.startingContents || []) present.add(def);
+  for (const [id, definition] of definitions) {
+    const item = collect(id);
+    if (item?.denominations && definition.spacecashValue != null) {
+      item.denominations.push({ id, value: definition.spacecashValue });
     }
-    for (const id of present) collect(id)?.maps.push(metadata.id);
+  }
+  catalog.get(spacecashId)?.denominations.sort((a, b) => a.value - b.value);
+  for (const { metadata, placements, palette } of maps) {
+    const placed = new Map();
+    for (let offset = 0; offset < placements.length; offset += 8) {
+      const index = placements.readUInt16LE(offset + 6);
+      placed.set(index, (placed.get(index) || 0) + 1);
+    }
+    function addPlacement(id, count) {
+      const item = collect(id);
+      if (!item) return;
+      const amount = item.id === spacecashId ? definitions.get(id)?.spacecashValue ?? spacecashDenomination(id) ?? 0 : 1;
+      if (amount <= 0 || count <= 0) return;
+      if (!Object.hasOwn(item.mapCounts, metadata.id)) item.maps.push(metadata.id);
+      item.mapCounts[metadata.id] = (item.mapCounts[metadata.id] || 0) + count * amount;
+    }
+    for (const [index, count] of placed) {
+      const entry = palette[index];
+      addPlacement(entry.def, count);
+      for (const item of entry.startingContents || []) addPlacement(item.def, count * item.count);
+    }
   }
   const assigned = new Set();
   const itemSlugs = new Map([...catalog.keys()].sort().map((id) => [id,
@@ -818,12 +847,15 @@ export function getItemDefinitionBuckets() {
       bucket.items[item.slug] = item;
       // An item's parent declarations explain inherited fields without guessing
       // how the game merges or replaces its components.
-      for (let id = item.id; id && !Object.hasOwn(bucket.definitions, id);) {
-        const definition = definitions.get(id);
-        if (!definition) break;
-        const { parent, source, declaration } = definition;
-        bucket.definitions[id] = { parent, source, xml: declaration.replace(/\r\n/g, '\n') };
-        id = parent;
+      const definitionIds = item.denominations?.map(({ id }) => id) || [item.id];
+      for (const definitionId of definitionIds) {
+        for (let id = definitionId; id && !Object.hasOwn(bucket.definitions, id);) {
+          const definition = definitions.get(id);
+          if (!definition) break;
+          const { parent, source, declaration } = definition;
+          bucket.definitions[id] = { parent, source, xml: declaration.replace(/\r\n/g, '\n') };
+          id = parent;
+        }
       }
     }
     return buckets;

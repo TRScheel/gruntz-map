@@ -12,11 +12,29 @@
       </header>
       <dl class="item-summary">
         <div><dt>Category</dt><dd>{{ item.categories.join(' › ') }}</dd></div>
-        <div><dt>Fixed map placements</dt><dd>{{ availableMaps.join(', ') || 'None recorded' }}</dd></div>
+        <div v-if="item.aliases?.length"><dt>Also known as</dt><dd>{{ item.aliases.join(', ') }}</dd></div>
+        <div>
+          <dt>Fixed map placements</dt>
+          <dd v-if="availableMaps.length">
+            <ul class="item-map-placements">
+              <li v-for="{ id, name, count } in availableMaps" :key="id">
+                <a :href="mapSearchHref(id)">{{ name }}</a>
+                <strong>{{ item.denominations ? '$' : '' }}{{ count.toLocaleString() }}</strong>
+              </li>
+            </ul>
+          </dd>
+          <dd v-else>None recorded</dd>
+        </div>
       </dl>
       <section class="game-definition">
         <h2>Game definition</h2>
         <ItemDefinition v-if="definition" :definition="definition" />
+        <div v-else-if="item.denominations" class="inherited-definitions">
+          <details v-for="{ id, value } in item.denominations" :key="id">
+            <summary>${{ value.toLocaleString() }} <code>{{ id }}</code></summary>
+            <ItemDefinition :definition="bucket.definitions[id]" />
+          </details>
+        </div>
         <p v-else>No entity declaration was found for this item.</p>
       </section>
       <section v-if="parents.length" class="inherited-definitions">
@@ -48,7 +66,11 @@ const item = computed(() => bucket.value && Object.hasOwn(bucket.value.items, pr
   ? bucket.value.items[props.slug] : null);
 const definition = computed(() => item.value && bucket.value.definitions[item.value.id]);
 const availableMaps = computed(() => (bucket.value?.maps || [])
-  .filter(({ id }) => item.value?.maps.includes(id)).map(({ name }) => name));
+  .map((map) => ({ ...map, count: item.value?.mapCounts?.[map.id] ?? 0 }))
+  .filter(({ count }) => count > 0));
+function mapSearchHref(mapId) {
+  return `/map?${new URLSearchParams({ map: mapId, item: item.value.id })}`;
+}
 const parents = computed(() => {
   if (!definition.value) return [];
   const ancestors = [];
@@ -90,6 +112,10 @@ onMounted(async () => {
 .item-summary > div,.inherited-definitions > details { padding:var(--space-3); border:1px solid var(--color-border-subtle); border-radius:var(--radius-panel); background:var(--color-surface-panel); }
 .item-summary dt,.item-heading code { color:var(--color-text-soft); }
 .item-summary dd { margin:var(--space-1) 0 0; }
+.item-map-placements { display:grid; gap:var(--space-1); margin:0; padding:0; list-style:none; }
+.item-map-placements li { display:flex; justify-content:space-between; gap:var(--space-2); }
+.item-map-placements a { color:var(--color-positive-outline); text-underline-offset:.18em; }
+.item-map-placements strong { font-variant-numeric:tabular-nums; }
 .item-details code { overflow-wrap:anywhere; }
 .inherited-definitions > details { margin-block:var(--space-2); }
 .inherited-definitions summary { cursor:pointer; }

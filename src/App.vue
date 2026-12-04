@@ -239,7 +239,7 @@
             >
               <template #append><q-btn round dense flat icon="search" aria-label="Search map" @click="applyQuery" /></template>
             </q-input>
-            <p v-if="appliedQuery" class="map-page-result-count" role="status">{{ resultCount.toLocaleString() }} matching placements on this floor</p>
+            <p v-if="appliedSearchKey" class="map-page-result-count" role="status">{{ resultCount.toLocaleString() }} matching placements on this floor</p>
           </section>
           <section class="map-page-sidebar-section">
             <div class="map-page-sidebar-heading">MAP VISIBILITY</div>
@@ -522,6 +522,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, shallowRef, watch } from 'vue';
 import { Notify } from 'quasar';
 import { collectFenceBars, collectFixtureSymbols, collectOpeningBars, drawFixtureBars, drawFixtureSymbols, fixtureIconId, isGlassDoor } from './map-fixture-icons.js';
+import { matchesItemDefinition, spacecashDenomination, spacecashId } from './item-search.js';
 import { mergeHazardBoundaries } from './map-hazard-boundaries.js';
 import { aircraftAxes, aircraftLandingTiles, buildAircraftSurfaces } from './aircraft-landing.js';
 import { defaultStampIcons, drawPlanningStamp, isStampCharacter, stampBackgroundOptions, stampIcons, stampShapeOptions, validStampStyle } from './planning-stamps.js';
@@ -555,7 +556,7 @@ const mapPageLeftSidebarOpen = ref(false);
 const mapSidebarViewportWidth = ref(window.innerWidth);
 const mapSidebarNeedsBackdrop = computed(() => mapSidebarViewportWidth.value < Math.min(mapSidebarViewportWidth.value * 0.86, 340) * 5);
 const query = ref('');
-const appliedQuery = ref('');
+const appliedSearchKey = ref('');
 const searchColors = ['#ff4d5e', '#ff9749', '#ffda57'];
 const searchHistoryStorageKey = 'gruntz-mapper-search-history';
 const c4SearchKey = 'explosive.plastic';
@@ -1033,7 +1034,7 @@ const visibleSearchResults = computed(() => {
     .map((result, index) => ({ ...result, color: searchColors[index], enabled: recentSearches.value[index]?.enabled }))
     .filter(({ enabled }) => enabled);
 });
-const resultCount = computed(() => searchResults.value.find(({ key }) => key === normalizeSearchTerm(appliedQuery.value))?.count || 0);
+const resultCount = computed(() => searchResults.value.find(({ key }) => key === appliedSearchKey.value)?.count || 0);
 const visibleLandmarks = computed(() => {
   if (!selectedMap.value || !overlays.landmarks) return [];
   const enabled = { spawn: overlays.spawnLocations, extraction: overlays.extractionLocations, loiter: overlays.loiterLocations, atm: overlays.atmLocations };
@@ -1183,7 +1184,7 @@ async function selectMap(map) {
   wallAboveCache = null;
   selectedLayer.value = Math.min(defaultOpenLayer, map?.layers || defaultOpenLayer);
   query.value = '';
-  appliedQuery.value = '';
+  appliedSearchKey.value = '';
   zoom.value = 1;
   pan.x = 0;
   pan.y = 0;
@@ -1415,6 +1416,14 @@ function searchKind(value) {
   return 'name';
 }
 
+function validItemDefinition(id) {
+  return typeof id === 'string' && /^[a-z0-9_.-]{1,160}$/i.test(id);
+}
+
+function searchKey(term, itemDef) {
+  return itemDef ? `definition:${itemDef}` : normalizeSearchTerm(term);
+}
+
 function readRecentSearches() {
   try {
     const saved = JSON.parse(window.localStorage.getItem(searchHistoryStorageKey) || '[]');
@@ -1422,9 +1431,10 @@ function readRecentSearches() {
     const ranked = new Map();
     for (const hit of saved) {
       const term = typeof hit?.term === 'string' ? hit.term.trim() : '';
-      const key = normalizeSearchTerm(term);
+      const itemDef = validItemDefinition(hit?.itemDef) ? hit.itemDef : undefined;
+      const key = searchKey(term, itemDef);
       if (!key || ranked.has(key)) continue;
-      ranked.set(key, { key, term, enabled: hit.enabled !== false });
+      ranked.set(key, { key, term, itemDef, enabled: hit.enabled !== false });
       if (ranked.size === searchColors.length) break;
     }
     return [...ranked.values()];
@@ -1437,11 +1447,25 @@ function applyQuery() {
     clearSearch();
     return;
   }
-  const key = normalizeSearchTerm(term);
-  appliedQuery.value = term;
-  recentSearches.value = [{ key, term, enabled: true }, ...recentSearches.value.filter((search) => search.key !== key)]
+  const active = recentSearches.value.find(({ key }) => key === appliedSearchKey.value);
+  const itemDef = active?.term === term ? active.itemDef : undefined;
+  if (!itemDef) clearLinkedItemParameter();
+  activateSearch(term, itemDef);
+}
+
+function activateSearch(term, itemDef) {
+  const key = searchKey(term, itemDef);
+  appliedSearchKey.value = key;
+  recentSearches.value = [{ key, term, itemDef, enabled: true }, ...recentSearches.value.filter((search) => search.key !== key)]
     .slice(0, searchColors.length);
   overlays.search = true;
+}
+
+function clearLinkedItemParameter() {
+  const url = new URL(window.location.href);
+  if (!url.searchParams.has('item')) return;
+  url.searchParams.delete('item');
+  window.history.replaceState(window.history.state, '', url);
 }
 
 function setSearchEnabled(index, enabled) {
@@ -1450,11 +1474,11 @@ function setSearchEnabled(index, enabled) {
 }
 
 function clearSearch() {
-  const key = normalizeSearchTerm(appliedQuery.value);
-  const search = recentSearches.value.find((entry) => entry.key === key);
+  const search = recentSearches.value.find((entry) => entry.key === appliedSearchKey.value);
   if (search) search.enabled = false;
+  clearLinkedItemParameter();
   query.value = '';
-  appliedQuery.value = '';
+  appliedSearchKey.value = '';
 }
 
 function paintMapPlacements() {
@@ -1706,22 +1730,26 @@ function isItemPlacement(entry) {
   return entry?.category === 'items' || entry?.category === 'cash';
 }
 
-function searchItemName(candidate, spacecash) {
-  if (spacecash) return spacecash[1] ? `$${spacecash[1]} spacecash` : 'Spacecash';
+function searchItemName(candidate, denomination = null) {
+  if (denomination !== null) return `$${denomination} spacecash`;
   const name = candidate.name || candidate.def.split('.').at(-1).replace(/([a-z])([A-Z])/g, '$1 $2');
   return name.charAt(0).toUpperCase() + name.slice(1);
 }
 
 function collectSearchResults() {
-  const results = recentSearches.value.map(({ key }) => ({ key, kind: searchKind(key), count: 0, tiles: new Map() }));
+  const results = recentSearches.value.map(({ key, itemDef }) => ({
+    key, itemDef,
+    kind: itemDef ? (itemDef === spacecashId || spacecashDenomination(itemDef) !== null ? 'cash' : 'name') : searchKind(key),
+    count: 0, tiles: new Map(),
+  }));
   const values = placements.value;
   const data = mapData.value;
   const map = selectedMap.value;
   if (!results.length || !values || !data || !map) return results;
   const paletteMatches = data.palette.map((entry) => {
     const searchable = [...(entry.startingContents || [])];
-    if (isItemPlacement(entry) || mapFixtureKind(entry)) {
-      searchable.push({ def: entry.def, name: entry.name, category: entry.category, count: 1 });
+    if (isItemPlacement(entry) || mapFixtureKind(entry) || results.some(({ itemDef }) => itemDef === entry.def)) {
+      searchable.push({ ...entry, count: 1 });
     }
     if (!searchable.length) return null;
     const totals = new Map();
@@ -1729,21 +1757,20 @@ function collectSearchResults() {
       const def = candidate.def.toLowerCase();
       const name = `${def} ${candidate.category}`;
       const riotCharge = def === `obj.item.${riotChargeSearchKey}` || def.startsWith(`obj.item.${riotChargeSearchKey}.`);
-      const matches = results.filter(({ key, kind }) => (
-        kind === 'cash' ? candidate.category === 'cash' : kind === 'items' ? isItemPlacement(candidate) : name.includes(key)
-      ) && !(key === c4SearchKey && riotCharge));
+      const matches = results.filter(({ key, kind, itemDef }) => {
+        if (itemDef) return matchesItemDefinition(candidate.def, itemDef);
+        return (kind === 'cash' ? candidate.category === 'cash' : kind === 'items' ? isItemPlacement(candidate) : name.includes(key))
+          && !(key === c4SearchKey && riotCharge);
+      });
       if (!matches.length) continue;
-      const spacecash = candidate.def.match(/^Obj\.Item\.Spacecash(?:\.C(\d+)|\.[^.]+)?$/i);
-      const itemName = searchItemName(candidate, spacecash);
+      const denomination = candidate.spacecashValue ?? spacecashDenomination(candidate.def);
+      const itemName = searchItemName(candidate, denomination);
       for (const search of matches) {
-        if (!totals.has(search)) totals.set(search, { count: 0, cashValue: 0, spacecashCount: 0, items: new Map() });
+        if (!totals.has(search)) totals.set(search, { count: 0, cashValue: 0, items: new Map() });
         const total = totals.get(search);
         total.items.set(itemName, (total.items.get(itemName) || 0) + candidate.count);
         total.count += candidate.count;
-        if (spacecash) {
-          total.spacecashCount += candidate.count;
-          total.cashValue += Number(spacecash[1] || 0) * candidate.count;
-        }
+        if (denomination !== null) total.cashValue += denomination * candidate.count;
       }
     }
     return totals.size ? totals : null;
@@ -1758,18 +1785,38 @@ function collectSearchResults() {
       search.count += total.count;
       let tile = search.tiles.get(key);
       if (!tile) {
-        tile = { count: 0, cashValue: 0, spacecashCount: 0, items: new Map() };
+        tile = { count: 0, cashValue: 0, items: new Map() };
         search.tiles.set(key, tile);
       }
       for (const [name, count] of total.items) {
         tile.items.set(name, (tile.items.get(name) || 0) + count);
       }
       tile.count += total.count;
-      tile.spacecashCount += total.spacecashCount;
       tile.cashValue += total.cashValue;
     }
   }
   return results;
+}
+
+function loadItemSearch(itemDef, keepFloor) {
+  if (!validItemDefinition(itemDef) || !mapData.value || !placements.value) return;
+  const candidates = new Map();
+  for (const [index, entry] of mapData.value.palette.entries()) {
+    const match = matchesItemDefinition(entry.def, itemDef) ? entry
+      : entry.startingContents?.find(({ def }) => matchesItemDefinition(def, itemDef));
+    if (match) candidates.set(index, match);
+  }
+  const floors = new Set();
+  let candidate;
+  for (let index = 0; index < placements.value.length; index += 4) {
+    const match = candidates.get(placements.value[index + 3]);
+    if (!match) continue;
+    candidate ??= match;
+    floors.add(placements.value[index + 2] + 1);
+  }
+  if (!keepFloor && floors.size && !floors.has(selectedLayer.value)) selectedLayer.value = Math.min(...floors);
+  query.value = itemDef === spacecashId ? 'Spacecash' : searchItemName(candidate || { def: itemDef });
+  activateSearch(query.value, itemDef);
 }
 
 const searchDotOffsets = [
@@ -2054,10 +2101,10 @@ function projectMapMarkers({ tile, left, top }, box) {
     }
   }
   for (const { color, kind, tiles } of visibleSearchResults.value) {
-    for (const [key, { count, cashValue, spacecashCount }] of tiles) {
+    for (const [key, { count, cashValue }] of tiles) {
       const marker = markerAt(key);
       if (!marker) continue;
-      const value = kind === 'cash' ? cashValue || (spacecashCount === 1 ? 1 : 0) : count;
+      const value = kind === 'cash' ? cashValue : count;
       const label = value ? (kind === 'cash' ? `$${value}` : String(value)) : '';
       marker.searchDots.push({ color, label });
     }
@@ -4329,12 +4376,15 @@ async function loadData() {
     const data = await response.json();
     if (!response.ok) throw new Error(data.error || 'Could not load game maps');
     maps.value = data;
-    const requestedMapId = new URLSearchParams(window.location.search).get('map');
+    const params = new URLSearchParams(window.location.search);
+    const requestedMapId = params.get('map');
     const initialMap = data.find((map) => map.id === requestedMapId) || data.find((map) => map.id === 'LV759') || data[0] || null;
     if (initialMap) {
       await selectMap(initialMap);
-      const requestedFloor = Number(new URLSearchParams(window.location.search).get('floor'));
-      if (Number.isInteger(requestedFloor) && requestedFloor >= 1 && requestedFloor <= (initialMap.layers || defaultOpenLayer)) selectedLayer.value = requestedFloor;
+      const requestedFloor = Number(params.get('floor'));
+      const keepFloor = Number.isInteger(requestedFloor) && requestedFloor >= 1 && requestedFloor <= (initialMap.layers || defaultOpenLayer);
+      if (keepFloor) selectedLayer.value = requestedFloor;
+      loadItemSearch(params.get('item'), keepFloor);
     }
     await loadSharedPlanFromUrl();
   } catch (error) {

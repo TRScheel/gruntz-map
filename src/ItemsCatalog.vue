@@ -21,7 +21,7 @@
         <template #default-header="{ node }">
           <q-icon :name="node.children ? 'folder' : 'inventory_2'" class="item-tree-icon" aria-hidden="true" />
           <a v-if="node.slug" :href="`/item/${node.slug}`" :title="node.id" class="item-tree-link"
-            @click.stop @keydown.enter.stop>{{ node.label }}</a>
+            @click.stop @keydown.enter.stop>{{ node.label }}<span v-if="node.aliases?.length"> ({{ node.aliases.join(', ') }})</span></a>
           <span v-else>{{ node.label }}</span>
         </template>
       </q-tree>
@@ -47,7 +47,7 @@ function searchableText(value) {
 
 const indexedItems = computed(() => (catalog.value?.items || []).map((item) => ({
   ...item,
-  searchText: searchableText([item.name, ...item.categories, item.id].join(' ')),
+  searchText: searchableText([item.name, ...(item.aliases || []), ...item.categories, item.id].join(' ')),
 })));
 const searchWords = computed(() => searchableText(query.value || '').split(' ').filter(Boolean));
 const matchingItems = computed(() => indexedItems.value.filter((item) =>
@@ -69,7 +69,7 @@ const tree = computed(() => {
       }
       children = group.children;
     }
-    children.push({ key: item.id, id: item.id, label: item.name, slug: item.slug });
+    children.push({ key: item.id, id: item.id, label: item.name, slug: item.slug, aliases: item.aliases });
   }
   for (const children of [root, ...Array.from(groups.values(), (group) => group.children)]) {
     children.sort((a, b) => Number(Boolean(b.children)) - Number(Boolean(a.children)) || a.label.localeCompare(b.label));
