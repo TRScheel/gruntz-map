@@ -53,12 +53,16 @@ export function collectFenceBars(tiles, map, isWall) {
     const connected = new Set(neighbors.filter(({ connected }) => connected).map(({ side }) => side));
     let west = connected.has('west'), east = connected.has('east');
     let north = connected.has('north'), south = connected.has('south');
-    // Fence junctions follow their neighboring pieces. The facing value
-    // supplies an axis only when the placement has no neighboring fence.
+    // Fence junctions follow neighboring pieces. Isolated segments align with
+    // adjacent walls, using the placement direction when neither axis wins.
     if ((west || east) && !(north || south)) west = east = true;
     if ((north || south) && !(west || east)) north = south = true;
     if (!(west || east || north || south)) {
-      if (dir === 2 || dir === 3) north = south = true;
+      const walls = neighbors.filter(({ wall }) => wall);
+      const horizontalWalls = walls.filter(({ horizontal }) => horizontal).length;
+      const verticalWalls = walls.length - horizontalWalls;
+      const vertical = verticalWalls === horizontalWalls ? dir === 2 || dir === 3 : verticalWalls > horizontalWalls;
+      if (vertical) north = south = true;
       else west = east = true;
     }
     bars.push({ x, y, west, east, north, south, color: '#c7b963', fraction: 1 / 5, broken });

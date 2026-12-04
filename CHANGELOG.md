@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Align isolated fence segments with nearby walls, including the vertical fence at Soro (131,93).
+
 - Add a crowbar beside covered manhole ladders and show three design options in the map icon gallery.
 
 - Show tile coordinates in the full-map view on hover or tap. Click or tap to inspect the terrain and placed objects.
