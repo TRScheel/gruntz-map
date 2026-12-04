@@ -47,10 +47,11 @@ async function getStructureDefinitions() {
             const control = /<DoorControl\b/.test(components);
             const shuttlePart = /^Obj\.Structure\.Shuttle\.Part\./i.test(entity.Id);
             const fence = /^Obj\.Structure\.(?:Prop\.)?Fence(?:\.|$)/i.test(entity.Id);
+            const hoverObstacle = /<HoverObstacle\b/.test(components);
             const blockingProp = /^Obj\.Structure\./i.test(entity.Id) && entity.Dense === 'true'
               && entity.Border !== 'true' && entity.Hidden !== 'true' && !shuttlePart && !fence
               && !/<(?:Door|DoorControl|EdgeJoin)\b/.test(components);
-            if (!door && !weldable && !control && !shuttlePart && !fence && !blockingProp) continue;
+            if (!door && !weldable && !control && !shuttlePart && !fence && !blockingProp && !hoverObstacle) continue;
             const junction = fence ? parseAttributes(components.match(/<Junction\s+([^>]+)>/)?.[1] || '') : {};
             definitions.set(entity.Id, {
               door: door ? parseAttributes(door) : null,
@@ -59,6 +60,7 @@ async function getStructureDefinitions() {
               control,
               solidShuttlePart: shuttlePart && entity.Dense === 'true',
               fenceFamily: junction.Family || junction.Base,
+              hoverObstacle,
               blockingPropFootprint: blockingProp ? {
                 width: Number(entity.FootprintWidth) || 1,
                 height: Number(entity.FootprintHeight) || 1,
@@ -482,6 +484,7 @@ async function loadMap(id) {
     for (const [index, entry] of spawnEntries.entries()) {
       const definition = structureDefinitions.get(entry.Def);
       if (definition?.solidShuttlePart) palette[index].solidShuttlePart = true;
+      if (definition?.hoverObstacle) palette[index].hoverObstacle = true;
       if (definition?.blockingPropFootprint && palette[index].category !== 'items') {
         palette[index].blockingPropFootprint = definition.blockingPropFootprint;
       }

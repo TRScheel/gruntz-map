@@ -309,6 +309,7 @@
             <q-toggle v-model="overlays.props" dense label="Props" class="overlay-toggle props-visibility-toggle" />
             <div v-if="overlays.props" class="overlay-subset">
               <q-toggle v-model="overlays.blockingProps" dense label="Blocking" class="overlay-toggle blocking-props-toggle" />
+              <q-toggle v-model="overlays.hoverObstacles" dense label="Hover Obstacles" class="overlay-toggle hover-obstacles-toggle" />
             </div>
             <q-toggle :model-value="planningOverlayVisible" :disable="!hasCurrentMapPlan" dense label="Planning" class="overlay-toggle planning-overlay-toggle" @update:model-value="setPlanningOverlay" />
             <q-toggle v-model="overlays.landmarks" dense color="info" label="Named Locations" class="overlay-toggle" />
@@ -508,6 +509,7 @@
                 <q-toggle v-model="overlays.props" dense label="Props" class="overlay-toggle props-visibility-toggle" />
                 <div v-if="overlays.props" class="overlay-subset">
                   <q-toggle v-model="overlays.blockingProps" dense label="Blocking" class="overlay-toggle blocking-props-toggle" />
+                  <q-toggle v-model="overlays.hoverObstacles" dense label="Hover Obstacles" class="overlay-toggle hover-obstacles-toggle" />
                 </div>
                 <q-toggle :model-value="planningOverlayVisible" :disable="!hasCurrentMapPlan" dense label="Planning" class="overlay-toggle planning-overlay-toggle" @update:model-value="setPlanningOverlay" />
                 <q-toggle v-model="overlays.landmarks" dense color="info" label="Named Locations" class="overlay-toggle" />
@@ -726,6 +728,7 @@ const placements = shallowRef(null);
 const terrain = shallowRef(null);
 const terrainCanvases = shallowRef([]);
 const blockingPropsByFloor = shallowRef([]);
+const hoverObstaclesByFloor = shallowRef([]);
 let blockingPropsCache = null;
 const wallDetailCanvases = shallowRef([]);
 const fixtureSymbols = shallowRef([]);
@@ -1085,7 +1088,7 @@ const landmarkOverlayOptions = [
   { key: 'loiterLocations', label: 'Loiter Locations', color: 'light-blue-3' },
 ];
 const overlayDefaults = {
-  terrain: true, items: false, props: false, blockingProps: true, landmarks: true,
+  terrain: true, items: false, props: false, blockingProps: true, hoverObstacles: true, landmarks: true,
   ...Object.fromEntries(landmarkOverlayOptions.map(({ key }) => [key, true])),
 };
 const landmarkColors = { loiter: '#87cefa', extraction: '#ff9d7a', spawn: '#f2ca72', named: '#80d5ed' };
@@ -1285,6 +1288,7 @@ async function selectMap(map) {
   terrain.value = null;
   terrainCanvases.value = [];
   blockingPropsByFloor.value = [];
+  hoverObstaclesByFloor.value = [];
   blockingPropsCache = null;
   wallDetailCanvases.value = [];
   fixtureSymbols.value = [];
@@ -1441,6 +1445,21 @@ function getBlockingPropsLayer(map, floor) {
   return layer;
 }
 
+function drawHoverObstacles(ctx, tiles, mapWidth, { left, top, tile }, box) {
+  if (!tiles?.size) return;
+  const radius = tile / 3;
+  ctx.fillStyle = blockingPropColor;
+  ctx.beginPath();
+  for (const key of tiles) {
+    const x = left + (key % mapWidth + 0.5) * tile;
+    const y = top + (Math.floor(key / mapWidth) + 0.5) * tile;
+    if (x + radius < 0 || x - radius > box.width || y + radius < 0 || y - radius > box.height) continue;
+    ctx.moveTo(x + radius, y);
+    ctx.arc(x, y, radius, 0, Math.PI * 2);
+  }
+  ctx.fill();
+}
+
 function buildPlanningOverlayCanvases(map, defs, cells, wallLookups, surfaceOverrides) {
   const { width, height } = map;
   const cellCount = width * height;
@@ -1510,6 +1529,7 @@ function paintMapPlacements() {
   const cells = terrain.value;
   const floorSize = map.width * map.height;
   const propTiles = Array.from({ length: map.layers }, () => new Uint8Array(floorSize));
+  const hoverObstacleTiles = Array.from({ length: map.layers }, () => new Set());
   const terrainAt = (floor, x, y) => data.terrainPalette[cells[floor * floorSize + y * map.width + x]];
   const isOpenSpace = (floor, x, y) => /^Turf\.OpenSpace(?:\.|$)/i.test(terrainAt(floor, x, y)?.def || '');
   const fixtureKinds = data.palette.map((entry) => {
@@ -1530,6 +1550,7 @@ function paintMapPlacements() {
     const x = values[i], y = values[i + 1], floor = values[i + 2], paletteIndex = values[i + 3];
     const entry = data.palette[paletteIndex];
     const { kind, broken } = fixtureKinds[paletteIndex];
+    if (entry.hoverObstacle) hoverObstacleTiles[floor].add(y * map.width + x);
     const footprint = entry.blockingPropFootprint;
     if (!kind && footprint) {
       const type = footprint.climbable ? blockingPropTile.climbable : blockingPropTile.solid;
@@ -1664,6 +1685,7 @@ function paintMapPlacements() {
     }
   }
   blockingPropsByFloor.value = propTiles;
+  hoverObstaclesByFloor.value = hoverObstacleTiles;
   const wallLookups = buildWallLookups(map, data.terrainPalette, cells, wallOverrides);
   wallDetailCanvases.value = wallLookups.map((wallAt) => buildWallCanvas(map, wallAt, terrainWallPalette));
   planningOverlayCanvases.value = buildPlanningOverlayCanvases(map, data.terrainPalette, cells, wallLookups, surfaceOverrides);
@@ -1940,6 +1962,9 @@ function renderMap(targetCanvas, renderScale, { includeLegends = true } = {}) {
   ctx.fillRect(left, top, map.width * tile, map.height * tile);
   const terrainLayers = overlays.terrain ? terrainCanvases.value[floorIndex] : null;
   if (terrainLayers) ctx.drawImage(terrainLayers.ground, left, top, map.width * tile, map.height * tile);
+  if (overlays.props && overlays.hoverObstacles) {
+    drawHoverObstacles(ctx, hoverObstaclesByFloor.value[floorIndex], map.width, layout, box);
+  }
   if (overlays.props && overlays.blockingProps) {
     const blockingPropsLayer = getBlockingPropsLayer(map, floorIndex);
     if (blockingPropsLayer) ctx.drawImage(blockingPropsLayer, left, top, map.width * tile, map.height * tile);
@@ -4268,7 +4293,7 @@ h1 { margin:6px 0 4px; color:#f0f5f0; font-size:22px; font-weight:650; letter-sp
 .overlay-toggle { min-height:33px; color:var(--color-text-soft); font-size:11px; }
 .overlay-subset { display:flex; flex-direction:column; margin-left:15px; padding-left:7px; border-left:1px solid var(--color-border-subtle); }
 .overlay-toggle :deep(.q-toggle__label) { font-size:11px; }
-.props-visibility-toggle :deep(.q-toggle__inner--truthy),.blocking-props-toggle :deep(.q-toggle__inner--truthy) { color:v-bind(blockingPropColor); }
+.props-visibility-toggle :deep(.q-toggle__inner--truthy),.blocking-props-toggle :deep(.q-toggle__inner--truthy),.hover-obstacles-toggle :deep(.q-toggle__inner--truthy) { color:v-bind(blockingPropColor); }
 .planning-overlay-toggle :deep(.q-toggle__inner--truthy) { color:#a87954; }
 .results-section { min-height:112px; }
 .result-summary { display:flex; align-items:center; gap:var(--space-field); }
