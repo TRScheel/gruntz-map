@@ -853,6 +853,8 @@ const query = ref('');
 const appliedQuery = ref('');
 const searchColors = ['#ff4d5e', '#ff9749', '#ffda57'];
 const searchHistoryStorageKey = 'gruntz-mapper-search-history';
+const c4SearchKey = 'explosive.plastic';
+const riotChargeSearchKey = 'explosive.plastic.breachingcharge.rubber';
 const recentSearches = ref(readRecentSearches());
 const hoveredSearchCallout = shallowRef(null);
 const pinnedSearchCallout = shallowRef(null);
@@ -1700,7 +1702,8 @@ function buildPlanningOverlayCanvases(map, defs, cells, wallLookups, surfaceOver
 
 function normalizeSearchTerm(value) {
   const key = value.toLowerCase().trim();
-  if (key === 'c4' || /^explosive\s*-\s*plastic$/.test(key)) return 'explosive.plastic';
+  if (key === 'c4' || /^explosive\s*-\s*plastic$/.test(key)) return c4SearchKey;
+  if (key === 'riot charge' || key === 'x17 riot charge') return riotChargeSearchKey;
   return key;
 }
 
@@ -2003,10 +2006,12 @@ function collectSearchResults() {
     if (!searchable.length) return null;
     const totals = new Map();
     for (const candidate of searchable) {
-      const name = `${candidate.def} ${candidate.category}`.toLowerCase();
+      const def = candidate.def.toLowerCase();
+      const name = `${def} ${candidate.category}`;
+      const riotCharge = def === `obj.item.${riotChargeSearchKey}` || def.startsWith(`obj.item.${riotChargeSearchKey}.`);
       const matches = results.filter(({ key, kind }) => (
         kind === 'cash' ? candidate.category === 'cash' : kind === 'items' ? isItemPlacement(candidate) : name.includes(key)
-      ));
+      ) && !(key === c4SearchKey && riotCharge));
       if (!matches.length) continue;
       const spacecash = candidate.def.match(/^Obj\.Item\.Spacecash(?:\.C(\d+)|\.[^.]+)?$/i);
       const itemName = searchItemName(candidate, spacecash);
