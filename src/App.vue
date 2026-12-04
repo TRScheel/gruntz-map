@@ -2425,7 +2425,7 @@ function drawMarkerPulse(time) {
   markerFrame = requestAnimationFrame(drawMarkerPulse);
 }
 
-function renderMap(targetCanvas, renderScale, { includeLegends = true } = {}) {
+function renderMap(targetCanvas, renderScale, { includeLegends = true, minimumPlanningLabelPixels = 0 } = {}) {
   const el = targetCanvas;
   const box = stage.value?.getBoundingClientRect();
   if (!el || !box || box.width < 10 || box.height < 10) return;
@@ -2494,6 +2494,7 @@ function renderMap(targetCanvas, renderScale, { includeLegends = true } = {}) {
   drawMapMarkerLabels(ctx, markers, tile, box, renderScale);
 
   if (planningOverlayVisible.value) {
+    const minimumLabelSize = minimumPlanningLabelPixels / renderScale;
     for (const planLayer of planDrawingLayers) {
       if (!isPlanLayerVisible(planLayer)) continue;
       const annotations = annotationsForPlanLayer(planLayer);
@@ -2503,7 +2504,7 @@ function renderMap(targetCanvas, renderScale, { includeLegends = true } = {}) {
       for (const region of getPlanLayerFillRegions(map, planLayer, fillDraft)) drawPlanningAnnotation(ctx, region, left, top, tile);
       for (const annotation of annotations) {
         if (isFillAnnotation(annotation)) continue;
-        drawPlanningAnnotation(ctx, annotation, left, top, tile);
+        drawPlanningAnnotation(ctx, annotation, left, top, tile, map, minimumLabelSize);
       }
     }
     if (drawDraft.value && !(drawDraft.value.type === 'rect' && drawDraft.value.tool === 'fill')) drawPlanningAnnotation(ctx, drawDraft.value, left, top, tile);
@@ -2512,10 +2513,10 @@ function renderMap(targetCanvas, renderScale, { includeLegends = true } = {}) {
     }
     if (planningMode.value && drawingTool.value === 'structure' && cursorTile.value) {
       const bounds = structureBounds(cursorTile.value, selectedStructure.value);
-      drawPlanningAnnotation(ctx, { type: 'structure', ...bounds, structureId: selectedStructure.value.id, direction: emplacementFacing.value, color: drawingColor.value, preview: true }, left, top, tile);
+      drawPlanningAnnotation(ctx, { type: 'structure', ...bounds, structureId: selectedStructure.value.id, direction: emplacementFacing.value, color: drawingColor.value, preview: true }, left, top, tile, map, minimumLabelSize);
     }
     if (planningMode.value && drawingTool.value === 'explosive' && cursorTile.value) {
-      drawPlanningAnnotation(ctx, { type: 'explosive', ...cursorTile.value, explosiveType: selectedExplosive.value.id, color: drawingColor.value, showBlastRadius: showExplosiveBlastRadius.value, preview: true }, left, top, tile, map);
+      drawPlanningAnnotation(ctx, { type: 'explosive', ...cursorTile.value, explosiveType: selectedExplosive.value.id, color: drawingColor.value, showBlastRadius: showExplosiveBlastRadius.value, preview: true }, left, top, tile, map, minimumLabelSize);
     }
   }
   if (includeLegends) {
@@ -2758,8 +2759,8 @@ function drawPlanningMark(ctx, mark, { x, y, iconSize, labelSize, labelLimit, co
   const textWidth = Math.min(ctx.measureText(mark.letters).width, labelLimit);
   const width = textWidth + padding * 2;
   const height = labelSize * 0.88;
-  const right = x + Math.max(iconSize * 0.58, width / 2 + padding * 0.5);
-  const top = y + iconSize * 0.14;
+  const right = x + Math.max(iconSize * 0.67, width / 2 + padding);
+  const top = y + iconSize * 0.22;
   ctx.beginPath();
   ctx.roundRect(right - width, top, width, height, height * 0.2);
   ctx.fill();
@@ -2767,7 +2768,7 @@ function drawPlanningMark(ctx, mark, { x, y, iconSize, labelSize, labelLimit, co
   ctx.fillText(mark.letters, right - width / 2, top + height / 2, textWidth);
 }
 
-function drawPlanningAnnotation(ctx, annotation, left, top, tile, map = selectedMap.value) {
+function drawPlanningAnnotation(ctx, annotation, left, top, tile, map = selectedMap.value, minimumLabelSize = 0) {
   const type = annotation.type || 'stroke';
   ctx.save();
   if (type === 'stroke') {
@@ -2871,7 +2872,7 @@ function drawPlanningAnnotation(ctx, annotation, left, top, tile, map = selected
     ctx.lineWidth = Math.max(1.5, tile * 0.06);
     ctx.beginPath(); ctx.arc(centerX, centerY, radius, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
     drawPlanningMark(ctx, mark, {
-      x: centerX, y: centerY, iconSize: tile * 0.61, labelSize: tile * 0.32, labelLimit: tile * 0.64,
+      x: centerX, y: centerY, iconSize: tile * 0.61, labelSize: Math.max(minimumLabelSize, tile * 0.29), labelLimit: tile * 0.64,
       color: '#171b17', badgeTextColor: explosiveColor,
     });
     ctx.restore();
@@ -2911,7 +2912,7 @@ function drawPlanningAnnotation(ctx, annotation, left, top, tile, map = selected
       const dy = Math.sin(heading) * tile;
       drawPlanningMark(ctx, mark, {
         x: centerX - dx * 0.1, y: centerY - dy * 0.08, iconSize: tile * 0.43,
-        labelSize: tile * 0.32, labelLimit: tile * 0.5, color: '#111812', badgeTextColor: structureColor,
+        labelSize: Math.max(minimumLabelSize, tile * 0.29), labelLimit: tile * 0.5, color: '#111812', badgeTextColor: structureColor,
       });
       ctx.restore();
       return;
@@ -2976,7 +2977,7 @@ function drawPlanningAnnotation(ctx, annotation, left, top, tile, map = selected
     ctx.fillStyle = '#111812e8';
     ctx.beginPath(); ctx.roundRect(labelX - labelWidth / 2, labelY - labelHeight / 2, labelWidth, labelHeight, labelHeight * 0.22); ctx.fill();
     drawPlanningMark(ctx, mark, {
-      x: labelX, y: labelY, iconSize: span * 0.56, labelSize: span * 0.27, labelLimit: span * 0.55,
+      x: labelX, y: labelY, iconSize: span * 0.56, labelSize: Math.max(minimumLabelSize, span * 0.24), labelLimit: span * 0.55,
       color: structureColor, badgeTextColor: '#111812',
     });
   } else if (type === 'flag') {
@@ -4404,7 +4405,7 @@ function exportPng() {
   const minimumExportTilePx = 32;
   const exportScale = Math.max(screenScale, minimumExportTilePx / layout.tile);
   const exportCanvas = document.createElement('canvas');
-  renderMap(exportCanvas, exportScale, { includeLegends: !mapSidebarNeedsBackdrop.value });
+  renderMap(exportCanvas, exportScale, { includeLegends: !mapSidebarNeedsBackdrop.value, minimumPlanningLabelPixels: 10 });
   const context = exportCanvas.getContext('2d');
   if (!context) return;
   if (mapSidebarNeedsBackdrop.value) {
@@ -4777,16 +4778,16 @@ h1 { margin:6px 0 4px; color:#f0f5f0; font-size:22px; font-weight:650; letter-sp
 .structure-symbol > .q-icon,.explosive-symbol > .q-icon { font-size:15px; }
 .structure-symbol:has(> .q-icon) > span,.explosive-symbol > span {
   position:absolute;
-  right:1px;
-  bottom:1px;
+  right:0;
+  bottom:0;
   padding:1px 2px;
   border-radius:var(--radius-xs);
   background:var(--structure-color, var(--explosive-color));
   color:#111812;
-  font-size:8px;
+  font-size:7px;
 }
 .structure-symbol.emplacement-symbol > .q-icon { font-size:10px; }
-.structure-symbol.emplacement-symbol > span { right:5px; bottom:4px; background:#111812; color:var(--structure-color); font-size:7px; }
+.structure-symbol.emplacement-symbol > span { right:4px; bottom:3px; background:#111812; color:var(--structure-color); font-size:6px; }
 .flag-dialog { min-width:320px; color:var(--color-text-primary); background:var(--color-surface-dialog); }
 .clear-confirm-dialog { min-width:320px; color:var(--color-text-primary); background:var(--color-surface-dialog); }
 .color-label-dialog { width:min(430px,92vw); color:var(--color-text-primary); background:var(--color-surface-dialog); }
