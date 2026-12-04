@@ -299,10 +299,10 @@ export function drawFixtureSymbols(ctx, symbols, { left, top, tile }, box, rende
     const w = width * tile, h = height * tile;
     const ox = left + x * tile, oy = top + y * tile;
     if (ox > box.width || oy > box.height || ox + w < 0 || oy + h < 0) continue;
-    const symbol = recommendedMapIcons[id];
+    const symbol = recommendedMapIcons[id === 'stairsBelow' ? 'stairs' : id];
     ctx.save();
     ctx.translate(ox + w / 2, oy + h / 2);
-    ctx.fillStyle = '#101811';
+    ctx.fillStyle = id === 'stairsBelow' ? '#89928b' : '#101811';
     if (symbol === 'gate-bar') {
       if (vertical) ctx.rotate(Math.PI / 2);
       const length = Math.max(w, h) * 0.92, thickness = tile * 0.1;

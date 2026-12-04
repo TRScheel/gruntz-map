@@ -1432,7 +1432,19 @@ function paintMapPlacements() {
       paintTile(nextX, nextY);
     }
   }
-  fixtureSymbols.value = iconTiles.map((layer) => collectFixtureSymbols(layer, map.width));
+  fixtureSymbols.value = iconTiles.map((layer, floor) => {
+    const symbols = collectFixtureSymbols(layer, map.width);
+    if (floor === 0) return symbols;
+    for (let key = 0; key < floorSize; key++) {
+      const x = key % map.width, y = Math.floor(key / map.width);
+      if (!/^Turf\.OpenSpace(?:\.|$)/i.test(terrainAt(floor, x, y)?.def || '') || layer.has(key)) continue;
+      const below = iconTiles[floor - 1].get(key);
+      if (below?.id === 'stairs' || reducedTerrainKind(terrainAt(floor - 1, x, y)) === 'stairs') {
+        symbols.push({ x, y, width: 1, height: 1, id: 'stairsBelow' });
+      }
+    }
+    return symbols;
+  });
   fixtureBars.value = fenceTiles.map((layer, floor) => {
     const isWall = (x, y) => wallFixtures[floor].has(y * map.width + x)
       || /^Turf\.Closed\./i.test(terrainAt(floor, x, y)?.def || '');
