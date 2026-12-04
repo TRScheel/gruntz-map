@@ -295,14 +295,14 @@ export function drawFixtureSymbols(ctx, symbols, { left, top, tile }, box, rende
   ctx.font = `${tile * 0.78}px "Material Icons"`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  for (const { x, y, width, height, id, vertical, broken, elevatorHome } of symbols) {
+  for (const { x, y, width, height, id, vertical, broken, elevatorHome, stairArrow } of symbols) {
     const w = width * tile, h = height * tile;
     const ox = left + x * tile, oy = top + y * tile;
     if (ox > box.width || oy > box.height || ox + w < 0 || oy + h < 0) continue;
-    const symbol = recommendedMapIcons[id === 'stairsBelow' ? 'stairs' : id];
+    const symbol = recommendedMapIcons[id];
     ctx.save();
     ctx.translate(ox + w / 2, oy + h / 2);
-    ctx.fillStyle = id === 'stairsBelow' ? 'rgba(243, 247, 238, 0.5)' : '#101811';
+    ctx.fillStyle = stairArrow ? 'rgba(243, 247, 238, 0.5)' : '#101811';
     if (symbol === 'gate-bar') {
       if (vertical) ctx.rotate(Math.PI / 2);
       const length = Math.max(w, h) * 0.92, thickness = tile * 0.1;
@@ -313,6 +313,14 @@ export function drawFixtureSymbols(ctx, symbols, { left, top, tile }, box, rende
       drawCoveredLadder(ctx, tile, symbol);
     } else if (symbol === 'ladder-mark') {
       drawLadderMark(ctx, tile);
+    } else if (stairArrow) {
+      ctx.fillText(symbol, 0, 0);
+      ctx.font = `${tile * 0.58}px "Material Icons"`;
+      ctx.strokeStyle = '#000';
+      ctx.lineWidth = tile * 0.07;
+      ctx.lineJoin = 'round';
+      ctx.strokeText(stairArrow, 0, 0);
+      ctx.fillText(stairArrow, 0, 0);
     } else if (elevatorHome) {
       ctx.font = `${tile * 0.68}px "Material Icons"`;
       ctx.fillText(symbol, -tile * 0.15, 0);

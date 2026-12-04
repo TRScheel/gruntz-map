@@ -1432,16 +1432,18 @@ function paintMapPlacements() {
       paintTile(nextX, nextY);
     }
   }
+  const hasStairs = (floor, key, x, y) => iconTiles[floor]?.get(key)?.id === 'stairs'
+    || reducedTerrainKind(terrainAt(floor, x, y)) === 'stairs';
   fixtureSymbols.value = iconTiles.map((layer, floor) => {
     const symbols = collectFixtureSymbols(layer, map.width);
-    if (floor === 0) return symbols;
     for (let key = 0; key < floorSize; key++) {
       const x = key % map.width, y = Math.floor(key / map.width);
       if (!/^Turf\.OpenSpace(?:\.|$)/i.test(terrainAt(floor, x, y)?.def || '') || layer.has(key)) continue;
-      const below = iconTiles[floor - 1].get(key);
-      if (below?.id === 'stairs' || reducedTerrainKind(terrainAt(floor - 1, x, y)) === 'stairs') {
-        symbols.push({ x, y, width: 1, height: 1, id: 'stairsBelow' });
-      }
+      const above = hasStairs(floor + 1, key, x, y);
+      const below = hasStairs(floor - 1, key, x, y);
+      if (!above && !below) continue;
+      const stairArrow = above ? (below ? 'height' : 'north') : 'south';
+      symbols.push({ x, y, width: 1, height: 1, id: 'stairs', stairArrow });
     }
     return symbols;
   });
