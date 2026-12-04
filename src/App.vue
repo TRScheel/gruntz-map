@@ -3830,7 +3830,10 @@ watch(query, (value) => {
 });
 watch(showPlanOverlay, drawMap);
 watch(planningMode, async (enabled) => {
-  if (enabled) showPlanOverlay.value = true;
+  if (enabled) {
+    if (mapOnlyPage.value) drawingTool.value = 'pan';
+    showPlanOverlay.value = true;
+  }
   const anchor = captureMapCameraAnchor();
   await nextTick();
   restoreMapCameraAnchor(anchor);
