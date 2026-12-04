@@ -730,7 +730,7 @@
       <Transition name="search-callout">
         <div v-if="searchCallout" class="search-item-callout" :style="searchCallout.style" role="status">
           <ul>
-            <li v-for="name in searchCallout.names" :key="name">{{ name }}</li>
+            <li v-for="[name, count] in searchCallout.items" :key="name">{{ name }}<template v-if="count > 1"> ({{ count }})</template></li>
           </ul>
         </div>
       </Transition>
@@ -1878,9 +1878,9 @@ function collectSearchResults() {
       const spacecash = candidate.def.match(/^Obj\.Item\.Spacecash(?:\.C(\d+)|\.[^.]+)?$/i);
       const itemName = searchItemName(candidate, spacecash);
       for (const search of matches) {
-        if (!totals.has(search)) totals.set(search, { count: 0, cashValue: 0, spacecashCount: 0, names: new Set() });
+        if (!totals.has(search)) totals.set(search, { count: 0, cashValue: 0, spacecashCount: 0, items: new Map() });
         const total = totals.get(search);
-        total.names.add(itemName);
+        total.items.set(itemName, (total.items.get(itemName) || 0) + candidate.count);
         total.count += candidate.count;
         if (spacecash) {
           total.spacecashCount += candidate.count;
@@ -1900,10 +1900,12 @@ function collectSearchResults() {
       search.count += total.count;
       let tile = search.tiles.get(key);
       if (!tile) {
-        tile = { count: 0, cashValue: 0, spacecashCount: 0, names: new Set() };
+        tile = { count: 0, cashValue: 0, spacecashCount: 0, items: new Map() };
         search.tiles.set(key, tile);
       }
-      for (const name of total.names) tile.names.add(name);
+      for (const [name, count] of total.items) {
+        tile.items.set(name, (tile.items.get(name) || 0) + count);
+      }
       tile.count += total.count;
       tile.spacecashCount += total.spacecashCount;
       tile.cashValue += total.cashValue;
@@ -1948,7 +1950,7 @@ function searchCalloutAt(event, position, box, layout) {
   const sideInset = Math.min(128, box.width / 2);
   return {
     id: `${tileKey}:${hit.key}`,
-    names: hit.tiles.get(tileKey).names,
+    items: hit.tiles.get(tileKey).items,
     color: hit.color,
     x: (dot.x - left) / tile,
     y: (dot.y - top) / tile,
@@ -1969,7 +1971,7 @@ function projectSearchCallout() {
   if (x < 0 || x > box.width || y < 0 || y > box.height) return null;
   const offset = Math.max(12, hit.radiusScale * tile + 6);
   return {
-    names: hit.names,
+    items: hit.items,
     style: {
       color: hit.color,
       left: `${x}px`,
