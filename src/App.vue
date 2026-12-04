@@ -707,7 +707,6 @@ const terrainCanvases = shallowRef([]);
 const fixtureSymbols = shallowRef([]);
 const fixtureBars = shallowRef([]);
 const planningOverlayCanvases = shallowRef([]);
-const itemCanvases = shallowRef(null);
 const matchingPlacements = shallowRef([]);
 // The UI and map metadata use game floor numbers (1–4); GMAP layer arrays are zero-based.
 const selectedLayer = ref(1);
@@ -1194,7 +1193,6 @@ async function selectMap(map) {
   fixtureSymbols.value = [];
   fixtureBars.value = [];
   planningOverlayCanvases.value = [];
-  itemCanvases.value = null;
   matchingPlacements.value = [];
   selectedLayer.value = Math.min(defaultOpenLayer, map?.layers || defaultOpenLayer);
   query.value = '';
@@ -1349,8 +1347,6 @@ function paintMapPlacements() {
   const data = mapData.value;
   const values = placements.value;
   if (!map || !data || !values) return;
-  const itemLayers = Array.from({ length: map.layers }, () => createTileLayer(map));
-  const itemContexts = itemLayers.map((layer) => layer.getContext('2d'));
   const terrainContexts = terrainCanvases.value.map((layer) => layer.getContext('2d'));
   const fixtureKinds = data.palette.map((entry) => {
     const kind = mapFixtureKind(entry);
@@ -1370,10 +1366,6 @@ function paintMapPlacements() {
       const priority = kind === 'door' ? 3 : kind === 'window' ? 2 : kind === 'platform' ? 0
         : kind === 'elevator' ? 0.5 : kind === 'manhole' ? 1.5 : 1;
       fixtures.push({ x, y, floor, entry, kind, broken, priority });
-    } else if (isItemPlacement(entry) && itemContexts[floor]) {
-      const context = itemContexts[floor];
-      context.fillStyle = entry.category === 'cash' ? '#c9a457' : '#a58acb';
-      context.fillRect(x, y, 1, 1);
     }
   }
 
@@ -1434,7 +1426,6 @@ function paintMapPlacements() {
       ...collectOpeningBars(openingTiles[floor], layer, map, isWall),
     ];
   });
-  itemCanvases.value = itemLayers;
   updateMatches();
 }
 
@@ -1643,10 +1634,6 @@ function renderMap(targetCanvas, renderScale) {
     drawFixtureSymbols(ctx, fixtureSymbols.value[floorIndex], layout, box, renderScale);
   }
   drawPlanningOverlays(ctx, map, floorIndex, left, top, tile);
-  const itemLayer = itemCanvases.value?.[floorIndex];
-  if (overlays.items && itemLayer) {
-    ctx.drawImage(itemLayer, left, top, map.width * tile, map.height * tile);
-  }
   const markers = projectMapMarkers(layout, box);
   drawLocationRings(ctx, markers);
   for (const { x, y, color, radius } of markers) {
@@ -3523,7 +3510,7 @@ async function loadData() {
   }
 }
 
-watch([selectedLayer, visibleLandmarks, zoom, queryKind, itemCanvases, matchingPlacements], drawMap);
+watch([selectedLayer, visibleLandmarks, zoom, queryKind, matchingPlacements], drawMap);
 watch(drawingTool, (tool) => {
   if (tool !== 'pan' && tool !== 'erase') rememberedPlanningTool.value = tool;
 });

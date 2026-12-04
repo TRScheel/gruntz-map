@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Show item markers only for active search results, and let the Items toggle show or hide those matches.
+
 - Align isolated fence segments with nearby walls, including the vertical fence at Soro (131,93).
 
 - Add a crowbar beside covered manhole ladders and show three design options in the map icon gallery.
