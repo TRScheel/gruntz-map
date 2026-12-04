@@ -13,7 +13,7 @@ const mapCache = new Map();
 let atlasStatesPromise;
 let turfDiggingPromise;
 let turfDurabilityPromise;
-let structureDefinitionsPromise;
+let entityDefinitionsPromise;
 let modePointReferencesPromise;
 const atlasPngCache = new Map();
 const atlasScale = 2;
@@ -31,9 +31,20 @@ function parseAttributes(tag) {
   return Object.fromEntries([...tag.matchAll(/([\w]+)="([^"]*)"/g)].map(([, key, value]) => [key, value]));
 }
 
-async function getStructureDefinitions() {
-  if (!structureDefinitionsPromise) {
-    structureDefinitionsPromise = (async () => {
+function readInventoryComponents(components) {
+  return Object.fromEntries([...components.matchAll(/<(Storage|Container|SlotRoster)\b([^>]*?)(?:\/>|>([\s\S]*?)<\/\1>)/g)]
+    .map(([, kind, tag, contents = '']) => {
+      const attributes = parseAttributes(tag);
+      const children = kind === 'SlotRoster'
+        ? [...contents.matchAll(/<Slot\b([^>]+)>/g)].map(([, slot]) => attribute(slot, 'Prefill'))
+        : [...contents.matchAll(/<Prefill\b([^>]+)>/g)].map(([, prefill]) => attribute(prefill, 'Id'));
+      return [kind, { attributes, children: children.filter(Boolean), randomized: /<FillGroup\b/.test(contents) }];
+    }));
+}
+
+async function getEntityDefinitions() {
+  if (!entityDefinitionsPromise) {
+    entityDefinitionsPromise = (async () => {
       const definitions = new Map();
       for (const directory of [defsRoot, convertedDefsRoot]) {
         for (const filename of (await readdir(directory)).filter((name) => name.endsWith('.xml'))) {
@@ -41,7 +52,7 @@ async function getStructureDefinitions() {
           for (const [, tag, body] of xml.matchAll(/<Entity\b([^>]*?)(?:\/>|>([\s\S]*?)<\/Entity>)/g)) {
             const entity = parseAttributes(tag);
             if (!entity.Id) continue;
-            const components = body || '';
+            const components = (body || '').replace(/<!--[\s\S]*?-->/g, '');
             const door = components.match(/<Door\s+([^>]+)>/)?.[1];
             const weldable = components.match(/<Weldable\s+([^>]+)>/)?.[1];
             const control = /<DoorControl\b/.test(components);
@@ -51,9 +62,10 @@ async function getStructureDefinitions() {
             const blockingProp = /^Obj\.Structure\./i.test(entity.Id) && entity.Dense === 'true'
               && entity.Border !== 'true' && entity.Hidden !== 'true' && !shuttlePart && !fence
               && !/<(?:Door|DoorControl|EdgeJoin)\b/.test(components);
-            if (!door && !weldable && !control && !shuttlePart && !fence && !blockingProp && !hoverObstacle) continue;
             const junction = fence ? parseAttributes(components.match(/<Junction\s+([^>]+)>/)?.[1] || '') : {};
             definitions.set(entity.Id, {
+              parent: entity.Parent,
+              inventory: readInventoryComponents(components),
               door: door ? parseAttributes(door) : null,
               tileWidth: Number(entity.TileWidth) || 1,
               welded: weldable ? parseAttributes(weldable).Unweld === 'true' : false,
@@ -73,7 +85,55 @@ async function getStructureDefinitions() {
       return definitions;
     })();
   }
-  return structureDefinitionsPromise;
+  return entityDefinitionsPromise;
+}
+
+function createStartingContentsLookup(definitions) {
+  const resolvedInventories = new Map();
+  const startingContents = new Map();
+
+  function resolveInventory(id, ancestors = new Set()) {
+    if (resolvedInventories.has(id)) return resolvedInventories.get(id);
+    const definition = definitions.get(id);
+    if (!definition || ancestors.has(id)) return {};
+    const inventory = { ...resolveInventory(definition.parent, new Set(ancestors).add(id)) };
+    for (const [kind, component] of Object.entries(definition.inventory)) {
+      const inherited = inventory[kind];
+      inventory[kind] = component.attributes.Merge === 'true' && inherited ? {
+        attributes: { ...inherited.attributes, ...component.attributes },
+        children: [...inherited.children, ...component.children],
+        randomized: inherited.randomized || component.randomized,
+      } : component;
+    }
+    resolvedInventories.set(id, inventory);
+    return inventory;
+  }
+
+  return (id) => {
+    if (startingContents.has(id)) return startingContents.get(id);
+    const found = new Map();
+    const ancestors = new Set();
+    function visit(container, nested) {
+      if (ancestors.has(container)) return;
+      ancestors.add(container);
+      for (const [kind, component] of Object.entries(resolveInventory(container))) {
+        // Loose Storage spawns filled only when opted in. Explicitly prefilled
+        // children can also be kits whose own prefills are part of the loadout.
+        if (component.randomized || (kind === 'Storage' && !nested && component.attributes.SpawnFill !== 'true')) continue;
+        for (const def of component.children) {
+          if (ancestors.has(def)) continue;
+          const count = found.get(def) || 0;
+          found.set(def, count + 1);
+          visit(def, true);
+        }
+      }
+      ancestors.delete(container);
+    }
+    visit(id, false);
+    const contents = [...found].map(([def, count]) => ({ def, count, category: classify(def) === 'cash' ? 'cash' : 'items' }));
+    startingContents.set(id, contents);
+    return contents;
+  };
 }
 
 function doorAccess(entry, definition, controlLinks) {
@@ -470,7 +530,8 @@ async function loadMap(id) {
     const grid = await readFile(path.join(mapRoot, metadata.grid));
     const decoded = decodeGrid(grid, { ...metadata, areaPalette }, palette, terrainPalette);
     const { placements, terrain } = decoded;
-    const structureDefinitions = await getStructureDefinitions();
+    const entityDefinitions = await getEntityDefinitions();
+    const getStartingContents = createStartingContentsLookup(entityDefinitions);
     const controlLinks = new Set();
     const elevatorLinks = new Set();
     for (let offset = 0; offset < placements.length; offset += 8) {
@@ -478,11 +539,13 @@ async function loadMap(id) {
       if (entry.LinkId && /^Structure\.Elevator\.(?:Button|Marker)(?:\.|$)/i.test(entry.Def)) {
         elevatorLinks.add(entry.LinkId);
       }
-      if (entry.LinkId && (structureDefinitions.get(entry.Def)?.control
+      if (entry.LinkId && (entityDefinitions.get(entry.Def)?.control
         || /^Structure\.Elevator\.Button(?:\.|$)/i.test(entry.Def))) controlLinks.add(entry.LinkId);
     }
     for (const [index, entry] of spawnEntries.entries()) {
-      const definition = structureDefinitions.get(entry.Def);
+      const definition = entityDefinitions.get(entry.Def);
+      const startingContents = getStartingContents(entry.Def);
+      if (startingContents.length) palette[index].startingContents = startingContents;
       if (definition?.solidShuttlePart) palette[index].solidShuttlePart = true;
       if (definition?.hoverObstacle) palette[index].hoverObstacle = true;
       if (definition?.blockingPropFootprint && palette[index].category !== 'items') {
@@ -491,8 +554,8 @@ async function loadMap(id) {
       if (/^Obj\.Structure\.(?:Prop\.)?Fence(?:\.|$)/i.test(entry.Def || '')) {
         // A placed gate or fence prop may use the regular fence's family without its own junction.
         const fenceDef = entry.Def.replace(/^Obj\.Structure\.Prop\./i, 'Obj.Structure.').replace(/\.(?:Door|Broken)(?:\..*)?$/i, '');
-        palette[index].fenceFamily = definition?.fenceFamily || structureDefinitions.get(fenceDef)?.fenceFamily
-          || structureDefinitions.get(`${fenceDef}.Broken`)?.fenceFamily || fenceDef;
+        palette[index].fenceFamily = definition?.fenceFamily || entityDefinitions.get(fenceDef)?.fenceFamily
+          || entityDefinitions.get(`${fenceDef}.Broken`)?.fenceFamily || fenceDef;
       }
       if (entry.LinkId && /\.(?:Door|ElevatorDoor|Elevator\.Marker|Elevator\.Button\.Level)(?:\.|$)/i.test(entry.Def || '')) {
         palette[index].linkId = entry.LinkId;

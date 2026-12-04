@@ -1176,7 +1176,7 @@ const visibleSearchResults = computed(() => {
     .map((result, index) => ({ ...result, color: searchColors[index], enabled: recentSearches.value[index]?.enabled }))
     .filter(({ enabled }) => enabled);
 });
-const resultCount = computed(() => searchResults.value.find(({ key }) => key === appliedQuery.value.toLowerCase())?.count || 0);
+const resultCount = computed(() => searchResults.value.find(({ key }) => key === normalizeSearchTerm(appliedQuery.value))?.count || 0);
 const visibleLandmarks = computed(() => {
   if (!selectedMap.value || !overlays.landmarks) return [];
   const enabled = { spawn: overlays.spawnLocations, extraction: overlays.extractionLocations, loiter: overlays.loiterLocations, atm: overlays.atmLocations };
@@ -1551,6 +1551,12 @@ function buildPlanningOverlayCanvases(map, defs, cells, wallLookups, surfaceOver
   });
 }
 
+function normalizeSearchTerm(value) {
+  const key = value.toLowerCase().trim();
+  if (key === 'c4' || /^explosive\s*-\s*plastic$/.test(key)) return 'explosive.plastic';
+  return key;
+}
+
 function searchKind(value) {
   if (/cash|money|moneybag|spacecash|credit/i.test(value)) return 'cash';
   if (/item|weapon|medical|gear|supply/i.test(value)) return 'items';
@@ -1564,7 +1570,7 @@ function readRecentSearches() {
     const ranked = new Map();
     for (const hit of saved) {
       const term = typeof hit?.term === 'string' ? hit.term.trim() : '';
-      const key = term.toLowerCase();
+      const key = normalizeSearchTerm(term);
       if (!key || ranked.has(key)) continue;
       ranked.set(key, { key, term, enabled: hit.enabled !== false });
       if (ranked.size === searchColors.length) break;
@@ -1579,7 +1585,7 @@ function applyQuery() {
     clearSearch();
     return;
   }
-  const key = term.toLowerCase();
+  const key = normalizeSearchTerm(term);
   appliedQuery.value = term;
   recentSearches.value = [{ key, term, enabled: true }, ...recentSearches.value.filter((search) => search.key !== key)]
     .slice(0, searchColors.length);
@@ -1592,7 +1598,7 @@ function setSearchEnabled(index, enabled) {
 }
 
 function clearSearch() {
-  const key = appliedQuery.value.toLowerCase();
+  const key = normalizeSearchTerm(appliedQuery.value);
   const search = recentSearches.value.find((entry) => entry.key === key);
   if (search) search.enabled = false;
   query.value = '';
@@ -1837,15 +1843,30 @@ function collectSearchResults() {
   const map = selectedMap.value;
   if (!results.length || !values || !data || !map) return results;
   const paletteMatches = data.palette.map((entry) => {
-    const isItem = isItemPlacement(entry);
-    if (!isItem && !mapFixtureKind(entry)) return null;
-    const name = `${entry.def} ${entry.category}`.toLowerCase();
-    const matches = results.filter(({ key, kind }) => (
-      kind === 'cash' ? entry.category === 'cash' : kind === 'items' ? isItem : name.includes(key)
-    ));
-    if (!matches.length) return null;
-    const spacecash = entry.def.match(/^Obj\.Item\.Spacecash(?:\.C(\d+)|\.[^.]+)?$/i);
-    return { matches, spacecashValue: spacecash ? Number(spacecash[1] || 0) : null };
+    const searchable = [...(entry.startingContents || [])];
+    if (isItemPlacement(entry) || mapFixtureKind(entry)) {
+      searchable.push({ def: entry.def, category: entry.category, count: 1 });
+    }
+    if (!searchable.length) return null;
+    const totals = new Map();
+    for (const candidate of searchable) {
+      const name = `${candidate.def} ${candidate.category}`.toLowerCase();
+      const matches = results.filter(({ key, kind }) => (
+        kind === 'cash' ? candidate.category === 'cash' : kind === 'items' ? isItemPlacement(candidate) : name.includes(key)
+      ));
+      if (!matches.length) continue;
+      const spacecash = candidate.def.match(/^Obj\.Item\.Spacecash(?:\.C(\d+)|\.[^.]+)?$/i);
+      for (const search of matches) {
+        if (!totals.has(search)) totals.set(search, { count: 0, cashValue: 0, spacecashCount: 0 });
+        const total = totals.get(search);
+        total.count += candidate.count;
+        if (spacecash) {
+          total.spacecashCount += candidate.count;
+          total.cashValue += Number(spacecash[1] || 0) * candidate.count;
+        }
+      }
+    }
+    return totals.size ? totals : null;
   });
   const floor = selectedLayerIndex.value;
   for (let i = 0; i < values.length; i += 4) {
@@ -1853,18 +1874,16 @@ function collectSearchResults() {
     const entry = paletteMatches[values[i + 3]];
     if (!entry) continue;
     const key = values[i + 1] * map.width + values[i];
-    for (const search of entry.matches) {
-      search.count++;
+    for (const [search, total] of entry) {
+      search.count += total.count;
       let tile = search.tiles.get(key);
       if (!tile) {
         tile = { count: 0, cashValue: 0, spacecashCount: 0 };
         search.tiles.set(key, tile);
       }
-      tile.count++;
-      if (entry.spacecashValue != null) {
-        tile.spacecashCount++;
-        tile.cashValue += entry.spacecashValue;
-      }
+      tile.count += total.count;
+      tile.spacecashCount += total.spacecashCount;
+      tile.cashValue += total.cashValue;
     }
   }
   return results;
