@@ -213,8 +213,7 @@
                 </q-list>
               </q-btn-dropdown>
               <q-btn dense no-caps class="planning-tool stamp-tool ink-tool" :class="{ 'tool-selected': drawingTool === 'stamp' }" :style="{ '--drawing-color': drawingColor }" :aria-pressed="drawingTool === 'stamp'" @click="openStampDialog">
-                <span v-if="selectedStampCharacter" class="stamp-button-character" aria-hidden="true">{{ selectedStampCharacter }}</span>
-                <q-icon v-else :name="selectedStampIcon" />
+                <q-icon name="approval" />
                 <span>Stamp</span>
               </q-btn>
               <q-btn dense no-caps icon="chat" label="Callout" class="planning-tool callout-tool ink-tool" :class="{ 'tool-selected': drawingTool === 'callout' }" :style="{ '--drawing-color': drawingColor }" :aria-pressed="drawingTool === 'callout'" @click="drawingTool = 'callout'" />
@@ -270,6 +269,7 @@
             <q-btn round dense :unelevated="drawingTool === 'erase'" :color="drawingTool === 'erase' ? 'positive' : 'dark'" text-color="white" icon="backspace" class="map-page-thumb-tool map-page-thumb-erase" :class="{ active: drawingTool === 'erase' }" :aria-pressed="drawingTool === 'erase'" aria-label="Toggle erase tool" title="Erase planning marks" @click.stop="toggleMapPageErase" />
             <q-btn round dense :unelevated="drawingTool !== 'pan' && drawingTool !== 'erase'" :color="drawingTool !== 'pan' && drawingTool !== 'erase' ? 'positive' : 'dark'" text-color="white" :icon="selectedMapPageDrawingTool.id === 'stamp' ? selectedStampIcon : selectedMapPageDrawingTool.icon" class="map-page-thumb-tool map-page-thumb-current-tool" :class="{ active: drawingTool !== 'pan' && drawingTool !== 'erase' }" :style="{ '--drawing-color': drawingColor }" :aria-pressed="drawingTool !== 'pan' && drawingTool !== 'erase'" :aria-label="`Use ${selectedMapPageDrawingTool.label} tool`" :title="`Use ${selectedMapPageDrawingTool.label} tool`" @click.stop="activateMapPageDrawingTool">
               <span v-if="selectedMapPageDrawingTool.id === 'stamp' && selectedStampCharacter" class="stamp-thumb-character" aria-hidden="true">{{ selectedStampCharacter }}</span>
+              <span v-if="selectedMapPageDrawingTool.id === 'stamp'" class="stamp-thumb-badge" aria-hidden="true"><q-icon name="approval" /></span>
             </q-btn>
           </div>
           <section v-if="!mapSidebarNeedsBackdrop && colorLegendVisible" class="map-page-color-legend map-page-legend-wide" aria-label="Planning color legend">
@@ -459,8 +459,7 @@
                 </q-list>
               </q-btn-dropdown>
               <q-btn dense no-caps class="planning-tool stamp-tool ink-tool" :class="{ 'tool-selected': drawingTool === 'stamp' }" :style="{ '--drawing-color': drawingColor }" :aria-pressed="drawingTool === 'stamp'" @click="openStampDialog">
-                <span v-if="selectedStampCharacter" class="stamp-button-character" aria-hidden="true">{{ selectedStampCharacter }}</span>
-                <q-icon v-else :name="selectedStampIcon" />
+                <q-icon name="approval" />
                 <span>Stamp</span>
               </q-btn>
               <q-btn dense no-caps icon="chat" label="Callout" class="planning-tool callout-tool ink-tool" :class="{ 'tool-selected': drawingTool === 'callout' }" :style="{ '--drawing-color': drawingColor }" :aria-pressed="drawingTool === 'callout'" @click="drawingTool = 'callout'" />
@@ -5083,10 +5082,22 @@ h1 { margin:6px 0 4px; color:#f0f5f0; font-size:22px; font-weight:650; letter-sp
   white-space:nowrap;
   pointer-events:none;
 }
-.stamp-tool :deep(.q-icon),.stamp-button-character { margin-inline-end:var(--space-2); }
-.stamp-button-character,.stamp-thumb-character { color:var(--drawing-color); font-weight:800; }
+.stamp-tool :deep(.q-icon) { margin-inline-end:var(--space-2); }
+.stamp-thumb-character { color:var(--drawing-color); font-weight:800; }
 .stamp-thumb-character { font-size:24px; }
 .map-page-thumb-current-tool.bg-positive .stamp-thumb-character { color:var(--color-on-positive); }
+.stamp-thumb-badge {
+  position:absolute;
+  inset-inline-end:var(--space-1);
+  inset-block-end:var(--space-1);
+  display:grid;
+  place-items:center;
+  padding:2px;
+  border-radius:var(--radius-circle);
+  color:var(--color-text-primary);
+  background:var(--color-surface-floating);
+}
+.map-page-thumb-current-tool .stamp-thumb-badge :deep(.q-icon) { color:inherit; font-size:12px; }
 .stamp-dialog-controls { display:grid; gap:var(--space-3); }
 .stamp-icon-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(40px, 1fr)); gap:var(--space-1); }
 .stamp-icon-grid .q-btn {
