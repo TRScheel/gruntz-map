@@ -2752,14 +2752,14 @@ function drawPlanningMark(ctx, mark, { x, y, iconSize, labelSize, labelLimit, co
   ctx.textBaseline = 'middle';
   ctx.fillStyle = color;
   ctx.font = `${iconSize}px "Material Icons"`;
-  ctx.fillText(mark.icon, x - iconSize * 0.13, y - iconSize * 0.18);
+  ctx.fillText(mark.icon, x, y);
   ctx.font = `900 ${labelSize}px Inter, sans-serif`;
   const padding = labelSize * 0.13;
   const textWidth = Math.min(ctx.measureText(mark.letters).width, labelLimit);
   const width = textWidth + padding * 2;
   const height = labelSize * 0.88;
-  const right = x + iconSize * 0.58;
-  const top = y + iconSize * 0.04;
+  const right = x + Math.max(iconSize * 0.58, width / 2 + padding * 0.5);
+  const top = y + iconSize * 0.14;
   ctx.beginPath();
   ctx.roundRect(right - width, top, width, height, height * 0.2);
   ctx.fill();
@@ -4774,7 +4774,7 @@ h1 { margin:6px 0 4px; color:#f0f5f0; font-size:22px; font-weight:650; letter-sp
 .structure-symbol.emplacement-symbol { border:0; clip-path:polygon(50% 0,100% 90%,0 90%); color:#111812; background:var(--structure-color); }
 .explosive-symbol { display:grid; width:24px; height:24px; place-items:center; border:1px solid var(--explosive-color); border-radius:var(--radius-circle); color:var(--explosive-color); background:#172019; font-size:8px; font-weight:900; }
 .structure-symbol:has(> .q-icon),.explosive-symbol:has(> .q-icon) { position:relative; line-height:1; }
-.structure-symbol > .q-icon,.explosive-symbol > .q-icon { position:absolute; top:2px; left:2px; font-size:15px; }
+.structure-symbol > .q-icon,.explosive-symbol > .q-icon { font-size:15px; }
 .structure-symbol:has(> .q-icon) > span,.explosive-symbol > span {
   position:absolute;
   right:1px;
@@ -4785,7 +4785,7 @@ h1 { margin:6px 0 4px; color:#f0f5f0; font-size:22px; font-weight:650; letter-sp
   color:#111812;
   font-size:8px;
 }
-.structure-symbol.emplacement-symbol > .q-icon { top:6px; left:7px; font-size:10px; }
+.structure-symbol.emplacement-symbol > .q-icon { font-size:10px; }
 .structure-symbol.emplacement-symbol > span { right:5px; bottom:4px; background:#111812; color:var(--structure-color); font-size:7px; }
 .flag-dialog { min-width:320px; color:var(--color-text-primary); background:var(--color-surface-dialog); }
 .clear-confirm-dialog { min-width:320px; color:var(--color-text-primary); background:var(--color-surface-dialog); }

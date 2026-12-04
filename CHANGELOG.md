@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Use the planning gallery’s icons with letters in a bottom-right badge. Big tents use the house option, USCM grenades use the baseball option, and helipads keep their H markings.
+- Center the planning gallery’s icons in their markers, with letters in a bottom-right badge. Big tents use the house option, USCM grenades use the baseball option, and helipads keep their H markings.
 - Add a purple Hazards toggle in both map views, with Low, Medium, and High visibility switches. Hazards share a dashed outline only when one danger radius reaches another hazard's tile, including through a chain. The group uses its highest rating.
 - Add a Merged hazard view that shows one large rating icon per danger area. Hover over an icon to highlight its area. Click an area to pin the highlight and click it again to clear it.
 - Use a circle with L for Low hazards, a diamond with M for Medium hazards, and a triangle with H for High hazards. Merged icons are sized by rating.
