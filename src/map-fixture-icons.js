@@ -1,7 +1,7 @@
 import { recommendedMapIcons } from './map-icon-options.js';
 
 export function fixtureIconId(kind, entry, width) {
-  if (kind === 'brokenDoor') return 'brokenDoor';
+  if (kind === 'brokenDoor' || kind === 'poppedInflatableWall') return 'poppedInflatable';
   if (kind === 'inflatableWall') return 'inflatable';
   if (kind === 'manhole') return 'ladder';
   if (kind === 'stairs' || kind === 'ladder' || kind === 'elevator') return kind;
@@ -202,8 +202,8 @@ export function drawFixtureSymbols(ctx, symbols, { left, top, tile }, box, rende
     const w = width * tile, h = height * tile;
     const ox = left + x * tile, oy = top + y * tile;
     if (ox > box.width || oy > box.height || ox + w < 0 || oy + h < 0) continue;
-    const brokenDoor = id === 'brokenDoor';
-    const symbol = recommendedMapIcons[brokenDoor ? 'inflatable' : id];
+    const poppedInflatable = id === 'poppedInflatable';
+    const symbol = recommendedMapIcons[poppedInflatable ? 'inflatable' : id];
     ctx.save();
     ctx.translate(ox + w / 2, oy + h / 2);
     ctx.fillStyle = id === 'elevator' ? '#f3f7ee' : '#101811';
@@ -221,7 +221,7 @@ export function drawFixtureSymbols(ctx, symbols, { left, top, tile }, box, rende
     } else {
       if (vertical && ['double', 'cargo', 'elevatorDoor'].includes(id)) ctx.rotate(Math.PI / 2);
       ctx.fillText(symbol, 0, 0);
-      if (brokenDoor) {
+      if (poppedInflatable) {
         const end = tile * 0.27;
         ctx.strokeStyle = '#c4d4bc';
         ctx.lineWidth = tile * 0.07;

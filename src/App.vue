@@ -1117,7 +1117,7 @@ function mapFixtureKind(entry) {
   if (!/^Obj\.Structure\./i.test(def)) return null;
   if (/\.Sign\.|DoorControl|DoorDisplay|DoorButton|DoorConsole/i.test(def)) return null;
   if (/^Obj\.Structure\.Inflatable\.Popped(?:\.|$)/i.test(def)) {
-    return /\.Popped\.Door(?:\.|$)/i.test(def) ? 'brokenDoor' : null;
+    return /\.Popped\.Door(?:\.|$)/i.test(def) ? 'brokenDoor' : 'poppedInflatableWall';
   }
   if (/\.(?:Window|WindowFrame)(?:\.|$)/i.test(def)) return 'window';
   if (/^Obj\.Structure\.(?:Machinery\.Door|Inflatable\.Door|Fence\..*\.Door|Prop\..*\.ElevatorDoor)(?:\.|$)/i.test(def)) {
@@ -1390,8 +1390,10 @@ function paintMapPlacements() {
       } else {
         openingTiles[floor].delete(key);
       }
-      context.fillStyle = opening && floorBelow ? terrainColors[terrainKind] : color;
-      context.fillRect(column, row, 1, 1);
+      if (kind !== 'poppedInflatableWall') {
+        context.fillStyle = opening && floorBelow ? terrainColors[terrainKind] : color;
+        context.fillRect(column, row, 1, 1);
+      }
       if (id) iconTiles[floor].set(key, { x: column, y: row, entry, id, fixture });
       else iconTiles[floor].delete(key);
     };
