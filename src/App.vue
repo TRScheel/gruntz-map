@@ -2064,20 +2064,26 @@ function hazardBubbleAt(event, includeArea = false) {
   const padding = (event.pointerType === 'touch' ? 6 : 3) / tile;
   let iconHit = null;
   let areaHit = null;
-  let nearest = Infinity;
+  let nearestIcon = Infinity;
+  let nearestSource = Infinity;
   for (const bubble of floorHazardBoundaries.value) {
     const dx = x - bubble.center.x;
     const dy = y - bubble.center.y;
     const iconSize = mergedHazardIconSize(tile, bubble.level) / tile;
     if (hitsHazardIcon(bubble.level, dx, dy, iconSize, padding)) {
       const distance = Math.hypot(dx, dy);
-      if (distance < nearest) {
+      if (distance < nearestIcon) {
         iconHit = bubble;
-        nearest = distance;
+        nearestIcon = distance;
       }
     }
-    if (includeArea && !areaHit && bubble.circles.some((circle) => Math.hypot(x - circle.x, y - circle.y) <= circle.radius)) {
-      areaHit = bubble;
+    if (includeArea) {
+      for (const circle of bubble.circles) {
+        const distance = Math.hypot(x - circle.x, y - circle.y);
+        if (distance > circle.radius || distance >= nearestSource) continue;
+        areaHit = bubble;
+        nearestSource = distance;
+      }
     }
   }
   return iconHit || areaHit;

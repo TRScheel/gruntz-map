@@ -58,6 +58,7 @@ export function mergeHazardBoundaries(hazards, width) {
     x: key % width + 0.5, y: Math.floor(key / width) + 0.5, level, radius, covered: [],
   })).sort((a, b) => (a.x - a.radius) - (b.x - b.radius));
   const parents = circles.map((_, index) => index);
+  const overlaps = [];
 
   function component(index) {
     while (parents[index] !== index) {
@@ -73,10 +74,16 @@ export function mergeHazardBoundaries(hazards, width) {
       if (second.x - second.radius >= first.x + first.radius) break;
       const distance = Math.hypot(first.x - second.x, first.y - second.y);
       if (distance >= first.radius + second.radius) continue;
-      parents[component(j)] = component(i);
-      coverArc(first, second, distance);
-      coverArc(second, first, distance);
+      overlaps.push([i, j, distance]);
+      if (distance <= Math.max(first.radius, second.radius)) parents[component(j)] = component(i);
     }
+  }
+
+  // Trim shared arcs only after grouping hazards that can reach one another.
+  for (const [i, j, distance] of overlaps) {
+    if (component(i) !== component(j)) continue;
+    coverArc(circles[i], circles[j], distance);
+    coverArc(circles[j], circles[i], distance);
   }
 
   const bubbles = new Map();

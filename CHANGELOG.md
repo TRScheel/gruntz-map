@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Add a purple Hazards toggle in both map views, with Low, Medium, and High visibility switches. Overlapping danger areas share a dashed outline and use the highest rating in the group to show the potential reach of a chain reaction.
+- Add a purple Hazards toggle in both map views, with Low, Medium, and High visibility switches. Hazards share a dashed outline only when one danger radius reaches another hazard's tile, including through a chain. The group uses its highest rating.
 - Add a Merged hazard view that shows one large rating icon per danger area. Hover over an icon to highlight its area. Click an area to pin the highlight and click it again to clear it.
 - Use a circle with L for Low hazards, a diamond with M for Medium hazards, and a triangle with H for High hazards. Merged icons are sized by rating.
 - Show each hazard tile's own rating on its individual icon, including inside higher-rated bubbles.
