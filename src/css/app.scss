@@ -57,6 +57,9 @@
 * { box-sizing: border-box; }
 body { margin: 0; min-width: 360px; background: var(--color-app-background); font-family: Inter, sans-serif; }
 button, input { font: inherit; }
+.brand-mark { display:block; width:29px; height:29px; flex:none; }
+.brand-word { margin-left:var(--space-field); color:#eef5ee; font-weight:800; letter-spacing:-.7px; font-size:15px; }
+.brand-word span { color:#7f8a81; font-weight:500; }
 .q-separator--dark { background: var(--color-border-subtle); }
 .q-toggle__inner { color: #47544a; }
 .q-toggle__inner--truthy { color: var(--color-positive); }
