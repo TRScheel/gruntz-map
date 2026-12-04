@@ -1,10 +1,15 @@
 import { recommendedMapIcons } from './map-icon-options.js';
 
+export function isGlassDoor(entry) {
+  return /^Obj\.Structure\.Machinery\.Door\./i.test(entry.def) && /\.(?:Glass|Window)(?:\.|$)/i.test(entry.def);
+}
+
 export function fixtureIconId(kind, entry, width) {
   if (kind === 'inflatableWall') return 'inflatable';
   if (kind === 'manhole') return 'manhole';
   if (kind === 'stairs' || kind === 'ladder' || kind === 'elevator') return kind;
   if (kind !== 'door' && kind !== 'openDoor') return null;
+  if (isGlassDoor(entry)) return width > 1 ? 'double' : 'airlock';
   if (entry.doorAccess === 'locked') return 'locked';
   if (entry.elevatorDoor || /\.ElevatorDoor(?:\.|$)/i.test(entry.def)) return 'elevatorDoor';
   if (/\.Poddoor(?:\.|$)/i.test(entry.def)) return 'shutter';
@@ -85,6 +90,7 @@ function wallBeyondOpening(x, y, dx, dy, openings, fences, map, isWall) {
 
 function doorBarSides(opening, openings, fences, map, isWall) {
   const { x, y, entry } = opening;
+  if (opening.crossedWindoor) return ['west', 'east', 'north', 'south'];
   if (opening.east != null) return opening.east ? ['west', 'east'] : ['north', 'south'];
 
   const supports = barrierDirections.map(([side, dx, dy]) => ({

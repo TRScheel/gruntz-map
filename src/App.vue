@@ -696,7 +696,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, shallowRef, watch } from 'vue';
 import { Notify } from 'quasar';
 import { mapIconGroups } from './map-icon-options.js';
-import { collectFenceBars, collectFixtureSymbols, collectOpeningBars, drawCoveredLadder, drawFixtureBars, drawFixtureSymbols, fixtureIconId } from './map-fixture-icons.js';
+import { collectFenceBars, collectFixtureSymbols, collectOpeningBars, drawCoveredLadder, drawFixtureBars, drawFixtureSymbols, fixtureIconId, isGlassDoor } from './map-fixture-icons.js';
 
 const maps = shallowRef([]);
 const selectedMap = shallowRef(null);
@@ -1128,10 +1128,10 @@ function mapFixtureKind(entry) {
   if (entry?.solidShuttlePart) return 'wall';
   if (!/^Obj\.Structure\./i.test(def)) return null;
   if (/\.Sign\.|DoorControl|DoorDisplay|DoorButton|DoorConsole/i.test(def)) return null;
-  if (/\.(?:Window|WindowFrame)(?:\.|$)/i.test(def)) return 'window';
   if (/^Obj\.Structure\.(?:Machinery\.Door|Inflatable\.(?:Popped\.)?Door|Fence\..*\.Door|Prop\..*\.ElevatorDoor)(?:\.|$)/i.test(def)) {
     return /(?:^|\.)Open(?:\.|$)|OpenShutters/i.test(def) || /^(?:door_)?open$/i.test(entry.state) ? 'openDoor' : 'door';
   }
+  if (/\.(?:Window|WindowFrame)(?:\.|$)/i.test(def)) return 'window';
   if (/^Obj\.Structure\.Inflatable(?:\.|$)/i.test(def)) return 'inflatableWall';
   if (/^Obj\.Structure\.(?:Prop\.)?Fence(?:\.|$)/i.test(def)) return 'fence';
   if (def === 'Obj.Structure.Girder.Broken') return 'girder';
@@ -1396,10 +1396,14 @@ function paintMapPlacements() {
     const context = terrainContexts[floor];
     if (!context || (kind === 'platform' && reducedTerrainKind(terrainAt(floor, x, y)) === 'wall')) continue;
     const isDoor = kind === 'door' || kind === 'openDoor';
+    const glassDoor = isDoor && isGlassDoor(entry);
     const { width, east } = isDoor ? doorSpan(entry) : { width: 1, east: false };
+    const frame = glassDoor && /^Obj\.Structure\.Machinery\.Door\.Window(?:\.|$)/i.test(entry.def) ? entry.sprite : null;
+    const windoorEast = frame && frame.width !== frame.height ? frame.width > frame.height : null;
     const id = fixtureIconId(kind, entry, width);
     const fixture = { east };
-    const color = isDoor ? (broken ? doorAccessColors.unlocked : doorAccessColors[entry.doorAccess] || doorAccessColors.unknown)
+    const color = glassDoor ? terrainColors.window
+      : isDoor ? (broken ? doorAccessColors.unlocked : doorAccessColors[entry.doorAccess] || doorAccessColors.unknown)
       : terrainColors[kind === 'girder' ? 'wall' : kind];
     const paintTile = (column, row) => {
       const key = row * map.width + column;
@@ -1410,8 +1414,12 @@ function paintMapPlacements() {
       const floorBelow = /^Turf\.Open\./i.test(turf?.def || '') && !['water', 'lava', 'void'].includes(terrainKind);
       const opening = isDoor || kind === 'window' || kind === 'girder';
       if (opening) {
+        const previous = openingTiles[floor].get(key);
+        const crossedWindoor = windoorEast != null && previous?.windoorEast != null
+          && (previous.crossedWindoor || previous.windoorEast !== windoorEast);
         openingTiles[floor].set(key, {
-          x: column, y: row, kind, entry, color, floorBelow, broken, east: width > 1 ? east : null,
+          x: column, y: row, kind, entry, color, floorBelow, broken, windoorEast, crossedWindoor,
+          east: width > 1 ? east : crossedWindoor ? null : windoorEast,
         });
       } else {
         openingTiles[floor].delete(key);
