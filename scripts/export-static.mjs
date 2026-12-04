@@ -1,20 +1,23 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { getAtlasPagePng, getItemCatalog, getMapDetails, getMaps, getPlacements, getTerrain } from './game-data.mjs';
+import { getAtlasPagePng, getItemCatalog, getItemDefinitionBuckets, getMapDetails, getMaps, getPlacements, getTerrain } from './game-data.mjs';
 
 const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const apiRoot = path.join(projectRoot, 'dist', 'api');
 const mapRoot = path.join(apiRoot, 'maps');
 const atlasRoot = path.join(apiRoot, 'atlas');
+const itemDefinitionsRoot = path.join(apiRoot, 'item-definitions');
 
-await Promise.all([mkdir(mapRoot, { recursive: true }), mkdir(atlasRoot, { recursive: true })]);
+await Promise.all([mapRoot, atlasRoot, itemDefinitionsRoot].map((directory) => mkdir(directory, { recursive: true })));
 
 try {
-  const [maps, catalog] = await Promise.all([getMaps(), getItemCatalog()]);
+  const [maps, catalog, itemDefinitions] = await Promise.all([getMaps(), getItemCatalog(), getItemDefinitionBuckets()]);
   await writeFile(path.join(apiRoot, 'maps.json'), JSON.stringify(maps));
   await writeFile(path.join(apiRoot, 'items.json'), JSON.stringify(catalog));
   await writeFile(path.join(apiRoot, 'health.json'), JSON.stringify({ ok: true, sourceLabel: 'STATIC BUNDLE' }));
+  await Promise.all(itemDefinitions.map((bucket, index) =>
+    writeFile(path.join(itemDefinitionsRoot, `${index}.json`), JSON.stringify(bucket))));
 
   for (const map of maps) {
     const [details, placements, terrain] = await Promise.all([

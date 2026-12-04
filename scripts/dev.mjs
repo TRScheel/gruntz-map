@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:http';
-import { getAtlasPagePng, getHealth, getItemCatalog, getMapDetails, getMaps, getPlacements, getTerrain } from './game-data.mjs';
+import { getAtlasPagePng, getHealth, getItemCatalog, getItemDefinitionBuckets, getMapDetails, getMaps, getPlacements, getTerrain } from './game-data.mjs';
 
 const apiPort = 4179;
 const vitePort = Number(process.env.PORT || 5173);
@@ -30,6 +30,14 @@ const api = createServer(async (request, response) => {
     if (request.url === '/api/items.json') {
       response.setHeader('Content-Type', 'application/json; charset=utf-8');
       response.end(JSON.stringify(await getItemCatalog()));
+      return;
+    }
+    const itemMatch = request.url.match(/^\/api\/item-definitions\/(\d+)\.json$/);
+    if (itemMatch) {
+      const bucket = (await getItemDefinitionBuckets())[Number(itemMatch[1])];
+      response.statusCode = bucket ? 200 : 404;
+      response.setHeader('Content-Type', 'application/json; charset=utf-8');
+      response.end(JSON.stringify(bucket || { error: 'Item definitions not found' }));
       return;
     }
     const detailMatch = request.url.match(/^\/api\/maps\/([A-Z0-9]+)(?:\.json)?$/);

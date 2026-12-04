@@ -3,6 +3,7 @@ import path from 'node:path';
 import os from 'node:os';
 import { deflateSync, zstdDecompressSync } from 'node:zlib';
 import { createHazardLookup, mergeHazards } from './map-hazards.mjs';
+import { itemDefinitionBucket, itemDefinitionBucketCount } from '../src/item-definition-bucket.js';
 
 export const gameRoot = process.env.AHWOO_GAME_DIR || path.join(os.homedir(), 'Games/Ahwoo/Gruntz');
 const mapRoot = path.join(gameRoot, 'Content/Core/Maps');
@@ -17,6 +18,8 @@ let turfDurabilityPromise;
 let entityDefinitionsPromise;
 let modePointReferencesPromise;
 let aircraftProfilesPromise;
+let itemCatalogPromise;
+let itemDefinitionBucketsPromise;
 const atlasPngCache = new Map();
 const atlasScale = 2;
 const gameTilePixels = 32;
@@ -109,8 +112,10 @@ async function getEntityDefinitions() {
       const definitions = new Map();
       for (const directory of [defsRoot, convertedDefsRoot]) {
         for (const filename of (await readdir(directory)).filter((name) => name.endsWith('.xml'))) {
-          const xml = await readFile(path.join(directory, filename), 'utf8');
-          for (const [, tag, body] of xml.matchAll(/<Entity\b([^>]*?)(?:\/>|>([\s\S]*?)<\/Entity>)/g)) {
+          const file = path.join(directory, filename);
+          const source = path.relative(path.join(gameRoot, 'Content/Core'), file).split(path.sep).join('/');
+          const xml = await readFile(file, 'utf8');
+          for (const [declaration, tag, body] of xml.matchAll(/<Entity\b([^>]*?)(?:\/>|>([\s\S]*?)<\/Entity>)/g)) {
             const entity = parseAttributes(tag);
             if (!entity.Id) continue;
             const components = (body || '').replace(/<!--[\s\S]*?-->/g, '');
@@ -129,6 +134,8 @@ async function getEntityDefinitions() {
               displayName: attribute(components.match(/<DisplayName\b[^>]*>/)?.[0] || '', 'Text').replace(/^~/, '').trim(),
               abstract: entity.Abstract === 'true',
               parent: entity.Parent,
+              source,
+              declaration,
               inventory: readInventoryComponents(components),
               hazardComponents: Object.fromEntries(
                 [...components.matchAll(/<(Explode|Fuse|CookOff|Activate|AmmoBox|Magazine|Fuel)\b([^>]*)>/g)]
@@ -735,7 +742,7 @@ function itemDisplayName(name) {
   return name.replace(/&(?:amp|apos|gt|lt|quot);/g, (entity) => entities[entity.slice(1, -1)]);
 }
 
-export async function getItemCatalog() {
+async function buildItemCatalog() {
   const [definitions, maps] = await Promise.all([getEntityDefinitions(), Promise.all(mapIds.map(loadMap))]);
   const catalog = new Map();
   const itemInheritance = new Map([['BaseItem', true]]);
@@ -774,10 +781,54 @@ export async function getItemCatalog() {
     }
     for (const id of present) collect(id)?.maps.push(metadata.id);
   }
+  const assigned = new Set();
+  const itemSlugs = new Map([...catalog.keys()].sort().map((id) => [id,
+    id.replace(/^Obj\.Item\./i, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'item',
+  ]));
+  const reserved = new Set(itemSlugs.values());
+  for (const [id, base] of itemSlugs) {
+    let slug = base;
+    if (assigned.has(base)) {
+      let suffix = 2;
+      do { slug = `${base}-${suffix++}`; } while (reserved.has(slug) || assigned.has(slug));
+    }
+    assigned.add(slug);
+    catalog.get(id).slug = slug;
+  }
   return {
     maps: maps.map(({ metadata: { id, name } }) => ({ id, name })),
     items: [...catalog.values()].sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id)),
   };
+}
+
+export function getItemCatalog() {
+  itemCatalogPromise ??= buildItemCatalog();
+  return itemCatalogPromise;
+}
+
+export function getItemDefinitionBuckets() {
+  itemDefinitionBucketsPromise ??= Promise.all([getItemCatalog(), getEntityDefinitions()]).then(([catalog, definitions]) => {
+    const buckets = Array.from({ length: itemDefinitionBucketCount }, () => ({
+      items: Object.create(null),
+      definitions: Object.create(null),
+      maps: catalog.maps,
+    }));
+    for (const item of catalog.items) {
+      const bucket = buckets[itemDefinitionBucket(item.slug)];
+      bucket.items[item.slug] = item;
+      // An item's parent declarations explain inherited fields without guessing
+      // how the game merges or replaces its components.
+      for (let id = item.id; id && !Object.hasOwn(bucket.definitions, id);) {
+        const definition = definitions.get(id);
+        if (!definition) break;
+        const { parent, source, declaration } = definition;
+        bucket.definitions[id] = { parent, source, xml: declaration.replace(/\r\n/g, '\n') };
+        id = parent;
+      }
+    }
+    return buckets;
+  });
+  return itemDefinitionBucketsPromise;
 }
 
 export async function getMapDetails(id) {
