@@ -283,7 +283,8 @@ function parseMapHeader(xml) {
 
 function classify(def) {
   if (/Obj\.Item\.Spacecash|Obj\.Item\.Moneybag/i.test(def)) return 'cash';
-  if (/^Obj\.Item\./i.test(def)) return 'items';
+  // The pickup barrier is stored under a machinery definition in the map.
+  if (/^Obj\.Item\./i.test(def) || /^Obj\.Structure\.Machinery\.Deployable\.Barrier$/i.test(def)) return 'items';
   if (/Obj\.Effect\.Decal|Obj\.Effect\./i.test(def)) return 'details';
   if (/Obj\.Structure\.Water\./i.test(def)) return 'water';
   if (/Flora|Grass|Plant|Tree|Vines|Mushroom|Reeds|Bush/i.test(def)) return 'vegetation';
