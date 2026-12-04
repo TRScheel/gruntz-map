@@ -307,6 +307,10 @@
             <q-toggle v-model="overlays.terrain" dense color="positive" label="Map Terrain" class="overlay-toggle" />
             <q-toggle v-model="overlays.items" dense color="warning" label="Items" class="overlay-toggle" />
             <q-toggle v-model="overlays.landmarks" dense color="info" label="Named Locations" class="overlay-toggle" />
+            <div v-if="overlays.landmarks" class="overlay-subset">
+              <q-toggle v-for="{ key, label, color } in landmarkOverlayOptions" :key="key"
+                v-model="overlays[key]" dense :color="color" :label="label" class="overlay-toggle" />
+            </div>
           </section>
         </aside>
         <button
@@ -499,6 +503,10 @@
                 <q-toggle v-model="overlays.terrain" dense color="positive" label="Map Terrain" class="overlay-toggle" />
                 <q-toggle v-model="overlays.items" dense color="warning" label="Items" class="overlay-toggle" />
                 <q-toggle v-model="overlays.landmarks" dense color="info" label="Named Locations" class="overlay-toggle" />
+                <div v-if="overlays.landmarks" class="overlay-subset">
+                  <q-toggle v-for="{ key, label, color } in landmarkOverlayOptions" :key="key"
+                    v-model="overlays[key]" dense :color="color" :label="label" class="overlay-toggle" />
+                </div>
               </section>
 
               <q-separator dark />
@@ -1003,7 +1011,18 @@ const activeTouchPointers = new Map();
 const touchGestureSnapshots = new Map();
 let pinchGesture = null;
 const overlayStorageKey = 'gruntz-mapper-overlays';
-const overlayDefaults = { terrain: true, items: false, landmarks: true };
+const landmarkOverlayOptions = [
+  { key: 'spawnLocations', label: 'Spawn Locations', color: 'warning' },
+  { key: 'extractionLocations', label: 'Extraction Locations', color: 'negative' },
+  { key: 'loiterLocations', label: 'Loiter Locations', color: 'light-blue-3' },
+];
+const overlayDefaults = { terrain: true, items: false, landmarks: true, spawnLocations: true, extractionLocations: true, loiterLocations: true };
+const landmarkColors = { loiter: '#87cefa', extraction: '#ff9d7a', spawn: '#f2ca72', named: '#80d5ed' };
+
+function landmarkKind(landmark) {
+  if (landmark.kind === 'loiter' || /(?:^|\.)Loiter(?:\.|$)/i.test(landmark.id)) return 'loiter';
+  return landmark.kind;
+}
 function readOverlayPreferences() {
   try {
     const saved = JSON.parse(window.localStorage.getItem(overlayStorageKey) || 'null');
@@ -1054,9 +1073,12 @@ const cashTypes = computed(() => (mapData.value?.cashTypes || []).map((type) => 
 const resultCount = computed(() => matchingPlacements.value.length);
 const visibleLandmarks = computed(() => {
   if (!selectedMap.value || !overlays.landmarks) return [];
-  return (mapData.value?.landmarks || []).filter((landmark) => landmark.layers.includes(selectedLayer.value));
+  const enabled = { spawn: overlays.spawnLocations, extraction: overlays.extractionLocations, loiter: overlays.loiterLocations };
+  return (mapData.value?.landmarks || []).filter((landmark) => (
+    landmark.layers.includes(selectedLayer.value) && enabled[landmarkKind(landmark)] !== false
+  ));
 });
-const activeOverlayCount = computed(() => Object.values(overlays).filter(Boolean).length);
+const activeOverlayCount = computed(() => [overlays.terrain, overlays.items, overlays.landmarks].filter(Boolean).length);
 const queryKindLabel = computed(() => ({ cash: 'CASH', items: 'ITEMS', name: 'FILTER' })[queryKind.value] || '');
 const scaleLabel = computed(() => `${Math.max(1, Math.round(zoom.value * 100))}%`);
 
@@ -1364,29 +1386,91 @@ function drawMap() {
 }
 
 function projectMapMarkers({ tile, left, top }, box) {
-  const markers = [];
-  const add = (x, y, color, name, search = false) => {
-    x = left + (Math.floor(x) + 0.5) * tile;
-    y = top + (Math.floor(y) + 0.5) * tile;
-    const radius = Math.max(search ? 2.6 : 2.2, Math.min(search ? 5 : 4, tile * 0.3));
-    if (x < -20 || y < -20 || x > box.width + 20 || y > box.height + 20) return;
-    markers.push({ x, y, color, name, radius });
+  const markers = new Map();
+  const radius = tile / 2;
+  const loiterRadius = 6 * tile;
+  const add = (tileX, tileY, color, name, kind) => {
+    const column = Math.floor(tileX), row = Math.floor(tileY);
+    const x = left + (column + 0.5) * tile;
+    const y = top + (row + 0.5) * tile;
+    const margin = (kind === 'loiter' ? loiterRadius : radius) + 20;
+    if (x < -margin || y < -margin || x > box.width + margin || y > box.height + margin) return;
+    const key = row * selectedMap.value.width + column;
+    let marker = markers.get(key);
+    if (!marker) {
+      marker = { x, y, radius, labels: [] };
+      markers.set(key, marker);
+    }
+    if (name) {
+      marker.labels.push({ name, color });
+    }
+    if (kind === 'loiter') {
+      marker.loiter = {
+        x: left + (tileX + 0.5) * tile, y: top + (tileY + 0.5) * tile, radius: loiterRadius,
+      };
+    } else {
+      marker.color ??= color;
+      if (!name) marker.pulseColor = color;
+    }
   };
 
   for (const landmark of visibleLandmarks.value) {
-    const color = landmark.kind === 'extraction' ? '#ff9d7a' : landmark.kind === 'spawn' ? '#f2ca72' : '#80d5ed';
-    add(landmark.x, landmark.y, color, landmark.name);
+    const kind = landmarkKind(landmark);
+    add(landmark.x, landmark.y, landmarkColors[kind] || landmarkColors.named, landmark.name, kind);
   }
-  const markedTiles = new Set();
   for (const item of matchingPlacements.value) {
     const entry = mapData.value?.palette?.[item.paletteIndex];
     if (item.layer !== selectedLayerIndex.value || (isItemPlacement(entry) ? !overlays.items : !overlays.terrain)) continue;
-    const key = item.y * selectedMap.value.width + item.x;
-    if (markedTiles.has(key)) continue;
-    markedTiles.add(key);
-    add(item.x, item.y, '#ff4d5e', null, true);
+    add(item.x, item.y, '#ff4d5e');
   }
-  return markers;
+  return [...markers.values()];
+}
+
+function drawLoiterZones(ctx, markers) {
+  ctx.save();
+  ctx.strokeStyle = landmarkColors.loiter;
+  ctx.lineWidth = 2;
+  ctx.setLineDash([6, 4]);
+  for (const { loiter } of markers) {
+    if (!loiter) continue;
+    ctx.beginPath();
+    ctx.arc(loiter.x, loiter.y, loiter.radius, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function drawMapMarkerLabels(ctx, markers, tile, box, renderScale) {
+  if (tile < 3.4) return;
+  const fontSize = Math.max(10, Math.min(13, tile * 2.1)) + 2;
+  const rowHeight = fontSize + 4;
+  const placed = [];
+  ctx.save();
+  ctx.font = `600 ${fontSize}px Inter, sans-serif`;
+  ctx.textBaseline = 'middle';
+  ctx.shadowColor = '#000';
+  ctx.shadowBlur = 4 * renderScale;
+  ctx.shadowOffsetY = 1.5 * renderScale;
+
+  for (const { x, y, radius, labels } of markers) {
+    if (!labels.length) continue;
+    const width = Math.max(...labels.map(({ name }) => ctx.measureText(name).width));
+    const height = labels.length * rowHeight;
+    const rightSide = x + radius + 5;
+    const left = rightSide + width <= box.width ? rightSide : Math.max(2, x - radius - 5 - width);
+    let top = Math.max(0, Math.min(y - rowHeight / 2, box.height - height));
+    for (const previous of placed) {
+      if (left < previous.right + 4 && left + width + 4 > previous.left
+        && top < previous.bottom && top + height > previous.top) top = previous.bottom;
+    }
+    placed.push({ left, right: left + width, top, bottom: top + height });
+    placed.sort((a, b) => a.bottom - b.bottom);
+    labels.forEach(({ name, color }, row) => {
+      ctx.fillStyle = color;
+      ctx.fillText(name, left, top + (row + 0.5) * rowHeight);
+    });
+  }
+  ctx.restore();
 }
 
 function syncMarkerPulse(view, scale) {
@@ -1398,13 +1482,14 @@ function syncMarkerPulse(view, scale) {
   const context = layer.getContext('2d');
   context.setTransform(1, 0, 0, 1, 0, 0);
   context.clearRect(0, 0, layer.width, layer.height);
-  if (!view?.markers.length || reducedMotion.matches) return;
+  const markers = view?.markers.filter(({ color }) => color);
+  if (!markers?.length || reducedMotion.matches) return;
   const width = Math.round(view.box.width * scale);
   const height = Math.round(view.box.height * scale);
   if (layer.width !== width) layer.width = width;
   if (layer.height !== height) layer.height = height;
   context.setTransform(scale, 0, 0, scale, 0, 0);
-  markerPulseView = { ...view, layer, context };
+  markerPulseView = { ...view, markers, layer, context };
   markerFrame = requestAnimationFrame(drawMarkerPulse);
 }
 
@@ -1417,8 +1502,8 @@ function drawMarkerPulse(time) {
   context.clearRect(0, 0, box.width, box.height);
   context.globalAlpha = 0.75 * (1 - phase);
   context.lineWidth = 1.5;
-  for (const { x, y, color, radius } of markers) {
-    context.strokeStyle = color;
+  for (const { x, y, color, pulseColor, radius } of markers) {
+    context.strokeStyle = pulseColor || color;
     context.beginPath();
     context.arc(x, y, radius + 1 + phase * 6, 0, Math.PI * 2);
     context.stroke();
@@ -1459,16 +1544,15 @@ function renderMap(targetCanvas, renderScale) {
     ctx.drawImage(itemLayer, left, top, map.width * tile, map.height * tile);
   }
   const markers = projectMapMarkers(layout, box);
-  for (const { x, y, color, name, radius } of markers) {
+  drawLoiterZones(ctx, markers);
+  for (const { x, y, color, radius } of markers) {
+    if (!color) continue;
     ctx.fillStyle = color;
     ctx.beginPath();
     ctx.arc(x, y, radius, 0, Math.PI * 2);
     ctx.fill();
-    if (name && tile >= 3.4) {
-      ctx.font = `600 ${Math.max(10, Math.min(13, tile * 2.1))}px Inter, sans-serif`;
-      ctx.fillText(name, x + tile * 1.5, y - tile * 0.5);
-    }
   }
+  drawMapMarkerLabels(ctx, markers, tile, box, renderScale);
 
   drawWallStrengthOverlay(ctx, map, floorIndex, left, top, tile);
 
@@ -3678,6 +3762,7 @@ h1 { margin:6px 0 4px; color:#f0f5f0; font-size:22px; font-weight:650; letter-sp
 .section-title { display:flex; align-items:center; justify-content:space-between; margin-bottom:10px; color:var(--color-text-muted); font-size:8px; }
 .section-count { color:#849086; font:9px 'IBM Plex Mono',monospace; letter-spacing:0; }
 .overlay-toggle { min-height:33px; color:var(--color-text-soft); font-size:11px; }
+.overlay-subset { display:flex; flex-direction:column; margin-left:15px; padding-left:7px; border-left:1px solid var(--color-border-subtle); }
 .overlay-toggle :deep(.q-toggle__label) { font-size:11px; }
 .results-section { min-height:112px; }
 .result-summary { display:flex; align-items:center; gap:var(--space-field); }
