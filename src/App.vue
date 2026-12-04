@@ -306,7 +306,8 @@
             <div class="map-page-sidebar-heading">MAP VISIBILITY</div>
             <q-toggle v-model="overlays.terrain" dense color="positive" label="Map Terrain" class="overlay-toggle" />
             <q-toggle v-model="overlays.items" dense color="warning" label="Items" class="overlay-toggle" />
-            <q-toggle :model-value="planningOverlayVisible" :disable="!hasCurrentMapPlan" dense color="positive" label="Planning" class="overlay-toggle planning-overlay-toggle" @update:model-value="setPlanningOverlay" />
+            <q-toggle v-model="overlays.props" dense label="Props" class="overlay-toggle props-visibility-toggle" />
+            <q-toggle :model-value="planningOverlayVisible" :disable="!hasCurrentMapPlan" dense label="Planning" class="overlay-toggle planning-overlay-toggle" @update:model-value="setPlanningOverlay" />
             <q-toggle v-model="overlays.landmarks" dense color="info" label="Named Locations" class="overlay-toggle" />
             <div v-if="overlays.landmarks" class="overlay-subset">
               <q-toggle v-for="{ key, label, color } in landmarkOverlayOptions" :key="key"
@@ -501,7 +502,8 @@
                 <div class="section-title"><span>MAP VISIBILITY</span><span class="section-count">{{ activeOverlayCount }} ON</span></div>
                 <q-toggle v-model="overlays.terrain" dense color="positive" label="Map Terrain" class="overlay-toggle" />
                 <q-toggle v-model="overlays.items" dense color="warning" label="Items" class="overlay-toggle" />
-                <q-toggle :model-value="planningOverlayVisible" :disable="!hasCurrentMapPlan" dense color="positive" label="Planning" class="overlay-toggle planning-overlay-toggle" @update:model-value="setPlanningOverlay" />
+                <q-toggle v-model="overlays.props" dense label="Props" class="overlay-toggle props-visibility-toggle" />
+                <q-toggle :model-value="planningOverlayVisible" :disable="!hasCurrentMapPlan" dense label="Planning" class="overlay-toggle planning-overlay-toggle" @update:model-value="setPlanningOverlay" />
                 <q-toggle v-model="overlays.landmarks" dense color="info" label="Named Locations" class="overlay-toggle" />
                 <div v-if="overlays.landmarks" class="overlay-subset">
                   <q-toggle v-for="{ key, label, color } in landmarkOverlayOptions" :key="key"
@@ -849,11 +851,12 @@ const selectedMapPageDrawingTool = computed(() => mapPageDrawingTools.find((tool
 const drawingColor = ref('#ff6b6b');
 const drawingPaletteStorageKey = 'gruntz-mapper-drawing-color-labels';
 const drawingPaletteVersionStorageKey = 'gruntz-mapper-drawing-color-labels-version';
+const otherPlanningColor = '#c77dff';
 const drawingPaletteDefaults = [
   { id: 'red', color: '#ff6b6b', category: 'Structure', labels: { freehand: 'Barbed Wire', edge: 'Sandbags', fill: 'Built Wall' } },
   { id: 'yellow', color: '#ffd166', category: 'Defense', labels: { freehand: 'Tank Trap', edge: 'Wood Barrier', fill: 'Dirt Trench' } },
   { id: 'blue', color: '#48cae4', category: 'Reinforced', labels: { freehand: 'Razor Wire', edge: 'Concrete Palisade', fill: 'Concrete Trench' } },
-  { id: 'purple', color: '#c77dff', category: 'Other', labels: { freehand: 'Path', edge: 'Metal Barrier', fill: 'Fence' } },
+  { id: 'purple', color: otherPlanningColor, category: 'Other', labels: { freehand: 'Path', edge: 'Metal Barrier', fill: 'Fence' } },
 ];
 function readDrawingPalette() {
   try {
@@ -1072,7 +1075,7 @@ const landmarkOverlayOptions = [
   { key: 'loiterLocations', label: 'Loiter Locations', color: 'light-blue-3' },
 ];
 const overlayDefaults = {
-  terrain: true, items: false, landmarks: true,
+  terrain: true, items: false, props: false, landmarks: true,
   ...Object.fromEntries(landmarkOverlayOptions.map(({ key }) => [key, true])),
 };
 const landmarkColors = { loiter: '#87cefa', extraction: '#ff9d7a', spawn: '#f2ca72', named: '#80d5ed' };
@@ -1139,7 +1142,7 @@ const visibleLandmarks = computed(() => {
   });
 });
 const planningOverlayVisible = computed(() => showPlanOverlay.value && (hasCurrentMapPlan.value || planningMode.value));
-const activeOverlayCount = computed(() => [overlays.terrain, overlays.items, planningOverlayVisible.value, overlays.landmarks].filter(Boolean).length);
+const activeOverlayCount = computed(() => [overlays.terrain, overlays.items, overlays.props, planningOverlayVisible.value, overlays.landmarks].filter(Boolean).length);
 const queryKindLabel = computed(() => ({ cash: 'CASH', items: 'ITEMS', name: 'FILTER' })[queryKind.value] || '');
 const scaleLabel = computed(() => `${Math.max(1, Math.round(zoom.value * 100))}%`);
 
@@ -4198,6 +4201,8 @@ h1 { margin:6px 0 4px; color:#f0f5f0; font-size:22px; font-weight:650; letter-sp
 .overlay-toggle { min-height:33px; color:var(--color-text-soft); font-size:11px; }
 .overlay-subset { display:flex; flex-direction:column; margin-left:15px; padding-left:7px; border-left:1px solid var(--color-border-subtle); }
 .overlay-toggle :deep(.q-toggle__label) { font-size:11px; }
+.props-visibility-toggle :deep(.q-toggle__inner--truthy) { color:v-bind(otherPlanningColor); }
+.planning-overlay-toggle :deep(.q-toggle__inner--truthy) { color:#a87954; }
 .results-section { min-height:112px; }
 .result-summary { display:flex; align-items:center; gap:var(--space-field); }
 .result-icon { display:grid; width:31px; height:31px; place-items:center; border:1px solid #66512a; border-radius:var(--radius-card); color:#ffd278; background:#342b1b; }
