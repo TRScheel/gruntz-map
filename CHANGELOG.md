@@ -3,8 +3,7 @@
 ## Unreleased
 
 - Show tile coordinates in the full-map view on hover or tap. Click or tap to inspect the terrain and placed objects.
-- Mark popped inflatable doors with thin, faded green bars and a diagonal slash through the icon.
-- Show a slashed inflatable icon on popped walls while keeping the floor visible underneath.
+- Draw fixtures that start broken with faded, split bars and slash any map icon they use. Popped inflatable walls and rickety ladders keep the floor visible beneath their slashed icons.
 
 - Let fence, door, and window bars turn at corners and connect to adjacent walls.
 - Show intact inflatable walls on the map with the inflatable icon when zoomed in.

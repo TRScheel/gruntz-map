@@ -1116,21 +1116,27 @@ function mapFixtureKind(entry) {
   if (def === 'Structure.Elevator.Marker') return 'elevator';
   if (!/^Obj\.Structure\./i.test(def)) return null;
   if (/\.Sign\.|DoorControl|DoorDisplay|DoorButton|DoorConsole/i.test(def)) return null;
-  if (/^Obj\.Structure\.Inflatable\.Popped(?:\.|$)/i.test(def)) {
-    return /\.Popped\.Door(?:\.|$)/i.test(def) ? 'brokenDoor' : 'poppedInflatableWall';
-  }
   if (/\.(?:Window|WindowFrame)(?:\.|$)/i.test(def)) return 'window';
-  if (/^Obj\.Structure\.(?:Machinery\.Door|Inflatable\.Door|Fence\..*\.Door|Prop\..*\.ElevatorDoor)(?:\.|$)/i.test(def)) {
+  if (/^Obj\.Structure\.(?:Machinery\.Door|Inflatable\.(?:Popped\.)?Door|Fence\..*\.Door|Prop\..*\.ElevatorDoor)(?:\.|$)/i.test(def)) {
     return /(?:^|\.)Open(?:\.|$)|OpenShutters/i.test(def) || /^(?:door_)?open$/i.test(entry.state) ? 'openDoor' : 'door';
   }
   if (/^Obj\.Structure\.Inflatable(?:\.|$)/i.test(def)) return 'inflatableWall';
-  if (/^Obj\.Structure\.Fence(?:\.|$)/i.test(def)) return 'fence';
+  if (/^Obj\.Structure\.(?:Prop\.)?Fence(?:\.|$)/i.test(def)) return 'fence';
+  if (def === 'Obj.Structure.Girder.Broken') return 'girder';
+  if (def === 'Obj.Structure.Prop.BrokenLadder') return 'ladder';
   if (/^Obj\.Structure\.Manhole$/i.test(def)) return 'manhole';
   if (/^Obj\.Structure\.(?:Ladder|Manhole\.Open)(?:\.|$)/i.test(def)) return 'ladder';
   if (/^Obj\.Structure\.Stairs(?:\.|$)/i.test(def)) return 'stairs';
   if (/^Obj\.Structure\.(?:Platform|Catwalk)(?:\.|$)/i.test(def)) return 'platform';
   if (/^Obj\.Structure\.(?:Counter|Surface\.Counter)(?:\.|$)/i.test(def)) return 'counter';
   return null;
+}
+
+function mapFixtureIsBroken(kind, { def, state }) {
+  if (!kind) return false;
+  // Map palettes can select a broken sprite state on the intact fence definition.
+  return /\.(?:Broken|Popped|Shattered|Destroyed|WindowFrame|BrokenLadder)(?:\.|$)/i.test(def)
+    || /^(?:(?:special_)?brokenfence\d*|brokendoor\d*|(?:wall|door)_popped(?:_black)?)$/i.test(state);
 }
 
 function createTileLayer(map) {
@@ -1334,21 +1340,24 @@ function paintMapPlacements() {
   const itemLayers = Array.from({ length: map.layers }, () => createTileLayer(map));
   const itemContexts = itemLayers.map((layer) => layer.getContext('2d'));
   const terrainContexts = terrainCanvases.value.map((layer) => layer.getContext('2d'));
-  const fixtureKinds = data.palette.map(mapFixtureKind);
+  const fixtureKinds = data.palette.map((entry) => {
+    const kind = mapFixtureKind(entry);
+    return { kind, broken: mapFixtureIsBroken(kind, entry) };
+  });
   const fixtures = [];
   const fenceTiles = Array.from({ length: map.layers }, () => new Map());
   for (let i = 0; i < values.length; i += 4) {
     const x = values[i], y = values[i + 1], floor = values[i + 2], paletteIndex = values[i + 3];
     const entry = data.palette[paletteIndex];
-    const kind = fixtureKinds[paletteIndex];
+    const { kind, broken } = fixtureKinds[paletteIndex];
     if (kind === 'fence' || /^Obj\.Structure\.Fence\./i.test(entry?.def || '')) {
-      fenceTiles[floor]?.set(y * map.width + x, { x, y, dir: entry.dir, gate: kind !== 'fence' });
+      fenceTiles[floor]?.set(y * map.width + x, { x, y, dir: entry.dir, gate: kind !== 'fence', broken });
       if (kind === 'fence') continue;
     }
     if (kind) {
       const priority = kind === 'door' ? 3 : kind === 'window' ? 2 : kind === 'platform' ? 0
         : kind === 'elevator' ? 0.5 : kind === 'manhole' ? 1.5 : 1;
-      fixtures.push({ x, y, floor, entry, kind, priority });
+      fixtures.push({ x, y, floor, entry, kind, broken, priority });
     } else if (isItemPlacement(entry) && itemContexts[floor]) {
       const context = itemContexts[floor];
       context.fillStyle = entry.category === 'cash' ? '#c9a457' : '#a58acb';
@@ -1364,37 +1373,35 @@ function paintMapPlacements() {
   const iconTiles = Array.from({ length: map.layers }, () => new Map());
   const openingTiles = Array.from({ length: map.layers }, () => new Map());
   const inflatableWalls = Array.from({ length: map.layers }, () => new Set());
-  for (const { x, y, floor, entry, kind } of fixtures) {
+  for (const { x, y, floor, entry, kind, broken } of fixtures) {
     const context = terrainContexts[floor];
     if (!context || (kind === 'platform' && reducedTerrainKind(terrainAt(floor, x, y)) === 'wall')) continue;
     const isDoor = kind === 'door' || kind === 'openDoor';
     const { width, east } = isDoor ? doorSpan(entry) : { width: 1, east: false };
     const id = fixtureIconId(kind, entry, width);
     const fixture = { east };
-    const color = kind === 'brokenDoor' ? `${doorAccessColors.unlocked}80`
-      : isDoor ? doorAccessColors[entry.doorAccess] || doorAccessColors.unknown
-      : terrainColors[kind === 'elevator' ? 'platform' : kind];
+    const color = isDoor ? (broken ? doorAccessColors.unlocked : doorAccessColors[entry.doorAccess] || doorAccessColors.unknown)
+      : terrainColors[kind === 'elevator' ? 'platform' : kind === 'girder' ? 'wall' : kind];
     const paintTile = (column, row) => {
       const key = row * map.width + column;
-      if (kind === 'inflatableWall') inflatableWalls[floor].add(key);
+      if (kind === 'inflatableWall' && !broken) inflatableWalls[floor].add(key);
       else inflatableWalls[floor].delete(key);
       const turf = terrainAt(floor, column, row);
       const terrainKind = reducedTerrainKind(turf);
-      const floorBelow = kind === 'brokenDoor'
-        || (/^Turf\.Open\./i.test(turf?.def || '') && !['water', 'lava', 'void'].includes(terrainKind));
-      const opening = isDoor || kind === 'window' || kind === 'brokenDoor';
+      const floorBelow = /^Turf\.Open\./i.test(turf?.def || '') && !['water', 'lava', 'void'].includes(terrainKind);
+      const opening = isDoor || kind === 'window' || kind === 'girder';
       if (opening) {
         openingTiles[floor].set(key, {
-          x: column, y: row, kind, entry, color, floorBelow, east: width > 1 ? east : null,
+          x: column, y: row, kind, entry, color, floorBelow, broken, east: width > 1 ? east : null,
         });
       } else {
         openingTiles[floor].delete(key);
       }
-      if (kind !== 'poppedInflatableWall') {
-        context.fillStyle = opening && floorBelow ? terrainColors[terrainKind] : color;
+      if (!broken || opening) {
+        context.fillStyle = opening && (floorBelow || broken) ? terrainColors[terrainKind] : color;
         context.fillRect(column, row, 1, 1);
       }
-      if (id) iconTiles[floor].set(key, { x: column, y: row, entry, id, fixture });
+      if (id) iconTiles[floor].set(key, { x: column, y: row, entry, id, fixture, broken });
       else iconTiles[floor].delete(key);
     };
     paintTile(x, y);

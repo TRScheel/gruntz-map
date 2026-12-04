@@ -1,7 +1,6 @@
 import { recommendedMapIcons } from './map-icon-options.js';
 
 export function fixtureIconId(kind, entry, width) {
-  if (kind === 'brokenDoor' || kind === 'poppedInflatableWall') return 'poppedInflatable';
   if (kind === 'inflatableWall') return 'inflatable';
   if (kind === 'manhole') return 'ladder';
   if (kind === 'stairs' || kind === 'ladder' || kind === 'elevator') return kind;
@@ -43,12 +42,12 @@ function barrierCorner(neighbors) {
 
 export function collectFenceBars(tiles, map, isWall) {
   const bars = [];
-  for (const { x, y, dir, gate } of tiles.values()) {
+  for (const { x, y, dir, gate, broken } of tiles.values()) {
     if (gate) continue;
     const neighbors = barrierNeighbors(x, y, map, (key) => tiles.has(key), isWall);
     const corner = barrierCorner(neighbors);
     if (corner) {
-      bars.push({ x, y, color: '#c7b963', fraction: 1 / 5, ...Object.fromEntries(corner.map((side) => [side, true])) });
+      bars.push({ x, y, color: '#c7b963', fraction: 1 / 5, broken, ...Object.fromEntries(corner.map((side) => [side, true])) });
       continue;
     }
     const connected = new Set(neighbors.filter(({ connected }) => connected).map(({ side }) => side));
@@ -62,7 +61,7 @@ export function collectFenceBars(tiles, map, isWall) {
       if (dir === 2 || dir === 3) north = south = true;
       else west = east = true;
     }
-    bars.push({ x, y, west, east, north, south, color: '#c7b963', fraction: 1 / 5 });
+    bars.push({ x, y, west, east, north, south, color: '#c7b963', fraction: 1 / 5, broken });
   }
   return bars;
 }
@@ -70,15 +69,14 @@ export function collectFenceBars(tiles, map, isWall) {
 export function collectOpeningBars(openings, fences, map, isWall) {
   const bars = [];
   for (const opening of openings.values()) {
-    const { x, y, kind, entry, color, floorBelow } = opening;
-    if (!floorBelow) continue;
-    const broken = kind === 'brokenDoor';
+    const { x, y, kind, entry, color, floorBelow, broken } = opening;
+    if (!floorBelow && !broken) continue;
     const fraction = kind === 'window' || broken ? 1 / 5 : 1 / 3;
-    const corner = !broken && opening.east == null && barrierCorner(
+    const corner = opening.east == null && barrierCorner(
       barrierNeighbors(x, y, map, (key) => openings.has(key) || fences.has(key), isWall),
     );
     if (corner) {
-      bars.push({ x, y, color, fraction, ...Object.fromEntries(corner.map((side) => [side, true])) });
+      bars.push({ x, y, color, fraction, broken, ...Object.fromEntries(corner.map((side) => [side, true])) });
       continue;
     }
     const score = (column, row) => {
@@ -108,17 +106,14 @@ export function drawFixtureBars(ctx, bars, { left, top, tile }, box) {
   for (const { x, y, west, east, north, south, color, fraction, broken } of bars) {
     const px = left + x * tile, py = top + y * tile;
     if (px > box.width || py > box.height || px + tile < 0 || py + tile < 0) continue;
-    ctx.fillStyle = color;
+    ctx.fillStyle = broken ? `${color}80` : color;
     const thickness = tile * fraction, inset = (tile - thickness) / 2;
     if (broken) {
       const end = tile / 4;
-      if (east) {
-        ctx.fillRect(px, py + inset, end, thickness);
-        ctx.fillRect(px + tile - end, py + inset, end, thickness);
-      } else {
-        ctx.fillRect(px + inset, py, thickness, end);
-        ctx.fillRect(px + inset, py + tile - end, thickness, end);
-      }
+      if (west) ctx.fillRect(px, py + inset, end, thickness);
+      if (east) ctx.fillRect(px + tile - end, py + inset, end, thickness);
+      if (north) ctx.fillRect(px + inset, py, thickness, end);
+      if (south) ctx.fillRect(px + inset, py + tile - end, thickness, end);
       continue;
     }
     if (west || east) ctx.fillRect(px + (west ? 0 : inset), py + inset,
@@ -143,12 +138,12 @@ export function collectFixtureSymbols(tiles, mapWidth) {
     const x = cell.x + dx, y = cell.y + dy;
     return x >= 0 && x < mapWidth && y >= 0 ? tiles.get(y * mapWidth + x) : undefined;
   };
-  const compatible = (first, other) => other && !occupied.has(other) && first.id === other.id
+  const compatible = (first, other) => other && !occupied.has(other) && first.id === other.id && first.broken === other.broken
     && first.entry.doorAccess === other.entry.doorAccess && groupKey(first) === groupKey(other);
   const add = (cells, id, vertical = false) => {
     const minX = Math.min(...cells.map(({ x }) => x)), minY = Math.min(...cells.map(({ y }) => y));
     const maxX = Math.max(...cells.map(({ x }) => x)), maxY = Math.max(...cells.map(({ y }) => y));
-    symbols.push({ x: minX, y: minY, width: maxX - minX + 1, height: maxY - minY + 1, id, vertical });
+    symbols.push({ x: minX, y: minY, width: maxX - minX + 1, height: maxY - minY + 1, id, vertical, broken: cells[0].broken });
   };
 
   for (const cell of [...tiles.values()].sort((a, b) => a.y - b.y || a.x - b.x)) {
@@ -198,12 +193,11 @@ export function drawFixtureSymbols(ctx, symbols, { left, top, tile }, box, rende
   ctx.font = `${tile * 0.78}px "Material Icons"`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  for (const { x, y, width, height, id, vertical } of symbols) {
+  for (const { x, y, width, height, id, vertical, broken } of symbols) {
     const w = width * tile, h = height * tile;
     const ox = left + x * tile, oy = top + y * tile;
     if (ox > box.width || oy > box.height || ox + w < 0 || oy + h < 0) continue;
-    const poppedInflatable = id === 'poppedInflatable';
-    const symbol = recommendedMapIcons[poppedInflatable ? 'inflatable' : id];
+    const symbol = recommendedMapIcons[id];
     ctx.save();
     ctx.translate(ox + w / 2, oy + h / 2);
     ctx.fillStyle = id === 'elevator' ? '#f3f7ee' : '#101811';
@@ -221,15 +215,15 @@ export function drawFixtureSymbols(ctx, symbols, { left, top, tile }, box, rende
     } else {
       if (vertical && ['double', 'cargo', 'elevatorDoor'].includes(id)) ctx.rotate(Math.PI / 2);
       ctx.fillText(symbol, 0, 0);
-      if (poppedInflatable) {
-        const end = tile * 0.27;
-        ctx.strokeStyle = '#c4d4bc';
-        ctx.lineWidth = tile * 0.07;
-        ctx.beginPath();
-        ctx.moveTo(-end, end);
-        ctx.lineTo(end, -end);
-        ctx.stroke();
-      }
+    }
+    if (broken) {
+      const end = tile * 0.27;
+      ctx.strokeStyle = '#c4d4bc';
+      ctx.lineWidth = tile * 0.07;
+      ctx.beginPath();
+      ctx.moveTo(-end, end);
+      ctx.lineTo(end, -end);
+      ctx.stroke();
     }
     ctx.restore();
   }
