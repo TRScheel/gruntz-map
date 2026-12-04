@@ -90,7 +90,6 @@ function wallBeyondOpening(x, y, dx, dy, openings, fences, map, isWall) {
 
 function doorBarSides(opening, openings, fences, map, isWall) {
   const { x, y, entry } = opening;
-  if (opening.crossedWindoor) return ['west', 'east', 'north', 'south'];
   if (opening.east != null) return opening.east ? ['west', 'east'] : ['north', 'south'];
 
   const supports = barrierDirections.map(([side, dx, dy]) => ({
@@ -131,7 +130,7 @@ export function collectOpeningBars(openings, fences, map, isWall) {
   const bars = [];
   for (const opening of openings.values()) {
     const { x, y, kind, entry, color, floorBelow, broken } = opening;
-    if (!floorBelow && !broken) continue;
+    if (opening.edgeMounted || (!floorBelow && !broken)) continue;
     const fraction = kind === 'window' || broken ? 1 / 5 : 1 / 3;
     if (kind === 'door' || kind === 'openDoor') {
       const sides = doorBarSides(opening, openings, fences, map, isWall);
@@ -167,7 +166,7 @@ export function collectOpeningBars(openings, fences, map, isWall) {
 
 export function drawFixtureBars(ctx, bars, { left, top, tile }, box) {
   if (!bars?.length) return;
-  for (const { x, y, west, east, north, south, color, fraction, broken, edge } of bars) {
+  for (const { x, y, west, east, north, south, color, fraction, broken, edge, dashed } of bars) {
     const px = left + x * tile, py = top + y * tile;
     if (px > box.width || py > box.height || px + tile < 0 || py + tile < 0) continue;
     ctx.fillStyle = broken ? `${color}80` : color;
@@ -176,10 +175,10 @@ export function drawFixtureBars(ctx, bars, { left, top, tile }, box) {
       const horizontal = edge === 'north' || edge === 'south';
       const leftEdge = px + (edge === 'east' ? tile - thickness : 0);
       const topEdge = py + (edge === 'south' ? tile - thickness : 0);
-      const dash = tile / 3;
-      for (const offset of [tile / 12, tile * 7 / 12]) {
-        if (horizontal) ctx.fillRect(leftEdge + offset, topEdge, dash, thickness);
-        else ctx.fillRect(leftEdge, topEdge + offset, thickness, dash);
+      const length = dashed ? tile / 3 : tile;
+      for (const offset of dashed ? [tile / 12, tile * 7 / 12] : [0]) {
+        if (horizontal) ctx.fillRect(leftEdge + offset, topEdge, length, thickness);
+        else ctx.fillRect(leftEdge, topEdge + offset, thickness, length);
       }
       continue;
     }
