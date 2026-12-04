@@ -725,7 +725,8 @@ const mapData = shallowRef(null);
 const placements = shallowRef(null);
 const terrain = shallowRef(null);
 const terrainCanvases = shallowRef([]);
-const blockingPropCanvases = shallowRef([]);
+const blockingPropsByFloor = shallowRef([]);
+let blockingPropsCache = null;
 const wallDetailCanvases = shallowRef([]);
 const fixtureSymbols = shallowRef([]);
 const fixtureBars = shallowRef([]);
@@ -757,7 +758,7 @@ const planningOverlayOptions = [
   wallAboveOption,
 ];
 const planningOverlayDefaults = Object.fromEntries(planningOverlayOptions.map(({ key }) => [key, false]));
-const wallDetailScale = 10;
+const tileDetailScale = 10;
 const terrainWallPalette = { fill: '#758477', hatch: '#4e6054', border: '#b0bfb2' };
 const wallAbovePalette = { fill: '#e29042', hatch: '#8d431b', border: '#ffd4a0' };
 const unratedWall = {};
@@ -778,7 +779,7 @@ const wallDurabilityLegendEntries = [
   })),
 ];
 
-function drawWallHatches(ctx, x, y, size, dashes, color) {
+function drawTileHatches(ctx, x, y, size, dashes, color) {
   ctx.save();
   ctx.beginPath(); ctx.rect(x, y, size, size); ctx.clip();
   ctx.strokeStyle = color;
@@ -808,7 +809,7 @@ function drawWallDurabilitySample(ctx, x, y, size, level, palette) {
     ctx.lineWidth = border;
     ctx.strokeRect(border / 2, border / 2, size - border, size - border);
   } else {
-    drawWallHatches(ctx, 0, 0, size, level.dashes, palette.hatch);
+    drawTileHatches(ctx, 0, 0, size, level.dashes, palette.hatch);
   }
   ctx.restore();
 }
@@ -859,6 +860,8 @@ const drawingColor = ref('#ff6b6b');
 const drawingPaletteStorageKey = 'gruntz-mapper-drawing-color-labels';
 const drawingPaletteVersionStorageKey = 'gruntz-mapper-drawing-color-labels-version';
 const blockingPropColor = '#ed85ac';
+const climbablePropHatchColor = '#963d63';
+const blockingPropTile = { climbable: 1, solid: 2 };
 const drawingPaletteDefaults = [
   { id: 'red', color: '#ff6b6b', category: 'Structure', labels: { freehand: 'Barbed Wire', edge: 'Sandbags', fill: 'Built Wall' } },
   { id: 'yellow', color: '#ffd166', category: 'Defense', labels: { freehand: 'Tank Trap', edge: 'Wood Barrier', fill: 'Dirt Trench' } },
@@ -1235,10 +1238,10 @@ function mapFixtureIsBroken(kind, { def, state }) {
     || /^(?:(?:special_)?brokenfence\d*|brokendoor\d*|(?:wall|door)_popped(?:_black)?)$/i.test(state);
 }
 
-function createTileLayer(map) {
+function createTileLayer(map, scale = 1) {
   const layer = document.createElement('canvas');
-  layer.width = map.width;
-  layer.height = map.height;
+  layer.width = map.width * scale;
+  layer.height = map.height * scale;
   return layer;
 }
 
@@ -1281,7 +1284,8 @@ async function selectMap(map) {
   placements.value = null;
   terrain.value = null;
   terrainCanvases.value = [];
-  blockingPropCanvases.value = [];
+  blockingPropsByFloor.value = [];
+  blockingPropsCache = null;
   wallDetailCanvases.value = [];
   fixtureSymbols.value = [];
   fixtureBars.value = [];
@@ -1380,11 +1384,9 @@ function buildWallLookups(map, defs, cells, wallOverrides) {
 
 function buildWallCanvas(map, wallAt, palette, fillWalls = false) {
   const { width, height } = map;
-  const layer = document.createElement('canvas');
-  const size = wallDetailScale;
+  const size = tileDetailScale;
+  const layer = createTileLayer(map, size);
   const border = size * wallBorderFraction;
-  layer.width = width * size;
-  layer.height = height * size;
   const ctx = layer.getContext('2d');
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
@@ -1395,7 +1397,7 @@ function buildWallCanvas(map, wallAt, palette, fillWalls = false) {
         ctx.fillStyle = palette.fill;
         ctx.fillRect(left, top, size, size);
       }
-      if (wall.dashes) drawWallHatches(ctx, left, top, size, wall.dashes, palette.hatch);
+      if (wall.dashes) drawTileHatches(ctx, left, top, size, wall.dashes, palette.hatch);
       if (!wall.bordered) continue;
       ctx.fillStyle = palette.border;
       const north = wallAt(x, y - 1)?.bordered;
@@ -1413,6 +1415,31 @@ function buildWallCanvas(map, wallAt, palette, fillWalls = false) {
       if (south && east && !wallAt(x + 1, y + 1)?.bordered) ctx.fillRect(left + size - border, top + size - border, border, border);
     }
   }
+  return layer;
+}
+
+function getBlockingPropsLayer(map, floor) {
+  const tiles = blockingPropsByFloor.value[floor];
+  if (!tiles) return null;
+  if (blockingPropsCache?.tiles === tiles) return blockingPropsCache.layer;
+  const size = tileDetailScale;
+  const layer = tiles.some(Boolean) ? createTileLayer(map, size) : null;
+  if (layer) {
+    const ctx = layer.getContext('2d');
+    const climbableTile = createTileLayer({ width: 1, height: 1 }, size);
+    const climbableContext = climbableTile.getContext('2d');
+    climbableContext.fillStyle = blockingPropColor;
+    climbableContext.fillRect(0, 0, size, size);
+    drawTileHatches(climbableContext, 0, 0, size, 3, climbablePropHatchColor);
+    ctx.fillStyle = blockingPropColor;
+    for (let i = 0; i < tiles.length; i++) {
+      if (!tiles[i]) continue;
+      const x = (i % map.width) * size, y = Math.floor(i / map.width) * size;
+      if (tiles[i] === blockingPropTile.climbable) ctx.drawImage(climbableTile, x, y);
+      else ctx.fillRect(x, y, size, size);
+    }
+  }
+  blockingPropsCache = { tiles, layer };
   return layer;
 }
 
@@ -1482,14 +1509,9 @@ function paintMapPlacements() {
     ground: ground.getContext('2d'),
     fixtures: fixtures.getContext('2d'),
   }));
-  const propCanvases = Array.from({ length: map.layers }, () => createTileLayer(map));
-  const propContexts = propCanvases.map((layer) => {
-    const context = layer.getContext('2d');
-    context.fillStyle = blockingPropColor;
-    return context;
-  });
   const cells = terrain.value;
   const floorSize = map.width * map.height;
+  const propTiles = Array.from({ length: map.layers }, () => new Uint8Array(floorSize));
   const terrainAt = (floor, x, y) => data.terrainPalette[cells[floor * floorSize + y * map.width + x]];
   const isOpenSpace = (floor, x, y) => /^Turf\.OpenSpace(?:\.|$)/i.test(terrainAt(floor, x, y)?.def || '');
   const fixtureKinds = data.palette.map((entry) => {
@@ -1512,8 +1534,16 @@ function paintMapPlacements() {
     const { kind, broken } = fixtureKinds[paletteIndex];
     const footprint = entry.blockingPropFootprint;
     if (!kind && footprint) {
+      const type = footprint.climbable ? blockingPropTile.climbable : blockingPropTile.solid;
+      const tiles = propTiles[floor];
       // The placed tile is the southwest corner of the definition's footprint.
-      propContexts[floor].fillRect(x, y - footprint.height + 1, footprint.width, footprint.height);
+      for (let row = Math.max(0, y - footprint.height + 1); row <= y; row++) {
+        for (let column = x; column < Math.min(map.width, x + footprint.width); column++) {
+          const key = row * map.width + column;
+          // A prop that prevents climbing takes precedence when footprints overlap.
+          tiles[key] = Math.max(tiles[key], type);
+        }
+      }
     }
     if (entry.linkId && (entry.elevatorDoor || /^Structure\.Elevator\.Button\.Level(?:\.|$)/i.test(entry.def))) {
       if (!elevatorStops.has(entry.linkId)) elevatorStops.set(entry.linkId, new Set());
@@ -1635,7 +1665,7 @@ function paintMapPlacements() {
       paintTile(nextX, nextY);
     }
   }
-  blockingPropCanvases.value = propCanvases;
+  blockingPropsByFloor.value = propTiles;
   const wallLookups = buildWallLookups(map, data.terrainPalette, cells, wallOverrides);
   wallDetailCanvases.value = wallLookups.map((wallAt) => buildWallCanvas(map, wallAt, terrainWallPalette));
   planningOverlayCanvases.value = buildPlanningOverlayCanvases(map, data.terrainPalette, cells, wallLookups, surfaceOverrides);
@@ -1912,9 +1942,9 @@ function renderMap(targetCanvas, renderScale, { includeLegends = true } = {}) {
   ctx.fillRect(left, top, map.width * tile, map.height * tile);
   const terrainLayers = overlays.terrain ? terrainCanvases.value[floorIndex] : null;
   if (terrainLayers) ctx.drawImage(terrainLayers.ground, left, top, map.width * tile, map.height * tile);
-  const blockingPropsLayer = blockingPropCanvases.value[floorIndex];
-  if (overlays.props && overlays.blockingProps && blockingPropsLayer) {
-    ctx.drawImage(blockingPropsLayer, left, top, map.width * tile, map.height * tile);
+  if (overlays.props && overlays.blockingProps) {
+    const blockingPropsLayer = getBlockingPropsLayer(map, floorIndex);
+    if (blockingPropsLayer) ctx.drawImage(blockingPropsLayer, left, top, map.width * tile, map.height * tile);
   }
   if (terrainLayers) {
     ctx.drawImage(terrainLayers.fixtures, left, top, map.width * tile, map.height * tile);

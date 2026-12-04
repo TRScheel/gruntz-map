@@ -62,6 +62,7 @@ async function getStructureDefinitions() {
               blockingPropFootprint: blockingProp ? {
                 width: Number(entity.FootprintWidth) || 1,
                 height: Number(entity.FootprintHeight) || 1,
+                climbable: /<Climb\b/.test(components),
               } : null,
             });
           }
