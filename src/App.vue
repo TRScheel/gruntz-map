@@ -1490,7 +1490,7 @@ function projectMapMarkers({ tile, left, top }, box) {
   const radius = tile / 2;
   const loiterRadius = 6 * tile;
   const extractionRadius = 5 * tile;
-  const add = (tileX, tileY, color, name, kind, cashValue = 0) => {
+  const add = (tileX, tileY, color, name, kind, spacecashValue) => {
     const column = Math.floor(tileX), row = Math.floor(tileY);
     const x = left + (column + 0.5) * tile;
     const y = top + (row + 0.5) * tile;
@@ -1508,8 +1508,11 @@ function projectMapMarkers({ tile, left, top }, box) {
         x: left + (tileX + 0.5) * tile, y: top + (tileY + 0.5) * tile, radius: loiterRadius, name,
       };
     } else if (kind === 'item') {
-      marker.itemMatch ??= { color, radius: radius / 2, cashValue: 0 };
-      marker.itemMatch.cashValue += cashValue;
+      marker.itemMatch ??= { color, radius: radius / 2, cashValue: 0, spacecashCount: 0 };
+      if (spacecashValue != null) {
+        marker.itemMatch.spacecashCount++;
+        marker.itemMatch.cashValue += spacecashValue;
+      }
     } else {
       if (name) marker.labels.push({ name, color });
       marker.color ??= color;
@@ -1529,9 +1532,9 @@ function projectMapMarkers({ tile, left, top }, box) {
     const entry = mapData.value?.palette?.[item.paletteIndex];
     const isItem = isItemPlacement(entry);
     if (item.layer !== selectedLayerIndex.value || (isItem ? !overlays.items : !overlays.terrain)) continue;
-    const denomination = entry?.def.match(/^Obj\.Item\.Spacecash\.C(\d+)$/i)?.[1];
-    const cashValue = Number(denomination || 0);
-    add(item.x, item.y, '#ff4d5e', null, isItem ? 'item' : undefined, cashValue);
+    const spacecash = entry?.def.match(/^Obj\.Item\.Spacecash(?:\.C(\d+)|\.[^.]+)?$/i);
+    const spacecashValue = spacecash ? Number(spacecash[1] || 0) : undefined;
+    add(item.x, item.y, '#ff4d5e', null, isItem ? 'item' : undefined, spacecashValue);
   }
   return [...markers.values()];
 }
@@ -1565,7 +1568,7 @@ function drawCashLabels(ctx, markers, tile, renderScale) {
   ctx.shadowBlur = 1.5 * renderScale;
   ctx.shadowOffsetY = renderScale;
   for (const { x, y, itemMatch } of markers) {
-    const value = itemMatch?.cashValue;
+    const value = itemMatch?.cashValue || (itemMatch?.spacecashCount === 1 ? 1 : 0);
     if (!value) continue;
     ctx.fillText(`$${value}`, x, y);
   }
