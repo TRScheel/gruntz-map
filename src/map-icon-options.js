@@ -1,34 +1,26 @@
 export const mapIconGroups = [
   {
-    title: 'Doors and barriers',
+    title: 'Doors and gates',
     features: [
-      { label: 'Closed door', color: 'door', options: [['door_front', 'Door'], ['sensor_door', 'Door panel'], ['lock', 'Lock']] },
-      { label: 'Open door', color: 'openDoor', options: [['meeting_room', 'Open door'], ['login', 'Entry arrow'], ['lock_open', 'Open lock']] },
-      { label: 'Double door', color: 'door', span: 2, options: [['door_sliding', 'Sliding panels'], ['pause', 'Two leaves'], ['unfold_more', 'Split arrows']] },
-      { label: 'Window', color: 'window', options: [['window', 'Window panes'], ['crop_square', 'Square frame'], ['grid_on', 'Grid']] },
-      { label: 'Fence or gate', color: 'wall', options: [['fence', 'Fence'], ['grid_3x3', 'Mesh'], ['view_week', 'Vertical bars']] },
+      { label: 'Unlocked airlock', access: 'unlocked', options: [['door_front', 'Door'], ['meeting_room', 'Doorway'], ['login', 'Entry arrow']] },
+      { label: 'Door with uncertain access', access: 'unknown', options: [['question_mark', 'Question mark'], ['help_outline', 'Circled question mark'], ['DR', 'Letter mark']] },
+      { label: 'Locked or welded door', access: 'locked', options: [['lock', 'Lock'], ['block', 'Blocked'], ['build', 'Tool mark']] },
+      { label: 'Double airlock', access: 'unlocked', span: 2, options: [['door_sliding', 'Sliding panels'], ['pause', 'Two leaves'], ['view_week', 'Paired panels']] },
+      { label: 'Dropship side hatch', access: 'unlocked', rows: 2, options: [['sensor_door', 'Hatch panel'], ['crop_square', 'Hatch outline'], ['HT', 'Letter mark']] },
+      { label: 'Cargo or blast door', access: 'unlocked', span: 3, options: [['view_week', 'Bulkhead panels'], ['vertical_align_center', 'Closing panels'], ['BD', 'Letter mark']] },
+      { label: 'Controlled shutter', access: 'controlled', options: [['view_stream', 'Shutter slats'], ['settings_remote', 'Remote control'], ['SH', 'Letter mark']] },
+      { label: 'Wide controlled gate (5 × 1 example)', access: 'controlled', span: 5, options: [['gate-bar', 'Gate bar with end posts'], ['gate-segments', 'One segment per tile'], ['settings_remote', 'Centered remote-control symbol']] },
+      { label: 'Fence gate', access: 'unknown', options: [['fence', 'Fence gate'], ['grid_3x3', 'Mesh'], ['FG', 'Letter mark']] },
+      { label: 'Inflatable door', access: 'unlocked', options: [['inbox', 'Inset panel'], ['crop_square', 'Lightweight frame'], ['ID', 'Letter mark']] },
+      { label: 'Elevator doors', access: 'controlled', span: 2, options: [['door_sliding', 'Center-opening panels'], ['compare_arrows', 'Opposing arrows'], ['ED', 'Letter mark']] },
     ],
   },
   {
-    title: 'Movement and controls',
+    title: 'Between floors',
     features: [
-      { label: 'Ladder', color: 'stairs', options: [['ladder-mark', 'Rungs'], ['swap_vert', 'Up and down arrows'], ['LD', 'Letter mark']] },
       { label: 'Stairs', color: 'stairs', options: [['stairs', 'Steps'], ['trending_up', 'Rising arrow'], ['ST', 'Letter mark']] },
-      { label: 'Ramp', color: 'stairs', options: [['signal_cellular_4_bar', 'Slope'], ['north_east', 'Diagonal arrow'], ['RP', 'Letter mark']] },
+      { label: 'Ladder', color: 'ladder', options: [['ladder-mark', 'Rungs'], ['swap_vert', 'Up and down arrows'], ['LD', 'Letter mark']] },
       { label: 'Elevator', color: 'platform', options: [['elevator', 'Elevator car'], ['unfold_more', 'Up and down chevrons'], ['EL', 'Letter mark']] },
-      { label: 'Button or switch', color: 'floor', options: [['radio_button_checked', 'Button'], ['touch_app', 'Press'], ['toggle_on', 'Switch']] },
-      { label: 'Platform or catwalk', color: 'platform', options: [['view_stream', 'Deck'], ['linear_scale', 'Walkway'], ['CW', 'Letter mark']] },
-      { label: 'Counter', color: 'counter', options: [['table_restaurant', 'Work surface'], ['horizontal_rule', 'Counter edge'], ['CT', 'Letter mark']] },
-    ],
-  },
-  {
-    title: 'Locations and services',
-    features: [
-      { label: 'ATM', color: 'floor', options: [['local_atm', 'Cash machine'], ['payments', 'Banknotes'], ['$', 'Currency mark']] },
-      { label: 'Loiter zone', color: 'floor', options: [['crop_free', 'Zone corners'], ['schedule', 'Clock'], ['LZ', 'Letter mark']] },
-      { label: 'Base flag', color: 'floor', options: [['flag', 'Flag'], ['outlined_flag', 'Outline flag'], ['place', 'Pin']] },
-      { label: 'Spawn', color: 'floor', options: [['add_location_alt', 'Spawn pin'], ['my_location', 'Target'], ['SP', 'Letter mark']] },
-      { label: 'Extraction', color: 'floor', options: [['exit_to_app', 'Exit arrow'], ['logout', 'Departure'], ['EX', 'Letter mark']] },
     ],
   },
 ];
@@ -37,8 +29,3 @@ let featureNumber = 0;
 for (const group of mapIconGroups) {
   for (const feature of group.features) feature.number = ++featureNumber;
 }
-
-export const mapTerrainSwatches = [
-  ['Wall', 'wall'], ['Cave wall', 'rock'], ['Road', 'road'], ['Interior floor', 'floor'],
-  ['Cave floor', 'dirt'], ['Water', 'water'], ['Lava', 'lava'],
-];

@@ -22,14 +22,6 @@
           </div>
           <a class="icons-back-link" href="/">Back to mapper</a>
         </header>
-        <section class="icon-gallery-group">
-          <h2>Terrain swatches</h2>
-          <ul class="map-icon-swatches">
-            <li v-for="[label, color] in mapTerrainSwatches" :key="label">
-              <i :style="{ backgroundColor: terrainColors[color] }" aria-hidden="true" />{{ label }}
-            </li>
-          </ul>
-        </section>
         <section v-for="group in mapIconGroups" :key="group.title" class="icon-gallery-group">
           <h2>{{ group.title }}</h2>
           <article v-for="feature in group.features" :key="feature.number" class="icon-gallery-item">
@@ -43,10 +35,15 @@
                   <span v-for="size in [32, 16]" :key="size" class="map-icon-tile" :style="{
                     '--tile-size': size + 'px',
                     '--tile-span': feature.span || 1,
-                    backgroundColor: terrainColors[feature.color],
-                    color: ['floor', 'platform'].includes(feature.color) ? '#f3f7ee' : '#101811',
+                    '--tile-rows': feature.rows || 1,
+                    backgroundColor: feature.access ? doorAccessColors[feature.access] : terrainColors[feature.color],
+                    color: feature.color === 'platform' ? '#f3f7ee' : '#101811',
                   }">
                     <i v-if="symbol === 'ladder-mark'" class="map-icon-ladder"><b /></i>
+                    <i v-else-if="symbol === 'gate-bar'" class="map-icon-gate-bar" />
+                    <i v-else-if="symbol === 'gate-segments'" class="map-icon-gate-segments">
+                      <b v-for="segment in feature.span" :key="segment" />
+                    </i>
                     <strong v-else-if="/^[A-Z$]+$/.test(symbol)">{{ symbol }}</strong>
                     <q-icon v-else :name="symbol" />
                   </span>
@@ -695,7 +692,7 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, shallowRef, watch } from 'vue';
 import { Notify } from 'quasar';
-import { mapIconGroups, mapTerrainSwatches } from './map-icon-options.js';
+import { mapIconGroups } from './map-icon-options.js';
 
 const maps = shallowRef([]);
 const selectedMap = shallowRef(null);
@@ -3495,12 +3492,13 @@ onBeforeUnmount(() => {
 .icon-gallery-combination code { overflow-wrap:anywhere; color:#c5d7c3; font-size:9px; }
 .icon-gallery-combination strong { color:#f0f5ef; font:800 10px 'IBM Plex Mono',monospace; }
 .icon-gallery-option-note { grid-column:1 / -1; color:var(--color-text-muted); font-size:9px; }
-.map-icon-swatches { display:flex; flex-wrap:wrap; gap:12px 18px; margin:0; padding:0; list-style:none; }
-.map-icon-swatches li { display:flex; align-items:center; gap:7px; color:var(--color-text-soft); }
-.map-icon-swatches i { width:16px; height:16px; }
-.map-icon-option { display:grid; grid-template-columns:auto 1fr; align-items:center; gap:8px 12px; padding:10px; background:var(--color-app-background); color:var(--color-text-primary); }
-.map-icon-samples { display:flex; gap:8px; align-items:center; }
-.map-icon-tile { display:grid; place-items:center; width:calc(var(--tile-size) * var(--tile-span)); height:var(--tile-size); color:#101811; font-size:calc(var(--tile-size) * .78); }
+.map-icon-option { display:grid; grid-template-rows:auto 1fr auto; align-items:center; gap:8px; padding:10px; background:var(--color-app-background); color:var(--color-text-primary); }
+.map-icon-samples { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+.map-icon-tile { display:grid; place-items:center; width:calc(var(--tile-size) * var(--tile-span)); height:calc(var(--tile-size) * var(--tile-rows)); font-size:calc(var(--tile-size) * .78); }
+.map-icon-gate-bar { position:relative; width:92%; height:.75em; border-inline:.13em solid currentColor; }
+.map-icon-gate-bar::before { position:absolute; inset-inline:0; top:40%; height:20%; background:currentColor; content:''; }
+.map-icon-gate-segments { display:flex; justify-content:space-around; width:100%; }
+.map-icon-gate-segments b { width:.65em; height:.36em; background:currentColor; }
 .map-icon-tile strong { font:800 calc(var(--tile-size) * .5) 'IBM Plex Mono',monospace; }
 .map-icon-ladder { position:relative; width:.46em; height:.72em; border-inline:.075em solid currentColor; }
 .map-icon-ladder::before,.map-icon-ladder::after,.map-icon-ladder b { position:absolute; inset-inline:0; height:.075em; background:currentColor; content:''; }

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Focus the map icon gallery on doors, gates, stairs, ladders, and elevators, with previews sized for wide gates and hatches.
 - Draw a dashed five-tile radius around each pulsing extraction marker, centered on the site's anchor tile.
 - Size location and search circles to the tile. Enlarge location names, add a text shadow, and stack names that overlap.
 - Restore the spawn and extraction switches under Named Locations and add a Loiter switch. Show Loiter as a static sky-blue dashed ring with a six-tile radius.
