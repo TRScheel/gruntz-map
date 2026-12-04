@@ -846,6 +846,13 @@ export function getItemComparisons() {
 
 export function getItemDefinitionBuckets() {
   itemDefinitionBucketsPromise ??= Promise.all([getItemCatalog(), getEntityDefinitions()]).then(([catalog, definitions]) => {
+    const familyKey = ({ categories, name }) => JSON.stringify([categories[0], name.toLowerCase()]);
+    const families = new Map();
+    for (const { categories, name, slug, id } of catalog.items) {
+      const key = familyKey({ categories, name });
+      if (!families.has(key)) families.set(key, []);
+      families.get(key).push({ slug, id });
+    }
     const buckets = Array.from({ length: itemDefinitionBucketCount }, () => ({
       items: Object.create(null),
       definitions: Object.create(null),
@@ -853,7 +860,8 @@ export function getItemDefinitionBuckets() {
     }));
     for (const item of catalog.items) {
       const bucket = buckets[itemDefinitionBucket(item.slug)];
-      bucket.items[item.slug] = item;
+      const relatedEntries = families.get(familyKey(item)).filter(({ slug }) => slug !== item.slug);
+      bucket.items[item.slug] = relatedEntries.length ? { ...item, relatedEntries } : item;
       // An item's parent declarations explain inherited fields without guessing
       // how the game merges or replaces its components.
       const definitionIds = item.denominations?.map(({ id }) => id) || [item.id];

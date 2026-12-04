@@ -10,6 +10,14 @@
         <h1>{{ item.name }}</h1>
         <code>{{ item.id }}</code>
       </header>
+      <section v-if="item.relatedEntries?.length" class="related-entries">
+        <h2>Related entries</h2>
+        <ul>
+          <li v-for="{ slug, id } in item.relatedEntries" :key="slug">
+            <a :href="`/item/${slug}`"><code>{{ id }}</code></a>
+          </li>
+        </ul>
+      </section>
       <dl class="item-summary">
         <div><dt>Category</dt><dd>{{ item.categories.join(' › ') }}</dd></div>
         <div v-if="item.aliases?.length"><dt>Also known as</dt><dd>{{ item.aliases.join(', ') }}</dd></div>
@@ -114,7 +122,9 @@ onMounted(async () => {
 .item-summary dd { margin:var(--space-1) 0 0; }
 .item-map-placements { display:grid; gap:var(--space-1); margin:0; padding:0; list-style:none; }
 .item-map-placements li { display:flex; justify-content:space-between; gap:var(--space-2); }
-.item-map-placements a { color:var(--color-positive-outline); text-underline-offset:.18em; }
+.item-map-placements a,.related-entries a { color:var(--color-positive-outline); text-underline-offset:.18em; }
+.related-entries { margin-block-end:var(--space-4); }
+.related-entries ul { display:grid; gap:var(--space-1); margin:0; padding-inline-start:var(--space-4); }
 .item-map-placements strong { font-variant-numeric:tabular-nums; }
 .item-details code { overflow-wrap:anywhere; }
 .inherited-definitions > details { margin-block:var(--space-2); }
