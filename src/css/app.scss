@@ -19,6 +19,7 @@
   --color-border-section: #303d33;
   --color-border-control: #3b4b3f;
   --color-positive: #{theme.$positive};
+  --color-on-positive: #000;
   --color-positive-selected: #397c43;
   --color-positive-outline: #c2f3b7;
   --color-positive-glow: #a4e79255;
@@ -59,3 +60,6 @@ button, input { font: inherit; }
 .q-separator--dark { background: var(--color-border-subtle); }
 .q-toggle__inner { color: #47544a; }
 .q-toggle__inner--truthy { color: var(--color-positive); }
+
+/* Quasar's text color utilities are important, including the default white on solid buttons. */
+.q-btn.bg-positive { color: var(--color-on-positive) !important; }

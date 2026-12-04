@@ -4829,13 +4829,13 @@ onBeforeUnmount(() => {
 .map-page-thumb-tool { position:relative; display:grid; width:var(--size-control-thumb); height:var(--size-control-thumb); border:1px solid #789477; border-radius:var(--radius-circle); background:#1b281fef; box-shadow:0 3px 15px #000a; }
 .map-page-thumb-pan { flex:0 0 var(--size-control-thumb); }
 .map-page-thumb-erase { flex:0 0 var(--size-control-thumb); }
-.map-page-thumb-erase :deep(.q-icon) { color:var(--color-white); }
+.map-page-thumb-erase:not(.bg-positive) :deep(.q-icon) { color:var(--color-white); }
 .map-page-thumb-current-tool { flex:0 0 var(--size-control-thumb); }
 .map-page-thumb-tool :deep(.q-icon) { font-size:24px; }
 .map-page-thumb-pan.active { border-color:var(--color-positive-outline); color:var(--color-white); background:var(--color-positive-selected); box-shadow:0 0 0 2px var(--color-positive-glow); }
 .map-page-thumb-erase.active { border-color:var(--color-positive-outline); color:var(--color-white); background:var(--color-positive-selected); box-shadow:0 0 0 2px var(--color-positive-glow); }
 .map-page-thumb-current-tool.active { border-color:var(--color-positive-outline); color:var(--color-white); background:var(--color-positive-selected); box-shadow:0 0 0 2px var(--color-positive-glow); }
-.map-page-thumb-current-tool :deep(.q-icon) { color:var(--drawing-color, var(--color-text-primary)); }
+.map-page-thumb-current-tool:not(.bg-positive) :deep(.q-icon) { color:var(--drawing-color, var(--color-text-primary)); }
 .map-page-plan-layer-indicator { display:flex; align-items:center; align-self:center; gap:3px; margin-top:0; padding:4px; border:1px solid var(--color-border-control); border-radius:var(--radius-card); background:var(--color-surface-floating); box-shadow:0 3px 12px #0008; pointer-events:none; }
 .map-page-plan-layer-status { display:grid; width:22px; height:24px; place-items:center; border:1px solid transparent; border-radius:4px; color:#d7e0d8; font:800 10px 'IBM Plex Mono',monospace; }
 .map-page-plan-layer-status.faded { position:relative; color:#aeb8b0; background:#252d27; }

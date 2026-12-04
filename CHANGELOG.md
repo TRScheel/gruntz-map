@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Use black labels and icons on bright green buttons and selected controls.
 - Add a Stamp tool with searchable icons, single-letter and digit marks, and filled, outlined, or bare stamps sized in tiles.
 - Give the X17 riot charge its own search result and exclude it from C4 searches.
 - Center the planning gallery’s icons in their markers, with smaller letters tucked into the bottom-right corner. Big tents use the house option, USCM grenades use the baseball option, and helipads keep their H markings.
