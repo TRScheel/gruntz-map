@@ -6,6 +6,7 @@ import { createHazardLookup, mergeHazards } from './map-hazards.mjs';
 import { createItemComparisons } from './item-comparisons.mjs';
 import { readDefinitionTree } from './definition-xml.mjs';
 import { createLoadoutPresets } from './loadout-presets.mjs';
+import { createLoadoutSources } from './loadout-sources.mjs';
 import { itemDefinitionBucket, itemDefinitionBucketCount } from '../src/item-definition-bucket.js';
 import { spacecashDenomination, spacecashId } from '../src/item-search.js';
 
@@ -27,6 +28,7 @@ let itemCatalogPromise;
 let itemDefinitionBucketsPromise;
 let itemComparisonsPromise;
 let loadoutPresetsPromise;
+let loadoutSourcesPromise;
 const atlasPngCache = new Map();
 const atlasScale = 2;
 const gameTilePixels = 32;
@@ -119,11 +121,17 @@ function getGameDefinitions() {
       const definitions = new Map();
       const ammunition = new Map();
       const explosions = new Map();
+      const sourcesByFile = new Map();
       for (const directory of [defsRoot, convertedDefsRoot]) {
         for (const filename of (await readdir(directory)).filter((name) => name.endsWith('.xml'))) {
           const file = path.join(directory, filename);
           const source = path.relative(path.join(gameRoot, 'Content/Core'), file).split(path.sep).join('/');
           const xml = await readFile(file, 'utf8');
+          if (/<(?:Recipe|Construction|SupplyCatalog|AtmCatalog|MapModifiers)\b[^>]*\bId="/.test(xml)) {
+            const sourcing = (readDefinitionTree(xml, parseAttributes)?.children || [])
+              .filter(({ name }) => ['Recipe', 'Construction', 'SupplyCatalog', 'AtmCatalog', 'MapModifiers'].includes(name));
+            if (sourcing.length) sourcesByFile.set(source, sourcing);
+          }
           if (filename === 'Explosions.xml') {
             for (const node of readDefinitionTree(xml, parseAttributes)?.children || []) {
               if (node.name === 'Explosion' && node.attributes.Id) explosions.set(node.attributes.Id, node);
@@ -179,7 +187,7 @@ function getGameDefinitions() {
           }
         }
       }
-      return { definitions, ammunition, explosions };
+      return { definitions, ammunition, explosions, sourcesByFile };
     })();
   }
   return gameDefinitionsPromise;
@@ -875,6 +883,20 @@ export function getLoadoutPresets() {
     return createLoadoutPresets(loadoutXml, modeXml, catalog, parseAttributes);
   })();
   return loadoutPresetsPromise;
+}
+
+export function getLoadoutSources() {
+  loadoutSourcesPromise ??= (async () => {
+    const [manifest, catalog, { definitions, sourcesByFile }, maps] = await Promise.all([
+      readFile(path.join(gameRoot, 'Content/Core/mod.toml'), 'utf8'),
+      getItemCatalog(), getGameDefinitions(), Promise.all(mapIds.map(loadMap)),
+    ]);
+    const sourcing = [...manifest.matchAll(/"([^"]+\.xml)"/g)].flatMap(([, file]) => sourcesByFile.get(file) || []);
+    const atmMaps = maps.filter(({ palette }) => palette.some(({ def }) => /^Obj\.Structure\.Machinery\.Atm(?:\.|$)/i.test(def)))
+      .map(({ metadata }) => metadata.id);
+    return createLoadoutSources(sourcing, definitions, catalog, atmMaps, parseAttributes);
+  })();
+  return loadoutSourcesPromise;
 }
 
 export function getItemDefinitionBuckets() {
