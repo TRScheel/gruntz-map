@@ -1,18 +1,29 @@
-// A small teaching subset of the installed game's reagent and reaction definitions.
+import { medicineEffects, reactions, reagentColors } from './chemistry-medicines.js';
+
 export const dispenseAmounts = [5, 10, 15, 20, 30, 40, 60];
-export const reagents = {
-  Carbon: '#a2aaba', Oxygen: '#8dd2fc', Sugar: '#f3dda0', Water: '#82bffa',
-  Iron: '#d5a28d', Sodium: '#b9b7ee', Inaprovaline: '#e5aadd', Bicaridine: '#ff998b',
-};
-export const dispenserReagents = ['Carbon', 'Oxygen', 'Sugar', 'Water', 'Iron', 'Sodium'];
-export const exercises = [
-  { name: 'Inaprovaline', mix: 'Dispense 10 U each of Carbon, Oxygen, and Sugar to make 30 U of Inaprovaline.' },
-  { name: 'Bicaridine', mix: 'Dispense 5 U each of Carbon, Oxygen, and Sugar. Once they form Inaprovaline, add 15 U of Carbon.' },
-];
-const reactions = [
-  { result: 'Inaprovaline', amount: 3, ingredients: { Carbon: 1, Oxygen: 1, Sugar: 1 } },
-  { result: 'Bicaridine', amount: 2, ingredients: { Inaprovaline: 1, Carbon: 1 } },
-];
+export const reagents = reagentColors;
+export const atmReagents = ['Coagulation Factor', 'Ossein Extract'];
+export const stockedMedicines = ['Bicaridine', 'Dylovene', 'Dexalin', 'Inaprovaline', 'Kelotane', 'Oxycodone', 'Peridaxon', 'Tramadol'];
+export const dispenserReagents = ['Aluminum', 'Carbon', 'Carbon Dioxide', 'Chlorine', 'Copper', 'Ethanol', 'Fluorine',
+  'Hydrogen', 'Iodine', 'Iron', 'Lithium', 'Mercury', 'Nitrogen', 'Oxygen', 'Phosphorus', 'Potassium', 'Radium',
+  'Silicon', 'Sodium', 'Sugar', 'Sulfur', 'Acid', 'Water'];
+export const practiceReagents = ['Phoron', 'Carpotoxin'];
+export const exercises = Object.entries({ ...medicineEffects,
+  Cryptobiolin: 'An intermediate for Rezadone and Spaceacillin.',
+  'Mindbreaker Toxin': 'An intermediate for several psychiatric medicine recipes.',
+}).sort(([left], [right]) => left.localeCompare(right)).map(([name, effect]) => ({ name, effect }));
+export const recipeFor = (name) => reactions[name];
+export const startingExercise = exercises.find(({ name }) => name === 'Inaprovaline');
+
+export function medicineSource(name) {
+  if (atmReagents.includes(name)) return 'ATM bottle';
+  if (dispenserReagents.includes(name)) return 'Chemical Dispenser';
+  if (practiceReagents.includes(name)) return 'Practice stock';
+  if (stockedMedicines.includes(name)) return 'Wey-Chem Plus or mix it';
+  if (recipeFor(name)) return 'Mix it first';
+  if (name === 'Russian Red') return 'Found in prefilled pill bottles';
+  return 'No bench recipe in the game definitions';
+}
 
 export const volume = (mixture) => Object.values(mixture).reduce((total, amount) => total + amount, 0);
 export const units = (amount) => `${(amount / 100).toLocaleString('en-US', { maximumFractionDigits: 2 })} U`;
@@ -23,18 +34,26 @@ export function combine(target, source) {
 
 export function react(mixture) {
   const created = {};
-  for (const { result, amount, ingredients } of reactions) {
-    const entries = Object.entries(ingredients);
-    const batches = Math.min(...entries.map(([name, needed]) => Math.floor((mixture[name] || 0) / needed / 100)));
-    if (!batches) continue;
-    for (const [name, needed] of entries) {
-      mixture[name] -= needed * batches * 100;
-      if (!mixture[name]) delete mixture[name];
+  let changed;
+  do {
+    changed = false;
+    for (const [result, { amount, ingredients, catalysts }] of Object.entries(reactions)) {
+      const available = (name) => mixture[name] || 0;
+      if (Object.entries(catalysts || {}).some(([name, needed]) => available(name) < needed)) continue;
+      const entries = Object.entries(ingredients);
+      const batches = Math.min(...entries.map(([name, needed]) =>
+        Math.floor((available(name) - Math.max(needed, catalysts?.[name] || 0)) / needed) + 1));
+      if (batches <= 0) continue;
+      for (const [name, needed] of entries) {
+        mixture[name] -= needed * batches;
+        if (!mixture[name]) delete mixture[name];
+      }
+      const produced = amount * batches;
+      combine(mixture, { [result]: produced });
+      combine(created, { [result]: produced });
+      changed = true;
     }
-    const produced = amount * batches * 100;
-    combine(mixture, { [result]: produced });
-    created[result] = produced;
-  }
+  } while (changed);
   return created;
 }
 
