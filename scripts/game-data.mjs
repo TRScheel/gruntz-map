@@ -7,6 +7,7 @@ import { createItemComparisons } from './item-comparisons.mjs';
 import { readDefinitionTree } from './definition-xml.mjs';
 import { createLoadoutPresets } from './loadout-presets.mjs';
 import { createLoadoutSources } from './loadout-sources.mjs';
+import { groupCatalogItems } from './item-catalog-groups.mjs';
 import { itemDefinitionBucket, itemDefinitionBucketCount } from '../src/item-definition-bucket.js';
 import { spacecashDenomination, spacecashId } from '../src/item-search.js';
 
@@ -853,9 +854,11 @@ async function buildItemCatalog() {
     assigned.add(slug);
     catalog.get(id).slug = slug;
   }
+  const items = [...catalog.values()].sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
+  const groups = groupCatalogItems(items, definitions, parseAttributes);
   return {
     maps: maps.map(({ metadata: { id, name } }) => ({ id, name })),
-    items: [...catalog.values()].sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id)),
+    items, groups,
   };
 }
 
@@ -913,22 +916,44 @@ export function getItemDefinitionBuckets() {
       definitions: Object.create(null),
       maps: catalog.maps,
     }));
+    const itemsBySlug = new Map(catalog.items.map((item) => [item.slug, item]));
+    const groupByVariant = new Map(catalog.groups.flatMap((group) => group.variants.map(({ slug }) => [slug, group])));
+    function addDefinition(bucket, definitionId) {
+      for (let id = definitionId; id && !Object.hasOwn(bucket.definitions, id);) {
+        const definition = definitions.get(id);
+        if (!definition) break;
+        const { parent, source, declaration } = definition;
+        bucket.definitions[id] = { parent, source, xml: declaration.replace(/\r\n/g, '\n') };
+        id = parent;
+      }
+    }
     for (const item of catalog.items) {
       const bucket = buckets[itemDefinitionBucket(item.slug)];
-      const relatedEntries = families.get(familyKey(item)).filter(({ slug }) => slug !== item.slug);
-      bucket.items[item.slug] = relatedEntries.length ? { ...item, relatedEntries } : item;
-      // An item's parent declarations explain inherited fields without guessing
-      // how the game merges or replaces its components.
-      const definitionIds = item.denominations?.map(({ id }) => id) || [item.id];
-      for (const definitionId of definitionIds) {
-        for (let id = definitionId; id && !Object.hasOwn(bucket.definitions, id);) {
-          const definition = definitions.get(id);
-          if (!definition) break;
-          const { parent, source, declaration } = definition;
-          bucket.definitions[id] = { parent, source, xml: declaration.replace(/\r\n/g, '\n') };
-          id = parent;
+      const group = groupByVariant.get(item.slug);
+      if (group && group.slug !== item.slug) {
+        bucket.items[item.slug] = { ...item, groupSlug: group.slug };
+        addDefinition(bucket, item.id);
+        continue;
+      }
+      const family = group ? group.variants.map(({ slug, id }) => ({ slug, id })) : [{ slug: item.slug, id: item.id }];
+      const relatedGroups = new Map();
+      for (const { slug } of family) {
+        const source = itemsBySlug.get(slug);
+        for (const related of families.get(familyKey(source))) {
+          const target = groupByVariant.get(related.slug);
+          const canonical = target?.variants[0] || related;
+          if (canonical.slug !== item.slug) relatedGroups.set(canonical.slug, canonical);
         }
       }
+      bucket.items[item.slug] = {
+        ...item, ...(group ? {
+          name: group.name, mapCounts: group.mapCounts, variants: group.variants,
+          aliases: [...new Set(family.flatMap(({ slug }) => itemsBySlug.get(slug).aliases || []))],
+        } : {}),
+        ...(relatedGroups.size ? { relatedEntries: [...relatedGroups.values()] } : {}),
+      };
+      const definitionIds = item.denominations?.map(({ id }) => id) || family.map(({ id }) => id);
+      for (const definitionId of definitionIds) addDefinition(bucket, definitionId);
     }
     return buckets;
   });
