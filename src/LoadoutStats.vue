@@ -1,0 +1,80 @@
+<template>
+  <section class="loadout-stats" aria-labelledby="loadout-stats-title">
+    <h2 id="loadout-stats-title">Loadout stats</h2>
+    <div class="loadout-stats-grid">
+      <section>
+        <h3>Armor by location</h3>
+        <p>Highest listed protection from a worn piece for each damage type.</p>
+        <table class="loadout-armor">
+          <thead>
+            <tr>
+              <th scope="col">Location</th>
+              <th v-for="[key, label] in armorTypes" :key="key" scope="col" :title="key === 'radiation' ? 'Radiation' : undefined">{{ label }}</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="location in armorLocations" :key="location">
+              <th scope="row">{{ location }}</th>
+              <td v-for="[key] in armorTypes" :key="key" :title="armor[location][key]?.item">
+                {{ armor[location][key] ? `${armor[location][key].value}%` : '—' }}
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+      <section>
+        <h3>Weapon stats</h3>
+        <p v-if="!weapons.length">Equip a weapon or put a melee item in a hand to see its stats.</p>
+        <ul v-else class="loadout-weapon-list">
+          <li v-for="(weapon, index) in weapons" :key="`${index}-${weapon.slug}`">
+            <div class="loadout-weapon-heading">
+              <a :href="`/item/${weapon.slug}`">{{ weapon.name }}</a>
+              <small>{{ weapon.location }}</small>
+            </div>
+            <dl>
+              <div v-if="weapon.melee != null"><dt>Melee force</dt><dd>{{ weapon.melee }}</dd></div>
+              <div v-if="weapon.ranged">
+                <dt>{{ weapon.ranged.basis === 'Flame range' ? 'Flame range' : 'Ranged damage' }}</dt>
+                <dd>{{ weapon.ranged.value }} <small v-if="weapon.ranged.basis !== 'Flame range'">{{ weapon.ranged.basis }}</small></dd>
+              </div>
+              <div v-if="weapon.thrown != null"><dt>Throw damage</dt><dd>{{ weapon.thrown }}</dd></div>
+            </dl>
+          </li>
+        </ul>
+      </section>
+    </div>
+  </section>
+</template>
+
+<script setup>
+import { computed } from 'vue';
+import { armorLocations, armorTypes, loadoutArmor, loadoutWeapons } from './loadout-stats.js';
+
+const props = defineProps({
+  draft: { type: Object, required: true },
+  slots: { type: Array, required: true },
+  catalog: { type: Map, required: true },
+});
+const armor = computed(() => loadoutArmor(props.draft, props.catalog));
+const weapons = computed(() => loadoutWeapons(props.draft, props.slots, props.catalog));
+</script>
+
+<style scoped>
+.loadout-stats { margin-bottom:var(--space-4); padding:var(--space-4); border:1px solid var(--color-border-section); border-radius:var(--radius-panel); background:var(--color-surface-panel); }
+h2,h3,p { margin:0 0 var(--space-2); }
+h2 { font-size:1.125rem; line-height:1.3; }
+h3 { font-size:.9375rem; line-height:1.3; }
+p,small { color:var(--color-text-soft); font-size:.8125rem; }
+.loadout-stats-grid { display:grid; align-items:start; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:var(--space-4); }
+.loadout-armor { width:100%; border-collapse:collapse; font-size:.8125rem; font-variant-numeric:tabular-nums; }
+.loadout-armor td,.loadout-armor th { padding:var(--space-1); text-align:right; border-bottom:1px solid var(--color-border-subtle); }
+.loadout-armor th:first-child { text-align:left; }
+.loadout-weapon-list { list-style:none; padding:0; margin:0; }
+.loadout-weapon-list li { padding:var(--space-2) 0; border-bottom:1px solid var(--color-border-subtle); }
+.loadout-weapon-heading { display:flex; flex-wrap:wrap; gap:var(--space-1) var(--space-2); align-items:baseline; overflow-wrap:anywhere; }
+.loadout-weapon-heading a { color:var(--color-positive-outline); text-underline-offset:.16em; }
+dl { display:flex; flex-wrap:wrap; gap:var(--space-2) var(--space-3); margin:var(--space-1) 0 0; font-size:.8125rem; }
+dt { color:var(--color-text-soft); }
+dd { margin:0; font-variant-numeric:tabular-nums; }
+@media (max-width:760px) { .loadout-stats-grid { grid-template-columns:minmax(0,1fr); } }
+</style>

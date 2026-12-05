@@ -41,6 +41,7 @@
         <p v-else-if="activePresetName" role="status">Based on {{ activePresetName }}</p>
       </div>
     </form>
+    <LoadoutStats v-if="ready && started" :draft="draft" :slots="slots" :catalog="bySlug" />
     <div v-if="ready && started" class="loadout-groups">
       <section v-for="group in slotGroups" :key="group.title" class="loadout-group">
         <h2><q-icon :name="group.icon" aria-hidden="true" />{{ group.title }}</h2>
@@ -58,23 +59,27 @@
               <a v-if="equipped[slot.id].slug" :href="`/item/${equipped[slot.id].slug}`">Item details</a>
               <template v-if="equipped[slot.id].storage">
                 <div class="loadout-packing-heading">
-                  <span>{{ capacityLabel(equipped[slot.id].storage) }}</span>
+                  <span class="loadout-capacity">{{ storageCapacityLabel(equipped[slot.id].storage, draft[slot.id].children) }}</span>
                   <button type="button" :aria-label="`Pack item in ${slot.label.toLowerCase()}`" @click="openPicker(slot, true)">
                     <q-icon name="add" aria-hidden="true" /> Pack item
                   </button>
                 </div>
               </template>
-              <component v-if="draft[slot.id].children?.length" :is="pillBottleLabel(draft[slot.id]) ? 'details' : 'div'">
-                <summary v-if="pillBottleLabel(draft[slot.id])">Manage contents</summary>
-                <ul class="loadout-packed">
-                  <li v-for="(item, index) in draft[slot.id].children" :key="index">
-                    <div><LoadoutGear :item="item" /></div>
+              <div v-if="draft[slot.id].children?.length">
+                <q-btn flat dense no-caps
+                  :icon="slotContentsExpanded(slot.id) ? 'expand_less' : 'expand_more'"
+                  :label="slotContentsExpanded(slot.id) ? 'Hide contents' : 'Show contents'"
+                  :aria-expanded="slotContentsExpanded(slot.id)" :aria-controls="`loadout-contents-${slot.id}`"
+                  @click="contentsOpen[slot.id] = !slotContentsExpanded(slot.id)" />
+                <ul v-show="slotContentsExpanded(slot.id)" :id="`loadout-contents-${slot.id}`" class="loadout-packed">
+                  <li v-for="(item, index) in draft[slot.id].children" :key="`${index}-${item.slug}`">
+                    <div><LoadoutGear :item="item" :catalog="bySlug" /></div>
                     <button type="button" :aria-label="`Remove ${item.name} from ${slot.label.toLowerCase()}`" @click="unpack(slot.id, index)">
                       <q-icon name="remove_circle_outline" aria-hidden="true" />
                     </button>
                   </li>
                 </ul>
-              </component>
+              </div>
             </div>
           </li>
         </ul>
@@ -114,7 +119,9 @@
 <script setup>
 import { computed, onMounted, ref, shallowRef, watch } from 'vue';
 import LoadoutGear from './LoadoutGear.vue';
+import LoadoutStats from './LoadoutStats.vue';
 import { pillBottleLabel } from './loadout-pill-bottles.js';
+import { storageCapacityLabel } from './loadout-storage.js';
 
 const slotGroups = [
   { title: 'Head and face', icon: 'face', slots: [
@@ -147,6 +154,7 @@ const storageKey = 'gruntzmapper-loadout-v1';
 const catalog = shallowRef([]);
 const startingGear = shallowRef({ modes: [], maps: [], presets: [] });
 const draft = ref({});
+const contentsOpen = ref({});
 const started = ref(false);
 const selectedMode = ref('');
 const selectedMap = ref('');
@@ -194,6 +202,7 @@ function applyPreset() {
     const item = preset.equipment[gameSlot || fits];
     return item ? [[id, structuredClone(item)]] : [];
   }));
+  contentsOpen.value = {};
   activePreset.value = preset.id;
   started.value = true;
 }
@@ -224,12 +233,8 @@ const matches = computed(() => {
   });
 });
 
-function capacityLabel({ slots, space, maxSize }) {
-  return [
-    slots > 0 ? `${slots} ${slots === 1 ? 'slot' : 'slots'}` : '',
-    space > 0 ? `${space} space` : '',
-    maxSize ? `Max size ${maxSize}` : '',
-  ].filter(Boolean).join(' · ') || 'Storage';
+function slotContentsExpanded(id) {
+  return contentsOpen.value[id] ?? !pillBottleLabel(draft.value[id]);
 }
 
 function openPicker(slot, pack = false) {
@@ -247,8 +252,10 @@ function choose(item) {
   } else if (item) {
     const packed = item.storage ? draft.value[id]?.children?.filter(({ kind }) => kind === 'With') : undefined;
     draft.value[id] = { slug: item.slug, name: item.name, children: packed };
+    delete contentsOpen.value[id];
   } else {
     delete draft.value[id];
+    delete contentsOpen.value[id];
   }
   pickerOpen.value = false;
 }
@@ -338,8 +345,7 @@ onMounted(async () => {
 .loadout-slot-button strong { display:block; font-size:.9375rem; font-weight:650; overflow-wrap:anywhere; }
 .loadout-slot-details { padding:0 var(--space-4) var(--space-2); font-size:.8125rem; }
 .loadout-slot-details :deep(a) { color:var(--color-positive-outline); text-underline-offset:.16em; overflow-wrap:anywhere; }
-.loadout-slot-details summary { cursor:pointer; }
-.loadout-packing-heading,.loadout-packed li { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:var(--space-1) var(--space-2); }
+.loadout-packing-heading,.loadout-packed > li { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:var(--space-1) var(--space-2); }
 .loadout-packing-heading { margin-top:var(--space-1); color:var(--color-text-soft); }
 .loadout-packing-heading button,.loadout-packed button { min-height:var(--height-control-dense); padding-inline:var(--space-2); border:0; border-radius:var(--radius-control); cursor:pointer; color:var(--color-positive-outline); background:var(--color-surface-control); }
 .loadout-packed > li { flex-wrap:nowrap; padding:var(--space-1) 0; border-top:1px solid var(--color-border-subtle); }

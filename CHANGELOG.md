@@ -16,6 +16,8 @@
 - Plan gear by equipment slot in the Loadout Builder. Search for items, pack containers, and keep a draft in your browser.
 - Start a loadout with a class and game mode. Filter classes by map and prefill their starting equipment, packed items, and attachments.
 - Show packed pill bottles on one line with their pill count.
+- Show free slots in loadout containers and let players hide or reveal their contents.
+- Show how the current loadout changes armor by body location, melee force, and base ranged damage.
 - Use comparison cards with collapsible filters on smaller screens.
 - Shade the full hull footprint of valid Little Bird, Huey, and Cobra landings in dark blue. Each north–south or east–west option checks tail clearance and open sky in both headings.
 - Check the full tail-rotor hitbox for every helicopter, including tiles beyond the game's landing mask.
