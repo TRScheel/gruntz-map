@@ -61,7 +61,7 @@ function groupList(groups) {
   }));
 }
 
-export function createItemComparisons(catalog, definitions, parseAttributes) {
+export function createItemComparisons(catalog, definitions, parseAttributes, ammunition = new Map()) {
   const resolved = new Map();
   function resolve(id, ancestors = new Set()) {
     if (resolved.has(id)) return resolved.get(id);
@@ -76,14 +76,24 @@ export function createItemComparisons(catalog, definitions, parseAttributes) {
 
   const magazinesById = new Map();
   const magazinesByGun = new Map();
+  const roundsByCaliber = new Map();
   for (const { id } of catalog.items) {
-    if (!id.startsWith('Obj.Item.AmmoMagazine.')) continue;
+    if (!/^Obj\.Item\.Ammo(?:Magazine|Handful)\./.test(id)) continue;
     const magazine = fields(resolve(id), 'Magazine');
+    if (magazine.Handful === 'true' && magazine.Caliber && magazine.Ammo) {
+      if (!roundsByCaliber.has(magazine.Caliber)) roundsByCaliber.set(magazine.Caliber, new Set());
+      roundsByCaliber.get(magazine.Caliber).add(magazine.Ammo);
+    }
+    if (!id.startsWith('Obj.Item.AmmoMagazine.')) continue;
     magazinesById.set(id, magazine);
     for (const gunId of words(magazine.GunType)) {
       if (!magazinesByGun.has(gunId)) magazinesByGun.set(gunId, []);
       magazinesByGun.get(gunId).push(magazine);
     }
+  }
+
+  function baseDamage(id) {
+    return number(ammunition.get(id)?.Damage);
   }
 
   const equipment = new Map(), weapons = new Map();
@@ -97,10 +107,25 @@ export function createItemComparisons(catalog, definitions, parseAttributes) {
     const item = itemComponent?.attributes || {};
     const slots = words(item.Slots);
     const gun = find(components, 'Gun');
-    const weapon = gun || id.startsWith('Obj.Item.Weapon.');
+    const weapon = Boolean(gun || id.startsWith('Obj.Item.Weapon.'));
     if (weapon && (/\binternal gun\b/i.test(name) || /Internal$/.test(id))) continue;
     const accessory = find(components, 'Accessory');
     const storageNode = find(components, 'Storage');
+    const armor = fields(components, 'Armor');
+    const thrown = fields(itemComponent?.children || [], 'Throw');
+    const melee = number(item.MeleeForceCenti);
+    const feed = fields(gun?.children || [], 'Feed');
+    const fire = fields(gun?.children || [], 'Fire');
+    const ballistics = fields(gun?.children || [], 'Ballistics');
+    const flame = fields(components, 'Flame');
+    const accepted = (gun?.children || []).filter(({ name }) => name === 'Accepts')
+      .map(({ attributes }) => magazinesById.get(attributes.Id)).filter(Boolean);
+    const alternateState = fields(gun?.children || [], 'EmptySwap').To;
+    const magazines = [...(magazinesByGun.get(id) || []), ...(magazinesByGun.get(alternateState) || []), ...accepted];
+    const looseRounds = ['PumpTube', 'Cylinder'].includes(feed.Chamber) ? roundsByCaliber.get(feed.Caliber) : null;
+    const compatibleAmmo = gun
+      ? unique([...magazines.map(({ Ammo }) => Ammo), ...(looseRounds || [])]).map(baseDamage).filter((n) => n !== null)
+      : [];
     const storageSlots = [];
     if (item.PocketAlways === 'true') storageSlots.push('Pocket');
     if (item.SuitStoreAlways === 'true') storageSlots.push('SuitStorage');
@@ -111,14 +136,25 @@ export function createItemComparisons(catalog, definitions, parseAttributes) {
         id, slug, name, aliases, size: item.Size,
         slots: unique([...slots, ...storageSlots, 'Hand']),
         storage: storage && { slots: number(storage.Slots), space: number(storage.Space), maxSize: storage.MaxItemSize },
+        armor: armor.Covers ? {
+          covers: words(armor.Covers), bullet: number(armor.BulletPercent), melee: number(armor.MeleePercent),
+          blast: number(armor.BlastPercent), fire: number(armor.FirePercent), radiation: number(armor.RadiationPercent),
+        } : undefined,
+        weapon: weapon || undefined,
+        meleeForce: melee === null ? undefined : melee / 100,
+        throwDamage: number(thrown.Damage) ?? undefined,
+        ammoDamage: baseDamage(fields(components, 'Magazine').Ammo) ?? undefined,
+        ranged: gun ? {
+          multiplier: number(ballistics.DamageMult) ?? 1,
+          compatibleDamage: unique(compatibleAmmo).sort((a, b) => a - b),
+          flameRange: number(flame.RangeTiles) ?? undefined,
+        } : undefined,
       });
     }
     if (/^Obj\.Item\.(?:Ammo|Spacecash|Explosive|Attachable)/i.test(id)) continue;
     if (weapon) {
       const slotsLabel = slots.map((slot) => slotLabels[slot] || slot).join(', ');
       if (!gun) {
-        const thrown = fields(find(components, 'Item')?.children || [], 'Throw');
-        const melee = number(item.MeleeForceCenti);
         addRow(weapons, 'Melee', 'Melee', {
           slug, name, slots: slotsLabel, size: item.Size,
           melee: melee === null ? null : melee / 100,
@@ -128,15 +164,8 @@ export function createItemComparisons(catalog, definitions, parseAttributes) {
       }
       const family = /^Obj\.Item\.Weapon\.Gun\.Rifle\.Lmg(?:\.|$)/.test(id) ? 'Hmg' : id.split('.')[4];
       const group = weaponGroups[family] || 'Other ranged weapons';
-      const feed = fields(gun.children, 'Feed');
-      const fire = fields(gun.children, 'Fire');
       const accuracy = fields(gun.children, 'Accuracy');
       const handling = fields(gun.children, 'Handling');
-      const ballistics = fields(gun.children, 'Ballistics');
-      const accepted = gun.children.filter(({ name }) => name === 'Accepts')
-        .map(({ attributes }) => magazinesById.get(attributes.Id)).filter(Boolean);
-      const alternateState = fields(gun.children, 'EmptySwap').To;
-      const magazines = [...(magazinesByGun.get(id) || []), ...(magazinesByGun.get(alternateState) || []), ...accepted];
       const capacities = unique(magazines.map(({ MaxRounds }) => number(MaxRounds)).filter((amount) => amount > 0)).sort((a, b) => a - b);
       addRow(weapons, group, group, {
         slug, name, slots: slotsLabel, size: item.Size,
@@ -145,14 +174,13 @@ export function createItemComparisons(catalog, definitions, parseAttributes) {
         capacity: feed.InternalCapacity || capacities.join(', '),
         modes: words(fire.Modes).join(', '), shotDelay: number(fire.DelayTicks), burst: number(fire.BurstAmount),
         damage: number(ballistics.DamageMult), accuracy: number(accuracy.Mult), scatter: number(accuracy.Scatter),
-        wieldDelay: number(handling.WieldDelayTicks), flameRange: number(fields(components, 'Flame').RangeTiles),
+        wieldDelay: number(handling.WieldDelayTicks), flameRange: number(flame.RangeTiles),
       });
       continue;
     }
 
     slots.push(...storageSlots);
     if (!slots.length) continue;
-    const armor = fields(components, 'Armor');
     const storage = storageNode?.attributes || {};
     const worn = components.filter(({ name }) => name === 'Worn');
     const accepts = unique((storageNode?.children || []).filter(({ name }) => name === 'Holds')

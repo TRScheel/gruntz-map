@@ -19,7 +19,7 @@ const mapCache = new Map();
 let atlasStatesPromise;
 let turfDiggingPromise;
 let turfDurabilityPromise;
-let entityDefinitionsPromise;
+let gameDefinitionsPromise;
 let modePointReferencesPromise;
 let aircraftProfilesPromise;
 let itemCatalogPromise;
@@ -112,15 +112,20 @@ function readInventoryComponents(components) {
     }));
 }
 
-async function getEntityDefinitions() {
-  if (!entityDefinitionsPromise) {
-    entityDefinitionsPromise = (async () => {
+function getGameDefinitions() {
+  if (!gameDefinitionsPromise) {
+    gameDefinitionsPromise = (async () => {
       const definitions = new Map();
+      const ammunition = new Map();
       for (const directory of [defsRoot, convertedDefsRoot]) {
         for (const filename of (await readdir(directory)).filter((name) => name.endsWith('.xml'))) {
           const file = path.join(directory, filename);
           const source = path.relative(path.join(gameRoot, 'Content/Core'), file).split(path.sep).join('/');
           const xml = await readFile(file, 'utf8');
+          for (const [, tag] of xml.matchAll(/<Ammo\b([^<>]*\bDamage="[^"]*"[^<>]*)>/g)) {
+            const ammo = parseAttributes(tag);
+            if (ammo.Id) ammunition.set(ammo.Id, ammo);
+          }
           for (const [declaration, tag, body] of xml.matchAll(/<Entity\b([^>]*?)(?:\/>|>([\s\S]*?)<\/Entity>)/g)) {
             const entity = parseAttributes(tag);
             if (!entity.Id) continue;
@@ -167,10 +172,14 @@ async function getEntityDefinitions() {
           }
         }
       }
-      return definitions;
+      return { definitions, ammunition };
     })();
   }
-  return entityDefinitionsPromise;
+  return gameDefinitionsPromise;
+}
+
+async function getEntityDefinitions() {
+  return (await getGameDefinitions()).definitions;
 }
 
 function createStartingContentsLookup(definitions) {
@@ -841,8 +850,8 @@ export function getItemCatalog() {
 }
 
 export function getItemComparisons() {
-  itemComparisonsPromise ??= Promise.all([getItemCatalog(), getEntityDefinitions()])
-    .then(([catalog, definitions]) => createItemComparisons(catalog, definitions, parseAttributes));
+  itemComparisonsPromise ??= Promise.all([getItemCatalog(), getGameDefinitions()])
+    .then(([catalog, { definitions, ammunition }]) => createItemComparisons(catalog, definitions, parseAttributes, ammunition));
   return itemComparisonsPromise;
 }
 
