@@ -1,8 +1,8 @@
 <template>
   <main class="item-details">
-    <a href="/items" class="catalog-link">
+    <a :href="backPage.href" class="catalog-link" @click="goBack">
       <q-icon name="arrow_back" aria-hidden="true" />
-      <span>Items</span>
+      <span>Back to {{ backLabel }}</span>
     </a>
     <p v-if="loading" role="status">Loading item…</p>
     <template v-else-if="item">
@@ -72,6 +72,33 @@ const loading = ref(true);
 const loadError = ref(false);
 const item = computed(() => bucket.value && Object.hasOwn(bucket.value.items, props.slug)
   ? bucket.value.items[props.slug] : null);
+const pageLabels = { '/': 'Home', '/items': 'Items', '/equipment': 'Equipment', '/weapons': 'Weapons', '/map': 'Map Viewer' };
+const backPage = getBackPage();
+const backLabel = computed(() => {
+  if (!backPage.slug) return backPage.label;
+  return item.value?.relatedEntries?.find(({ slug }) => slug === backPage.slug)?.id || 'previous item';
+});
+
+function getBackPage() {
+  const fallback = { href: '/items', label: 'Items', fromReferrer: false };
+  if (!document.referrer) return fallback;
+  const previous = new URL(document.referrer);
+  if (previous.origin !== location.origin) return fallback;
+  const path = previous.pathname.replace(/\/+$/, '') || '/';
+  const slug = path.match(/^\/item\/([a-z0-9-]+)$/)?.[1];
+  const label = Object.hasOwn(pageLabels, path) ? pageLabels[path] : null;
+  if (!label && (!slug || slug === props.slug)) return fallback;
+  return { href: path + previous.search, label, slug, fromReferrer: true };
+}
+
+function goBack(event) {
+  const canGoBack = window.navigation?.canGoBack ?? window.history.length > 1;
+  if (!backPage.fromReferrer || !canGoBack || event.button !== 0
+    || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+  event.preventDefault();
+  window.history.back();
+}
+
 const definition = computed(() => item.value && bucket.value.definitions[item.value.id]);
 const availableMaps = computed(() => (bucket.value?.maps || [])
   .map((map) => ({ ...map, count: item.value?.mapCounts?.[map.id] ?? 0 }))
@@ -112,7 +139,7 @@ onMounted(async () => {
 .item-details { width:min(100%, 880px); margin-inline:auto; }
 .catalog-link { display:inline-flex; align-items:center; gap:var(--space-2); color:var(--color-positive-outline); text-decoration:none; }
 .catalog-link .q-icon { font-size:1em; }
-.catalog-link > span { text-decoration:underline; text-underline-offset:.2em; }
+.catalog-link > span { text-decoration:underline; text-underline-offset:.2em; overflow-wrap:anywhere; }
 .item-heading { margin-block:var(--space-4); }
 .item-details h1 { margin:var(--space-3) 0 var(--space-2); font-size:clamp(26px, 5vw, 38px); line-height:1.1; overflow-wrap:anywhere; }
 .item-details h2 { margin:var(--space-4) 0 var(--space-3); font-size:20px; line-height:1.25; }

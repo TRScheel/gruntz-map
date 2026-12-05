@@ -16,7 +16,7 @@
         <q-btn v-if="activeFilters.length || peerItem" label="Clear filters" flat dense no-caps @click="clearFilters" />
       </div>
       <div v-if="mobile" class="comparison-mobile-controls">
-        <q-expansion-item label="Filters" icon="filter_list" :caption="activeFilters.length ? `${activeFilters.length} active` : undefined"
+        <q-expansion-item v-model="filtersOpen" label="Filters" icon="filter_list" :caption="activeFilters.length ? `${activeFilters.length} active` : undefined"
           class="comparison-mobile-filters" dense>
           <div class="comparison-filter-fields">
             <label v-for="column in columns" :key="column.name">
@@ -53,7 +53,7 @@
         </template>
         <template #body-cell-name="cell">
           <q-td :props="cell" class="comparison-name">
-            <a :href="`/item/${cell.row.slug}`" :title="cell.row.slug">{{ cell.value }}</a>
+            <a :href="`/item/${cell.row.slug}`" :title="cell.row.slug" @click="saveView">{{ cell.value }}</a>
             <small v-if="!peerItem && peerCount(cell.row)">
               <button type="button" class="comparison-peers" @click="showPeers(cell.row)">{{ peerLabel(cell.row) }}</button>
             </small>
@@ -64,7 +64,7 @@
           <div class="col-12 col-sm-6 q-pa-xs">
             <article class="comparison-card">
               <div class="comparison-name">
-                <h3><a :href="`/item/${row.slug}`">{{ row.name }}</a></h3>
+                <h3><a :href="`/item/${row.slug}`" @click="saveView">{{ row.name }}</a></h3>
                 <small v-if="!peerItem && peerCount(row)">
                   <button type="button" class="comparison-peers" @click="showPeers(row)">{{ peerLabel(row) }}</button>
                 </small>
@@ -95,6 +95,7 @@ import { computed, nextTick, onMounted, ref, shallowRef, watch } from 'vue';
 import { useQuasar } from 'quasar';
 
 const props = defineProps({ kind: { type: String, required: true } });
+const savedView = window.history.state?.comparisonView;
 const $q = useQuasar();
 const mobile = computed(() => $q.screen.width <= 760);
 const equipment = computed(() => props.kind === 'equipment');
@@ -102,12 +103,21 @@ const title = computed(() => equipment.value ? 'Equipment' : 'Weapons');
 const groups = shallowRef([]);
 const selectedGroup = ref('');
 const columnFilters = ref({});
+const filtersOpen = ref(savedView?.filtersOpen ?? false);
 const comparisonToolbar = ref(null);
 const peerItem = shallowRef(null);
 const pagination = ref({ sortBy: 'name', descending: false, page: 1, rowsPerPage: 25 });
 const loading = ref(true);
 const loadError = ref(false);
 const group = computed(() => groups.value.find(({ id }) => id === selectedGroup.value));
+function saveView() {
+  const comparisonView = {
+    group: selectedGroup.value, filters: { ...columnFilters.value }, peerSlug: peerItem.value?.slug,
+    pagination: { ...pagination.value }, filtersOpen: filtersOpen.value,
+  };
+  window.history.replaceState({ ...window.history.state, comparisonView }, '');
+}
+
 function clearFilters() {
   columnFilters.value = {};
   peerItem.value = null;
@@ -235,7 +245,15 @@ onMounted(async () => {
     if (!response.ok) throw new Error('Comparison data is unavailable');
     groups.value = await response.json();
     const defaultGroup = equipment.value ? 'Suit' : 'Rifles';
-    selectedGroup.value = groups.value.find(({ id }) => id === defaultGroup)?.id || groups.value[0]?.id || '';
+    selectedGroup.value = groups.value.find(({ id }) => id === savedView?.group)?.id
+      || groups.value.find(({ id }) => id === defaultGroup)?.id || groups.value[0]?.id || '';
+    if (savedView?.group === selectedGroup.value) {
+      await nextTick();
+      columnFilters.value = savedView.filters;
+      peerItem.value = group.value.rows.find(({ slug }) => slug === savedView.peerSlug) || null;
+      await nextTick();
+      pagination.value = savedView.pagination;
+    }
   } catch {
     loadError.value = true;
   } finally {
