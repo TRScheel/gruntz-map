@@ -1419,7 +1419,7 @@ function searchKind(value) {
 }
 
 function validItemDefinition(id) {
-  return typeof id === 'string' && /^[a-z0-9_.-]{1,160}$/i.test(id);
+  return typeof id === 'string' && id.split(',').every((part) => /^[a-z0-9_.-]{1,160}$/i.test(part));
 }
 
 function searchKey(term, itemDef) {
@@ -1740,7 +1740,7 @@ function searchItemName(candidate, denomination = null) {
 
 function collectSearchResults() {
   const results = recentSearches.value.map(({ key, itemDef }) => ({
-    key, itemDef,
+    key, itemIds: itemDef?.split(','),
     kind: itemDef ? (itemDef === spacecashId || spacecashDenomination(itemDef) !== null ? 'cash' : 'name') : searchKind(key),
     count: 0, tiles: new Map(),
   }));
@@ -1750,7 +1750,7 @@ function collectSearchResults() {
   if (!results.length || !values || !data || !map) return results;
   const paletteMatches = data.palette.map((entry) => {
     const searchable = [...(entry.startingContents || [])];
-    if (isItemPlacement(entry) || mapFixtureKind(entry) || results.some(({ itemDef }) => itemDef === entry.def)) {
+    if (isItemPlacement(entry) || mapFixtureKind(entry) || results.some(({ itemIds }) => itemIds?.includes(entry.def))) {
       searchable.push({ ...entry, count: 1 });
     }
     if (!searchable.length) return null;
@@ -1759,8 +1759,8 @@ function collectSearchResults() {
       const def = candidate.def.toLowerCase();
       const name = `${def} ${candidate.category}`;
       const riotCharge = def === `obj.item.${riotChargeSearchKey}` || def.startsWith(`obj.item.${riotChargeSearchKey}.`);
-      const matches = results.filter(({ key, kind, itemDef }) => {
-        if (itemDef) return matchesItemDefinition(candidate.def, itemDef);
+      const matches = results.filter(({ key, kind, itemIds }) => {
+        if (itemIds) return matchesItemDefinition(candidate.def, itemIds);
         return (kind === 'cash' ? candidate.category === 'cash' : kind === 'items' ? isItemPlacement(candidate) : name.includes(key))
           && !(key === c4SearchKey && riotCharge);
       });
@@ -1802,10 +1802,11 @@ function collectSearchResults() {
 
 function loadItemSearch(itemDef, keepFloor) {
   if (!validItemDefinition(itemDef) || !mapData.value || !placements.value) return;
+  const itemIds = itemDef.split(',');
   const candidates = new Map();
   for (const [index, entry] of mapData.value.palette.entries()) {
-    const match = matchesItemDefinition(entry.def, itemDef) ? entry
-      : entry.startingContents?.find(({ def }) => matchesItemDefinition(def, itemDef));
+    const match = matchesItemDefinition(entry.def, itemIds) ? entry
+      : entry.startingContents?.find(({ def }) => matchesItemDefinition(def, itemIds));
     if (match) candidates.set(index, match);
   }
   const floors = new Set();
@@ -1817,7 +1818,7 @@ function loadItemSearch(itemDef, keepFloor) {
     floors.add(placements.value[index + 2] + 1);
   }
   if (!keepFloor && floors.size && !floors.has(selectedLayer.value)) selectedLayer.value = Math.min(...floors);
-  query.value = itemDef === spacecashId ? 'Spacecash' : searchItemName(candidate || { def: itemDef });
+  query.value = itemDef === spacecashId ? 'Spacecash' : searchItemName(candidate || { def: itemIds[0] });
   activateSearch(query.value, itemDef);
 }
 
@@ -4386,7 +4387,7 @@ async function loadData() {
       const requestedFloor = Number(params.get('floor'));
       const keepFloor = Number.isInteger(requestedFloor) && requestedFloor >= 1 && requestedFloor <= (initialMap.layers || defaultOpenLayer);
       if (keepFloor) selectedLayer.value = requestedFloor;
-      loadItemSearch(params.get('item'), keepFloor);
+      loadItemSearch(params.getAll('item').join(','), keepFloor);
     }
     await loadSharedPlanFromUrl();
   } catch (error) {

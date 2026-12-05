@@ -22,6 +22,7 @@
 - Color loadout items by their source. Pick between available sources and track ATM and quartermaster costs, including per-item shares of bulk orders.
 - Put remove controls alongside gear names, including for items inside nested containers.
 - Group same-name gear in the loadout picker and show sources available across its compatible variants.
+- Group equivalent item variants on one catalog page, combine their fixed map counts, and search all placed variants from the map link.
 - Use comparison cards with collapsible filters on smaller screens.
 - Shade the full hull footprint of valid Little Bird, Huey, and Cobra landings in dark blue. Each north–south or east–west option checks tail clearance and open sky in both headings.
 - Check the full tail-rotor hitbox for every helicopter, including tiles beyond the game's landing mask.

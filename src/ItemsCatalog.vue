@@ -52,14 +52,30 @@ function searchableText(value) {
   return value.normalize('NFKD').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 }
 
-const indexedItems = computed(() => (catalog.value?.items || []).map((item) => ({
-  ...item,
-  searchText: searchableText([item.name, ...(item.aliases || []), ...item.categories, item.id].join(' ')),
-})));
+const indexedItems = computed(() => {
+  const items = catalog.value?.items || [];
+  const bySlug = new Map(items.map((item) => [item.slug, item]));
+  const groups = new Map((catalog.value?.groups || []).flatMap((group) =>
+    group.variants.map(({ slug }) => [slug, group])));
+  return items.flatMap((item) => {
+    const group = groups.get(item.slug);
+    if (group && group.slug !== item.slug) return [];
+    const variants = group ? group.variants.map(({ slug }) => bySlug.get(slug)) : [item];
+    const name = group?.name || item.name;
+    return [{
+      ...item, name,
+      maps: group ? Object.keys(group.mapCounts) : item.maps,
+      aliases: [...new Set(variants.flatMap(({ aliases }) => aliases || []))],
+      searchTexts: variants.map((variant) => searchableText(
+        [name, variant.name, ...(variant.aliases || []), ...variant.categories, variant.id].join(' '),
+      )),
+    }];
+  });
+});
 const searchWords = computed(() => searchableText(query.value || '').split(' ').filter(Boolean));
 const matchingItems = computed(() => indexedItems.value.filter((item) =>
   (!selectedMap.value || item.maps.includes(selectedMap.value))
-  && searchWords.value.every((word) => item.searchText.includes(word))));
+  && item.searchTexts.some((text) => searchWords.value.every((word) => text.includes(word)))));
 const tree = computed(() => {
   const root = [];
   const groups = new Map();

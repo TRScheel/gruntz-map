@@ -8,7 +8,7 @@
     <template v-else-if="item">
       <header class="item-heading">
         <h1>{{ item.name }}</h1>
-        <code>{{ item.id }}</code>
+        <code>{{ activeVariant.id }}</code>
       </header>
       <section v-if="item.relatedEntries?.length" class="related-entries">
         <h2>Related entries</h2>
@@ -36,7 +36,13 @@
       </dl>
       <section class="game-definition">
         <h2>Game definition</h2>
-        <ItemDefinition v-if="definition" :definition="definition" />
+        <label v-if="item.variants?.length" class="item-variant-picker">
+          Variant
+          <select v-model="variantSlug" @change="updateVariantUrl">
+            <option v-for="variant in item.variants" :key="variant.slug" :value="variant.slug">{{ variantLabel(variant) }}</option>
+          </select>
+        </label>
+        <ItemDefinition v-if="definition" :key="activeVariant.slug" :definition="definition" />
         <div v-else-if="item.denominations" class="inherited-definitions">
           <details v-for="{ id, value } in item.denominations" :key="id">
             <summary>${{ value.toLocaleString() }} <code>{{ id }}</code></summary>
@@ -68,10 +74,13 @@ import { itemDefinitionBucket } from './item-definition-bucket.js';
 
 const props = defineProps({ slug: { type: String, required: true } });
 const bucket = shallowRef(null);
+const itemSlug = ref(props.slug);
+const variantSlug = ref('');
 const loading = ref(true);
 const loadError = ref(false);
-const item = computed(() => bucket.value && Object.hasOwn(bucket.value.items, props.slug)
-  ? bucket.value.items[props.slug] : null);
+const item = computed(() => bucket.value && Object.hasOwn(bucket.value.items, itemSlug.value)
+  ? bucket.value.items[itemSlug.value] : null);
+const activeVariant = computed(() => item.value?.variants?.find(({ slug }) => slug === variantSlug.value) || item.value);
 const pageLabels = {
   '/': 'Home', '/items': 'Items', '/equipment': 'Equipment', '/weapons': 'Weapons',
   '/loadout': 'Loadout Builder', '/map': 'Map Viewer',
@@ -102,17 +111,35 @@ function goBack(event) {
   window.history.back();
 }
 
-const definition = computed(() => item.value && bucket.value.definitions[item.value.id]);
+const definition = computed(() => activeVariant.value && bucket.value.definitions[activeVariant.value.id]);
 const availableMaps = computed(() => (bucket.value?.maps || [])
   .map((map) => ({ ...map, count: item.value?.mapCounts?.[map.id] ?? 0 }))
   .filter(({ count }) => count > 0));
 function mapSearchHref(mapId) {
-  return `/map?${new URLSearchParams({ map: mapId, item: item.value.id })}`;
+  const params = new URLSearchParams({ map: mapId });
+  const variants = item.value.variants?.filter(({ maps }) => maps.includes(mapId)) || [item.value];
+  for (const { id } of variants) params.append('item', id);
+  return `/map?${params}`;
+}
+
+function variantLabel(variant) {
+  if (variant.slug === item.value.slug) return variant.name;
+  const prefix = `${item.value.id}.`;
+  const suffix = variant.id.startsWith(prefix) ? variant.id.slice(prefix.length) : variant.id;
+  return `${variant.name} · ${suffix.replaceAll('.', ' › ')}`;
+}
+
+function updateVariantUrl() {
+  const url = new URL(location.href);
+  url.pathname = `/item/${itemSlug.value}`;
+  if (variantSlug.value && variantSlug.value !== itemSlug.value) url.searchParams.set('variant', variantSlug.value);
+  else url.searchParams.delete('variant');
+  if (url.href !== location.href) history.replaceState(history.state, '', url);
 }
 const parents = computed(() => {
   if (!definition.value) return [];
   const ancestors = [];
-  const seen = new Set([item.value.id]);
+  const seen = new Set([activeVariant.value.id]);
   for (let id = definition.value.parent; id && !seen.has(id);) {
     const parent = bucket.value.definitions[id];
     if (!parent) break;
@@ -123,12 +150,25 @@ const parents = computed(() => {
   return ancestors;
 });
 
+async function fetchBucket(slug) {
+  const response = await fetch(`/api/item-definitions/${itemDefinitionBucket(slug)}.json`);
+  if (!response.ok) throw new Error('Could not load item definitions');
+  return response.json();
+}
+
 onMounted(async () => {
   try {
     if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(props.slug)) return;
-    const response = await fetch(`/api/item-definitions/${itemDefinitionBucket(props.slug)}.json`);
-    if (!response.ok) throw new Error('Could not load item definitions');
-    bucket.value = await response.json();
+    const source = await fetchBucket(props.slug);
+    const canonical = source.items[props.slug]?.groupSlug || props.slug;
+    bucket.value = itemDefinitionBucket(canonical) === itemDefinitionBucket(props.slug)
+      ? source : await fetchBucket(canonical);
+    itemSlug.value = canonical;
+    if (item.value?.variants?.length) {
+      const requested = canonical === props.slug ? new URLSearchParams(location.search).get('variant') : props.slug;
+      variantSlug.value = item.value.variants.some(({ slug }) => slug === requested) ? requested : canonical;
+      updateVariantUrl();
+    }
     if (item.value) document.title = `${item.value.name} | Gruntz Mapper`;
   } catch {
     loadError.value = true;
@@ -157,6 +197,8 @@ onMounted(async () => {
 .related-entries ul { display:grid; gap:var(--space-1); margin:0; padding-inline-start:var(--space-4); }
 .item-map-placements strong { font-variant-numeric:tabular-nums; }
 .item-details code { overflow-wrap:anywhere; }
+.item-variant-picker { display:grid; gap:var(--space-1); margin-bottom:var(--space-3); color:var(--color-text-soft); }
+.item-variant-picker select { width:min(100%, 560px); min-height:var(--height-control-action); padding-inline:var(--space-2); color:var(--color-text-primary); background:var(--color-surface-control); border:1px solid var(--color-border-control); border-radius:var(--radius-control); color-scheme:dark; }
 .inherited-definitions > details { margin-block:var(--space-2); }
 .inherited-definitions summary { cursor:pointer; }
 </style>
