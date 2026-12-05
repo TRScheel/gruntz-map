@@ -7,6 +7,14 @@
       </div>
       <p v-if="started" class="loadout-count">{{ equippedCount }} of {{ slots.length }} slots filled</p>
     </header>
+    <div v-if="ready" class="loadout-tools">
+      <q-input v-if="started" v-model="loadoutName" dense dark outlined label="Loadout name" maxlength="120" :placeholder="defaultName" />
+      <q-btn outline no-caps icon="folder_open" label="Load / Save" @click="libraryOpen = true" />
+      <q-btn outline no-caps icon="undo" label="Undo" title="Ctrl+Z" :disable="!undoStack.length" @click="undo" />
+      <q-btn outline no-caps icon="redo" label="Redo" title="Ctrl+Y" :disable="!redoStack.length" @click="redo" />
+      <q-btn outline no-caps icon="link" label="Share link" :disable="!currentDocument" @click="shareLoadout(currentDocument)" />
+      <q-btn outline no-caps icon="image" label="Image mode" :disable="!currentDocument" @click="imageOpen = true" />
+    </div>
     <p v-if="loading" role="status">Loading gear…</p>
     <p v-else-if="!ready" role="alert">Loadout gear could not load. Refresh to try again.</p>
     <form v-else class="loadout-starting-gear" @submit.prevent="applyPreset">
@@ -54,7 +62,7 @@
                   <span class="slot-label">{{ slot.label }}</span>
                   <strong :data-source="sourcePlan.byItem.get(draft[slot.id])?.kind">{{ equipped[slot.id]?.name || 'Empty' }}{{ pillBottleLabel(draft[slot.id]) }}</strong>
                 </span>
-                <q-icon :name="equipped[slot.id] ? 'edit' : 'add'" aria-hidden="true" />
+                <span class="loadout-slot-edit"><q-icon :name="equipped[slot.id] ? 'edit' : 'add'" aria-hidden="true" /></span>
               </button>
               <q-btn v-if="equipped[slot.id]" type="button" flat dense round icon="remove_circle_outline" class="loadout-slot-remove"
                 :aria-label="`Remove ${equipped[slot.id].name} from ${slot.label.toLowerCase()}`" @click="emptySlot(slot.id)" />
@@ -68,11 +76,14 @@
               <template v-if="equipped[slot.id].storage">
                 <div class="loadout-packing-heading">
                   <span class="loadout-capacity">{{ storageCapacityLabel(equipped[slot.id].storage, draft[slot.id].children) }}</span>
-                  <button type="button" :aria-label="`Pack item in ${slot.label.toLowerCase()}`" @click="openPicker(slot, true)">
+                  <button type="button" :aria-label="`Pack item in ${slot.label.toLowerCase()}`"
+                    :disabled="containerIsFull(draft[slot.id])" @click="openContentsPicker(draft[slot.id], 'pack')">
                     <q-icon name="add" aria-hidden="true" /> Pack item
                   </button>
                 </div>
               </template>
+              <q-btn v-if="availableAccessoryCategories(draft[slot.id]).length" flat dense no-caps icon="add"
+                label="Attach accessory" @click="openContentsPicker(draft[slot.id], 'attach')" />
               <div v-if="draft[slot.id].children?.length">
                 <q-btn flat dense no-caps
                   :icon="slotContentsExpanded(slot.id) ? 'expand_less' : 'expand_more'"
@@ -82,7 +93,9 @@
                 <ul v-show="slotContentsExpanded(slot.id)" :id="`loadout-contents-${slot.id}`" class="loadout-packed">
                   <li v-for="(item, index) in draft[slot.id].children" :key="`${index}-${item.slug}`">
                     <LoadoutGear :item="item" :catalog="bySlug" :sources="sourcePlan.byItem" :location="slot.label.toLowerCase()"
-                      @select-source="selectSource" @remove="removePackedItem(draft[slot.id], index)" @remove-child="removePackedItem" />
+                      :parent="draft[slot.id]" :attachment-target="attachmentTarget"
+                      @select-source="selectSource" @remove="removePackedItem(draft[slot.id], index)" @remove-child="removePackedItem"
+                      @pack-item="openContentsPicker($event, 'pack')" @attach-item="moveAccessory" />
                   </li>
                 </ul>
               </div>
@@ -94,7 +107,7 @@
     <q-dialog v-model="pickerOpen" aria-labelledby="loadout-picker-title">
       <q-card dark class="loadout-picker">
         <q-card-section class="loadout-picker-heading">
-          <h2 id="loadout-picker-title">{{ packing ? `Pack ${activeSlot?.label.toLowerCase()}` : `Choose ${activeSlot?.label.toLowerCase()}` }}</h2>
+          <h2 id="loadout-picker-title">{{ pickerTitle }}</h2>
           <q-btn v-close-popup flat round dense icon="close" aria-label="Close gear picker" />
         </q-card-section>
         <q-card-section class="loadout-picker-body">
@@ -114,8 +127,35 @@
             </template>
           </q-virtual-scroll>
         </q-card-section>
-        <q-card-actions v-if="!packing && equipped[activeSlot?.id]">
+        <q-card-actions v-if="pickerAction === 'equip' && equipped[activeSlot?.id]">
           <q-btn flat no-caps label="Empty slot" @click="choose(null)" />
+        </q-card-actions>
+      </q-card>
+    </q-dialog>
+    <LoadoutLibrary v-if="ready" v-model="libraryOpen" :current="currentDocument" :slots="slots"
+      @load="loadSavedDocument" @saved="loadoutName = $event" @share="shareLoadout" />
+    <q-dialog v-model="shareOpen" aria-labelledby="loadout-share-title">
+      <q-card dark class="loadout-dialog">
+        <q-card-section>
+          <h2 id="loadout-share-title">Share loadout</h2>
+          <q-input :model-value="shareUrl" readonly dense dark outlined label="Loadout link" @focus="$event.target.select()" />
+        </q-card-section>
+        <q-card-actions align="right">
+          <q-btn v-close-popup flat no-caps label="Close" />
+          <q-btn color="positive" unelevated no-caps icon="content_copy" label="Copy link" @click="copyLink" />
+        </q-card-actions>
+      </q-card>
+    </q-dialog>
+    <q-dialog v-model="imageOpen" aria-labelledby="loadout-image-title" @show="renderImage">
+      <q-card dark class="loadout-image-dialog">
+        <q-card-section>
+          <h2 id="loadout-image-title">Loadout image</h2>
+          <p v-if="imageError" role="alert">{{ imageError }}</p>
+          <canvas v-show="!imageError" ref="imageCanvas" role="img" aria-label="Loadout stats, paper doll, and condensed gear list" />
+        </q-card-section>
+        <q-card-actions align="right">
+          <q-btn v-close-popup flat no-caps label="Close" />
+          <q-btn color="positive" unelevated no-caps icon="download" label="Download PNG" :disable="!imageReady" @click="downloadImage" />
         </q-card-actions>
       </q-card>
     </q-dialog>
@@ -123,13 +163,17 @@
 </template>
 
 <script setup>
-import { computed, onMounted, ref, shallowRef, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
+import { useQuasar } from 'quasar';
 import LoadoutGear from './LoadoutGear.vue';
+import LoadoutLibrary from './LoadoutLibrary.vue';
 import LoadoutSourceChoice from './LoadoutSourceChoice.vue';
 import LoadoutStats from './LoadoutStats.vue';
 import { pillBottleLabel } from './loadout-pill-bottles.js';
-import { storageCapacityLabel } from './loadout-storage.js';
+import { storageCapacityLabel, storageIsFull } from './loadout-storage.js';
 import { initialGear, loadoutSourceOptions, planLoadoutSources, restoreStartingSources, sourceLabels } from './loadout-sources.js';
+import { downloadLoadoutFile, loadoutFileName, makeLoadoutLink, readLoadoutLink, validateLoadoutDocument } from './loadout-documents.js';
+import { drawLoadoutImage } from './loadout-image.js';
 
 const slotGroups = [
   { title: 'Head and face', icon: 'face', slots: [
@@ -158,6 +202,7 @@ const slotGroups = [
   ] },
 ];
 const slots = slotGroups.flatMap((group) => group.slots);
+const $q = useQuasar();
 const storageKey = 'gruntzmapper-loadout-v1';
 const catalog = shallowRef([]);
 const startingGear = shallowRef({ modes: [], maps: [], presets: [] });
@@ -172,9 +217,24 @@ const activePreset = ref('');
 const loading = ref(true);
 const ready = ref(false);
 const activeSlot = shallowRef(null);
-const packing = ref(false);
+const pickerAction = ref('equip');
+const pickerTarget = shallowRef(null);
 const pickerOpen = ref(false);
 const search = ref('');
+const loadoutName = ref('');
+const libraryOpen = ref(false);
+const shareOpen = ref(false);
+const shareUrl = ref('');
+const imageOpen = ref(false);
+const imageError = ref('');
+const imageReady = ref(false);
+const imageCanvas = ref(null);
+const linkedPreview = ref(false);
+const undoStack = shallowRef([]);
+const redoStack = shallowRef([]);
+let lastSnapshot = '';
+let restoringHistory = false;
+let draftBeforePreview = '';
 
 const bySlug = computed(() => new Map(catalog.value.map((item) => [item.slug, item])));
 const equipped = computed(() => Object.fromEntries(Object.entries(draft.value)
@@ -182,6 +242,11 @@ const equipped = computed(() => Object.fromEntries(Object.entries(draft.value)
 const equippedCount = computed(() => Object.keys(draft.value).length);
 const mapNames = computed(() => new Map(startingGear.value.maps.map(({ id, name }) => [id, name])));
 const sourcePlan = computed(() => planLoadoutSources(draft.value, sourcing.value, selectedMap.value, mapNames.value));
+const pickerTitle = computed(() => {
+  if (pickerAction.value === 'pack') return `Pack ${pickerTarget.value?.name || ''}`;
+  if (pickerAction.value === 'attach') return `Attach to ${pickerTarget.value?.name || ''}`;
+  return `Choose ${activeSlot.value?.label.toLowerCase() || ''}`;
+});
 const modePresets = computed(() => startingGear.value.presets.filter(({ modes }) => modes.includes(selectedMode.value)));
 const availablePresets = computed(() => modePresets.value.filter(({ maps }) => !selectedMap.value || maps.includes(selectedMap.value)));
 const chosenPreset = computed(() => availablePresets.value.find(({ id }) => id === selectedClass.value));
@@ -201,6 +266,11 @@ const classGroups = computed(() => {
   return groups;
 });
 const activePresetName = computed(() => startingGear.value.presets.find(({ id }) => id === activePreset.value)?.name);
+const defaultName = computed(() => activePresetName.value ? `${activePresetName.value} loadout` : 'Loadout');
+const currentDocument = computed(() => started.value ? {
+  kind: 'gruntzmapper-loadout', version: 1, name: loadoutName.value.trim() || defaultName.value,
+  map: selectedMap.value, mode: selectedMode.value, preset: activePreset.value, draft: draft.value,
+} : null);
 
 watch(availablePresets, (presets) => {
   if (!presets.some(({ id }) => id === selectedClass.value)) selectedClass.value = '';
@@ -214,6 +284,7 @@ function applyPreset() {
     return item ? [[id, initialGear(item)]] : [];
   }));
   contentsOpen.value = {};
+  loadoutName.value = '';
   activePreset.value = preset.id;
   started.value = true;
 }
@@ -223,9 +294,12 @@ function applyFirstPreset() {
 }
 
 const candidates = computed(() => {
-  if (!activeSlot.value) return [];
-  const fits = packing.value ? 'Hand' : activeSlot.value.fits;
-  return catalog.value.filter((item) => item.slots.includes(fits));
+  if (pickerAction.value === 'attach') {
+    const categories = availableAccessoryCategories(pickerTarget.value);
+    return catalog.value.filter(({ accessoryCategory }) => categories.includes(accessoryCategory));
+  }
+  const fits = pickerAction.value === 'pack' ? 'Hand' : activeSlot.value?.fits;
+  return fits ? catalog.value.filter((item) => item.slots.includes(fits)) : [];
 });
 const candidateGroups = computed(() => {
   const groups = new Map();
@@ -264,30 +338,78 @@ function selectSource(item, id) {
   item.sourceId = id;
 }
 
-function openPicker(slot, pack = false) {
-  activeSlot.value = slot;
-  packing.value = pack;
+function gearDefinition(item) {
+  return bySlug.value.get(sourcePlan.value.byItem.get(item)?.slug || item?.slug);
+}
+
+function containerIsFull(item) {
+  return storageIsFull(gearDefinition(item)?.storage, item?.children, bySlug.value, sourcePlan.value.byItem);
+}
+
+function availableAccessoryCategories(host) {
+  const categories = gearDefinition(host)?.accessoryHost || [];
+  const used = new Set((host?.children || []).filter(({ kind }) => kind === 'Attach')
+    .map((item) => gearDefinition(item)?.accessoryCategory));
+  if (host === draft.value.uniform && draft.value.accessory) used.add(gearDefinition(draft.value.accessory)?.accessoryCategory);
+  return categories.filter((category) => !used.has(category));
+}
+
+function attachmentTarget(item) {
+  if (item.kind !== 'With') return null;
+  const category = gearDefinition(item)?.accessoryCategory;
+  if (!category) return null;
+  return ['uniform', 'suit'].find((id) => availableAccessoryCategories(draft.value[id]).includes(category));
+}
+
+function moveAccessory(item, parent) {
+  const id = attachmentTarget(item);
+  const index = parent.children.indexOf(item);
+  if (!id || index === -1) return;
+  parent.children.splice(index, 1);
+  addContents(draft.value[id], item, 'Attach');
+  contentsOpen.value[id] = true;
+}
+
+function addContents(container, item, kind) {
+  container.children = [...(container.children || []), { ...item, kind }];
+}
+
+function showPicker() {
   search.value = '';
   pickerOpen.value = true;
 }
 
+function openPicker(slot) {
+  activeSlot.value = slot;
+  pickerAction.value = 'equip';
+  pickerTarget.value = null;
+  showPicker();
+}
+
+function openContentsPicker(item, action) {
+  if (action === 'pack' && containerIsFull(item)) return;
+  pickerTarget.value = item;
+  pickerAction.value = action;
+  showPicker();
+}
+
 function choose(item) {
-  const { id } = activeSlot.value;
   const gear = item && {
     slug: item.slug, name: item.name, spawned: false,
     variantSlugs: item.variantSlugs?.length > 1 ? item.variantSlugs : undefined,
   };
-  if (packing.value) {
-    const entry = draft.value[id];
-    entry.children = [...(entry.children || []), { ...gear, kind: 'With' }];
+  if (pickerAction.value !== 'equip') {
+    if (pickerAction.value === 'pack' && containerIsFull(pickerTarget.value)) return;
+    addContents(pickerTarget.value, gear, pickerAction.value === 'attach' ? 'Attach' : 'With');
   } else if (item) {
+    const { id } = activeSlot.value;
     if (!item.variantSlugs.includes(draft.value[id]?.slug)) {
       const packed = item.storage ? draft.value[id]?.children?.filter(({ kind }) => kind === 'With') : undefined;
       draft.value[id] = { ...gear, children: packed };
       delete contentsOpen.value[id];
     }
   } else {
-    emptySlot(id);
+    emptySlot(activeSlot.value.id);
   }
   pickerOpen.value = false;
 }
@@ -301,20 +423,146 @@ function removePackedItem(container, index) {
   container.children.splice(index, 1);
 }
 
-watch([draft, started, selectedMode, selectedMap, selectedClass, activePreset], () => {
+function readDraftState() {
+  return {
+    draft: draft.value, started: started.value, mode: selectedMode.value, map: selectedMap.value,
+    role: selectedClass.value, preset: activePreset.value, name: loadoutName.value, sourceVersion: 1,
+  };
+}
+
+function restoreDraftState(state) {
+  selectedMode.value = startingGear.value.modes.some(({ id }) => id === state.mode) ? state.mode : '';
+  selectedMap.value = mapNames.value.has(state.map) ? state.map : '';
+  activePreset.value = state.preset || '';
+  draft.value = state.draft;
+  started.value = state.started;
+  loadoutName.value = state.name || '';
+  selectedClass.value = state.role || '';
+  contentsOpen.value = {};
+}
+
+function applyDocument(document) {
+  restoreDraftState({ ...document, started: true, role: document.preset });
+}
+
+function loadSavedDocument(document) {
+  if (linkedPreview.value) {
+    linkedPreview.value = false;
+    const url = new URL(location.href);
+    url.hash = '';
+    history.replaceState(history.state, '', url);
+  }
+  applyDocument(document);
+}
+
+watch([draft, started, selectedMode, selectedMap, selectedClass, activePreset, loadoutName], () => {
   if (!ready.value) return;
+  const snapshot = JSON.stringify(readDraftState());
+  if (snapshot !== lastSnapshot && lastSnapshot && !restoringHistory) {
+    undoStack.value = [...undoStack.value.slice(-39), lastSnapshot];
+    redoStack.value = [];
+  }
+  lastSnapshot = snapshot;
+  if (linkedPreview.value) return;
   try {
-    localStorage.setItem(storageKey, JSON.stringify({
-      draft: draft.value, started: started.value, mode: selectedMode.value, map: selectedMap.value,
-      role: selectedClass.value, preset: activePreset.value, sourceVersion: 1,
-    }));
+    localStorage.setItem(storageKey, snapshot);
   } catch {
     // The loadout remains available for this visit when storage is disabled.
   }
 }, { deep: true });
 
+async function traverseHistory(from, to) {
+  const snapshot = from.value.at(-1);
+  if (!snapshot || restoringHistory) return;
+  restoringHistory = true;
+  to.value = [...to.value, lastSnapshot];
+  from.value = from.value.slice(0, -1);
+  restoreDraftState(JSON.parse(snapshot));
+  await nextTick();
+  restoringHistory = false;
+}
+
+function undo() { return traverseHistory(undoStack, redoStack); }
+function redo() { return traverseHistory(redoStack, undoStack); }
+
+function keyboardHistory(event) {
+  if ((!event.ctrlKey && !event.metaKey) || event.altKey || event.defaultPrevented) return;
+  if (event.target.closest?.('input, textarea, select, [contenteditable]') || pickerOpen.value || libraryOpen.value || shareOpen.value || imageOpen.value) return;
+  const key = event.key.toLowerCase();
+  if (key !== 'z' && key !== 'y') return;
+  const forward = key === 'y' || event.shiftKey;
+  if (!(forward ? redoStack.value : undoStack.value).length) return;
+  event.preventDefault();
+  if (forward) redo();
+  else undo();
+}
+
+function notify(message, color = 'negative') {
+  $q.notify({ message, color, position: 'bottom' });
+}
+
+async function shareLoadout(document) {
+  try {
+    shareUrl.value = await makeLoadoutLink(validateLoadoutDocument(document, slots));
+    shareOpen.value = true;
+  } catch (error) { notify(error.message); }
+}
+
+async function copyLink() {
+  try {
+    await navigator.clipboard.writeText(shareUrl.value);
+    notify('Loadout link copied.', 'positive');
+  } catch {
+    notify('Select the link and copy it manually.', 'warning');
+  }
+}
+
+async function loadSharedDocument() {
+  const url = location.href;
+  try {
+    const shared = await readLoadoutLink(url, slots);
+    if (url !== location.href) return;
+    if (shared) {
+      if (!linkedPreview.value) draftBeforePreview = JSON.stringify(readDraftState());
+      linkedPreview.value = true;
+      applyDocument(shared);
+    } else if (linkedPreview.value && draftBeforePreview) {
+      linkedPreview.value = false;
+      restoreDraftState(JSON.parse(draftBeforePreview));
+    } else {
+      return;
+    }
+    lastSnapshot = JSON.stringify(readDraftState());
+    undoStack.value = [];
+    redoStack.value = [];
+  } catch (error) { notify(error.message); }
+}
+
+function renderImage() {
+  imageError.value = '';
+  imageReady.value = false;
+  try {
+    const mode = startingGear.value.modes.find(({ id }) => id === selectedMode.value)?.name;
+    const context = [activePresetName.value, mode, mapNames.value.get(selectedMap.value)].filter(Boolean).join(' · ');
+    drawLoadoutImage(imageCanvas.value, {
+      draft: draft.value, slots, catalog: bySlug.value, sourcePlan: sourcePlan.value,
+      name: currentDocument.value?.name, context,
+    });
+    imageReady.value = true;
+  } catch (error) { imageError.value = error.message; }
+}
+
+function downloadImage() {
+  const filename = `${loadoutFileName(currentDocument.value?.name || 'Loadout')}.png`;
+  imageCanvas.value?.toBlob((blob) => {
+    if (blob) downloadLoadoutFile(blob, filename);
+    else notify('The loadout PNG could not be downloaded.');
+  });
+}
+
 onMounted(async () => {
   document.title = 'Loadout Builder | Gruntz Mapper';
+  window.addEventListener('keydown', keyboardHistory);
   try {
     const responses = await Promise.all(['/api/loadout.json', '/api/loadout-presets.json', '/api/loadout-sources.json']
       .map((url) => fetch(url)));
@@ -326,6 +574,7 @@ onMounted(async () => {
       selectedMap.value = saved?.map || '';
       selectedClass.value = saved?.role || '';
       activePreset.value = saved?.preset || '';
+      loadoutName.value = saved?.name || '';
       const original = !saved?.sourceVersion && startingGear.value.presets.find(({ id }) => id === activePreset.value)?.equipment;
       for (const { id, fits, gameSlot } of slots) {
         const entry = saved?.draft?.[id];
@@ -346,12 +595,19 @@ onMounted(async () => {
     } catch {
       // An empty draft is available when saved data cannot be read.
     }
+    await loadSharedDocument();
+    lastSnapshot = JSON.stringify(readDraftState());
     ready.value = Array.isArray(catalog.value);
+    window.addEventListener('hashchange', loadSharedDocument);
   } catch {
     ready.value = false;
   } finally {
     loading.value = false;
   }
+});
+onBeforeUnmount(() => {
+  window.removeEventListener('keydown', keyboardHistory);
+  window.removeEventListener('hashchange', loadSharedDocument);
 });
 </script>
 
@@ -361,6 +617,14 @@ onMounted(async () => {
 .loadout-heading h1 { margin:0 0 var(--space-2); font-size:clamp(26px,5vw,40px); line-height:1.1; }
 .loadout-heading p { margin:0; color:var(--color-text-soft); }
 .loadout-count { font-size:.875rem; font-variant-numeric:tabular-nums; }
+.loadout-tools { display:flex; flex-wrap:wrap; align-items:center; gap:var(--space-2); margin-bottom:var(--space-4); }
+.loadout-tools .q-field { flex:1 1 220px; }
+.loadout-tools .q-btn { min-height:var(--height-control-action); }
+.loadout-dialog,.loadout-image-dialog { background:var(--color-surface-dialog); }
+.loadout-dialog { width:min(100%, 620px); }
+.loadout-image-dialog { width:min(100%, 920px); }
+.loadout-dialog h2,.loadout-image-dialog h2 { margin:0 0 var(--space-3); font-size:1.125rem; line-height:1.3; }
+.loadout-image-dialog canvas { display:block; width:100%; height:auto; }
 .loadout-starting-gear { padding:var(--space-4); margin-bottom:var(--space-4); border:1px solid var(--color-border-section); border-radius:var(--radius-panel); background:var(--color-surface-panel); }
 .loadout-starting-gear h2 { margin:0 0 var(--space-3); font-size:1.125rem; line-height:1.3; }
 .loadout-starting-fields { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:var(--space-3); }
@@ -377,8 +641,10 @@ onMounted(async () => {
 .loadout-slot { border-bottom:1px solid var(--color-border-subtle); }
 .loadout-slot:last-child { border-bottom:0; }
 .loadout-slot-heading { display:flex; align-items:flex-start; }
-.loadout-slot-remove { flex:none; margin:var(--space-2) var(--space-2) 0 0; color:var(--color-text-soft); }
-.loadout-slot-button { display:flex; flex:1; align-items:center; justify-content:space-between; gap:var(--space-3); min-width:0; min-height:var(--height-toolbar); padding:var(--space-2) var(--space-4); border:0; text-align:left; color:var(--color-text-muted); background:transparent; cursor:pointer; }
+.loadout-slot-remove { flex:none; width:var(--height-control-dense); min-width:var(--height-control-dense); height:var(--height-control-dense); min-height:var(--height-control-dense); margin:var(--space-2) var(--space-2) 0 0; color:var(--color-text-soft); }
+.loadout-slot-button { display:flex; flex:1; align-items:flex-start; justify-content:space-between; gap:var(--space-3); min-width:0; min-height:var(--height-toolbar); padding:var(--space-2) var(--space-1) var(--space-2) var(--space-4); border:0; text-align:left; color:var(--color-text-muted); background:transparent; cursor:pointer; }
+.loadout-slot-edit { display:grid; flex:none; place-items:center; width:var(--height-control-dense); height:var(--height-control-dense); }
+.loadout-slot-edit .q-icon,.loadout-slot-remove :deep(.q-icon) { font-size:1.25rem; }
 .loadout-slot-button:hover,.loadout-option:hover { background:var(--color-surface-control); }
 .loadout-slot-button:focus-visible,.loadout-packing-heading button:focus-visible { outline:2px solid var(--color-positive-outline); outline-offset:-2px; }
 .loadout-slot-button.is-equipped { color:var(--color-positive-outline); }
@@ -390,6 +656,7 @@ onMounted(async () => {
 .loadout-packing-heading { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:var(--space-1) var(--space-2); }
 .loadout-packing-heading { margin-top:var(--space-1); color:var(--color-text-soft); }
 .loadout-packing-heading button { min-height:var(--height-control-dense); padding-inline:var(--space-2); border:0; border-radius:var(--radius-control); cursor:pointer; color:var(--color-positive-outline); background:var(--color-surface-control); }
+.loadout-packing-heading button:disabled { opacity:.45; cursor:default; }
 .loadout-packed > li { padding:var(--space-1) 0; border-top:1px solid var(--color-border-subtle); overflow-wrap:anywhere; }
 .loadout-picker { width:min(100%, 540px); color:var(--color-text-primary); background:var(--color-surface-dialog); }
 .loadout-picker-heading { display:flex; justify-content:space-between; align-items:center; gap:var(--space-2); }

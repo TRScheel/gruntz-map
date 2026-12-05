@@ -21,6 +21,14 @@
 - Include packed weapons, blades, and grenades in loadout weapon stats. Show throw impact and base blast damage from the game definitions.
 - Color loadout items by their source. Pick between available sources and track ATM and quartermaster costs, including per-item shares of bulk orders.
 - Put remove controls alongside gear names, including for items inside nested containers.
+- Attach webbing to compatible clothing and pack its own inventory separately from the armor's slots.
+- Show movement penalties from worn gear and wielded weapons in loadout stats.
+- Align weapon stats in a comparison table, with compact cards on small screens.
+- Show melee attack timing, estimated ranged DPS, and ammo penetration where the game defines those values.
+- Name loadouts, save them in folders, and import or export loadouts and folders as JSON.
+- Share loadouts by link or export a PNG with stats, equipment callouts, and a condensed gear list.
+- Undo and redo loadout edits with buttons or Ctrl+Z and Ctrl+Y.
+- Disable packing into containers with no room left.
 - Group same-name gear in the loadout picker and show sources available across its compatible variants.
 - Group equivalent item variants on one catalog page, combine their fixed map counts, and search all placed variants from the map link.
 - Use comparison cards with collapsible filters on smaller screens.

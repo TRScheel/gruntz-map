@@ -18,12 +18,19 @@
   </div>
   <LoadoutSourceChoice :source="source" :name="item.name" :data-source="source.kind" @select="$emit('select-source', item, $event)" />
   <small v-if="capacity && !pillLabel" class="gear-capacity">{{ capacity }}</small>
+  <q-btn v-if="capacity" flat dense no-caps icon="add" label="Pack item" :disable="full"
+    :aria-label="`Pack item in ${item.name}`" @click="packItem" />
+  <q-btn v-if="destination" flat dense no-caps icon="link"
+    :label="`Attach to ${destination === 'suit' ? 'outerwear' : 'uniform'}`"
+    @click="$emit('attach-item', item, parent)" />
   <ul v-if="item.children?.length" v-show="expanded" :id="contentsId">
     <template v-if="expanded || !pillLabel">
       <li v-for="(child, index) in item.children" :key="`${index}-${child.slug}`">
         <LoadoutGear :item="child" :catalog="catalog" :sources="sources" :location="item.name"
+          :parent="item" :attachment-target="attachmentTarget"
           @select-source="(item, id) => $emit('select-source', item, id)"
-          @remove="$emit('remove-child', item, index)" @remove-child="(parent, index) => $emit('remove-child', parent, index)" />
+          @remove="$emit('remove-child', item, index)" @remove-child="(parent, index) => $emit('remove-child', parent, index)"
+          @pack-item="$emit('pack-item', $event)" @attach-item="(item, parent) => $emit('attach-item', item, parent)" />
       </li>
     </template>
   </ul>
@@ -33,22 +40,32 @@
 import { computed, ref, useId } from 'vue';
 import LoadoutSourceChoice from './LoadoutSourceChoice.vue';
 import { pillBottleLabel } from './loadout-pill-bottles.js';
-import { storageCapacityLabel } from './loadout-storage.js';
+import { storageCapacityLabel, storageIsFull } from './loadout-storage.js';
 
 const props = defineProps({
   item: { type: Object, required: true },
   catalog: { type: Map, required: true },
   sources: { type: Map, required: true },
   location: { type: String, required: true },
+  parent: { type: Object, required: true },
+  attachmentTarget: { type: Function, required: true },
 });
-defineEmits(['select-source', 'remove', 'remove-child']);
+const emit = defineEmits(['select-source', 'remove', 'remove-child', 'pack-item', 'attach-item']);
 const expanded = ref(!pillBottleLabel(props.item));
 const contentsId = useId();
 const labels = { Attach: 'Attached', Load: 'Loaded', Cell: 'Cell' };
 const kindLabel = computed(() => labels[props.item.kind]);
 const pillLabel = computed(() => pillBottleLabel(props.item));
 const source = computed(() => props.sources.get(props.item));
-const capacity = computed(() => storageCapacityLabel(props.catalog.get(source.value.slug)?.storage, props.item.children));
+const storage = computed(() => props.catalog.get(source.value.slug)?.storage);
+const capacity = computed(() => storageCapacityLabel(storage.value, props.item.children));
+const full = computed(() => storageIsFull(storage.value, props.item.children, props.catalog, props.sources));
+const destination = computed(() => props.attachmentTarget(props.item));
+
+function packItem() {
+  expanded.value = true;
+  emit('pack-item', props.item);
+}
 </script>
 
 <style scoped>
