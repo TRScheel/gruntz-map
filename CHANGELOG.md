@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Create and share Gruntz chemistry recipes with steps for mixing, removing and transferring reagents, and making pills or filling bottles. Save recipes in browser folders or share them by link or JSON.
+
 - Practice making and packaging in-game medicine with a Chemical Dispenser and ChemMaster on the new Chemistry Practice page.
 - Move the beaker and pill bottles between hands, inventory, and machines, and practice filling, labeling, and ejecting pill bottles from the ChemMaster.
 - Search the chemistry practice medicine catalog for effects, recipes, and ingredient sources. Get ATM precursors and Wey-Chem Plus supplies, refill empty medicine bottles, and transfer individual reagents through the ChemMaster.

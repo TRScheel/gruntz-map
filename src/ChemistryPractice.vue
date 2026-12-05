@@ -5,7 +5,10 @@
         <h1>Chemistry Practice</h1>
         <p>Mix reagents in a beaker, then use the ChemMaster to package your batch.</p>
       </div>
-      <q-btn outline no-caps icon="restart_alt" label="Reset bench" :disable="!benchUsed" @click="reset" />
+      <div class="chem-heading-actions">
+        <q-btn flat no-caps icon="menu_book" href="/chemistry/recipes" label="Chemistry Recipes" />
+        <q-btn outline no-caps icon="restart_alt" label="Reset bench" :disable="!benchUsed" @click="reset" />
+      </div>
     </header>
 
     <section class="chem-guide" aria-labelledby="practice-title">
@@ -586,4 +589,5 @@ p,small,.chem-socket span,.chem-output li span { color:var(--color-text-soft); }
 .chem-footnote { margin-top:var(--space-3); font-size:.8125rem; }
 @media (max-width:760px) { .chem-steps,.chem-machines,.chem-carry { grid-template-columns:minmax(0,1fr); } }
 @media (max-width:420px) { .chem-reagent-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+.chem-heading-actions { display:flex; flex-wrap:wrap; gap:var(--space-2); }
 </style>

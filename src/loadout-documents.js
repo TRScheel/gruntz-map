@@ -1,5 +1,6 @@
-export const maxLoadoutLinkLength = 8000;
-const documentLimit = 1024 * 1024;
+import { documentFileName, downloadDocumentFile, downloadDocumentJson, makeDocumentLink, readDocumentLink } from './shared-document.js';
+
+const loadoutLink = { path: '/loadout', key: 'loadout', label: 'loadout' };
 const storageKey = 'gruntzmapper-loadout-library-v1';
 const itemKinds = new Set(['With', 'Attach', 'Cell', 'Load']);
 const slugPattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
@@ -36,59 +37,16 @@ export function validateLoadoutDocument(document, slots) {
   };
 }
 
-async function streamBytes(stream, limit) {
-  const reader = stream.getReader(), chunks = [];
-  let size = 0;
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    size += value.length;
-    if (size > limit) {
-      await reader.cancel();
-      throw new Error('This loadout is too large for a share link. Export it as JSON instead.');
-    }
-    chunks.push(value);
-  }
-  const bytes = new Uint8Array(size);
-  let offset = 0;
-  for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.length; }
-  return bytes;
-}
-
-export async function makeLoadoutLink(document) {
-  if (typeof CompressionStream === 'undefined') throw new Error('This browser cannot create a compressed link. Export the loadout as JSON instead.');
-  const bytes = await streamBytes(new Blob([JSON.stringify(document)]).stream().pipeThrough(new CompressionStream('gzip')), 6000);
-  const base64 = btoa(String.fromCharCode(...bytes)).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '');
-  const url = new URL('/loadout', location.origin);
-  url.hash = `loadout=${base64}`;
-  if (url.href.length > maxLoadoutLinkLength) throw new Error('This loadout is too large for a share link. Export it as JSON instead.');
-  return url.href;
-}
+export const makeLoadoutLink = (document) => makeDocumentLink(document, loadoutLink);
 
 export async function readLoadoutLink(url, slots) {
-  const { href, hash } = new URL(url);
-  if (!hash.startsWith('#loadout=')) return null;
-  if (href.length > maxLoadoutLinkLength) throw new Error('This loadout link is too long.');
-  if (typeof DecompressionStream === 'undefined') throw new Error('This browser cannot open compressed loadout links.');
-  const base64 = hash.slice('#loadout='.length);
-  if (!/^[a-z0-9_-]+$/i.test(base64)) throw new Error('This loadout link contains invalid data.');
-  const compressed = Uint8Array.from(atob(base64.replaceAll('-', '+').replaceAll('_', '/')), (char) => char.charCodeAt(0));
-  const bytes = await streamBytes(new Blob([compressed]).stream().pipeThrough(new DecompressionStream('gzip')), documentLimit);
-  return validateLoadoutDocument(JSON.parse(new TextDecoder().decode(bytes)), slots);
+  const document = await readDocumentLink(url, loadoutLink);
+  return new URL(url).hash.startsWith('#loadout=') ? validateLoadoutDocument(document, slots) : null;
 }
 
-export const loadoutFileName = (name) => name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'loadout';
-
-export function downloadLoadoutFile(blob, name) {
-  const url = URL.createObjectURL(blob);
-  const link = Object.assign(document.createElement('a'), { href: url, download: name });
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
-
-export function downloadLoadoutJson(document, name) {
-  downloadLoadoutFile(new Blob([JSON.stringify(document, null, 2)], { type: 'application/json' }), `${loadoutFileName(name)}.json`);
-}
+export const loadoutFileName = (name) => documentFileName(name, 'loadout');
+export const downloadLoadoutFile = downloadDocumentFile;
+export const downloadLoadoutJson = (document, name) => downloadDocumentJson(document, name, 'loadout');
 
 export function readLoadoutFolders() {
   try {
@@ -101,9 +59,4 @@ export function readLoadoutFolders() {
 
 export function writeLoadoutFolders(folders) {
   localStorage.setItem(storageKey, JSON.stringify(folders));
-}
-
-export async function readLoadoutFile(file) {
-  if (file.size > 5 * documentLimit) throw new Error('Choose a loadout file smaller than 5 MB.');
-  return JSON.parse(await file.text());
 }

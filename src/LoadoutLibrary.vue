@@ -1,7 +1,7 @@
 <template>
-  <q-dialog :model-value="modelValue" aria-labelledby="loadout-library-title" @update:model-value="$emit('update:modelValue', $event)">
+  <q-dialog :model-value="modelValue" :aria-labelledby="titleId" @update:model-value="$emit('update:modelValue', $event)">
     <q-card dark class="loadout-library">
-      <q-card-section><h2 id="loadout-library-title">Load / Save Loadouts</h2></q-card-section>
+      <q-card-section><h2 :id="titleId">{{ recipes ? 'Load / Save Recipes' : 'Load / Save Loadouts' }}</h2></q-card-section>
       <q-card-section class="loadout-library-columns">
         <section class="loadout-library-folders">
           <h3>Folders</h3>
@@ -16,27 +16,27 @@
           <q-btn flat no-caps icon="create_new_folder" label="Create folder" :disable="!newFolder.trim()" @click="createFolder" />
         </section>
         <section>
-          <h3>{{ selectedFolder?.name || 'Saved loadouts' }}</h3>
-          <p v-if="!entries.length">No saved loadouts in this view.</p>
+          <h3>{{ selectedFolder?.name || `Saved ${plural}` }}</h3>
+          <p v-if="!entries.length">No saved {{ plural }} in this view.</p>
           <ul v-else class="loadout-library-entries">
             <li v-for="{ entry, folder } in entries" :key="entry.id">
               <div><strong>{{ entry.document.name }}</strong><small v-if="!selectedFolder">{{ folder.name }}</small></div>
               <div class="loadout-library-actions">
                 <q-btn color="positive" unelevated dense no-caps label="Load" :aria-label="`Load ${entry.document.name}`" @click="load(entry.document)" />
                 <q-btn flat dense round icon="link" :aria-label="`Share ${entry.document.name}`" @click="$emit('share', entry.document)" />
-                <q-btn flat dense round icon="download" :aria-label="`Export ${entry.document.name}`" @click="downloadLoadoutJson(entry.document, entry.document.name)" />
+                <q-btn flat dense round icon="download" :aria-label="`Export ${entry.document.name}`" @click="downloadJson(entry.document, entry.document.name)" />
               </div>
             </li>
           </ul>
           <div class="loadout-library-actions">
             <q-btn flat no-caps label="Import JSON" icon="upload_file" @click="fileInput?.click()" />
-            <q-btn flat no-caps label="Export current JSON" icon="download" :disable="!current" @click="downloadLoadoutJson(current, current.name)" />
+            <q-btn flat no-caps label="Export current JSON" icon="download" :disable="!current" @click="downloadJson(current, current.name)" />
             <q-btn v-if="selectedFolder?.loadouts.length" flat no-caps label="Export folder" icon="folder_zip" @click="exportFolder" />
             <input ref="fileInput" type="file" accept=".json,application/json" hidden @change="importFile" />
           </div>
           <form class="loadout-library-save" @submit.prevent="saveCurrent">
-            <q-input v-model="name" label="Loadout name" :placeholder="current?.name" maxlength="120" dense dark outlined />
-            <q-btn type="submit" color="positive" unelevated no-caps icon="save" label="Save current loadout" :disable="!current" />
+            <q-input v-model="name" :label="recipes ? 'Recipe name' : 'Loadout name'" :placeholder="current?.name" maxlength="120" dense dark outlined />
+            <q-btn type="submit" color="positive" unelevated no-caps icon="save" :label="`Save current ${singular}`" :disable="!current" />
           </form>
         </section>
       </q-card-section>
@@ -48,12 +48,23 @@
 <script setup>
 import { computed, ref } from 'vue';
 import { useQuasar } from 'quasar';
-import { downloadLoadoutJson, readLoadoutFile, readLoadoutFolders, validateLoadoutDocument, writeLoadoutFolders } from './loadout-documents.js';
+import { downloadLoadoutJson, readLoadoutFolders, validateLoadoutDocument, writeLoadoutFolders } from './loadout-documents.js';
+import { readDocumentFile } from './shared-document.js';
 
-const props = defineProps({ modelValue: Boolean, current: Object, slots: { type: Array, required: true } });
+import { downloadRecipeJson, readRecipeFolders, validateRecipe, writeRecipeFolders } from './chemistry-recipes.js';
+
+const props = defineProps({ modelValue: Boolean, current: Object, slots: Array, recipes: Boolean });
+const singular = props.recipes ? 'recipe' : 'loadout';
+const plural = `${singular}s`;
+const titleId = `${singular}-library-title`;
+const folderKind = props.recipes ? 'gruntzmapper-chemistry-recipe-folder' : 'gruntzmapper-loadout-folder';
+const downloadJson = props.recipes ? downloadRecipeJson : downloadLoadoutJson;
+const readFolders = props.recipes ? readRecipeFolders : readLoadoutFolders;
+const writeFolders = props.recipes ? writeRecipeFolders : writeLoadoutFolders;
+const validate = props.recipes ? validateRecipe : (document) => validateLoadoutDocument(document, props.slots);
 const emit = defineEmits(['update:modelValue', 'load', 'saved', 'share']);
 const $q = useQuasar();
-const folders = ref(readLoadoutFolders());
+const folders = ref(readFolders());
 const folderId = ref('');
 const newFolder = ref('');
 const name = ref('');
@@ -65,7 +76,7 @@ const newId = () => globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.r
 const reportError = (error) => $q.notify({ message: error.message, color: 'negative', position: 'bottom' });
 
 function persist(next) {
-  writeLoadoutFolders(next);
+  writeFolders(next);
   folders.value = next;
 }
 
@@ -99,7 +110,7 @@ function save(document) {
 function saveCurrent() {
   if (!props.current) return;
   try {
-    const document = validateLoadoutDocument({ ...props.current, name: name.value.trim() || props.current.name }, props.slots);
+    const document = validate({ ...props.current, name: name.value.trim() || props.current.name });
     save(document);
     name.value = '';
     emit('saved', document.name);
@@ -109,15 +120,15 @@ function saveCurrent() {
 
 function load(document) {
   try {
-    emit('load', validateLoadoutDocument(document, props.slots));
+    emit('load', validate(document));
     emit('update:modelValue', false);
   } catch (error) { reportError(error); }
 }
 
 function exportFolder() {
   const folder = selectedFolder.value;
-  downloadLoadoutJson({
-    kind: 'gruntzmapper-loadout-folder', version: 1, name: folder.name, loadouts: folder.loadouts.map(({ document }) => document),
+  downloadJson({
+    kind: folderKind, version: 1, name: folder.name, [plural]: folder.loadouts.map(({ document }) => document),
   }, folder.name);
 }
 
@@ -126,17 +137,17 @@ async function importFile(event) {
   event.target.value = '';
   if (!file) return;
   try {
-    const data = await readLoadoutFile(file);
-    if (data?.kind === 'gruntzmapper-loadout-folder') {
-      if (data.version !== 1 || !Array.isArray(data.loadouts) || data.loadouts.length > 1000) throw new Error('This is not a supported loadout folder.');
+    const data = await readDocumentFile(file, singular);
+    if (data?.kind === folderKind) {
+      if (data.version !== 1 || !Array.isArray(data[plural]) || data[plural].length > 1000) throw new Error(`This is not a supported ${singular} folder.`);
       const folder = {
         id: newId(), name: uniqueName(typeof data.name === 'string' && data.name.trim() ? data.name.trim().slice(0, 120) : 'Imported'),
-        loadouts: data.loadouts.map((document) => ({ id: newId(), document: validateLoadoutDocument(document, props.slots) })),
+        loadouts: data[plural].map((document) => ({ id: newId(), document: validate(document) })),
       };
       persist([...folders.value, folder]);
       folderId.value = folder.id;
     } else {
-      const document = validateLoadoutDocument(data, props.slots);
+      const document = validate(data);
       save(document);
       load(document);
     }
