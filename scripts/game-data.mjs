@@ -4,6 +4,7 @@ import os from 'node:os';
 import { deflateSync, zstdDecompressSync } from 'node:zlib';
 import { createHazardLookup, mergeHazards } from './map-hazards.mjs';
 import { createItemComparisons } from './item-comparisons.mjs';
+import { readDefinitionTree } from './definition-xml.mjs';
 import { createLoadoutPresets } from './loadout-presets.mjs';
 import { itemDefinitionBucket, itemDefinitionBucketCount } from '../src/item-definition-bucket.js';
 import { spacecashDenomination, spacecashId } from '../src/item-search.js';
@@ -117,11 +118,17 @@ function getGameDefinitions() {
     gameDefinitionsPromise = (async () => {
       const definitions = new Map();
       const ammunition = new Map();
+      const explosions = new Map();
       for (const directory of [defsRoot, convertedDefsRoot]) {
         for (const filename of (await readdir(directory)).filter((name) => name.endsWith('.xml'))) {
           const file = path.join(directory, filename);
           const source = path.relative(path.join(gameRoot, 'Content/Core'), file).split(path.sep).join('/');
           const xml = await readFile(file, 'utf8');
+          if (filename === 'Explosions.xml') {
+            for (const node of readDefinitionTree(xml, parseAttributes)?.children || []) {
+              if (node.name === 'Explosion' && node.attributes.Id) explosions.set(node.attributes.Id, node);
+            }
+          }
           for (const [, tag] of xml.matchAll(/<Ammo\b([^<>]*\bDamage="[^"]*"[^<>]*)>/g)) {
             const ammo = parseAttributes(tag);
             if (ammo.Id) ammunition.set(ammo.Id, ammo);
@@ -172,7 +179,7 @@ function getGameDefinitions() {
           }
         }
       }
-      return { definitions, ammunition };
+      return { definitions, ammunition, explosions };
     })();
   }
   return gameDefinitionsPromise;
@@ -851,7 +858,8 @@ export function getItemCatalog() {
 
 export function getItemComparisons() {
   itemComparisonsPromise ??= Promise.all([getItemCatalog(), getGameDefinitions()])
-    .then(([catalog, { definitions, ammunition }]) => createItemComparisons(catalog, definitions, parseAttributes, ammunition));
+    .then(([catalog, { definitions, ammunition, explosions }]) =>
+      createItemComparisons(catalog, definitions, parseAttributes, ammunition, explosions));
   return itemComparisonsPromise;
 }
 

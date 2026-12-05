@@ -61,7 +61,7 @@ function groupList(groups) {
   }));
 }
 
-export function createItemComparisons(catalog, definitions, parseAttributes, ammunition = new Map()) {
+export function createItemComparisons(catalog, definitions, parseAttributes, ammunition = new Map(), explosions = new Map()) {
   const resolved = new Map();
   function resolve(id, ancestors = new Set()) {
     if (resolved.has(id)) return resolved.get(id);
@@ -96,6 +96,44 @@ export function createItemComparisons(catalog, definitions, parseAttributes, amm
     return number(ammunition.get(id)?.Damage);
   }
 
+  function explosionComponent(id, name) {
+    const seen = new Set();
+    while (id && !seen.has(id)) {
+      seen.add(id);
+      const definition = explosions.get(id);
+      const node = find(definition?.children || [], name);
+      if (node) return node.attributes.Remove !== 'true' ? node.attributes : {};
+      id = definition?.attributes.Parent;
+    }
+    return {};
+  }
+
+  function explosiveStats(id) {
+    const seen = new Set();
+    while (id && !seen.has(id)) {
+      seen.add(id);
+      const components = resolve(id);
+      const fuse = fields(components, 'Fuse');
+      const explosion = fuse.Explosion || fields(components, 'Explode').Explosion;
+      if (explosion) {
+        const blast = explosionComponent(explosion, 'Blast');
+        const fire = explosionComponent(explosion, 'Fire');
+        const flash = explosionComponent(explosion, 'Flash');
+        const force = number(blast.Centi);
+        return {
+          blast: force === null ? undefined : Math.round(force * (number(blast.BruteScale) ?? 1)) / 100,
+          effects: [
+            fuse.VentsTo || explosion.startsWith('Explosion.Smoke.') ? 'Smoke' : '',
+            Object.keys(fire).length ? 'Fire' : '',
+            number(flash.BlindSeconds) > 0 ? 'Blinding flash' : '',
+          ].filter(Boolean),
+        };
+      }
+      id = fields(components, 'Activate').SwapTo || fields(components, 'Plant').Armed;
+    }
+    return undefined;
+  }
+
   const equipment = new Map(), weapons = new Map();
   const loadout = [];
   const items = [...catalog.items].sort((a, b) => a.id.length - b.id.length || a.id.localeCompare(b.id));
@@ -114,6 +152,10 @@ export function createItemComparisons(catalog, definitions, parseAttributes, amm
     const armor = fields(components, 'Armor');
     const thrown = fields(itemComponent?.children || [], 'Throw');
     const melee = number(item.MeleeForceCenti);
+    const explosive = id.startsWith('Obj.Item.Explosive.') || fields(components, 'Activate').ArmsThrow === 'true'
+      || Boolean(fields(components, 'Plant').Armed) || fields(components, 'Stack').Family === 'land mine';
+    const blade = fields(components, 'Attachment').MeleeIdentity === 'true'
+      || (melee > 0 && (item.Sharp === 'true' || number(item.SharpLevel) > 0));
     const feed = fields(gun?.children || [], 'Feed');
     const fire = fields(gun?.children || [], 'Fire');
     const ballistics = fields(gun?.children || [], 'Ballistics');
@@ -140,9 +182,10 @@ export function createItemComparisons(catalog, definitions, parseAttributes, amm
           covers: words(armor.Covers), bullet: number(armor.BulletPercent), melee: number(armor.MeleePercent),
           blast: number(armor.BlastPercent), fire: number(armor.FirePercent), radiation: number(armor.RadiationPercent),
         } : undefined,
-        weapon: weapon || undefined,
+        weapon: weapon || explosive || blade || undefined,
         meleeForce: melee === null ? undefined : melee / 100,
         throwDamage: number(thrown.Damage) ?? undefined,
+        explosive: explosive ? explosiveStats(id) : undefined,
         ammoDamage: baseDamage(fields(components, 'Magazine').Ammo) ?? undefined,
         ranged: gun ? {
           multiplier: number(ballistics.DamageMult) ?? 1,
