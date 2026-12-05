@@ -5,11 +5,43 @@
         <h1>Loadout Builder</h1>
         <p>Choose equipment by slot and plan what to pack.</p>
       </div>
-      <p v-if="ready" class="loadout-count">{{ equippedCount }} of {{ slots.length }} slots filled</p>
+      <p v-if="started" class="loadout-count">{{ equippedCount }} of {{ slots.length }} slots filled</p>
     </header>
     <p v-if="loading" role="status">Loading gear…</p>
     <p v-else-if="!ready" role="alert">Loadout gear could not load. Refresh to try again.</p>
-    <div v-else class="loadout-groups">
+    <form v-else class="loadout-starting-gear" @submit.prevent="applyPreset">
+      <h2>Starting gear</h2>
+      <div class="loadout-starting-fields">
+        <label>Game mode
+          <select v-model="selectedMode">
+            <option value="" disabled>Choose a mode</option>
+            <option v-for="mode in startingGear.modes" :key="mode.id" :value="mode.id">{{ mode.name }}</option>
+          </select>
+        </label>
+        <label>Map
+          <select v-model="selectedMap">
+            <option value="">Any map</option>
+            <option v-for="map in startingGear.maps" :key="map.id" :value="map.id">{{ map.name }}</option>
+          </select>
+        </label>
+        <label>Class
+          <select v-model="selectedClass" :disabled="!selectedMode" @change="applyFirstPreset">
+            <option value="" disabled>{{ selectedMode ? 'Choose a class' : 'Choose a mode first' }}</option>
+            <optgroup v-for="[branch, options] in classGroups" :key="branch" :label="branch">
+              <option v-for="{ id, label } in options" :key="id" :value="id">{{ label }}</option>
+            </optgroup>
+          </select>
+        </label>
+      </div>
+      <div class="loadout-starting-actions">
+        <q-btn type="submit" color="positive" unelevated no-caps :disable="!chosenPreset"
+          :label="started ? 'Replace with starting gear' : 'Use starting gear'" />
+        <q-btn v-if="!started" flat no-caps label="Start blank" @click="started = true" />
+        <p v-if="selectedMode && !classGroups.size" role="status">No starting classes are listed for this mode and map.</p>
+        <p v-else-if="activePresetName" role="status">Based on {{ activePresetName }}</p>
+      </div>
+    </form>
+    <div v-if="ready && started" class="loadout-groups">
       <section v-for="group in slotGroups" :key="group.title" class="loadout-group">
         <h2><q-icon :name="group.icon" aria-hidden="true" />{{ group.title }}</h2>
         <ul class="loadout-slots">
@@ -23,7 +55,7 @@
               <q-icon :name="equipped[slot.id] ? 'edit' : 'add'" aria-hidden="true" />
             </button>
             <div v-if="equipped[slot.id]" class="loadout-slot-details">
-              <a :href="`/item/${equipped[slot.id].slug}`">Item details</a>
+              <a v-if="equipped[slot.id].slug" :href="`/item/${equipped[slot.id].slug}`">Item details</a>
               <template v-if="equipped[slot.id].storage">
                 <div class="loadout-packing-heading">
                   <span>{{ capacityLabel(equipped[slot.id].storage) }}</span>
@@ -31,15 +63,15 @@
                     <q-icon name="add" aria-hidden="true" /> Pack item
                   </button>
                 </div>
-                <ul v-if="packed[slot.id]?.length" class="loadout-packed">
-                  <li v-for="(item, index) in packed[slot.id]" :key="index">
-                    <a :href="`/item/${item.slug}`">{{ item.name }}</a>
-                    <button type="button" :aria-label="`Remove ${item.name} from ${slot.label.toLowerCase()}`" @click="unpack(slot.id, index)">
-                      <q-icon name="remove_circle_outline" aria-hidden="true" />
-                    </button>
-                  </li>
-                </ul>
               </template>
+              <ul v-if="draft[slot.id].children?.length" class="loadout-packed">
+                <li v-for="(item, index) in draft[slot.id].children" :key="index">
+                  <div><LoadoutGear :item="item" /></div>
+                  <button type="button" :aria-label="`Remove ${item.name} from ${slot.label.toLowerCase()}`" @click="unpack(slot.id, index)">
+                    <q-icon name="remove_circle_outline" aria-hidden="true" />
+                  </button>
+                </li>
+              </ul>
             </div>
           </li>
         </ul>
@@ -78,14 +110,15 @@
 
 <script setup>
 import { computed, onMounted, ref, shallowRef, watch } from 'vue';
+import LoadoutGear from './LoadoutGear.vue';
 
 const slotGroups = [
   { title: 'Head and face', icon: 'face', slots: [
     { id: 'head', label: 'Head', fits: 'Head' },
     { id: 'eyes', label: 'Eyes', fits: 'Eyes' },
     { id: 'mask', label: 'Mask', fits: 'Mask' },
-    { id: 'leftEar', label: 'Left ear', fits: 'Ear' },
-    { id: 'rightEar', label: 'Right ear', fits: 'Ear' },
+    { id: 'leftEar', label: 'Left ear', fits: 'Ear', gameSlot: 'EarLeft' },
+    { id: 'rightEar', label: 'Right ear', fits: 'Ear', gameSlot: 'EarRight' },
   ] },
   { title: 'Clothing', icon: 'checkroom', slots: [
     { id: 'uniform', label: 'Uniform', fits: 'Uniform' },
@@ -99,17 +132,22 @@ const slotGroups = [
     { id: 'back', label: 'Back', fits: 'Back' },
     { id: 'belt', label: 'Belt', fits: 'Belt' },
     { id: 'suitStorage', label: 'Suit storage', fits: 'SuitStorage' },
-    { id: 'leftPocket', label: 'Left pouch', fits: 'Pocket' },
-    { id: 'rightPocket', label: 'Right pouch', fits: 'Pocket' },
-    { id: 'leftHand', label: 'Left hand', fits: 'Hand' },
-    { id: 'rightHand', label: 'Right hand', fits: 'Hand' },
+    { id: 'leftPocket', label: 'Left pouch', fits: 'Pocket', gameSlot: 'PocketLeft' },
+    { id: 'rightPocket', label: 'Right pouch', fits: 'Pocket', gameSlot: 'PocketRight' },
+    { id: 'leftHand', label: 'Left hand', fits: 'Hand', gameSlot: 'LeftHand' },
+    { id: 'rightHand', label: 'Right hand', fits: 'Hand', gameSlot: 'RightHand' },
   ] },
 ];
 const slots = slotGroups.flatMap((group) => group.slots);
 const storageKey = 'gruntzmapper-loadout-v1';
 const catalog = shallowRef([]);
-const selectedSlugs = ref({});
-const packedSlugs = ref({});
+const startingGear = shallowRef({ modes: [], maps: [], presets: [] });
+const draft = ref({});
+const started = ref(false);
+const selectedMode = ref('');
+const selectedMap = ref('');
+const selectedClass = ref('');
+const activePreset = ref('');
 const loading = ref(true);
 const ready = ref(false);
 const activeSlot = shallowRef(null);
@@ -118,14 +156,47 @@ const pickerOpen = ref(false);
 const search = ref('');
 
 const bySlug = computed(() => new Map(catalog.value.map((item) => [item.slug, item])));
-const equipped = computed(() => Object.fromEntries(slots.flatMap(({ id, fits }) => {
-  const item = bySlug.value.get(selectedSlugs.value[id]);
-  return item?.slots.includes(fits) ? [[id, item]] : [];
-})));
-const equippedCount = computed(() => Object.keys(equipped.value).length);
-const packed = computed(() => Object.fromEntries(Object.entries(equipped.value)
-  .filter(([, item]) => item.storage)
-  .map(([id]) => [id, (packedSlugs.value[id] || []).map((slug) => bySlug.value.get(slug)).filter(Boolean)])));
+const equipped = computed(() => Object.fromEntries(Object.entries(draft.value)
+  .map(([id, item]) => [id, bySlug.value.get(item.slug) || item])));
+const equippedCount = computed(() => Object.keys(draft.value).length);
+const modePresets = computed(() => startingGear.value.presets.filter(({ modes }) => modes.includes(selectedMode.value)));
+const availablePresets = computed(() => modePresets.value.filter(({ maps }) => !selectedMap.value || maps.includes(selectedMap.value)));
+const chosenPreset = computed(() => availablePresets.value.find(({ id }) => id === selectedClass.value));
+const classGroups = computed(() => {
+  const names = new Map();
+  for (const { name } of modePresets.value) names.set(name, (names.get(name) || 0) + 1);
+  const options = availablePresets.value.map(({ id, name, branch }) => ({
+    id, branch, label: names.get(name) > 1
+      ? `${name} (${id.startsWith('Loadout.Anomaly.') ? 'Anomaly gear' : 'Standard gear'})`
+      : name,
+  }));
+  const groups = new Map();
+  for (const option of options.sort((a, b) => a.branch.localeCompare(b.branch) || a.label.localeCompare(b.label))) {
+    if (!groups.has(option.branch)) groups.set(option.branch, []);
+    groups.get(option.branch).push(option);
+  }
+  return groups;
+});
+const activePresetName = computed(() => startingGear.value.presets.find(({ id }) => id === activePreset.value)?.name);
+
+watch(availablePresets, (presets) => {
+  if (!presets.some(({ id }) => id === selectedClass.value)) selectedClass.value = '';
+});
+
+function applyPreset() {
+  const preset = chosenPreset.value;
+  if (!preset) return;
+  draft.value = Object.fromEntries(slots.flatMap(({ id, fits, gameSlot }) => {
+    const item = preset.equipment[gameSlot || fits];
+    return item ? [[id, structuredClone(item)]] : [];
+  }));
+  activePreset.value = preset.id;
+  started.value = true;
+}
+
+function applyFirstPreset() {
+  if (!started.value) applyPreset();
+}
 
 const candidates = computed(() => {
   if (!activeSlot.value) return [];
@@ -167,25 +238,28 @@ function openPicker(slot, pack = false) {
 function choose(item) {
   const { id } = activeSlot.value;
   if (packing.value) {
-    packedSlugs.value[id] = [...(packedSlugs.value[id] || []), item.slug];
+    const entry = draft.value[id];
+    entry.children = [...(entry.children || []), { slug: item.slug, name: item.name, kind: 'With' }];
   } else if (item) {
-    selectedSlugs.value[id] = item.slug;
-    if (!item.storage) delete packedSlugs.value[id];
+    const packed = item.storage ? draft.value[id]?.children?.filter(({ kind }) => kind === 'With') : undefined;
+    draft.value[id] = { slug: item.slug, name: item.name, children: packed };
   } else {
-    delete selectedSlugs.value[id];
-    delete packedSlugs.value[id];
+    delete draft.value[id];
   }
   pickerOpen.value = false;
 }
 
 function unpack(id, index) {
-  packedSlugs.value[id].splice(index, 1);
+  draft.value[id].children.splice(index, 1);
 }
 
-watch([selectedSlugs, packedSlugs], () => {
+watch([draft, started, selectedMode, selectedMap, selectedClass, activePreset], () => {
   if (!ready.value) return;
   try {
-    localStorage.setItem(storageKey, JSON.stringify({ selected: selectedSlugs.value, packed: packedSlugs.value }));
+    localStorage.setItem(storageKey, JSON.stringify({
+      draft: draft.value, started: started.value, mode: selectedMode.value, map: selectedMap.value,
+      role: selectedClass.value, preset: activePreset.value,
+    }));
   } catch {
     // The loadout remains available for this visit when storage is disabled.
   }
@@ -194,18 +268,31 @@ watch([selectedSlugs, packedSlugs], () => {
 onMounted(async () => {
   document.title = 'Loadout Builder | Gruntz Mapper';
   try {
-    const response = await fetch('/api/loadout.json');
-    if (!response.ok) throw new Error('Loadout gear is unavailable');
-    catalog.value = await response.json();
+    const [catalogResponse, presetsResponse] = await Promise.all([fetch('/api/loadout.json'), fetch('/api/loadout-presets.json')]);
+    if (!catalogResponse.ok || !presetsResponse.ok) throw new Error('Loadout gear is unavailable');
+    [catalog.value, startingGear.value] = await Promise.all([catalogResponse.json(), presetsResponse.json()]);
     try {
       const saved = JSON.parse(localStorage.getItem(storageKey));
-      for (const { id, fits } of slots) {
-        const item = bySlug.value.get(saved?.selected?.[id]);
-        if (!item?.slots.includes(fits)) continue;
-        selectedSlugs.value[id] = item.slug;
-        const items = saved?.packed?.[id];
-        if (item.storage && Array.isArray(items)) packedSlugs.value[id] = items.filter((slug) => bySlug.value.has(slug));
+      selectedMode.value = saved?.mode || '';
+      selectedMap.value = saved?.map || '';
+      selectedClass.value = saved?.role || '';
+      activePreset.value = saved?.preset || '';
+      for (const { id } of slots) {
+        const entry = saved?.draft?.[id];
+        if (entry?.name) {
+          draft.value[id] = entry;
+        } else {
+          const item = bySlug.value.get(saved?.selected?.[id]);
+          if (!item) continue;
+          const packed = saved?.packed?.[id];
+          const children = Array.isArray(packed) ? packed.flatMap((slug) => {
+            const packedItem = bySlug.value.get(slug);
+            return packedItem ? [{ slug, name: packedItem.name, kind: 'With' }] : [];
+          }) : undefined;
+          draft.value[id] = { slug: item.slug, name: item.name, children };
+        }
       }
+      started.value = Boolean(saved?.started || Object.keys(draft.value).length);
     } catch {
       // An empty draft is available when saved data cannot be read.
     }
@@ -224,6 +311,13 @@ onMounted(async () => {
 .loadout-heading h1 { margin:0 0 var(--space-2); font-size:clamp(26px,5vw,40px); line-height:1.1; }
 .loadout-heading p { margin:0; color:var(--color-text-soft); }
 .loadout-count { font-size:.875rem; font-variant-numeric:tabular-nums; }
+.loadout-starting-gear { padding:var(--space-4); margin-bottom:var(--space-4); border:1px solid var(--color-border-section); border-radius:var(--radius-panel); background:var(--color-surface-panel); }
+.loadout-starting-gear h2 { margin:0 0 var(--space-3); font-size:1.125rem; line-height:1.3; }
+.loadout-starting-fields { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:var(--space-3); }
+.loadout-starting-fields label { display:grid; gap:var(--space-1); color:var(--color-text-soft); font-size:.875rem; }
+.loadout-starting-fields select { width:100%; min-height:var(--height-control-action); padding-inline:var(--space-2); border:1px solid var(--color-border-control); border-radius:var(--radius-control); color:var(--color-text-primary); background:var(--color-surface-control); color-scheme:dark; font:inherit; }
+.loadout-starting-actions { display:flex; flex-wrap:wrap; align-items:center; gap:var(--space-2); margin-top:var(--space-3); }
+.loadout-starting-actions p { margin:0; color:var(--color-text-soft); }
 .loadout-groups { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); align-items:start; gap:var(--space-4); }
 .loadout-group { border:1px solid var(--color-border-section); border-radius:var(--radius-panel); background:var(--color-surface-panel); overflow:hidden; }
 .loadout-group h2,.loadout-picker h2 { margin:0; font-size:1.125rem; line-height:1.3; }
@@ -239,16 +333,18 @@ onMounted(async () => {
 .slot-label { display:block; color:var(--color-text-soft); font-size:.8125rem; }
 .loadout-slot-button strong { display:block; font-size:.9375rem; font-weight:650; overflow-wrap:anywhere; }
 .loadout-slot-details { padding:0 var(--space-4) var(--space-2); font-size:.8125rem; }
-.loadout-slot-details a { color:var(--color-positive-outline); text-underline-offset:.16em; overflow-wrap:anywhere; }
+.loadout-slot-details :deep(a) { color:var(--color-positive-outline); text-underline-offset:.16em; overflow-wrap:anywhere; }
 .loadout-packing-heading,.loadout-packed li { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:var(--space-1) var(--space-2); }
 .loadout-packing-heading { margin-top:var(--space-1); color:var(--color-text-soft); }
 .loadout-packing-heading button,.loadout-packed button { min-height:var(--height-control-dense); padding-inline:var(--space-2); border:0; border-radius:var(--radius-control); cursor:pointer; color:var(--color-positive-outline); background:var(--color-surface-control); }
-.loadout-packed li { padding:var(--space-1) 0; border-top:1px solid var(--color-border-subtle); }
+.loadout-packed > li { flex-wrap:nowrap; padding:var(--space-1) 0; border-top:1px solid var(--color-border-subtle); }
+.loadout-packed > li > div { min-width:0; overflow-wrap:anywhere; }
+.loadout-packed > li > button { flex:none; }
 .loadout-picker { width:min(100%, 540px); color:var(--color-text-primary); background:var(--color-surface-dialog); }
 .loadout-picker-heading { display:flex; justify-content:space-between; align-items:center; gap:var(--space-2); }
 .loadout-picker-body { padding-top:0; }
 .loadout-results { max-height:min(52vh,440px); margin-top:var(--space-2); }
 .loadout-option { width:100%; min-height:var(--height-toolbar); border:0; border-bottom:1px solid var(--color-border-subtle); color:inherit; text-align:left; background:transparent; }
 .loadout-option :deep(.q-item__label--caption) { overflow-wrap:anywhere; }
-@media (max-width: 760px) { .loadout-groups { grid-template-columns:minmax(0,1fr); } }
+@media (max-width: 760px) { .loadout-groups,.loadout-starting-fields { grid-template-columns:minmax(0,1fr); } }
 </style>

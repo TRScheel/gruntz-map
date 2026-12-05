@@ -14,6 +14,7 @@
 - Find related variants at the top of an item's detail page.
 - Return from item details to the page you came from with your search and filters intact.
 - Plan gear by equipment slot in the Loadout Builder. Search for items, pack containers, and keep a draft in your browser.
+- Start a loadout with a class and game mode. Filter classes by map and prefill their starting equipment, packed items, and attachments.
 - Use comparison cards with collapsible filters on smaller screens.
 - Shade the full hull footprint of valid Little Bird, Huey, and Cobra landings in dark blue. Each north–south or east–west option checks tail clearance and open sky in both headings.
 - Check the full tail-rotor hitbox for every helicopter, including tiles beyond the game's landing mask.
