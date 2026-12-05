@@ -1,6 +1,6 @@
 export const sourceLabels = {
-  spawn: 'Starting gear', craft: 'Crafted', atm: 'ATM', qm: 'Quartermaster',
-  map: 'Found on map', unavailable: 'Unsourceable', pending: 'Choose source',
+  spawn: 'Starting gear', craft: 'Crafted', atm: 'ATM', qm: 'QM',
+  map: 'Found', unavailable: 'Unsourceable', pending: 'Choose source',
 };
 
 const dollars = new Intl.NumberFormat('en-US', {
@@ -52,7 +52,7 @@ export function loadoutSourceOptions(item, catalog, mapId, mapNames) {
       if (offer.kind === 'qm') {
         const cost = offer.price / offer.units;
         const bundle = offer.units > 1 ? ` · ${offer.units} shares of ${offer.label} (${formatPurchaseCost(offer.price)})` : ` · ${offer.label}`;
-        options.push({ ...offer, slug, cost, label: `Quartermaster · ${formatPurchaseCost(cost)} each${bundle}` });
+        options.push({ ...offer, slug, cost, label: `${sourceLabels.qm} · ${formatPurchaseCost(cost)} each${bundle}` });
       } else {
         const bundle = offer.stock > 1 ? ` · ${offer.stock} per purchase` : offer.stack > 1 ? ` · Stack of ${offer.stack}` : '';
         options.push({
