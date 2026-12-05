@@ -27,6 +27,7 @@
 - Show melee attack timing, estimated ranged DPS, and ammo penetration where the game defines those values.
 - Show melee and ranged damage as Raw (DPS) with whole-number DPS in loadouts, PNG exports, and weapon comparisons. Throws and blasts show damage per event.
 - Use matching weapon tables in the builder and image export, with separate Δt columns for melee and ranged attack timing.
+- Keep purchase totals and item source messages from overlapping in loadout images, and let the disclaimer wrap as one paragraph.
 - Name loadouts, save them in folders, and import or export loadouts and folders as JSON.
 - Share loadouts by link or export a PNG with stats, equipment callouts, and a condensed gear list.
 - Show matching source colors on loadout image callouts, gear names, and the source legend.

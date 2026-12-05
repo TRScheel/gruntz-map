@@ -100,12 +100,20 @@ export function drawLoadoutImage(canvas, model) {
     return { cells, source: weapon.source, height: 18 * Math.max(...cells.map((lines) => lines.length)) + 12 };
   });
   const title = 'Loadout';
-  const statsY = 184;
+  const sourceStatus = [
+    pending ? `${pending} ${pending === 1 ? 'item needs' : 'items need'} a source` : '',
+    unavailable ? `${unavailable} unsourceable` : '',
+  ].filter(Boolean).join(' · ');
+  const costX = 310;
+  const movementX = 1000;
+  const summaryY = 140;
+  const summaryBottom = sourceStatus ? 194 : 170;
+  const statsY = summaryBottom + 14;
   const weaponHeight = weaponRows.reduce((height, row) => height + row.height, 60);
   const noteLineHeight = 20;
   font(ctx, 15);
-  const notes = [`${damageRateNote} ${attackTimeNote}`, damageLimitNote, 'Armor uses the strongest listed piece. Blast damage is measured at the origin.']
-    .flatMap((note) => wrap(ctx, note, width - 2 * margin));
+  const notes = wrap(ctx, [damageRateNote, attackTimeNote, damageLimitNote,
+    'Armor uses the strongest listed piece. Blast damage is measured at the origin.'].join(' '), width - 2 * margin);
   const notesY = statsY + Math.max(242, weaponHeight) + 24;
   const figureY = notesY + notes.length * noteLineHeight + 20;
   const figureHeight = 470;
@@ -146,10 +154,11 @@ export function drawLoadoutImage(canvas, model) {
   text(name || title, margin, 30, 42, '#bcf0b9', true, 1224);
   text(context || 'Gruntz Mapper', margin, 88, 19, '#9eb6a2');
   text('Loadout stats', margin, 132, 26, '#bcf0b9', true);
-  text(`Total ${formatPurchaseCost(atm + qm)}     ATM ${formatPurchaseCost(atm)}     QM ${formatPurchaseCost(qm)}`, 310, 140, 18);
-  text(`Movement Penalty ${signedTicks(movement.penalty)}`, 1000, 140, 18);
-  if (pending || unavailable) text(`${pending} need a source · ${unavailable} unsourceable`, 685, 140, 15, '#9ac3a1');
-  rule(170);
+  text(`Total ${formatPurchaseCost(atm + qm)}     ATM ${formatPurchaseCost(atm)}     QM ${formatPurchaseCost(qm)}`,
+    costX, summaryY, 18, undefined, false, movementX - costX - 24);
+  text(`Movement Penalty ${signedTicks(movement.penalty)}`, movementX, summaryY, 18, undefined, false, width - margin - movementX);
+  if (sourceStatus) text(sourceStatus, costX, summaryY + 24, 15, '#9ac3a1', false, width - margin - costX);
+  rule(summaryBottom);
   text('Armor', margin, statsY, 23, '#bcf0b9', true);
   armorTypes.forEach(([, label], index) => text(label, 170 + index * 76, statsY + 35, 16, '#9eb6a2', true));
   armorLocations.forEach((location, row) => {
