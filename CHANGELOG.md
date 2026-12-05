@@ -7,6 +7,7 @@
 - Open any catalog item on its own page to see its game definition, parent definitions, and fixed map placements.
 - Align the Items back link and underline its label for a single navigation control.
 - Show fixed item counts per map and link directly to those items in the map search. Spacecash uses a single catalog entry with dollar totals per map.
+- Show each placement on its own line when selecting a map tile, with scrolling for long lists.
 - Show C4 as an alias for plastic explosives and match it in the item catalog search.
 - Show the source game build in the attribution footer on each page and at the bottom of the map viewer’s left sidebar.
 - Add Equipment and Weapons pages with sortable comparison tables by equipment slot and weapon type.

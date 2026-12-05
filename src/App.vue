@@ -3684,6 +3684,8 @@ function updateTileReadout(tile) {
   cursorPosition.value = tile ? `X ${tile.x}  /  Y ${tile.y}  /  FLOOR ${selectedLayer.value}` : '';
 }
 
+let dismissTileContents;
+
 function showTileContents(tile) {
   const map = selectedMap.value;
   if (!tile || !map || !mapData.value) return;
@@ -3696,10 +3698,15 @@ function showTileContents(tile) {
   const turf = mapData.value.terrainPalette[terrain.value?.[cell]]?.def;
   const lines = [`${map.id} · tile ${tile.x}, ${tile.y}`];
   if (turf) lines.push(`Terrain: ${turf.replace(/^Turf\./, '').replaceAll('.', ' · ')}`);
-  lines.push(`${found.length} placement${found.length === 1 ? '' : 's'} at this tile`, ...found.slice(0, 8).map((def) => def.replace('Obj.', '').replaceAll('.', ' · ')));
+  lines.push(`${found.length} placement${found.length === 1 ? '' : 's'} at this tile`);
+  for (const def of found) lines.push(def.replace('Obj.', '').replaceAll('.', ' · '));
   if (landmark) lines.push(`Location: ${landmark.name}`);
   window.navigator.clipboard?.writeText(`${selectedMap.value.id} ${tile.x},${tile.y},${selectedLayer.value}`).catch(() => {});
-  Notify.create({ message: lines.join(' / '), timeout: 4000, position: 'bottom', color: 'dark' });
+  dismissTileContents?.();
+  dismissTileContents = Notify.create({
+    message: lines.join('\n'), timeout: 0, position: 'bottom', color: 'dark',
+    classes: 'map-tile-contents', group: false, actions: [{ label: 'Close', color: 'white' }],
+  });
 }
 
 function startPan(event) {
@@ -4435,6 +4442,7 @@ watch(planningMode, async (enabled) => {
   drawMap();
 });
 watch([selectedMap, selectedLayer], () => {
+  dismissTileContents?.();
   updateTileReadout(null);
   hoverTile.value = null;
 });
@@ -4461,6 +4469,7 @@ onMounted(() => {
   loadData();
 });
 onBeforeUnmount(() => {
+  dismissTileContents?.();
   clearTimeout(searchCalloutTimer);
   reducedMotion.removeEventListener('change', drawMap);
   cancelAnimationFrame(markerFrame);

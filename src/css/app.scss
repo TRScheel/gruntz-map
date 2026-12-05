@@ -64,6 +64,15 @@ button, input { font: inherit; }
 .q-toggle__inner { color: #47544a; }
 .q-toggle__inner--truthy { color: var(--color-positive); }
 
+.map-tile-contents .q-notification__message {
+  min-width: 0;
+  max-height: 60dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
 /* Quasar's text color utilities are important, including the default white on solid buttons. */
 .q-btn.bg-positive { color: var(--color-on-positive) !important; }
 
