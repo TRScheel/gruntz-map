@@ -101,16 +101,34 @@ export function createItemComparisons(catalog, definitions, parseAttributes) {
   }
 
   const equipment = new Map(), weapons = new Map();
+  const loadout = [];
   const items = [...catalog.items].sort((a, b) => a.id.length - b.id.length || a.id.localeCompare(b.id));
-  for (const { id, slug, name } of items) {
-    if (/^Obj\.Item\.(?:Ammo|Spacecash|Explosive|Attachable)/i.test(id) || /^abstract\b/i.test(name)) continue;
+  for (const { id, slug, name, aliases } of items) {
+    if (/^abstract\b/i.test(name)) continue;
     const components = resolve(id);
     if (find(components, 'NeverHeld')) continue;
-    const item = fields(components, 'Item');
+    const itemComponent = find(components, 'Item');
+    const item = itemComponent?.attributes || {};
     const slots = words(item.Slots);
     const gun = find(components, 'Gun');
-    if (gun || id.startsWith('Obj.Item.Weapon.')) {
-      if (/\binternal gun\b/i.test(name) || /Internal$/.test(id)) continue;
+    const weapon = gun || id.startsWith('Obj.Item.Weapon.');
+    if (weapon && (/\binternal gun\b/i.test(name) || /Internal$/.test(id))) continue;
+    const accessory = find(components, 'Accessory');
+    const storageNode = find(components, 'Storage');
+    const storageSlots = [];
+    if (item.PocketAlways === 'true') storageSlots.push('Pocket');
+    if (item.SuitStoreAlways === 'true') storageSlots.push('SuitStorage');
+    if (accessory) storageSlots.push('Accessory');
+    if (itemComponent) {
+      const storage = storageNode?.attributes;
+      loadout.push({
+        id, slug, name, aliases, size: item.Size,
+        slots: unique([...slots, ...storageSlots, 'Hand']),
+        storage: storage && { slots: number(storage.Slots), space: number(storage.Space), maxSize: storage.MaxItemSize },
+      });
+    }
+    if (/^Obj\.Item\.(?:Ammo|Spacecash|Explosive|Attachable)/i.test(id)) continue;
+    if (weapon) {
       const slotsLabel = slots.map((slot) => slotLabels[slot] || slot).join(', ');
       if (!gun) {
         const thrown = fields(find(components, 'Item')?.children || [], 'Throw');
@@ -146,13 +164,9 @@ export function createItemComparisons(catalog, definitions, parseAttributes) {
       continue;
     }
 
-    const accessory = find(components, 'Accessory');
-    if (item.PocketAlways === 'true') slots.push('Pocket');
-    if (item.SuitStoreAlways === 'true') slots.push('SuitStorage');
-    if (accessory) slots.push('Accessory');
+    slots.push(...storageSlots);
     if (!slots.length) continue;
     const armor = fields(components, 'Armor');
-    const storageNode = find(components, 'Storage');
     const storage = storageNode?.attributes || {};
     const worn = components.filter(({ name }) => name === 'Worn');
     const accepts = unique((storageNode?.children || []).filter(({ name }) => name === 'Holds')
@@ -173,5 +187,6 @@ export function createItemComparisons(catalog, definitions, parseAttributes) {
 
   const slots = groupList(equipment).sort((a, b) => Object.keys(slotLabels).indexOf(a.id) - Object.keys(slotLabels).indexOf(b.id));
   const types = groupList(weapons).sort((a, b) => a.id === 'Rifles' ? -1 : b.id === 'Rifles' ? 1 : a.label.localeCompare(b.label));
-  return { equipment: slots, weapons: types };
+  loadout.sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
+  return { equipment: slots, weapons: types, loadout };
 }

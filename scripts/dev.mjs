@@ -32,7 +32,7 @@ const api = createServer(async (request, response) => {
       response.end(JSON.stringify(await getItemCatalog()));
       return;
     }
-    const comparisonMatch = request.url.match(/^\/api\/(equipment|weapons)\.json$/);
+    const comparisonMatch = request.url.match(/^\/api\/(equipment|weapons|loadout)\.json$/);
     if (comparisonMatch) {
       const comparisons = await getItemComparisons();
       response.setHeader('Content-Type', 'application/json; charset=utf-8');
