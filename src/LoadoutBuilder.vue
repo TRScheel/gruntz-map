@@ -47,14 +47,18 @@
         <h2><q-icon :name="group.icon" aria-hidden="true" />{{ group.title }}</h2>
         <ul class="loadout-slots">
           <li v-for="slot in group.slots" :key="slot.id" class="loadout-slot">
-            <button type="button" class="loadout-slot-button" :class="{ 'is-equipped': equipped[slot.id] }"
-              :aria-label="`Choose ${slot.label.toLowerCase()}`" @click="openPicker(slot)">
-              <span>
-                <span class="slot-label">{{ slot.label }}</span>
-                <strong :data-source="sourcePlan.byItem.get(draft[slot.id])?.kind">{{ equipped[slot.id]?.name || 'Empty' }}{{ pillBottleLabel(draft[slot.id]) }}</strong>
-              </span>
-              <q-icon :name="equipped[slot.id] ? 'edit' : 'add'" aria-hidden="true" />
-            </button>
+            <div class="loadout-slot-heading">
+              <button type="button" class="loadout-slot-button" :class="{ 'is-equipped': equipped[slot.id] }"
+                :aria-label="`Choose ${slot.label.toLowerCase()}`" @click="openPicker(slot)">
+                <span>
+                  <span class="slot-label">{{ slot.label }}</span>
+                  <strong :data-source="sourcePlan.byItem.get(draft[slot.id])?.kind">{{ equipped[slot.id]?.name || 'Empty' }}{{ pillBottleLabel(draft[slot.id]) }}</strong>
+                </span>
+                <q-icon :name="equipped[slot.id] ? 'edit' : 'add'" aria-hidden="true" />
+              </button>
+              <q-btn v-if="equipped[slot.id]" type="button" flat dense round icon="remove_circle_outline" class="loadout-slot-remove"
+                :aria-label="`Remove ${equipped[slot.id].name} from ${slot.label.toLowerCase()}`" @click="emptySlot(slot.id)" />
+            </div>
             <div v-if="equipped[slot.id]" class="loadout-slot-details">
               <div class="loadout-slot-source">
                 <a v-if="equipped[slot.id].slug" :href="`/item/${equipped[slot.id].slug}`">Item details</a>
@@ -77,10 +81,8 @@
                   @click="contentsOpen[slot.id] = !slotContentsExpanded(slot.id)" />
                 <ul v-show="slotContentsExpanded(slot.id)" :id="`loadout-contents-${slot.id}`" class="loadout-packed">
                   <li v-for="(item, index) in draft[slot.id].children" :key="`${index}-${item.slug}`">
-                    <div><LoadoutGear :item="item" :catalog="bySlug" :sources="sourcePlan.byItem" @select-source="selectSource" /></div>
-                    <button type="button" :aria-label="`Remove ${item.name} from ${slot.label.toLowerCase()}`" @click="unpack(slot.id, index)">
-                      <q-icon name="remove_circle_outline" aria-hidden="true" />
-                    </button>
+                    <LoadoutGear :item="item" :catalog="bySlug" :sources="sourcePlan.byItem" :location="slot.label.toLowerCase()"
+                      @select-source="selectSource" @remove="removePackedItem(draft[slot.id], index)" @remove-child="removePackedItem" />
                   </li>
                 </ul>
               </div>
@@ -269,14 +271,18 @@ function choose(item) {
       delete contentsOpen.value[id];
     }
   } else {
-    delete draft.value[id];
-    delete contentsOpen.value[id];
+    emptySlot(id);
   }
   pickerOpen.value = false;
 }
 
-function unpack(id, index) {
-  draft.value[id].children.splice(index, 1);
+function emptySlot(id) {
+  delete draft.value[id];
+  delete contentsOpen.value[id];
+}
+
+function removePackedItem(container, index) {
+  container.children.splice(index, 1);
 }
 
 watch([draft, started, selectedMode, selectedMap, selectedClass, activePreset], () => {
@@ -354,21 +360,21 @@ onMounted(async () => {
 .loadout-slots,.loadout-packed { list-style:none; padding:0; margin:0; }
 .loadout-slot { border-bottom:1px solid var(--color-border-subtle); }
 .loadout-slot:last-child { border-bottom:0; }
-.loadout-slot-button { display:flex; align-items:center; justify-content:space-between; gap:var(--space-3); width:100%; min-height:var(--height-toolbar); padding:var(--space-2) var(--space-4); border:0; text-align:left; color:var(--color-text-muted); background:transparent; cursor:pointer; }
+.loadout-slot-heading { display:flex; align-items:flex-start; }
+.loadout-slot-remove { flex:none; margin:var(--space-2) var(--space-2) 0 0; color:var(--color-text-soft); }
+.loadout-slot-button { display:flex; flex:1; align-items:center; justify-content:space-between; gap:var(--space-3); min-width:0; min-height:var(--height-toolbar); padding:var(--space-2) var(--space-4); border:0; text-align:left; color:var(--color-text-muted); background:transparent; cursor:pointer; }
 .loadout-slot-button:hover,.loadout-option:hover { background:var(--color-surface-control); }
-.loadout-slot-button:focus-visible,.loadout-packing-heading button:focus-visible,.loadout-packed button:focus-visible { outline:2px solid var(--color-positive-outline); outline-offset:-2px; }
+.loadout-slot-button:focus-visible,.loadout-packing-heading button:focus-visible { outline:2px solid var(--color-positive-outline); outline-offset:-2px; }
 .loadout-slot-button.is-equipped { color:var(--color-positive-outline); }
 .slot-label { display:block; color:var(--color-text-soft); font-size:.8125rem; }
 .loadout-slot-button strong { display:block; font-size:.9375rem; font-weight:650; overflow-wrap:anywhere; }
 .loadout-slot-details { padding:0 var(--space-4) var(--space-2); font-size:.8125rem; }
 .loadout-slot-source { display:flex; flex-wrap:wrap; align-items:center; gap:var(--space-1) var(--space-2); }
 .loadout-slot-details :deep(a) { color:var(--loadout-source-color, var(--color-positive-outline)); text-underline-offset:.16em; overflow-wrap:anywhere; }
-.loadout-packing-heading,.loadout-packed > li { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:var(--space-1) var(--space-2); }
+.loadout-packing-heading { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:var(--space-1) var(--space-2); }
 .loadout-packing-heading { margin-top:var(--space-1); color:var(--color-text-soft); }
-.loadout-packing-heading button,.loadout-packed button { min-height:var(--height-control-dense); padding-inline:var(--space-2); border:0; border-radius:var(--radius-control); cursor:pointer; color:var(--color-positive-outline); background:var(--color-surface-control); }
-.loadout-packed > li { flex-wrap:nowrap; padding:var(--space-1) 0; border-top:1px solid var(--color-border-subtle); }
-.loadout-packed > li > div { min-width:0; overflow-wrap:anywhere; }
-.loadout-packed > li > button { flex:none; }
+.loadout-packing-heading button { min-height:var(--height-control-dense); padding-inline:var(--space-2); border:0; border-radius:var(--radius-control); cursor:pointer; color:var(--color-positive-outline); background:var(--color-surface-control); }
+.loadout-packed > li { padding:var(--space-1) 0; border-top:1px solid var(--color-border-subtle); overflow-wrap:anywhere; }
 .loadout-picker { width:min(100%, 540px); color:var(--color-text-primary); background:var(--color-surface-dialog); }
 .loadout-picker-heading { display:flex; justify-content:space-between; align-items:center; gap:var(--space-2); }
 .loadout-picker-body { padding-top:0; }
