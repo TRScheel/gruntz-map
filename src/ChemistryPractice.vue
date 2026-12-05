@@ -17,6 +17,12 @@
         </q-select>
       </div>
       <p class="chem-effect"><strong>{{ exercise.name }}</strong> · {{ exercise.effect }}</p>
+      <div v-if="dose" class="chem-dose-note">
+        <p v-if="dose.playerStart"><strong>Player-reported starting dose</strong> · {{ units(dose.playerStart) }}</p>
+        <p v-if="dose.note">{{ dose.note }} <a v-if="dose.source" :href="dose.source" target="_blank" rel="noopener">Gruntz patch notes</a></p>
+        <p v-if="dose.stock"><strong>Stock dose</strong> · {{ units(dose.stock[0]) }} per {{ dose.stock[1] }}</p>
+        <p v-if="dose.overdose"><strong>Overdose threshold</strong> · {{ units(dose.overdose) }} in the bloodstream</p>
+      </div>
       <ol v-if="recipe" class="chem-steps">
         <li><strong>Mix · {{ units(recipe.amount) }} per batch</strong>
           <ul class="chem-ingredients">
@@ -219,7 +225,7 @@
 
 <script setup>
 import { computed, ref, watch } from 'vue';
-import { atmReagents, combine, dispenseAmounts, dispenserReagents, exercises, medicineSource, practiceReagents,
+import { atmReagents, combine, dispenseAmounts, dispenserReagents, doseFor, exercises, medicineSource, practiceReagents,
   react, reagents, recipeFor, startingExercise, stockedMedicines, units, volume, withdraw } from './chemistry-practice.js';
 
 document.title = 'Chemistry Practice | Gruntz Mapper';
@@ -236,6 +242,7 @@ const emptyBottles = () => Object.fromEntries(bottleIds.map((id) => [id, { label
 const exercise = ref(startingExercise);
 const filteredExercises = ref(exercises);
 const recipe = computed(() => recipeFor(exercise.value.name));
+const dose = computed(() => doseFor(exercise.value.name));
 const socket = ref(null);
 const activeHand = ref('left');
 const held = ref({ left: null, right: null });
@@ -513,6 +520,9 @@ p,small,.chem-socket span,.chem-output li span { color:var(--color-text-soft); }
 .chem-guide-controls,.chem-socket,.chem-vessel header { display:flex; align-items:center; justify-content:space-between; gap:var(--space-2); flex-wrap:wrap; }
 .chem-medicine-picker { width:min(100%, 320px); }
 .chem-effect,.chem-supply-note { margin-top:var(--space-3); }
+.chem-dose-note { display:grid; gap:var(--space-1); margin-top:var(--space-2); font-size:.875rem; }
+.chem-dose-note strong { color:var(--color-text-primary); }
+.chem-dose-note a { color:var(--color-positive-outline); }
 .chem-steps { display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); gap:var(--space-4); margin:var(--space-4) 0; padding:0; list-style:none; }
 .chem-steps > li { display:grid; align-content:start; gap:var(--space-1); padding-inline-start:var(--space-3); border-inline-start:2px solid var(--color-positive-selected); font-size:.875rem; }
 .chem-steps span { color:var(--color-text-soft); }

@@ -1,4 +1,4 @@
-import { medicineEffects, reactions, reagentColors } from './chemistry-medicines.js';
+import { doseReferences, medicineEffects, reactions, reagentColors } from './chemistry-medicines.js';
 
 export const dispenseAmounts = [5, 10, 15, 20, 30, 40, 60];
 export const reagents = reagentColors;
@@ -9,20 +9,20 @@ export const dispenserReagents = ['Aluminum', 'Carbon', 'Carbon Dioxide', 'Chlor
   'Silicon', 'Sodium', 'Sugar', 'Sulfur', 'Acid', 'Water'];
 export const practiceReagents = ['Phoron', 'Carpotoxin'];
 export const exercises = Object.entries({ ...medicineEffects,
-  Cryptobiolin: 'An intermediate for Rezadone and Spaceacillin.',
-  'Mindbreaker Toxin': 'An intermediate for several psychiatric medicine recipes.',
+  Cryptobiolin: 'An intermediate for Rezadone.',
 }).sort(([left], [right]) => left.localeCompare(right)).map(([name, effect]) => ({ name, effect }));
 export const recipeFor = (name) => reactions[name];
+export const doseFor = (name) => doseReferences[name];
 export const startingExercise = exercises.find(({ name }) => name === 'Inaprovaline');
 
 export function medicineSource(name) {
   if (atmReagents.includes(name)) return 'ATM bottle';
   if (dispenserReagents.includes(name)) return 'Chemical Dispenser';
-  if (practiceReagents.includes(name)) return 'Practice stock';
+  if (name === 'Phoron') return 'Grind Phoron sheets in game';
+  if (name === 'Carpotoxin') return 'Extract from carp fillets in game';
   if (stockedMedicines.includes(name)) return 'Wey-Chem Plus or mix it';
   if (recipeFor(name)) return 'Mix it first';
-  if (name === 'Russian Red') return 'Found in prefilled pill bottles';
-  return 'No bench recipe in the game definitions';
+  return '';
 }
 
 export const volume = (mixture) => Object.values(mixture).reduce((total, amount) => total + amount, 0);
