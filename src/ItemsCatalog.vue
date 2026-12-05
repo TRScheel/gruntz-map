@@ -21,7 +21,7 @@
         <template #default-header="{ node }">
           <q-icon :name="node.children ? 'folder' : 'inventory_2'" class="item-tree-icon" aria-hidden="true" />
           <a v-if="node.slug" :href="`/item/${node.slug}`" :title="node.id" class="item-tree-link"
-            @click.stop @keydown.enter.stop>{{ node.label }}<span v-if="node.aliases?.length"> ({{ node.aliases.join(', ') }})</span></a>
+            @click.stop="saveView" @keydown.enter.stop>{{ node.label }}<span v-if="node.aliases?.length"> ({{ node.aliases.join(', ') }})</span></a>
           <span v-else>{{ node.label }}</span>
         </template>
       </q-tree>
@@ -30,29 +30,52 @@
 </template>
 
 <script setup>
-import { computed, onMounted, ref, shallowRef, watch } from 'vue';
+import { computed, nextTick, onMounted, ref, shallowRef, watch } from 'vue';
 
+const savedView = window.history.state?.itemsView;
 const catalog = shallowRef(null);
-const query = ref('');
-const selectedMap = ref('');
+const query = ref(savedView?.query ?? '');
+const selectedMap = ref(savedView?.selectedMap ?? '');
 const expanded = ref([]);
 const browseExpanded = ref([]);
 const loading = ref(true);
 const loadError = ref('');
 const mapFilters = computed(() => [{ id: '', name: 'All items' }, ...(catalog.value?.maps || [])]);
 
+function saveView() {
+  const itemsView = { query: query.value, selectedMap: selectedMap.value,
+    expanded: [...expanded.value], browseExpanded: [...browseExpanded.value] };
+  window.history.replaceState({ ...window.history.state, itemsView }, '');
+}
+
 function searchableText(value) {
   return value.normalize('NFKD').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 }
 
-const indexedItems = computed(() => (catalog.value?.items || []).map((item) => ({
-  ...item,
-  searchText: searchableText([item.name, ...(item.aliases || []), ...item.categories, item.id].join(' ')),
-})));
+const indexedItems = computed(() => {
+  const items = catalog.value?.items || [];
+  const bySlug = new Map(items.map((item) => [item.slug, item]));
+  const groups = new Map((catalog.value?.groups || []).flatMap((group) =>
+    group.variants.map(({ slug }) => [slug, group])));
+  return items.flatMap((item) => {
+    const group = groups.get(item.slug);
+    if (group && group.slug !== item.slug) return [];
+    const variants = group ? group.variants.map(({ slug }) => bySlug.get(slug)) : [item];
+    const name = group?.name || item.name;
+    return [{
+      ...item, name,
+      maps: group ? Object.keys(group.mapCounts) : item.maps,
+      aliases: [...new Set(variants.flatMap(({ aliases }) => aliases || []))],
+      searchTexts: variants.map((variant) => searchableText(
+        [name, variant.name, ...(variant.aliases || []), ...variant.categories, variant.id].join(' '),
+      )),
+    }];
+  });
+});
 const searchWords = computed(() => searchableText(query.value || '').split(' ').filter(Boolean));
 const matchingItems = computed(() => indexedItems.value.filter((item) =>
   (!selectedMap.value || item.maps.includes(selectedMap.value))
-  && searchWords.value.every((word) => item.searchText.includes(word))));
+  && item.searchTexts.some((text) => searchWords.value.every((word) => text.includes(word)))));
 const tree = computed(() => {
   const root = [];
   const groups = new Map();
@@ -100,6 +123,11 @@ onMounted(async () => {
     const response = await fetch('/api/items.json');
     if (!response.ok) throw new Error('The item catalog could not load.');
     catalog.value = await response.json();
+    if (savedView) {
+      await nextTick();
+      expanded.value = savedView.expanded;
+      browseExpanded.value = savedView.browseExpanded;
+    }
   } catch {
     loadError.value = 'The item catalog could not load. Refresh to try again.';
   } finally {

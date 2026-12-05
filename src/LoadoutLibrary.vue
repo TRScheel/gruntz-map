@@ -1,0 +1,163 @@
+<template>
+  <q-dialog :model-value="modelValue" aria-labelledby="loadout-library-title" @update:model-value="$emit('update:modelValue', $event)">
+    <q-card dark class="loadout-library">
+      <q-card-section><h2 id="loadout-library-title">Load / Save Loadouts</h2></q-card-section>
+      <q-card-section class="loadout-library-columns">
+        <section class="loadout-library-folders">
+          <h3>Folders</h3>
+          <q-list dense>
+            <q-item clickable tag="button" type="button" :active="!folderId" @click="folderId = ''">All folders</q-item>
+            <q-item v-for="folder in folders" :key="folder.id" clickable tag="button" type="button"
+              :active="folderId === folder.id" @click="folderId = folder.id">
+              <q-item-section>{{ folder.name }}</q-item-section><q-item-section side>{{ folder.loadouts.length }}</q-item-section>
+            </q-item>
+          </q-list>
+          <q-input v-model="newFolder" label="New folder name" maxlength="120" dense dark outlined @keyup.enter="createFolder" />
+          <q-btn flat no-caps icon="create_new_folder" label="Create folder" :disable="!newFolder.trim()" @click="createFolder" />
+        </section>
+        <section>
+          <h3>{{ selectedFolder?.name || 'Saved loadouts' }}</h3>
+          <p v-if="!entries.length">No saved loadouts in this view.</p>
+          <ul v-else class="loadout-library-entries">
+            <li v-for="{ entry, folder } in entries" :key="entry.id">
+              <div><strong>{{ entry.document.name }}</strong><small v-if="!selectedFolder">{{ folder.name }}</small></div>
+              <div class="loadout-library-actions">
+                <q-btn color="positive" unelevated dense no-caps label="Load" :aria-label="`Load ${entry.document.name}`" @click="load(entry.document)" />
+                <q-btn flat dense round icon="link" :aria-label="`Share ${entry.document.name}`" @click="$emit('share', entry.document)" />
+                <q-btn flat dense round icon="download" :aria-label="`Export ${entry.document.name}`" @click="downloadLoadoutJson(entry.document, entry.document.name)" />
+              </div>
+            </li>
+          </ul>
+          <div class="loadout-library-actions">
+            <q-btn flat no-caps label="Import JSON" icon="upload_file" @click="fileInput?.click()" />
+            <q-btn flat no-caps label="Export current JSON" icon="download" :disable="!current" @click="downloadLoadoutJson(current, current.name)" />
+            <q-btn v-if="selectedFolder?.loadouts.length" flat no-caps label="Export folder" icon="folder_zip" @click="exportFolder" />
+            <input ref="fileInput" type="file" accept=".json,application/json" hidden @change="importFile" />
+          </div>
+          <form class="loadout-library-save" @submit.prevent="saveCurrent">
+            <q-input v-model="name" label="Loadout name" :placeholder="current?.name" maxlength="120" dense dark outlined />
+            <q-btn type="submit" color="positive" unelevated no-caps icon="save" label="Save current loadout" :disable="!current" />
+          </form>
+        </section>
+      </q-card-section>
+      <q-card-actions align="right"><q-btn v-close-popup flat no-caps label="Close" /></q-card-actions>
+    </q-card>
+  </q-dialog>
+</template>
+
+<script setup>
+import { computed, ref } from 'vue';
+import { useQuasar } from 'quasar';
+import { downloadLoadoutJson, readLoadoutFile, readLoadoutFolders, validateLoadoutDocument, writeLoadoutFolders } from './loadout-documents.js';
+
+const props = defineProps({ modelValue: Boolean, current: Object, slots: { type: Array, required: true } });
+const emit = defineEmits(['update:modelValue', 'load', 'saved', 'share']);
+const $q = useQuasar();
+const folders = ref(readLoadoutFolders());
+const folderId = ref('');
+const newFolder = ref('');
+const name = ref('');
+const fileInput = ref(null);
+const selectedFolder = computed(() => folders.value.find((folder) => folder.id === folderId.value));
+const entries = computed(() => (selectedFolder.value ? [selectedFolder.value] : folders.value)
+  .flatMap((folder) => folder.loadouts.map((entry) => ({ entry, folder }))));
+const newId = () => globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+const reportError = (error) => $q.notify({ message: error.message, color: 'negative', position: 'bottom' });
+
+function persist(next) {
+  writeLoadoutFolders(next);
+  folders.value = next;
+}
+
+function uniqueName(requested) {
+  const names = new Set(folders.value.map(({ name }) => name.toLowerCase()));
+  let result = requested;
+  for (let suffix = 2; names.has(result.toLowerCase()); suffix++) result = `${requested} (${suffix})`;
+  return result;
+}
+
+function createFolder() {
+  const trimmed = newFolder.value.trim();
+  if (!trimmed) return;
+  try {
+    const folder = { id: newId(), name: uniqueName(trimmed), loadouts: [] };
+    persist([...folders.value, folder]);
+    folderId.value = folder.id;
+    newFolder.value = '';
+  } catch (error) { reportError(error); }
+}
+
+function save(document) {
+  const fallback = folders.value.find(({ name }) => name.toLowerCase() === 'uncategorized');
+  const target = selectedFolder.value || fallback || { id: newId(), name: 'Uncategorized', loadouts: [] };
+  const updated = { ...target, loadouts: [{ id: newId(), document }, ...target.loadouts] };
+  const existing = folders.value.some(({ id }) => id === updated.id);
+  persist(existing ? folders.value.map((folder) => folder.id === updated.id ? updated : folder) : [...folders.value, updated]);
+  folderId.value = updated.id;
+}
+
+function saveCurrent() {
+  if (!props.current) return;
+  try {
+    const document = validateLoadoutDocument({ ...props.current, name: name.value.trim() || props.current.name }, props.slots);
+    save(document);
+    name.value = '';
+    emit('saved', document.name);
+    $q.notify({ message: `Saved ${document.name}.`, color: 'positive', position: 'bottom' });
+  } catch (error) { reportError(error); }
+}
+
+function load(document) {
+  try {
+    emit('load', validateLoadoutDocument(document, props.slots));
+    emit('update:modelValue', false);
+  } catch (error) { reportError(error); }
+}
+
+function exportFolder() {
+  const folder = selectedFolder.value;
+  downloadLoadoutJson({
+    kind: 'gruntzmapper-loadout-folder', version: 1, name: folder.name, loadouts: folder.loadouts.map(({ document }) => document),
+  }, folder.name);
+}
+
+async function importFile(event) {
+  const [file] = event.target.files;
+  event.target.value = '';
+  if (!file) return;
+  try {
+    const data = await readLoadoutFile(file);
+    if (data?.kind === 'gruntzmapper-loadout-folder') {
+      if (data.version !== 1 || !Array.isArray(data.loadouts) || data.loadouts.length > 1000) throw new Error('This is not a supported loadout folder.');
+      const folder = {
+        id: newId(), name: uniqueName(typeof data.name === 'string' && data.name.trim() ? data.name.trim().slice(0, 120) : 'Imported'),
+        loadouts: data.loadouts.map((document) => ({ id: newId(), document: validateLoadoutDocument(document, props.slots) })),
+      };
+      persist([...folders.value, folder]);
+      folderId.value = folder.id;
+    } else {
+      const document = validateLoadoutDocument(data, props.slots);
+      save(document);
+      load(document);
+    }
+  } catch (error) { reportError(error); }
+}
+</script>
+
+<style scoped>
+.loadout-library { width:min(100%, 840px); max-width:calc(100vw - 32px); background:var(--color-surface-dialog); }
+h2,h3 { margin:0 0 var(--space-2); line-height:1.25; }
+h2 { font-size:1.25rem; }
+h3 { font-size:1rem; }
+.loadout-library-columns { display:grid; grid-template-columns:minmax(140px,1fr) minmax(0,2.5fr); gap:var(--space-4); }
+.loadout-library-folders .q-item { width:100%; font:inherit; color:inherit; background:transparent; border:0; cursor:pointer; text-align:left; }
+.loadout-library-folders .q-item--active { color:var(--color-positive-outline); background:var(--color-surface-control); }
+.loadout-library-folders .q-field { margin-top:var(--space-3); }
+.loadout-library-entries { display:grid; gap:var(--space-2); margin:0; padding:0; list-style:none; }
+.loadout-library-entries li { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:var(--space-2); padding:var(--space-2); border:1px solid var(--color-border-subtle); border-radius:var(--radius-control); overflow-wrap:anywhere; }
+.loadout-library-entries small { display:block; color:var(--color-text-soft); }
+.loadout-library-actions { display:flex; flex-wrap:wrap; align-items:center; gap:var(--space-1); }
+.loadout-library-save { display:flex; flex-wrap:wrap; gap:var(--space-2); margin-top:var(--space-3); }
+.loadout-library-save .q-field { flex:1 1 180px; }
+@media (max-width:650px) { .loadout-library-columns { grid-template-columns:1fr; } }
+</style>

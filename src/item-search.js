@@ -6,5 +6,6 @@ export function spacecashDenomination(id) {
 }
 
 export function matchesItemDefinition(id, requestedId) {
+  if (Array.isArray(requestedId)) return requestedId.some((item) => matchesItemDefinition(id, item));
   return id === requestedId || (requestedId === spacecashId && spacecashDenomination(id) !== null);
 }

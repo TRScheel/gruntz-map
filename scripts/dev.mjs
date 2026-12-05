@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:http';
-import { getAtlasPagePng, getGameVersion, getHealth, getItemCatalog, getItemComparisons, getItemDefinitionBuckets, getMapDetails, getMaps, getPlacements, getTerrain } from './game-data.mjs';
+import { getAtlasPagePng, getGameVersion, getHealth, getItemCatalog, getItemComparisons, getItemDefinitionBuckets, getLoadoutPresets, getLoadoutSources, getMapDetails, getMaps, getPlacements, getTerrain } from './game-data.mjs';
 
 const apiPort = 4179;
 const vitePort = Number(process.env.PORT || 5173);
@@ -32,7 +32,17 @@ const api = createServer(async (request, response) => {
       response.end(JSON.stringify(await getItemCatalog()));
       return;
     }
-    const comparisonMatch = request.url.match(/^\/api\/(equipment|weapons)\.json$/);
+    if (request.url === '/api/loadout-presets.json') {
+      response.setHeader('Content-Type', 'application/json; charset=utf-8');
+      response.end(JSON.stringify(await getLoadoutPresets()));
+      return;
+    }
+    if (request.url === '/api/loadout-sources.json') {
+      response.setHeader('Content-Type', 'application/json; charset=utf-8');
+      response.end(JSON.stringify(await getLoadoutSources()));
+      return;
+    }
+    const comparisonMatch = request.url.match(/^\/api\/(equipment|weapons|loadout)\.json$/);
     if (comparisonMatch) {
       const comparisons = await getItemComparisons();
       response.setHeader('Content-Type', 'application/json; charset=utf-8');

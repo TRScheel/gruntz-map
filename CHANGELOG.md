@@ -7,9 +7,37 @@
 - Open any catalog item on its own page to see its game definition, parent definitions, and fixed map placements.
 - Align the Items back link and underline its label for a single navigation control.
 - Show fixed item counts per map and link directly to those items in the map search. Spacecash uses a single catalog entry with dollar totals per map.
+- Show each placement on its own line when selecting a map tile, with scrolling for long lists.
 - Show C4 as an alias for plastic explosives and match it in the item catalog search.
 - Show the source game build in the attribution footer on each page and at the bottom of the map viewer’s left sidebar.
 - Add Equipment and Weapons pages with sortable comparison tables by equipment slot and weapon type.
+- Filter each comparison column independently. Select an item's matching count to compare distinct items with the same stats on the current page.
+- Find related variants at the top of an item's detail page.
+- Return from item details to the page you came from with your search and filters intact.
+- Plan gear by equipment slot in the Loadout Builder. Search for items, pack containers, and keep a draft in your browser.
+- Start a loadout with a class and game mode. Filter classes by map and prefill their starting equipment, packed items, and attachments.
+- Show packed pill bottles on one line with their pill count.
+- Show free slots in loadout containers and let players hide or reveal their contents.
+- Show how the current loadout changes armor by body location, melee force, and base ranged damage.
+- Include packed weapons, blades, and grenades in loadout weapon stats. Show throw impact and base blast damage from the game definitions.
+- Color loadout items by their source. Pick between available sources and track ATM and quartermaster costs, including per-item shares of bulk orders.
+- Put remove controls alongside gear names, including for items inside nested containers.
+- Attach webbing to compatible clothing and pack its own inventory separately from the armor's slots.
+- Show movement penalties from worn gear and wielded weapons in loadout stats.
+- Align weapon stats in a comparison table, with compact cards on small screens.
+- Show melee attack timing, estimated ranged DPS, and ammo penetration where the game defines those values.
+- Show melee and ranged damage as Raw (DPS) with whole-number DPS in loadouts, PNG exports, and weapon comparisons. Throws and blasts show damage per event.
+- Use matching weapon tables in the builder and image export, with separate Δt columns for melee and ranged attack timing.
+- Keep purchase totals and item source messages from overlapping in loadout images, and let the disclaimer wrap as one paragraph.
+- Name loadouts, save them in folders, and import or export loadouts and folders as JSON.
+- Share loadouts by link or export a PNG with stats, equipment callouts, and a condensed gear list.
+- Show matching source colors on loadout image callouts, gear names, and the source legend.
+- Use a solid silhouette with wearable callouts in rows from head to boots and put the seven carry slots in order below the figure.
+- Undo and redo loadout edits with buttons or Ctrl+Z and Ctrl+Y.
+- Disable packing into containers with no room left.
+- Group same-name gear in the loadout picker and show sources available across its compatible variants.
+- Group equivalent item variants on one catalog page, combine their fixed map counts, and search all placed variants from the map link.
+- Use comparison cards with collapsible filters on smaller screens.
 - Shade the full hull footprint of valid Little Bird, Huey, and Cobra landings in dark blue. Each north–south or east–west option checks tail clearance and open sky in both headings.
 - Check the full tail-rotor hitbox for every helicopter, including tiles beyond the game's landing mask.
 - Add Safe and Clearable buttons to the Aircraft overlay. Clearable shows where a helicopter could land after blocking props are removed and labels that assumption on the map.
