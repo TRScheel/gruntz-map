@@ -7,6 +7,7 @@
 - Search the chemistry practice medicine catalog for effects, recipes, and ingredient sources. Get ATM precursors and Wey-Chem Plus supplies, refill empty medicine bottles, and transfer individual reagents through the ChemMaster.
 - Limit Chemistry Practice to obtainable treatments with a documented in-game use. Show dose references and overdose thresholds where available, including splint and scanner guidance for Osteracil.
 - Include a player-reported 1 U starting dose for Alkysine while keeping the stock pill amount visible.
+- Use Freeform mode to practice chemistry without recipe instructions or a completion target.
 - Give the homepage two destinations, Map Viewer and Items, and use the G on a green background for the logo and favicon. Retire the two temporary icon galleries.
 - Browse game item definitions by category, search them by name, or filter to fixed placements and container contents on a specific map.
 - Open any catalog item on its own page to see its game definition, parent definitions, and fixed map placements.

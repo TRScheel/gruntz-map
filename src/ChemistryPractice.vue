@@ -10,13 +10,13 @@
 
     <section class="chem-guide" aria-labelledby="practice-title">
       <div class="chem-guide-controls">
-        <h2 id="practice-title">Practice recipe</h2>
+        <h2 id="practice-title">Practice mode</h2>
         <q-select v-model="exercise" :options="filteredExercises" option-label="name" use-input outlined dark dense
-          class="chem-medicine-picker" label="Search medicines" input-debounce="0" @filter="filterMedicines">
+          class="chem-medicine-picker" label="Search recipes or Freeform" input-debounce="0" @filter="filterMedicines">
           <template #no-option><q-item><q-item-section>No matching medicines</q-item-section></q-item></template>
         </q-select>
       </div>
-      <p class="chem-effect"><strong>{{ exercise.name }}</strong> · {{ exercise.effect }}</p>
+      <p v-if="!freeform" class="chem-effect"><strong>{{ exercise.name }}</strong> · {{ exercise.effect }}</p>
       <div v-if="dose" class="chem-dose-note">
         <p v-if="dose.playerStart"><strong>Player-reported starting dose</strong> · {{ units(dose.playerStart) }}</p>
         <p v-if="dose.note">{{ dose.note }} <a v-if="dose.source" :href="dose.source" target="_blank" rel="noopener">Gruntz patch notes</a></p>
@@ -33,8 +33,8 @@
         <li><strong>Transfer</strong><span>Use an empty hand to eject the beaker. Insert it in the ChemMaster and move the mixture to its buffer.</span></li>
         <li><strong>Package</strong><span>Hold an empty pill bottle, load it into the rack, and select it. Create pills, then eject the bottle into an empty hand.</span></li>
       </ol>
-      <p v-else class="chem-supply-note">{{ medicineSource(exercise.name) }}.</p>
-      <p class="chem-status" role="status">{{ feedback }} <strong v-if="completed">{{ exercise.name }} practice complete.</strong></p>
+      <p v-else-if="!freeform" class="chem-supply-note">{{ medicineSource(exercise.name) }}.</p>
+      <p v-if="benchStatus || completed" class="chem-status" role="status">{{ benchStatus }} <strong v-if="completed">{{ exercise.name }} practice complete.</strong></p>
     </section>
 
     <section class="chem-carry" aria-label="Hands and inventory">
@@ -167,7 +167,7 @@
             <q-btn outline no-caps label="Load held bottle" :disable="!heldBottle || rack.length >= rackCapacity" @click="loadBottle" />
             <q-btn v-if="rack.length" flat no-caps :label="allBottlesSelected ? 'Clear selection' : 'Select all'" @click="toggleBottleSelection" />
           </div>
-          <p v-if="!rack.length" class="chem-rack-note">Take an empty pill bottle from inventory, then load it here.</p>
+          <p v-if="!rack.length" class="chem-rack-note">{{ freeform ? 'Rack is empty.' : 'Take an empty pill bottle from inventory, then load it here.' }}</p>
           <ul v-else class="chem-bottle-rack">
             <li v-for="id in rack" :key="id">
               <label class="chem-bottle-choice">
@@ -240,7 +240,9 @@ const bottleIds = ['1', '2'];
 const startingInventory = () => ['beaker', ...bottleIds, null];
 const emptyBottles = () => Object.fromEntries(bottleIds.map((id) => [id, { label: '', count: 0, mixture: {} }]));
 const exercise = ref(startingExercise);
-const filteredExercises = ref(exercises);
+const practiceOptions = [{ name: 'Freeform', effect: 'Unguided sandbox practice', freeform: true }, ...exercises];
+const filteredExercises = ref(practiceOptions);
+const freeform = computed(() => Boolean(exercise.value.freeform));
 const recipe = computed(() => recipeFor(exercise.value.name));
 const dose = computed(() => doseFor(exercise.value.name));
 const socket = ref(null);
@@ -266,7 +268,8 @@ const pourAmount = ref(10);
 const transferReagent = ref('');
 const transferAmount = ref('');
 const initialFeedback = 'Take the large beaker from inventory, then insert it in the dispenser.';
-const feedback = ref(initialFeedback);
+const feedback = ref('');
+const benchStatus = computed(() => feedback.value || (freeform.value ? '' : initialFeedback));
 const beakerVolume = computed(() => volume(beaker.value));
 const bufferVolume = computed(() => volume(buffer.value));
 const activeItem = computed(() => held.value[activeHand.value]);
@@ -283,10 +286,10 @@ const transferReagents = computed(() => [...new Set([...Object.keys(beaker.value
 watch(transferReagents, (names) => { if (!names.includes(transferReagent.value)) transferReagent.value = ''; });
 const allBottlesSelected = computed(() => rack.value.length === selectedBottles.value.length);
 const freePillSlots = computed(() => selectedBottles.value.reduce((total, id) => total + pillBottleCapacity - bottles.value[id].count, 0));
-const benchUsed = computed(() => feedback.value !== initialFeedback);
+const benchUsed = computed(() => Boolean(feedback.value));
 const pillDose = computed(() => Number.isInteger(pillCount.value) && pillCount.value >= 1 && pillCount.value <= 20
   ? Math.min(packageCapacity, Math.floor(bufferVolume.value / pillCount.value)) : 0);
-const completed = computed(() => completedRecipes.value.has(exercise.value.name));
+const completed = computed(() => !freeform.value && completedRecipes.value.has(exercise.value.name));
 const describe = (mixture) => Object.entries(mixture).map(([name, quantity]) => `${name} ${units(quantity)}`).join(' · ');
 const bottleName = (id) => bottles.value[id].label || `Pill bottle ${id}`;
 const pillCountLabel = (count) => `${count} ${count === 1 ? 'pill' : 'pills'}`;
@@ -308,7 +311,7 @@ function itemDetail(id) {
 
 function filterMedicines(value, update) {
   const query = value.trim().toLowerCase();
-  update(() => { filteredExercises.value = exercises.filter(({ name, effect }) => `${name} ${effect}`.toLowerCase().includes(query)); });
+  update(() => { filteredExercises.value = practiceOptions.filter(({ name, effect }) => `${name} ${effect}`.toLowerCase().includes(query)); });
 }
 
 function socketText(machine) {
@@ -329,7 +332,7 @@ function swapInventory(index) {
 function insertBeaker(machine) {
   held.value[activeHand.value] = null;
   socket.value = machine;
-  feedback.value = machine === 'dispenser' ? 'Choose an amount and dispense a reagent.' : 'Move the beaker contents into the buffer.';
+  feedback.value = `Beaker inserted in ${machine === 'dispenser' ? 'the dispenser' : 'the ChemMaster'}.`;
 }
 
 function ejectBeaker() {
@@ -432,7 +435,7 @@ function loadBottle() {
   const id = heldBottle.value;
   rack.value.push(id);
   held.value[activeHand.value] = null;
-  feedback.value = `${bottleName(id)} loaded. Select it before creating pills.`;
+  feedback.value = `${bottleName(id)} loaded.`;
 }
 
 function toggleBottleSelection() {
@@ -452,7 +455,7 @@ function saveBottleLabel(id) {
 function ejectBottle(id) {
   const { mixture } = bottles.value[id];
   const names = Object.keys(mixture);
-  if (names.length === 1) completedRecipes.value.add(names[0]);
+  if (!freeform.value && names.length === 1) completedRecipes.value.add(names[0]);
   rack.value = rack.value.filter((entry) => entry !== id);
   selectedBottles.value = selectedBottles.value.filter((entry) => entry !== id);
   if (editingBottle.value === id) editingBottle.value = '';
@@ -502,7 +505,7 @@ function reset() {
   pourAmount.value = 10;
   transferReagent.value = '';
   transferAmount.value = '';
-  feedback.value = initialFeedback;
+  feedback.value = '';
 }
 </script>
 
