@@ -27,6 +27,7 @@
 - Show melee attack timing, estimated ranged DPS, and ammo penetration where the game defines those values.
 - Name loadouts, save them in folders, and import or export loadouts and folders as JSON.
 - Share loadouts by link or export a PNG with stats, equipment callouts, and a condensed gear list.
+- Show matching source colors on loadout image callouts, gear names, and the source legend.
 - Undo and redo loadout edits with buttons or Ctrl+Z and Ctrl+Y.
 - Disable packing into containers with no room left.
 - Group same-name gear in the loadout picker and show sources available across its compatible variants.

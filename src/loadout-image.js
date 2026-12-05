@@ -171,12 +171,19 @@ export function drawLoadoutImage(canvas, model) {
       ctx.fillStyle = '#22372a'; ctx.fillRect(left, cardY, 320, 46);
       ctx.fillStyle = sourceColors[source] || '#9eb6a2'; ctx.fillRect(left, cardY, 4, 46);
       text(label, left + 12, cardY + 4, 13, '#9eb6a2', true);
-      text(item.name, left + 12, cardY + 21, 16, '#def6df', true, 295);
+      text(item.name, left + 12, cardY + 21, 16, sourceColors[source], true, 295);
     });
   });
   rule(inventoryY - 44);
   text('Gear list', margin, inventoryY - 34, 24, '#bcf0b9', true);
-  text(Object.entries(sourceColors).filter(([kind]) => kind !== 'pending').map(([kind]) => sourceLabels[kind]).join('  ·  '), 260, inventoryY - 27, 14, '#9eb6a2');
+  let legendX = 234;
+  for (const [kind, color] of Object.entries(sourceColors)) {
+    if (kind === 'pending' && !pending) continue;
+    ctx.fillStyle = color;
+    ctx.fillRect(legendX, inventoryY - 26, 10, 10);
+    text(sourceLabels[kind], legendX + 17, inventoryY - 28, 14, color, true);
+    legendX += 17 + ctx.measureText(sourceLabels[kind]).width + 24;
+  }
   columns.forEach((list, index) => {
     const left = margin + index * 622;
     let y = inventoryY;
