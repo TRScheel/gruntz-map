@@ -1,3 +1,5 @@
+import { readDefinitionTree } from './definition-xml.mjs';
+
 const weaponGroups = {
   Rifle: 'Rifles',
   Smg: 'Submachine guns',
@@ -18,22 +20,6 @@ const slotLabels = {
 };
 
 const feedLabels = { BoxMag: 'Box magazine', PumpTube: 'Tube magazine', Cylinder: 'Cylinder' };
-
-function readComponents(declaration, parseAttributes) {
-  const xml = declaration.replace(/<!--[\s\S]*?-->|<!\[CDATA\[[\s\S]*?\]\]>/g, '');
-  const tree = { children: [] };
-  const stack = [tree];
-  for (const [, closing, name, body] of xml.matchAll(/<(\/?)([\w.-]+)\b((?:[^<>"']|"[^"]*"|'[^']*')*)>/g)) {
-    if (closing) {
-      if (stack.length > 1) stack.pop();
-      continue;
-    }
-    const node = { name, attributes: parseAttributes(body), children: [] };
-    stack.at(-1).children.push(node);
-    if (!body.endsWith('/')) stack.push(node);
-  }
-  return tree.children[0]?.children || [];
-}
 
 function componentKey({ name, attributes }) {
   return name + ':' + (attributes.Slot || attributes.Id || '');
@@ -81,7 +67,7 @@ export function createItemComparisons(catalog, definitions, parseAttributes) {
     if (resolved.has(id)) return resolved.get(id);
     const definition = definitions.get(id);
     if (!definition || ancestors.has(id)) return [];
-    const local = readComponents(definition.declaration, parseAttributes);
+    const local = readDefinitionTree(definition.declaration, parseAttributes)?.children || [];
     const inherited = resolve(definition.parent, new Set(ancestors).add(id));
     const components = mergeComponents(inherited, local);
     resolved.set(id, components);

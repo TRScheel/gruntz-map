@@ -4,6 +4,7 @@ import os from 'node:os';
 import { deflateSync, zstdDecompressSync } from 'node:zlib';
 import { createHazardLookup, mergeHazards } from './map-hazards.mjs';
 import { createItemComparisons } from './item-comparisons.mjs';
+import { createLoadoutPresets } from './loadout-presets.mjs';
 import { itemDefinitionBucket, itemDefinitionBucketCount } from '../src/item-definition-bucket.js';
 import { spacecashDenomination, spacecashId } from '../src/item-search.js';
 
@@ -24,6 +25,7 @@ let aircraftProfilesPromise;
 let itemCatalogPromise;
 let itemDefinitionBucketsPromise;
 let itemComparisonsPromise;
+let loadoutPresetsPromise;
 const atlasPngCache = new Map();
 const atlasScale = 2;
 const gameTilePixels = 32;
@@ -842,6 +844,20 @@ export function getItemComparisons() {
   itemComparisonsPromise ??= Promise.all([getItemCatalog(), getEntityDefinitions()])
     .then(([catalog, definitions]) => createItemComparisons(catalog, definitions, parseAttributes));
   return itemComparisonsPromise;
+}
+
+export function getLoadoutPresets() {
+  loadoutPresetsPromise ??= (async () => {
+    const [manifest, loadoutXml, catalog] = await Promise.all([
+      readFile(path.join(gameRoot, 'Content/Core/mod.toml'), 'utf8'),
+      readFile(path.join(defsRoot, 'Loadouts.xml'), 'utf8'),
+      getItemCatalog(),
+    ]);
+    const modeFiles = [...manifest.matchAll(/"Defs\/(GameModes(?:\.[\w-]+)?\.xml)"/g)].map(([, file]) => file);
+    const modeXml = await Promise.all(modeFiles.map((file) => readFile(path.join(defsRoot, file), 'utf8')));
+    return createLoadoutPresets(loadoutXml, modeXml, catalog, parseAttributes);
+  })();
+  return loadoutPresetsPromise;
 }
 
 export function getItemDefinitionBuckets() {
