@@ -50,7 +50,7 @@
               :aria-label="`Choose ${slot.label.toLowerCase()}`" @click="openPicker(slot)">
               <span>
                 <span class="slot-label">{{ slot.label }}</span>
-                <strong>{{ equipped[slot.id]?.name || 'Empty' }}</strong>
+                <strong>{{ equipped[slot.id]?.name || 'Empty' }}{{ pillBottleLabel(draft[slot.id]) }}</strong>
               </span>
               <q-icon :name="equipped[slot.id] ? 'edit' : 'add'" aria-hidden="true" />
             </button>
@@ -64,14 +64,17 @@
                   </button>
                 </div>
               </template>
-              <ul v-if="draft[slot.id].children?.length" class="loadout-packed">
-                <li v-for="(item, index) in draft[slot.id].children" :key="index">
-                  <div><LoadoutGear :item="item" /></div>
-                  <button type="button" :aria-label="`Remove ${item.name} from ${slot.label.toLowerCase()}`" @click="unpack(slot.id, index)">
-                    <q-icon name="remove_circle_outline" aria-hidden="true" />
-                  </button>
-                </li>
-              </ul>
+              <component v-if="draft[slot.id].children?.length" :is="pillBottleLabel(draft[slot.id]) ? 'details' : 'div'">
+                <summary v-if="pillBottleLabel(draft[slot.id])">Manage contents</summary>
+                <ul class="loadout-packed">
+                  <li v-for="(item, index) in draft[slot.id].children" :key="index">
+                    <div><LoadoutGear :item="item" /></div>
+                    <button type="button" :aria-label="`Remove ${item.name} from ${slot.label.toLowerCase()}`" @click="unpack(slot.id, index)">
+                      <q-icon name="remove_circle_outline" aria-hidden="true" />
+                    </button>
+                  </li>
+                </ul>
+              </component>
             </div>
           </li>
         </ul>
@@ -111,6 +114,7 @@
 <script setup>
 import { computed, onMounted, ref, shallowRef, watch } from 'vue';
 import LoadoutGear from './LoadoutGear.vue';
+import { pillBottleLabel } from './loadout-pill-bottles.js';
 
 const slotGroups = [
   { title: 'Head and face', icon: 'face', slots: [
@@ -334,6 +338,7 @@ onMounted(async () => {
 .loadout-slot-button strong { display:block; font-size:.9375rem; font-weight:650; overflow-wrap:anywhere; }
 .loadout-slot-details { padding:0 var(--space-4) var(--space-2); font-size:.8125rem; }
 .loadout-slot-details :deep(a) { color:var(--color-positive-outline); text-underline-offset:.16em; overflow-wrap:anywhere; }
+.loadout-slot-details summary { cursor:pointer; }
 .loadout-packing-heading,.loadout-packed li { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:var(--space-1) var(--space-2); }
 .loadout-packing-heading { margin-top:var(--space-1); color:var(--color-text-soft); }
 .loadout-packing-heading button,.loadout-packed button { min-height:var(--height-control-dense); padding-inline:var(--space-2); border:0; border-radius:var(--radius-control); cursor:pointer; color:var(--color-positive-outline); background:var(--color-surface-control); }
