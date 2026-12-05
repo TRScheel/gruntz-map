@@ -24,11 +24,12 @@
       </section>
       <section>
         <h3>Weapon stats</h3>
-        <p v-if="!weapons.length">Equip a weapon or put a melee item in a hand to see its stats.</p>
+        <p v-if="!weapons.length">Add a weapon to your loadout to see its stats.</p>
         <ul v-else class="loadout-weapon-list">
           <li v-for="(weapon, index) in weapons" :key="`${index}-${weapon.slug}`">
             <div class="loadout-weapon-heading">
               <a :href="`/item/${weapon.slug}`">{{ weapon.name }}</a>
+              <span v-if="weapon.count > 1">×{{ weapon.count }}</span>
               <small>{{ weapon.location }}</small>
             </div>
             <dl>
@@ -37,7 +38,12 @@
                 <dt>{{ weapon.ranged.basis === 'Flame range' ? 'Flame range' : 'Ranged damage' }}</dt>
                 <dd>{{ weapon.ranged.value }} <small v-if="weapon.ranged.basis !== 'Flame range'">{{ weapon.ranged.basis }}</small></dd>
               </div>
-              <div v-if="weapon.thrown != null"><dt>Throw damage</dt><dd>{{ weapon.thrown }}</dd></div>
+              <div v-if="weapon.thrown != null"><dt>Throw impact</dt><dd>{{ weapon.thrown }}</dd></div>
+              <div v-if="weapon.blast != null"><dt>Base blast damage</dt><dd>{{ weapon.blast }} <small>At blast origin</small></dd></div>
+              <div v-if="weapon.effects?.length"><dt>Effect</dt><dd>{{ weapon.effects.join(', ') }}</dd></div>
+              <div v-if="weapon.melee == null && weapon.thrown == null && !weapon.ranged && weapon.blast == null && !weapon.effects?.length">
+                <dt>Damage unavailable</dt>
+              </div>
             </dl>
           </li>
         </ul>

@@ -40,14 +40,19 @@ function rangedEstimate(weapon, gear, catalog) {
 }
 
 export function loadoutWeapons(draft, slots, catalog) {
-  const weapons = [];
+  const weapons = new Map();
   function visit(gear, location, held = false) {
     const item = catalog.get(gear.slug);
-    if (item && (item.weapon || held) && (item.meleeForce != null || item.ranged || item.throwDamage != null)) {
-      weapons.push({
+    if (item && (item.weapon || (held && (item.meleeForce != null || item.throwDamage != null)))) {
+      const weapon = {
         name: gear.name, slug: gear.slug, location,
         melee: item.meleeForce, thrown: item.throwDamage, ranged: rangedEstimate(item.ranged, gear, catalog),
-      });
+        blast: item.explosive?.blast, effects: item.explosive?.effects,
+      };
+      const key = JSON.stringify(weapon);
+      const existing = weapons.get(key);
+      if (existing) existing.count++;
+      else weapons.set(key, { ...weapon, count: 1 });
     }
     for (const child of gear.children || []) {
       if (child.kind === 'With' || child.kind === 'Attach') visit(child, `${location} › ${gear.name}`);
@@ -56,5 +61,5 @@ export function loadoutWeapons(draft, slots, catalog) {
   for (const { id, label } of slots) {
     if (draft[id]) visit(draft[id], label, id === 'leftHand' || id === 'rightHand');
   }
-  return weapons;
+  return [...weapons.values()];
 }
