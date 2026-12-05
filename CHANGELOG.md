@@ -19,6 +19,7 @@
 - Show free slots in loadout containers and let players hide or reveal their contents.
 - Show how the current loadout changes armor by body location, melee force, and base ranged damage.
 - Include packed weapons, blades, and grenades in loadout weapon stats. Show throw impact and base blast damage from the game definitions.
+- Color loadout items by their source. Pick between available sources and track ATM and quartermaster costs, including per-item shares of bulk orders.
 - Use comparison cards with collapsible filters on smaller screens.
 - Shade the full hull footprint of valid Little Bird, Huey, and Cobra landings in dark blue. Each north–south or east–west option checks tail clearance and open sky in both headings.
 - Check the full tail-rotor hitbox for every helicopter, including tiles beyond the game's landing mask.

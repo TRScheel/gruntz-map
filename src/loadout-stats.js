@@ -39,7 +39,7 @@ function rangedEstimate(weapon, gear, catalog) {
   };
 }
 
-export function loadoutWeapons(draft, slots, catalog) {
+export function loadoutWeapons(draft, slots, catalog, sources) {
   const weapons = new Map();
   function visit(gear, location, held = false) {
     const item = catalog.get(gear.slug);
@@ -48,6 +48,7 @@ export function loadoutWeapons(draft, slots, catalog) {
         name: gear.name, slug: gear.slug, location,
         melee: item.meleeForce, thrown: item.throwDamage, ranged: rangedEstimate(item.ranged, gear, catalog),
         blast: item.explosive?.blast, effects: item.explosive?.effects,
+        source: sources?.get(gear)?.kind,
       };
       const key = JSON.stringify(weapon);
       const existing = weapons.get(key);

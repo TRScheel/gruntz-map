@@ -66,3 +66,14 @@ button, input { font: inherit; }
 
 /* Quasar's text color utilities are important, including the default white on solid buttons. */
 .q-btn.bg-positive { color: var(--color-on-positive) !important; }
+
+.loadout-page {
+  [data-source='spawn'] { --loadout-source-color:#a8e59a; }
+  [data-source='craft'] { --loadout-source-color:#8ac9fb; }
+  [data-source='atm'] { --loadout-source-color:#ffdf78; }
+  [data-source='qm'] { --loadout-source-color:#ffab72; }
+  [data-source='map'] { --loadout-source-color:#f7a9d7; }
+  [data-source='unavailable'] { --loadout-source-color:#ff8585; }
+  [data-source='pending'] { --loadout-source-color:var(--color-text-soft); }
+  [data-source] { color:var(--loadout-source-color); }
+}

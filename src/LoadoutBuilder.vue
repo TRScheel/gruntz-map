@@ -41,7 +41,7 @@
         <p v-else-if="activePresetName" role="status">Based on {{ activePresetName }}</p>
       </div>
     </form>
-    <LoadoutStats v-if="ready && started" :draft="draft" :slots="slots" :catalog="bySlug" />
+    <LoadoutStats v-if="ready && started" :draft="draft" :slots="slots" :catalog="bySlug" :source-plan="sourcePlan" />
     <div v-if="ready && started" class="loadout-groups">
       <section v-for="group in slotGroups" :key="group.title" class="loadout-group">
         <h2><q-icon :name="group.icon" aria-hidden="true" />{{ group.title }}</h2>
@@ -51,12 +51,16 @@
               :aria-label="`Choose ${slot.label.toLowerCase()}`" @click="openPicker(slot)">
               <span>
                 <span class="slot-label">{{ slot.label }}</span>
-                <strong>{{ equipped[slot.id]?.name || 'Empty' }}{{ pillBottleLabel(draft[slot.id]) }}</strong>
+                <strong :data-source="sourcePlan.byItem.get(draft[slot.id])?.kind">{{ equipped[slot.id]?.name || 'Empty' }}{{ pillBottleLabel(draft[slot.id]) }}</strong>
               </span>
               <q-icon :name="equipped[slot.id] ? 'edit' : 'add'" aria-hidden="true" />
             </button>
             <div v-if="equipped[slot.id]" class="loadout-slot-details">
-              <a v-if="equipped[slot.id].slug" :href="`/item/${equipped[slot.id].slug}`">Item details</a>
+              <div class="loadout-slot-source">
+                <a v-if="equipped[slot.id].slug" :href="`/item/${equipped[slot.id].slug}`">Item details</a>
+                <LoadoutSourceChoice :source="sourcePlan.byItem.get(draft[slot.id])" :name="draft[slot.id].name"
+                  :data-source="sourcePlan.byItem.get(draft[slot.id]).kind" @select="selectSource(draft[slot.id], $event)" />
+              </div>
               <template v-if="equipped[slot.id].storage">
                 <div class="loadout-packing-heading">
                   <span class="loadout-capacity">{{ storageCapacityLabel(equipped[slot.id].storage, draft[slot.id].children) }}</span>
@@ -73,7 +77,7 @@
                   @click="contentsOpen[slot.id] = !slotContentsExpanded(slot.id)" />
                 <ul v-show="slotContentsExpanded(slot.id)" :id="`loadout-contents-${slot.id}`" class="loadout-packed">
                   <li v-for="(item, index) in draft[slot.id].children" :key="`${index}-${item.slug}`">
-                    <div><LoadoutGear :item="item" :catalog="bySlug" /></div>
+                    <div><LoadoutGear :item="item" :catalog="bySlug" :sources="sourcePlan.byItem" @select-source="selectSource" /></div>
                     <button type="button" :aria-label="`Remove ${item.name} from ${slot.label.toLowerCase()}`" @click="unpack(slot.id, index)">
                       <q-icon name="remove_circle_outline" aria-hidden="true" />
                     </button>
@@ -119,9 +123,11 @@
 <script setup>
 import { computed, onMounted, ref, shallowRef, watch } from 'vue';
 import LoadoutGear from './LoadoutGear.vue';
+import LoadoutSourceChoice from './LoadoutSourceChoice.vue';
 import LoadoutStats from './LoadoutStats.vue';
 import { pillBottleLabel } from './loadout-pill-bottles.js';
 import { storageCapacityLabel } from './loadout-storage.js';
+import { initialGear, planLoadoutSources, restoreStartingSources } from './loadout-sources.js';
 
 const slotGroups = [
   { title: 'Head and face', icon: 'face', slots: [
@@ -153,6 +159,7 @@ const slots = slotGroups.flatMap((group) => group.slots);
 const storageKey = 'gruntzmapper-loadout-v1';
 const catalog = shallowRef([]);
 const startingGear = shallowRef({ modes: [], maps: [], presets: [] });
+const sourcing = shallowRef({ items: {}, atmMaps: [], qmMaps: [] });
 const draft = ref({});
 const contentsOpen = ref({});
 const started = ref(false);
@@ -171,6 +178,8 @@ const bySlug = computed(() => new Map(catalog.value.map((item) => [item.slug, it
 const equipped = computed(() => Object.fromEntries(Object.entries(draft.value)
   .map(([id, item]) => [id, bySlug.value.get(item.slug) || item])));
 const equippedCount = computed(() => Object.keys(draft.value).length);
+const mapNames = computed(() => new Map(startingGear.value.maps.map(({ id, name }) => [id, name])));
+const sourcePlan = computed(() => planLoadoutSources(draft.value, sourcing.value, selectedMap.value, mapNames.value));
 const modePresets = computed(() => startingGear.value.presets.filter(({ modes }) => modes.includes(selectedMode.value)));
 const availablePresets = computed(() => modePresets.value.filter(({ maps }) => !selectedMap.value || maps.includes(selectedMap.value)));
 const chosenPreset = computed(() => availablePresets.value.find(({ id }) => id === selectedClass.value));
@@ -200,7 +209,7 @@ function applyPreset() {
   if (!preset) return;
   draft.value = Object.fromEntries(slots.flatMap(({ id, fits, gameSlot }) => {
     const item = preset.equipment[gameSlot || fits];
-    return item ? [[id, structuredClone(item)]] : [];
+    return item ? [[id, initialGear(item)]] : [];
   }));
   contentsOpen.value = {};
   activePreset.value = preset.id;
@@ -237,6 +246,10 @@ function slotContentsExpanded(id) {
   return contentsOpen.value[id] ?? !pillBottleLabel(draft.value[id]);
 }
 
+function selectSource(item, id) {
+  item.sourceId = id;
+}
+
 function openPicker(slot, pack = false) {
   activeSlot.value = slot;
   packing.value = pack;
@@ -248,11 +261,13 @@ function choose(item) {
   const { id } = activeSlot.value;
   if (packing.value) {
     const entry = draft.value[id];
-    entry.children = [...(entry.children || []), { slug: item.slug, name: item.name, kind: 'With' }];
+    entry.children = [...(entry.children || []), { slug: item.slug, name: item.name, kind: 'With', spawned: false }];
   } else if (item) {
-    const packed = item.storage ? draft.value[id]?.children?.filter(({ kind }) => kind === 'With') : undefined;
-    draft.value[id] = { slug: item.slug, name: item.name, children: packed };
-    delete contentsOpen.value[id];
+    if (draft.value[id]?.slug !== item.slug) {
+      const packed = item.storage ? draft.value[id]?.children?.filter(({ kind }) => kind === 'With') : undefined;
+      draft.value[id] = { slug: item.slug, name: item.name, children: packed, spawned: false };
+      delete contentsOpen.value[id];
+    }
   } else {
     delete draft.value[id];
     delete contentsOpen.value[id];
@@ -269,7 +284,7 @@ watch([draft, started, selectedMode, selectedMap, selectedClass, activePreset], 
   try {
     localStorage.setItem(storageKey, JSON.stringify({
       draft: draft.value, started: started.value, mode: selectedMode.value, map: selectedMap.value,
-      role: selectedClass.value, preset: activePreset.value,
+      role: selectedClass.value, preset: activePreset.value, sourceVersion: 1,
     }));
   } catch {
     // The loadout remains available for this visit when storage is disabled.
@@ -279,19 +294,21 @@ watch([draft, started, selectedMode, selectedMap, selectedClass, activePreset], 
 onMounted(async () => {
   document.title = 'Loadout Builder | Gruntz Mapper';
   try {
-    const [catalogResponse, presetsResponse] = await Promise.all([fetch('/api/loadout.json'), fetch('/api/loadout-presets.json')]);
-    if (!catalogResponse.ok || !presetsResponse.ok) throw new Error('Loadout gear is unavailable');
-    [catalog.value, startingGear.value] = await Promise.all([catalogResponse.json(), presetsResponse.json()]);
+    const responses = await Promise.all(['/api/loadout.json', '/api/loadout-presets.json', '/api/loadout-sources.json']
+      .map((url) => fetch(url)));
+    if (responses.some((response) => !response.ok)) throw new Error('Loadout gear is unavailable');
+    [catalog.value, startingGear.value, sourcing.value] = await Promise.all(responses.map((response) => response.json()));
     try {
       const saved = JSON.parse(localStorage.getItem(storageKey));
       selectedMode.value = saved?.mode || '';
       selectedMap.value = saved?.map || '';
       selectedClass.value = saved?.role || '';
       activePreset.value = saved?.preset || '';
-      for (const { id } of slots) {
+      const original = !saved?.sourceVersion && startingGear.value.presets.find(({ id }) => id === activePreset.value)?.equipment;
+      for (const { id, fits, gameSlot } of slots) {
         const entry = saved?.draft?.[id];
         if (entry?.name) {
-          draft.value[id] = entry;
+          draft.value[id] = restoreStartingSources(entry, original?.[gameSlot || fits]);
         } else {
           const item = bySlug.value.get(saved?.selected?.[id]);
           if (!item) continue;
@@ -344,7 +361,8 @@ onMounted(async () => {
 .slot-label { display:block; color:var(--color-text-soft); font-size:.8125rem; }
 .loadout-slot-button strong { display:block; font-size:.9375rem; font-weight:650; overflow-wrap:anywhere; }
 .loadout-slot-details { padding:0 var(--space-4) var(--space-2); font-size:.8125rem; }
-.loadout-slot-details :deep(a) { color:var(--color-positive-outline); text-underline-offset:.16em; overflow-wrap:anywhere; }
+.loadout-slot-source { display:flex; flex-wrap:wrap; align-items:center; gap:var(--space-1) var(--space-2); }
+.loadout-slot-details :deep(a) { color:var(--loadout-source-color, var(--color-positive-outline)); text-underline-offset:.16em; overflow-wrap:anywhere; }
 .loadout-packing-heading,.loadout-packed > li { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:var(--space-1) var(--space-2); }
 .loadout-packing-heading { margin-top:var(--space-1); color:var(--color-text-soft); }
 .loadout-packing-heading button,.loadout-packed button { min-height:var(--height-control-dense); padding-inline:var(--space-2); border:0; border-radius:var(--radius-control); cursor:pointer; color:var(--color-positive-outline); background:var(--color-surface-control); }
