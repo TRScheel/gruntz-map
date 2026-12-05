@@ -73,7 +73,7 @@
               <dl class="comparison-card-stats">
                 <div v-for="column in columns.slice(1).filter(({ name }) => hasValue(row[name]))" :key="column.name">
                   <dt>{{ column.label }}</dt>
-                  <dd>{{ column.format(row[column.name]) }}</dd>
+                  <dd>{{ column.format(row[column.name], row) }}</dd>
                 </div>
               </dl>
             </article>
@@ -83,7 +83,10 @@
       <p class="comparison-note">
         <template v-if="!mobile">A dash marks a value that the definition does not specify.</template>
         <template v-if="equipment">Storage space and storage slots are separate limits.</template>
-        <template v-else-if="group.id !== 'Melee'">Capacity uses the declared feed or magazine size. Damage multipliers apply to the ammunition used.</template>
+        <template v-else>
+          {{ damageRateNote }} {{ damageLimitNote }}
+          <template v-if="group.id !== 'Melee'">Ranged estimates use compatible ammunition. Capacity uses the declared feed or magazine size.</template>
+        </template>
       </p>
     </template>
     <p v-else role="status">No comparison entries were found in the game data.</p>
@@ -93,6 +96,7 @@
 <script setup>
 import { computed, nextTick, onMounted, ref, shallowRef, watch } from 'vue';
 import { useQuasar } from 'quasar';
+import { damageLimitNote, damagePerSecond, damageRateNote, formatDamage } from './weapon-damage.js';
 
 const props = defineProps({ kind: { type: String, required: true } });
 const savedView = window.history.state?.comparisonView;
@@ -126,7 +130,7 @@ function showPeers(row) {
   peerItem.value = row;
   columnFilters.value = Object.fromEntries(columns.value
     .filter(({ name }) => name !== 'name' && hasValue(row[name]))
-    .map(({ name, format }) => [name, format(row[name])]));
+    .map(({ name, format }) => [name, format(row[name], row)]));
   pagination.value = { ...pagination.value, page: 1 };
   nextTick(() => comparisonToolbar.value?.scrollIntoView({ block: 'start' }));
 }
@@ -166,7 +170,7 @@ const equipmentColumns = [
 const weaponColumns = [
   ['slots', 'Equip slots'], ['size', 'Size'], ['feed', 'Feed'], ['caliber', 'Caliber'], ['capacity', 'Capacity', '', true],
   ['modes', 'Fire modes'], ['shotDelay', 'Shot delay (ticks)', '', true], ['burst', 'Burst size', '', true],
-  ['damage', 'Damage multiplier', '×', true], ['accuracy', 'Accuracy multiplier', '×', true],
+  ['rangedDamage', 'Ranged damage'], ['damage', 'Damage multiplier', '×', true], ['accuracy', 'Accuracy multiplier', '×', true],
   ['scatter', 'Scatter', '', true], ['wieldDelay', 'Wield delay (ticks)', '', true],
   ['flameRange', 'Flame range (tiles)', '', true], ['melee', 'Melee force', '', true],
   ['attackDelay', 'Attack delay (ticks)', '', true], ['throwRange', 'Throw range (tiles)', '', true],
@@ -178,7 +182,8 @@ const columns = computed(() => [
     .filter(([name]) => group.value?.rows.some((row) => hasValue(row[name])))
     .map(([name, label, unit = '', numeric = false]) => ({
       name, field: name, label, unit, numeric, sortable: true, align: numeric ? 'right' : 'left',
-      format: (value) => format(value, unit),
+      format: !equipment.value && name === 'melee' ? (value, row) => formatDamage(value, damagePerSecond(value, row.attackDelay))
+        : (value) => format(value, unit),
       classes: name === 'accepts' ? 'comparison-wrap' : undefined,
     })),
 ]);
@@ -211,6 +216,7 @@ function matchesColumn(row, { column, term }) {
   const value = row[column.name];
   if (!hasValue(value)) return false;
   if (column.numeric) {
+    if (term.includes('(') && column.format(value, row).toLowerCase() === term) return true;
     const input = column.unit === '×' ? term.replace(/\s*[×x]$/, '') : column.unit === '%' ? term.replace(/\s*%$/, '') : term;
     const values = String(value).split(',').map(Number);
     return input.split(',').map((part) => part.trim()).every((part) =>

@@ -1,17 +1,12 @@
+import { damagePerSecond, numberRange, projectileDamage, statNumber, ticksPerSecond } from './weapon-damage.js';
+
 export const armorLocations = ['Head', 'Chest', 'Groin', 'Arms', 'Hands', 'Legs', 'Feet'];
 export const armorTypes = [
   ['bullet', 'Bullet'], ['melee', 'Melee'], ['blast', 'Blast'], ['fire', 'Fire'], ['radiation', 'Rad.'],
 ];
 
 const carriedSlots = new Set(['leftHand', 'rightHand', 'leftPocket', 'rightPocket', 'suitStorage']);
-// The game server targets 20 simulation ticks per second.
-const ticksPerSecond = 20;
-const statNumber = (value) => String(Math.round(value * 100) / 100);
-const numberRange = (values) => {
-  if (!values?.length) return undefined;
-  const low = statNumber(Math.min(...values)), high = statNumber(Math.max(...values));
-  return low === high ? low : `${low}–${high}`;
-};
+const attackTime = (ticks) => ticks > 0 ? `${statNumber(ticks / ticksPerSecond)} s` : undefined;
 
 export function loadoutArmor(draft, catalog, sources) {
   const protection = Object.fromEntries(armorLocations.map((location) => [location, {}]));
@@ -33,17 +28,17 @@ export function loadoutArmor(draft, catalog, sources) {
 
 function rangedEstimate(weapon, gear, catalog, sources) {
   if (!weapon) return null;
-  if (weapon.flameRange != null) return { value: `${weapon.flameRange} tiles`, basis: 'Flame range' };
+  if (weapon.flameRange != null) return { flameRange: `${weapon.flameRange} tiles`, basis: 'Flame range' };
+  const shotTime = attackTime(weapon.shotTicks);
   const loaded = (gear.children || []).filter(({ kind, rounds }) => kind === 'Load' && rounds !== 0);
   const ammunition = loaded.map((item) => catalog.get(sources?.get(item)?.slug || item.slug));
   const damage = loaded.length ? ammunition.map((item) => item?.ammoDamage).filter(Number.isFinite) : weapon.compatibleDamage;
   const penetration = loaded.length ? ammunition.map((item) => item?.ammoPenetration).filter(Number.isFinite) : weapon.compatiblePenetration;
-  if (!damage?.length) return { value: '—', basis: 'Ammo damage unavailable' };
-  const scaled = damage.map((n) => n * weapon.multiplier);
+  if (!damage?.length) return { basis: 'Ammo damage unavailable', shotTime };
   return {
-    value: numberRange(scaled),
+    ...projectileDamage(damage, weapon.multiplier, weapon.shotTicks),
+    shotTime,
     basis: loaded.length ? 'Loaded ammo · base per projectile' : 'Compatible ammo · base per projectile',
-    dps: weapon.shotTicks > 0 ? numberRange(scaled.map((n) => n * ticksPerSecond / weapon.shotTicks)) : undefined,
     penetration: numberRange(penetration),
   };
 }
@@ -60,8 +55,8 @@ export function loadoutWeapons(draft, slots, catalog, sources) {
       const weapon = {
         name: gear.name, slug,
         melee: item.meleeForce, thrown: item.throwDamage, ranged: rangedEstimate(item.ranged, gear, catalog, sources),
-        swing: item.swingTicks > 0 ? statNumber(item.swingTicks / ticksPerSecond) : undefined,
-        attacksPerSecond: item.swingTicks > 0 ? statNumber(ticksPerSecond / item.swingTicks) : undefined,
+        meleeDps: damagePerSecond(item.meleeForce, item.swingTicks),
+        swingTime: attackTime(item.swingTicks),
         blast: item.explosive?.blast, effects: item.explosive?.effects,
         source: source?.kind,
         wieldPenalty: item.ranged && (item.wieldPenalty != null || adjustments) ? (item.wieldPenalty || 0) + adjustments : undefined,

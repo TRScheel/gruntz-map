@@ -1,5 +1,6 @@
 import { armorLocations, armorTypes, loadoutArmor, loadoutMovement, loadoutWeapons, signedTicks } from './loadout-stats.js';
 import { formatPurchaseCost, sourceLabels } from './loadout-sources.js';
+import { attackTimeNote, damageLimitNote, damageRateNote, formatDamage } from './weapon-damage.js';
 
 const sourceColors = {
   spawn: '#a8e59a', craft: '#8ac9fb', atm: '#ffdf78', qm: '#ffab72',
@@ -8,12 +9,19 @@ const sourceColors = {
 const centerX = 660;
 const width = 2 * centerX;
 const margin = 48;
-const anchors = {
-  head: [0, 32, -1], eyes: [-18, 48, -1], leftEar: [33, 57, 1], rightEar: [-33, 57, -1], mask: [0, 72, 1],
-  id: [-41, 120, -1], accessory: [-50, 150, -1], uniform: [30, 170, 1], suit: [-48, 193, -1], back: [76, 121, 1],
-  gloves: [93, 237, 1], leftHand: [136, 258, 1], rightHand: [-136, 258, -1],
-  belt: [-39, 238, -1], suitStorage: [43, 222, 1], leftPocket: [52, 272, 1], rightPocket: [-52, 272, -1], shoes: [47, 416, 1],
-};
+const wearableRows = [
+  [['head', 'Head', -12, 32]],
+  [['leftEar', 'Left ear', -33, 57], ['rightEar', 'Right ear', 33, 57]],
+  [['eyes', 'Eyes', -16, 64], ['mask', 'Mask', 15, 72]],
+  [['uniform', 'Uniform', -30, 155], ['suit', 'Suit', 37, 170]],
+  [['suitStorage', 'Suit strapped', -48, 222], ['gloves', 'Gloves', 134, 255]],
+  [['shoes', 'Boots', -47, 416]],
+];
+const carrySlots = [
+  ['back', 'Back'], ['id', 'ID'], ['belt', 'Belt'], ['leftHand', 'Left hand'],
+  ['rightHand', 'Right hand'], ['leftPocket', 'Left pouch'], ['rightPocket', 'Right pouch'],
+];
+const weaponColumns = [['Weapon', 151], ['Melee', 79], ['Δt', 57], ['Ranged', 107], ['Δt', 58], ['Throw', 72], ['Blast', 65], ['Wield', 71]];
 
 function font(ctx, size, bold = false) {
   ctx.font = `${bold ? 700 : 500} ${size}px "IBM Plex Mono", "Courier New", monospace`;
@@ -55,12 +63,6 @@ function paperDoll(ctx, y) {
   ctx.lineWidth = 4;
   ctx.fill(silhouette);
   ctx.stroke(silhouette);
-  ctx.setLineDash([6, 6]);
-  ctx.strokeStyle = '#769d7d';
-  ctx.lineWidth = 1.5;
-  for (const [x1, y1, x2, y2] of [[-62, 227, 62, 227], [-56, 337, -22, 337], [22, 337, 56, 337], [-88, 182, -108, 191], [88, 182, 108, 191]]) {
-    ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
-  }
   ctx.restore();
 }
 
@@ -82,27 +84,41 @@ export function drawLoadoutImage(canvas, model) {
     });
     return { label, item, source, lines, height: 70 + 23 * lines.length };
   });
-  const weaponLines = weapons.map((weapon) => {
-    const line = [
-      weapon.melee != null ? `Melee ${weapon.melee}${weapon.swing ? ` / ${weapon.swing}s` : ''}` : '',
-      weapon.ranged ? `Ranged ${weapon.ranged.value}` : '',
-      weapon.ranged?.dps ? `${weapon.ranged.dps} DPS` : '',
-      weapon.ranged?.penetration ? `${weapon.ranged.penetration} pen` : '',
-      weapon.thrown != null ? `Throw ${weapon.thrown}` : '',
-      weapon.blast != null ? `Blast ${weapon.blast}` : '',
-      weapon.wieldPenalty != null ? `Wield ${signedTicks(weapon.wieldPenalty)}${weapon.wieldModifier ? ' modifier' : ''}` : '',
-      ...(weapon.effects || []),
-    ].filter(Boolean).join(' · ');
-    return { weapon, lines: wrap(ctx, line, 650) };
+  font(ctx, 15);
+  const weaponRows = weapons.map((weapon) => {
+    const cells = [
+      [weapon.name + (weapon.count > 1 ? ` ×${weapon.count}` : ''), ...(weapon.effects || [])],
+      [formatDamage(weapon.melee, weapon.meleeDps)],
+      [weapon.swingTime ?? '—'],
+      [weapon.ranged?.flameRange ?? formatDamage(weapon.ranged?.value, weapon.ranged?.dps),
+        weapon.ranged?.basis.split(' · ')[0], weapon.ranged?.penetration && `${weapon.ranged.penetration} pen`],
+      [weapon.ranged?.shotTime ?? '—'],
+      [String(weapon.thrown ?? '—')],
+      [String(weapon.blast ?? '—')],
+      [weapon.wieldPenalty == null ? '—' : signedTicks(weapon.wieldPenalty), weapon.wieldModifier && 'Modifier'],
+    ].map((entries, index) => entries.filter(Boolean).flatMap((value) => wrap(ctx, value, weaponColumns[index][1] - 8)));
+    return { cells, source: weapon.source, height: 18 * Math.max(...cells.map((lines) => lines.length)) + 12 };
   });
   const title = 'Loadout';
   const statsY = 184;
-  const weaponHeight = weaponLines.reduce((height, { lines }) => height + 30 + 22 * lines.length, 0);
-  const figureY = statsY + Math.max(304, weaponHeight + 50) + 68;
-  const sides = [-1, 1].map((side) => gear.filter(({ id }) => anchors[id]?.[2] === side)
-    .sort((a, b) => anchors[a.id][1] - anchors[b.id][1]));
-  const figureHeight = Math.max(470, ...sides.map((side) => side.length * 55 + 28));
-  const inventoryY = figureY + figureHeight + 64;
+  const weaponHeight = weaponRows.reduce((height, row) => height + row.height, 60);
+  const noteLineHeight = 20;
+  font(ctx, 15);
+  const notes = [`${damageRateNote} ${attackTimeNote}`, damageLimitNote, 'Armor uses the strongest listed piece. Blast damage is measured at the origin.']
+    .flatMap((note) => wrap(ctx, note, width - 2 * margin));
+  const notesY = statsY + Math.max(242, weaponHeight) + 24;
+  const figureY = notesY + notes.length * noteLineHeight + 20;
+  const figureHeight = 470;
+  const carryGap = 10;
+  const carryWidth = (width - 2 * margin - (carrySlots.length - 1) * carryGap) / carrySlots.length;
+  const carryY = figureY + figureHeight + 8;
+  font(ctx, 16, true);
+  const carryCards = carrySlots.map(([id, label]) => {
+    const item = draft[id];
+    return { label, source: sources.get(item)?.kind, lines: wrap(ctx, item?.name || 'Empty', carryWidth - 24) };
+  });
+  const carryHeight = 38 + 20 * Math.max(...carryCards.map(({ lines }) => lines.length));
+  const inventoryY = carryY + carryHeight + 64;
   const columns = [[], []], columnHeights = [0, 0];
   for (const card of cards) {
     const side = columnHeights[0] <= columnHeights[1] ? 0 : 1;
@@ -145,34 +161,60 @@ export function drawLoadoutImage(canvas, model) {
     });
   });
   text('Weapons', 612, statsY, 23, '#bcf0b9', true);
+  const weaponLeft = 612;
   let weaponY = statsY + 35;
-  if (!weapons.length) text('No weapon stats', 612, weaponY, 17, '#9eb6a2');
-  for (const { weapon, lines } of weaponLines) {
-    text(weapon.name + (weapon.count > 1 ? ` ×${weapon.count}` : ''), 612, weaponY, 18, sourceColors[weapon.source], true, 650);
-    weaponY += 24;
-    for (const line of lines) { text(line, 612, weaponY, 17); weaponY += 22; }
-    weaponY += 6;
+  if (!weapons.length) text('No weapon stats', weaponLeft, weaponY, 17, '#9eb6a2');
+  if (weapons.length) {
+    let headerX = weaponLeft;
+    for (const [label, cellWidth] of weaponColumns) {
+      text(label, headerX + 4, weaponY, 15, '#9eb6a2', true);
+      headerX += cellWidth;
+    }
+    weaponY += 22;
+    for (const { cells, source, height: rowHeight } of weaponRows) {
+      ctx.fillStyle = '#416149';
+      ctx.fillRect(weaponLeft, weaponY, width - margin - weaponLeft, 1);
+      let cellX = weaponLeft;
+      cells.forEach((lines, index) => {
+        const cellWidth = weaponColumns[index][1];
+        lines.forEach((line, row) => text(line, cellX + 4, weaponY + 7 + row * 18, 15,
+          index === 0 ? sourceColors[source] : undefined, index === 0, cellWidth - 8));
+        cellX += cellWidth;
+      });
+      weaponY += rowHeight;
+    }
   }
-  text('Armor uses the strongest listed piece. DPS is before reloads. Blast values are at the origin.', margin, figureY - 32, 15, '#9eb6a2', false, 1224);
+  notes.forEach((note, index) => text(note, margin, notesY + index * noteLineHeight, 15, '#9eb6a2'));
   rule(figureY - 10);
   const bodyY = figureY + (figureHeight - 435) / 2;
   paperDoll(ctx, bodyY);
-  sides.forEach((sideGear, index) => {
-    const side = index ? 1 : -1;
-    const left = index ? width - margin - 320 : margin;
-    const endX = side === -1 ? left + 320 : left;
-    const top = figureY + (figureHeight - sideGear.length * 55) / 2;
-    sideGear.forEach(({ id, label, item, source }, row) => {
-      const [x, y] = anchors[id], cardY = top + row * 55;
+  wearableRows.forEach((row, rowIndex) => {
+    const cardY = figureY + 24 + rowIndex * 75;
+    row.forEach(([id, label, x, y], sideIndex) => {
+      const item = draft[id];
+      const color = sourceColors[sources.get(item)?.kind] || '#9eb6a2';
+      const side = sideIndex ? 1 : -1;
+      const left = sideIndex ? width - margin - 320 : margin;
+      const endX = sideIndex ? left : left + 320;
       ctx.strokeStyle = '#699372';
       ctx.lineWidth = 1.5;
       ctx.beginPath(); ctx.moveTo(centerX + x, bodyY + y);
       ctx.lineTo(centerX + side * 162, bodyY + y); ctx.lineTo(endX, cardY + 22); ctx.stroke();
       ctx.fillStyle = '#22372a'; ctx.fillRect(left, cardY, 320, 46);
-      ctx.fillStyle = sourceColors[source] || '#9eb6a2'; ctx.fillRect(left, cardY, 4, 46);
+      ctx.fillStyle = color; ctx.fillRect(left, cardY, 4, 46);
       text(label, left + 12, cardY + 4, 13, '#9eb6a2', true);
-      text(item.name, left + 12, cardY + 21, 16, sourceColors[source], true, 295);
+      text(item?.name || 'Empty', left + 12, cardY + 21, 16, color, true, 295);
     });
+  });
+  carryCards.forEach(({ label, source, lines }, index) => {
+    const left = margin + index * (carryWidth + carryGap);
+    ctx.fillStyle = '#22372a';
+    ctx.fillRect(left, carryY, carryWidth, carryHeight);
+    ctx.fillStyle = sourceColors[source] || '#9eb6a2';
+    ctx.fillRect(left, carryY, carryWidth, 3);
+    text(label, left + 12, carryY + 10, 13, '#9eb6a2', true);
+    lines.forEach((line, row) => text(line, left + 12, carryY + 30 + row * 20, 16,
+      sourceColors[source] || '#9eb6a2', true, carryWidth - 24));
   });
   rule(inventoryY - 44);
   text('Gear list', margin, inventoryY - 34, 24, '#bcf0b9', true);

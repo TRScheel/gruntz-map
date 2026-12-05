@@ -151,7 +151,7 @@
         <q-card-section>
           <h2 id="loadout-image-title">Loadout image</h2>
           <p v-if="imageError" role="alert">{{ imageError }}</p>
-          <canvas v-show="!imageError" ref="imageCanvas" role="img" aria-label="Loadout stats, paper doll, and condensed gear list" />
+          <canvas v-show="!imageError" ref="imageCanvas" role="img" aria-label="Loadout stats, paper doll with wearable callouts, carry slots, and condensed gear list" />
         </q-card-section>
         <q-card-actions align="right">
           <q-btn v-close-popup flat no-caps label="Close" />

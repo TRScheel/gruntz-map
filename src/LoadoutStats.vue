@@ -50,7 +50,9 @@
             <thead><tr>
               <th scope="col">Weapon</th>
               <th scope="col" title="Melee force">Melee</th>
+              <th scope="col" title="Time per melee attack" aria-label="Time per melee attack">Δt</th>
               <th scope="col">Ranged</th>
+              <th scope="col" title="Time per ranged attack" aria-label="Time per ranged attack">Δt</th>
               <th scope="col" title="Throw impact">Throw</th>
               <th scope="col">Blast</th>
               <th scope="col" title="Move penalty while wielding">Wield</th>
@@ -62,16 +64,16 @@
                   <span v-if="weapon.count > 1"> ×{{ weapon.count }}</span>
                   <small v-if="weapon.effects?.length">{{ weapon.effects.join(', ') }}</small>
                 </th>
-                <td data-label="Melee" :class="{ 'weapon-empty': weapon.melee == null && !weapon.swing }">
-                  {{ weapon.melee ?? '—' }}
-                  <small v-if="weapon.swing">{{ weapon.swing }} s · {{ weapon.attacksPerSecond }}/s</small>
+                <td data-label="Melee" :class="{ 'weapon-empty': weapon.melee == null }">
+                  {{ formatDamage(weapon.melee, weapon.meleeDps) }}
                 </td>
+                <td data-label="Swing time" :class="{ 'weapon-empty': !weapon.swingTime }">{{ weapon.swingTime ?? '—' }}</td>
                 <td data-label="Ranged" :class="{ 'weapon-empty': !weapon.ranged }">
-                  {{ weapon.ranged?.value ?? '—' }}
+                  {{ weapon.ranged?.flameRange ?? formatDamage(weapon.ranged?.value, weapon.ranged?.dps) }}
                   <small v-if="weapon.ranged" :title="weapon.ranged.basis">{{ weapon.ranged.basis.split(' · ')[0] }}</small>
-                  <small v-if="weapon.ranged?.dps">{{ weapon.ranged.dps }} DPS</small>
                   <small v-if="weapon.ranged?.penetration">{{ weapon.ranged.penetration }} pen</small>
                 </td>
+                <td data-label="Shot time" :class="{ 'weapon-empty': !weapon.ranged?.shotTime }">{{ weapon.ranged?.shotTime ?? '—' }}</td>
                 <td data-label="Throw" :class="{ 'weapon-empty': weapon.thrown == null }">{{ weapon.thrown ?? '—' }}</td>
                 <td data-label="Blast" :class="{ 'weapon-empty': weapon.blast == null }">{{ weapon.blast ?? '—' }}</td>
                 <td data-label="Wield" :class="{ 'weapon-empty': weapon.wieldPenalty == null }">
@@ -86,8 +88,8 @@
     </div>
     <p class="loadout-stats-notes">
       <span>Armor uses the highest listed protection per location.</span>
-      <span>Ranged damage is per projectile.</span>
-      <span>DPS uses the listed shot delay before reloads.</span>
+      <span>{{ damageRateNote }} {{ attackTimeNote }}</span>
+      <span>{{ damageLimitNote }}</span>
       <span>Blast damage is measured at the origin.</span>
       <span>Movement Penalty is the gear penalty in ticks.</span>
     </p>
@@ -98,6 +100,7 @@
 import { computed } from 'vue';
 import { armorLocations, armorTypes, loadoutArmor, loadoutMovement, loadoutWeapons, signedTicks } from './loadout-stats.js';
 import { formatPurchaseCost, sourceLabels } from './loadout-sources.js';
+import { attackTimeNote, damageLimitNote, damageRateNote, formatDamage } from './weapon-damage.js';
 
 const props = defineProps({
   draft: { type: Object, required: true },

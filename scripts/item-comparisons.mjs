@@ -1,4 +1,5 @@
 import { createDefinitionResolver } from './definition-xml.mjs';
+import { formatDamage, projectileDamage } from '../src/weapon-damage.js';
 
 const weaponGroups = {
   Rifle: 'Rifles',
@@ -140,6 +141,9 @@ export function createItemComparisons(catalog, definitions, parseAttributes, amm
     const magazines = [...(magazinesByGun.get(id) || []), ...(magazinesByGun.get(alternateState) || []), ...accepted];
     const looseRounds = ['PumpTube', 'Cylinder'].includes(feed.Chamber) ? roundsByCaliber.get(feed.Caliber) : null;
     const compatibleAmmo = gun ? unique([...magazines.map(({ Ammo }) => Ammo), ...(looseRounds || [])]) : [];
+    const compatibleDamage = unique(compatibleAmmo.map(baseDamage).filter((value) => value !== null)).sort((a, b) => a - b);
+    const multiplier = number(ballistics.DamageMult);
+    const shotDelay = number(fire.DelayTicks);
     const storageSlots = [];
     if (item.PocketAlways === 'true') storageSlots.push('Pocket');
     if (item.SuitStoreAlways === 'true') storageSlots.push('SuitStorage');
@@ -173,10 +177,10 @@ export function createItemComparisons(catalog, definitions, parseAttributes, amm
         ammoDamage: baseDamage(fields(components, 'Magazine').Ammo) ?? undefined,
         ammoPenetration: number(ammunition.get(fields(components, 'Magazine').Ammo)?.Penetration) ?? undefined,
         ranged: gun ? {
-          multiplier: number(ballistics.DamageMult) ?? 1,
-          compatibleDamage: unique(compatibleAmmo.map(baseDamage).filter((n) => n !== null)).sort((a, b) => a - b),
+          multiplier: multiplier ?? 1,
+          compatibleDamage,
           compatiblePenetration: unique(compatibleAmmo.map((id) => number(ammunition.get(id)?.Penetration)).filter((n) => n !== null)),
-          shotTicks: number(fire.DelayTicks) ?? undefined,
+          shotTicks: shotDelay ?? undefined,
           flameRange: number(flame.RangeTiles) ?? undefined,
         } : undefined,
       });
@@ -196,13 +200,15 @@ export function createItemComparisons(catalog, definitions, parseAttributes, amm
       const group = weaponGroups[family] || 'Other ranged weapons';
       const accuracy = fields(gun.children, 'Accuracy');
       const capacities = unique(magazines.map(({ MaxRounds }) => number(MaxRounds)).filter((amount) => amount > 0)).sort((a, b) => a - b);
+      const ranged = projectileDamage(compatibleDamage, multiplier ?? 1, shotDelay);
       addRow(weapons, group, group, {
         slug, name, slots: slotsLabel, size: item.Size,
         feed: feedLabels[feed.Chamber] || feed.Chamber,
         caliber: unique([feed.Caliber, ...magazines.map(({ Caliber }) => Caliber)].filter(Boolean)).join(', '),
         capacity: feed.InternalCapacity || capacities.join(', '),
-        modes: words(fire.Modes).join(', '), shotDelay: number(fire.DelayTicks), burst: number(fire.BurstAmount),
-        damage: number(ballistics.DamageMult), accuracy: number(accuracy.Mult), scatter: number(accuracy.Scatter),
+        modes: words(fire.Modes).join(', '), shotDelay, burst: number(fire.BurstAmount),
+        rangedDamage: ranged.value != null ? formatDamage(ranged.value, ranged.dps) : undefined,
+        damage: multiplier, accuracy: number(accuracy.Mult), scatter: number(accuracy.Scatter),
         wieldDelay: number(handling.WieldDelayTicks), flameRange: number(flame.RangeTiles),
       });
       continue;
