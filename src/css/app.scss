@@ -67,7 +67,7 @@ button, input { font: inherit; }
 /* Quasar's text color utilities are important, including the default white on solid buttons. */
 .q-btn.bg-positive { color: var(--color-on-positive) !important; }
 
-.loadout-page {
+.loadout-page, .loadout-picker {
   [data-source='spawn'] { --loadout-source-color:#a8e59a; }
   [data-source='craft'] { --loadout-source-color:#8ac9fb; }
   [data-source='atm'] { --loadout-source-color:#ffdf78; }

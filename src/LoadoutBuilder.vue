@@ -107,7 +107,7 @@
               <q-item :key="item.slug" clickable tag="button" type="button" class="loadout-option" @click="choose(item)">
                 <q-item-section>
                   <q-item-label>{{ item.name }}</q-item-label>
-                  <q-item-label v-if="duplicateNames.has(item.name)" caption>{{ item.id }}</q-item-label>
+                  <q-item-label caption :data-source="item.sourceKind">{{ item.sourceLabel }}</q-item-label>
                 </q-item-section>
                 <q-item-section v-if="item.size" side>{{ item.size }}</q-item-section>
               </q-item>
@@ -129,7 +129,7 @@ import LoadoutSourceChoice from './LoadoutSourceChoice.vue';
 import LoadoutStats from './LoadoutStats.vue';
 import { pillBottleLabel } from './loadout-pill-bottles.js';
 import { storageCapacityLabel } from './loadout-storage.js';
-import { initialGear, planLoadoutSources, restoreStartingSources } from './loadout-sources.js';
+import { initialGear, loadoutSourceOptions, planLoadoutSources, restoreStartingSources, sourceLabels } from './loadout-sources.js';
 
 const slotGroups = [
   { title: 'Head and face', icon: 'face', slots: [
@@ -178,7 +178,7 @@ const search = ref('');
 
 const bySlug = computed(() => new Map(catalog.value.map((item) => [item.slug, item])));
 const equipped = computed(() => Object.fromEntries(Object.entries(draft.value)
-  .map(([id, item]) => [id, bySlug.value.get(item.slug) || item])));
+  .map(([id, item]) => [id, bySlug.value.get(sourcePlan.value.byItem.get(item)?.slug) || item])));
 const equippedCount = computed(() => Object.keys(draft.value).length);
 const mapNames = computed(() => new Map(startingGear.value.maps.map(({ id, name }) => [id, name])));
 const sourcePlan = computed(() => planLoadoutSources(draft.value, sourcing.value, selectedMap.value, mapNames.value));
@@ -227,21 +227,33 @@ const candidates = computed(() => {
   const fits = packing.value ? 'Hand' : activeSlot.value.fits;
   return catalog.value.filter((item) => item.slots.includes(fits));
 });
-const duplicateNames = computed(() => {
-  const seen = new Set(), duplicates = new Set();
-  for (const { name } of candidates.value) {
-    if (seen.has(name)) duplicates.add(name);
-    seen.add(name);
+const candidateGroups = computed(() => {
+  const groups = new Map();
+  for (const item of candidates.value) {
+    const key = item.name.trim().toLowerCase();
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(item);
   }
-  return duplicates;
+  return [...groups.values()].map((group) => {
+    const variants = group.sort((a, b) => a.id.length - b.id.length || a.id.localeCompare(b.id));
+    const [canonical] = variants;
+    const variantSlugs = variants.map(({ slug }) => slug);
+    const options = loadoutSourceOptions({ slug: canonical.slug, variantSlugs }, sourcing.value, selectedMap.value, mapNames.value);
+    const kinds = [...new Set(options.map(({ kind }) => kind))];
+    const preferred = variants.find(({ slug }) => options.some((option) => option.slug === slug)) || canonical;
+    return {
+      ...preferred,
+      variantSlugs,
+      sourceKind: kinds.length === 1 ? kinds[0] : kinds.length ? 'pending' : 'unavailable',
+      sourceLabel: kinds.length ? kinds.map((kind) => sourceLabels[kind]).join(' · ') : sourceLabels.unavailable,
+      terms: variants.map(({ name, id, slug, aliases }) => [name, id, slug, ...(aliases || [])].join(' ').toLowerCase()),
+    };
+  });
 });
 const matches = computed(() => {
   const terms = (search.value || '').trim().toLowerCase().split(/\s+/).filter(Boolean);
-  if (!terms.length) return candidates.value;
-  return candidates.value.filter(({ name, id, aliases }) => {
-    const text = [name, id, ...(aliases || [])].join(' ').toLowerCase();
-    return terms.every((term) => text.includes(term));
-  });
+  if (!terms.length) return candidateGroups.value;
+  return candidateGroups.value.filter((item) => item.terms.some((text) => terms.every((term) => text.includes(term))));
 });
 
 function slotContentsExpanded(id) {
@@ -261,13 +273,17 @@ function openPicker(slot, pack = false) {
 
 function choose(item) {
   const { id } = activeSlot.value;
+  const gear = item && {
+    slug: item.slug, name: item.name, spawned: false,
+    variantSlugs: item.variantSlugs?.length > 1 ? item.variantSlugs : undefined,
+  };
   if (packing.value) {
     const entry = draft.value[id];
-    entry.children = [...(entry.children || []), { slug: item.slug, name: item.name, kind: 'With', spawned: false }];
+    entry.children = [...(entry.children || []), { ...gear, kind: 'With' }];
   } else if (item) {
-    if (draft.value[id]?.slug !== item.slug) {
+    if (!item.variantSlugs.includes(draft.value[id]?.slug)) {
       const packed = item.storage ? draft.value[id]?.children?.filter(({ kind }) => kind === 'With') : undefined;
-      draft.value[id] = { slug: item.slug, name: item.name, children: packed, spawned: false };
+      draft.value[id] = { ...gear, children: packed };
       delete contentsOpen.value[id];
     }
   } else {

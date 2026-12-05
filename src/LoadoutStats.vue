@@ -79,7 +79,7 @@ const props = defineProps({
 });
 const legend = ['spawn', 'craft', 'atm', 'qm', 'map', 'unavailable'];
 const costs = computed(() => props.sourcePlan.costs);
-const armor = computed(() => loadoutArmor(props.draft, props.catalog));
+const armor = computed(() => loadoutArmor(props.draft, props.catalog, props.sourcePlan.byItem));
 const weapons = computed(() => loadoutWeapons(props.draft, props.slots, props.catalog, props.sourcePlan.byItem));
 </script>
 

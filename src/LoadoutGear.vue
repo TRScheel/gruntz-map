@@ -2,7 +2,7 @@
   <div class="gear-heading">
     <span>
       <small v-if="kindLabel">{{ kindLabel }}</small>
-      <a v-if="item.slug" :href="`/item/${item.slug}`" :data-source="source.kind">{{ item.name }}</a>
+      <a v-if="source.slug" :href="`/item/${source.slug}`" :data-source="source.kind">{{ item.name }}</a>
       <span v-else :data-source="source.kind">{{ item.name }}</span>
       <span v-if="pillLabel">{{ pillLabel }}</span>
       <small v-if="item.rounds !== undefined"> · {{ item.rounds }} rounds</small>
@@ -48,7 +48,7 @@ const labels = { Attach: 'Attached', Load: 'Loaded', Cell: 'Cell' };
 const kindLabel = computed(() => labels[props.item.kind]);
 const pillLabel = computed(() => pillBottleLabel(props.item));
 const source = computed(() => props.sources.get(props.item));
-const capacity = computed(() => storageCapacityLabel(props.catalog.get(props.item.slug)?.storage, props.item.children));
+const capacity = computed(() => storageCapacityLabel(props.catalog.get(source.value.slug)?.storage, props.item.children));
 </script>
 
 <style scoped>
