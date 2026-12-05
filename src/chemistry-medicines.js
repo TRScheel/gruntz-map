@@ -60,7 +60,7 @@ export const medicineEffects = {
 
 // Game item payloads are reference doses. Scanner findings determine how much a patient needs.
 export const doseReferences = {
-  Alkysine: { stock: [1000, 'pill'], overdose: 3000 },
+  Alkysine: { playerStart: 100, stock: [1000, 'pill'], overdose: 3000, note: 'A small starting dose for brain damage. Rescan before giving more.' },
   Bicaridine: { stock: [1500, 'pill'], overdose: 3000 },
   Coagulex: { playerStart: 100, stock: [1500, 'autoinjector use'], overdose: 3000, note: 'Rescan to check whether the internal bleed has closed.' },
   Dermaline: { stock: [1500, 'autoinjector use'], overdose: 1500 },
