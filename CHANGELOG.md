@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Practice making and packaging in-game medicine with a Chemical Dispenser and ChemMaster on the new Chemistry Practice page.
+- Move the beaker and pill bottles between hands, inventory, and machines, and practice filling, labeling, and ejecting pill bottles from the ChemMaster.
 - Give the homepage two destinations, Map Viewer and Items, and use the G on a green background for the logo and favicon. Retire the two temporary icon galleries.
 - Browse game item definitions by category, search them by name, or filter to fixed placements and container contents on a specific map.
 - Open any catalog item on its own page to see its game definition, parent definitions, and fixed map placements.
