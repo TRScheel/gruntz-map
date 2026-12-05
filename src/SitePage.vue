@@ -1,6 +1,6 @@
 <template>
   <q-layout view="hHh Lpr lFf" class="site-layout">
-    <q-header v-if="itemsPage || itemSlug || comparisonPage" class="site-topbar">
+    <q-header v-if="itemsPage || itemSlug || comparisonPage || loadoutPage" class="site-topbar">
       <q-toolbar>
         <a href="/" class="site-home-link" aria-label="Gruntz Mapper home">
           <img class="brand-mark" src="/favicon.svg" alt="" width="29" height="29" />
@@ -10,9 +10,10 @@
     </q-header>
     <q-page-container>
       <q-page class="site-page">
-        <div v-if="itemsPage || itemSlug || comparisonPage" class="catalog-page">
+        <div v-if="itemsPage || itemSlug || comparisonPage || loadoutPage" class="catalog-page">
           <ItemsCatalog v-if="itemsPage" />
           <ItemDetails v-else-if="itemSlug" :slug="itemSlug" />
+          <LoadoutBuilder v-else-if="loadoutPage" />
           <ItemComparison v-else :kind="comparisonPage" />
         </div>
         <main v-else class="home-content">
@@ -25,6 +26,7 @@
             <q-btn href="/items" icon="inventory_2" label="Items" outline no-caps />
             <q-btn href="/equipment" icon="checkroom" label="Equipment" outline no-caps />
             <q-btn href="/weapons" icon="gps_fixed" label="Weapons" outline no-caps />
+            <q-btn href="/loadout" icon="assignment" label="Loadout Builder" outline no-caps />
           </nav>
         </main>
         <SiteAttribution />
@@ -37,9 +39,10 @@
 import ItemsCatalog from './ItemsCatalog.vue';
 import ItemDetails from './ItemDetails.vue';
 import ItemComparison from './ItemComparison.vue';
+import LoadoutBuilder from './LoadoutBuilder.vue';
 import SiteAttribution from './SiteAttribution.vue';
 
-defineProps({ itemsPage: Boolean, itemSlug: String, comparisonPage: String });
+defineProps({ itemsPage: Boolean, itemSlug: String, comparisonPage: String, loadoutPage: Boolean });
 </script>
 
 <style scoped>

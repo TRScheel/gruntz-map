@@ -72,7 +72,10 @@ const loading = ref(true);
 const loadError = ref(false);
 const item = computed(() => bucket.value && Object.hasOwn(bucket.value.items, props.slug)
   ? bucket.value.items[props.slug] : null);
-const pageLabels = { '/': 'Home', '/items': 'Items', '/equipment': 'Equipment', '/weapons': 'Weapons', '/map': 'Map Viewer' };
+const pageLabels = {
+  '/': 'Home', '/items': 'Items', '/equipment': 'Equipment', '/weapons': 'Weapons',
+  '/loadout': 'Loadout Builder', '/map': 'Map Viewer',
+};
 const backPage = getBackPage();
 const backLabel = computed(() => {
   if (!backPage.slug) return backPage.label;
