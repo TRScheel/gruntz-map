@@ -11,6 +11,7 @@
     <div class="recipe-tools">
       <q-btn outline no-caps icon="folder_open" label="Load / Save" @click="libraryOpen = true" />
       <q-btn outline no-caps icon="link" label="Share link" :disable="!current" @click="share(current)" />
+      <q-btn outline no-caps icon="image" label="Image export" :disable="!current" @click="imageOpen = true" />
       <q-btn v-if="shared" color="positive" unelevated no-caps icon="edit" label="Edit a copy" @click="openForEditing(shared, true)" />
     </div>
     <h2 v-if="shared">{{ shared.name }}</h2>
@@ -90,6 +91,7 @@
     <q-btn v-if="!shared" color="positive" unelevated no-caps icon="add" label="Add step" :disable="draft.steps.length >= maxRecipeSteps" @click="draft.steps.push(newStep())" />
     <p v-if="!shared && !current && draft.steps.length" class="recipe-hint">Complete each step to save or share the recipe.</p>
 
+    <ChemistryRecipeImage v-if="imageOpen" v-model="imageOpen" :recipe="current" />
     <LoadoutLibrary v-model="libraryOpen" recipes :current="current" @load="openForEditing" @saved="renameDraft" @share="share" />
     <q-dialog v-model="shareOpen">
       <q-card dark class="recipe-share">
@@ -120,10 +122,11 @@
 import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue';
 import { useQuasar } from 'quasar';
 import LoadoutLibrary from './LoadoutLibrary.vue';
+import ChemistryRecipeImage from './ChemistryRecipeImage.vue';
 import { units } from './chemistry-practice.js';
 import {
   makeRecipeLink, maxRecipeSteps, maxStepIngredients, readRecipeLink, reagentOptions, recipeActions,
-  summarizeRecipe, validateRecipe,
+  describeMixture as describe, recipeVesselName as vesselName, summarizeRecipe, validateRecipe,
 } from './chemistry-recipes.js';
 
 const $q = useQuasar();
@@ -134,8 +137,6 @@ const newStep = () => ({ id: ++nextId, action: 'mix', vessel: 'batch', reagents:
 const buildDraft = (name, steps) => ({ kind: 'gruntzmapper-chemistry-recipe', version: 1, name, steps });
 const hasReagents = ({ action }) => action === 'mix' || action === 'remove';
 const isPackaging = ({ action }) => action === 'pills' || action === 'bottles';
-const vesselName = (vessel) => vessel === 'batch' ? 'Batch' : 'Reserve';
-const describe = (composition) => Object.entries(composition).map(([name, amount]) => `${units(amount)} ${name}`).join(' · ') || 'Empty';
 
 function readDraft() {
   try {
@@ -172,6 +173,7 @@ const current = computed(() => {
     return null;
   }
 });
+const imageOpen = ref(false);
 const libraryOpen = ref(false);
 const shareOpen = ref(false);
 const shareUrl = ref('');

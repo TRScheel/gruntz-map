@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Preview and download chemistry recipes as PNGs with ordered steps, quantities, notes, and mixture results.
+
 - Create and share Gruntz chemistry recipes with steps for mixing, removing and transferring reagents, and making pills or filling bottles. Save recipes in browser folders or share them by link or JSON.
 
 - Practice making and packaging in-game medicine with a Chemical Dispenser and ChemMaster on the new Chemistry Practice page.

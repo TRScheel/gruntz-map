@@ -1,4 +1,4 @@
-import { atmReagents, combine, dispenserReagents, exercises, practiceReagents, react, volume, withdraw } from './chemistry-practice.js';
+import { atmReagents, combine, dispenserReagents, exercises, practiceReagents, react, units, volume, withdraw } from './chemistry-practice.js';
 import { downloadDocumentJson, makeDocumentLink, readDocumentLink } from './shared-document.js';
 
 const link = { path: '/chemistry/recipes', key: 'recipe', label: 'recipe' };
@@ -11,6 +11,9 @@ export const recipeActions = {
   mix: 'Mix reagents', remove: 'Remove reagents', transfer: 'Transfer mixture',
   pills: 'Make pills', bottles: 'Fill bottles', note: 'Instruction',
 };
+
+export const recipeVesselName = (vessel) => vessel === 'batch' ? 'Batch' : 'Reserve';
+export const describeMixture = (composition) => Object.entries(composition).map(([name, amount]) => `${units(amount)} ${name}`).join(' · ') || 'Empty';
 
 const text = (value, limit) => typeof value === 'string' ? value.trim().slice(0, limit) : '';
 const validAmount = (amount) => Number.isFinite(amount) && amount >= 0.01 && amount <= 10000;
