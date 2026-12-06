@@ -28,6 +28,7 @@ export const medicalTools = {
 const splintNotes = { label: 'Gruntz fracture update', url: 'https://forums.ahwoo.com/forums/gruntz/news/changelog-summary-2ebecf47f.1523/' };
 const limbNotes = { label: 'Gruntz limb reattachment update', url: 'https://forums.ahwoo.com/forums/gruntz/news/changelog-summary-8a8545a15.1472/' };
 const reviveNotes = { label: 'Gruntz revive timer update', url: 'https://forums.ahwoo.com/forums/gruntz/news/changelog-summary-e2a27ff2f.1495/' };
+const transfusionNotes = { label: 'Gruntz transfusion and revival update', url: 'https://forums.ahwoo.com/forums/gruntz/news/changelog-summary-a3bd28861.1874/' };
 
 export const treatments = {
   scan: {
@@ -52,6 +53,15 @@ export const treatments = {
       'For surgical repair, target the IB zone and use the Internal Bleeding Repair operation when the skin is open.',
       'Rescan for the IB flag and blood trend. A bandaged wound can still have IB.',
     ],
+  },
+  blood: {
+    title: 'Blood loss and transfusion', cue: 'Very low or critical blood on the HF2', tools: ['scanner'],
+    steps: [
+      'Check the blood level and type on the HF2. Compare the level with the previous scan and check the limb rows for external bleeding and IB.',
+      'Control any bleeding and start a transfusion with compatible blood when the patient is very low or critical. Use a filled blood pack in give mode.',
+      'Before defib, rescan to check that the blood level has recovered enough to support the revive. A patient can go down again quickly if their blood is still critically low.',
+      'Keep checking blood, oxygen damage, and bleeding after the revive, especially if the blood level was still falling on the earlier scans.',
+    ], source: transfusionNotes,
   },
   fracture: {
     title: 'Fracture', cue: 'BROKEN or a FRACTURE entry', tools: ['splint', 'boneGel', 'boneSetter'],
@@ -104,6 +114,7 @@ export const treatments = {
       'Check the HF2 revival verdict and the remaining window. CPR can extend that window while the team treats damage.',
       'Add the BRUTE and BURN percentages in the scan summary. Get the combined damage below 200% before attempting a shock. At 200% or higher, treat the damage and rescan so you can use the revive window effectively.',
       'For quick damage reduction on another player, target an injured zone with surgical line for brute or synth-graft for burn. A basic treatment pass takes 50 ticks. A defib attempt takes 140 ticks. Use the faster passes to get below the cutoff, then use the paddles.',
+      'Check blood before shocking. If the HF2 shows very low or critical blood, control the bleeding, transfuse compatible blood, and rescan. A shock can bring a patient back briefly while their blood remains too low to keep them stable.',
       'Check Medical Advice for other blockers, such as a destroyed heart. Once the damage is below the cutoff and the patient can still be revived, use the emergency defibrillator.',
       'A successful revive returns the patient unconscious. Scan again and keep treating.',
       'GONE FOREVER means the defibrillator cannot revive the patient. Follow the verdict shown for the current patient.',
@@ -183,7 +194,7 @@ export const organChecks = [
   { organ: 'Brain and eyes', check: 'Read each organ individually. Brain Repair targets Head, while Eye Repair targets Eyes.' },
 ];
 
-export const triageTopics = ['scan', 'oxygen', 'bleeding', 'internal', 'critical', 'revive', 'overdose'];
+export const triageTopics = ['scan', 'oxygen', 'blood', 'bleeding', 'internal', 'critical', 'revive', 'overdose'];
 export const surgeryTopics = ['internal', 'fracture', 'embedded', 'chest', 'kidneys', 'brain', 'eyes', 'missing'];
 
 export const medicineCases = [

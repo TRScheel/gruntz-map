@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Check blood level before defibrillation and learn when a patient needs a transfusion to stay stable after revival.
+
 - Learn how surgical line and synth-graft can lower damage faster than shock attempts while preparing a patient for defibrillation.
 
 - Learn to add brute and burn damage on the HF2 and get the total below 200% before attempting defibrillation.
