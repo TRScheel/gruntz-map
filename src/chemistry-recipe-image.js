@@ -1,4 +1,4 @@
-import { units } from './chemistry-practice.js';
+import { grinderSamples, units } from './chemistry-practice.js';
 import { describeMixture, recipeActions, recipeVesselName, summarizeRecipe } from './chemistry-recipes.js';
 
 const width = 960;
@@ -45,7 +45,9 @@ function stepSections(step, result, number) {
     sections.push({ text: `${direction}  ·  ${items.join(' · ')}` });
   }
   if (step.action === 'transfer') sections.push({ text: `${source} → ${target}` });
-  if (step.count) {
+  if (step.action === 'thermal') sections.push({ text: `Set ${source} to ${step.temperature} °C` });
+  if (step.action === 'grind') sections.push({ text: `${grinderSamples[step.sample].action === 'juice' ? 'Juice' : 'Grind'} ${step.sample} ×${step.count} into ${source}` });
+  if (step.action === 'pills' || step.action === 'bottles') {
     const dose = step.amount ? `${units(Math.round(step.amount * 100))} each` : 'split evenly';
     sections.push({ text: `From ${source}  ·  ${step.count} ${step.count === 1 ? step.action.slice(0, -1) : step.action}  ·  ${dose}` });
   }

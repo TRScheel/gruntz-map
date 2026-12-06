@@ -27,6 +27,14 @@ export const reactions = {
   "Coagulex": { amount: 300, ingredients: {"Coagulation Factor": 100, "Iron": 100, "Sodium": 100} },
   "Osteracil": { amount: 300, ingredients: {"Ossein Extract": 100, "Phosphorus": 100, "Silicon": 100} },
   "Potassium Iodide": { amount: 200, ingredients: {"Potassium": 100, "Iodine": 100} },
+  "Ethanol": { amount: 100, ingredients: {"Hydrogen": 600, "Carbon": 200, "Oxygen": 100} },
+  "Ammonia": { amount: 300, ingredients: {"Hydrogen": 300, "Nitrogen": 100} },
+  "Methane": { amount: 100, ingredients: {"Hydrogen": 400, "Carbon": 100} },
+  "Diethylamine": { amount: 200, ingredients: {"Ammonia": 100, "Ethanol": 100}, minTemperature: 100 },
+  "Ketamine": { amount: 300, ingredients: {"Diethylamine": 100, "Chlorine": 100, "Carbon": 100}, minTemperature: 100 },
+  "Chlorine Trifluoride": { amount: 300, ingredients: {"Fluorine": 300, "Chlorine": 100}, minTemperature: 150 },
+  "Formaldehyde": { amount: 300, ingredients: {"Methane": 100, "Oxygen": 100, "Phoron": 100}, catalysts: {"Silver": 500}, minTemperature: 150 },
+  "Firefighting Foam": { amount: 300, ingredients: {"Carbon": 100, "Chlorine": 100, "Sulfur": 100}, maxTemperature: 1 },
 };
 
 export const medicineEffects = {
@@ -46,6 +54,7 @@ export const medicineEffects = {
   "Inaprovaline": "Stabilizes the heart.",
   "Iron": "Helps replace lost blood.",
   "Kelotane": "Treats burn damage.",
+  "Ketamine": "Reduces suppression and gives a short movement boost. Higher doses are sedating in game.",
   "Leporazine": "Stabilizes body temperature.",
   "Meralyne": "Treats brute damage more strongly than Bicaridine.",
   "Osteracil": "Mends broken bones. Splints speed up healing.",

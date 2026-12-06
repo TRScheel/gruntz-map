@@ -2,6 +2,38 @@
 
 ## Unreleased
 
+- Heat and chill mixtures in Chemistry Practice, including the Ketamine and Firefighting Foam recipes. Grind mineral sheets, extract selected foods, or juice produce into a beaker. Add the same steps to shareable recipes.
+
+- Mix Ethanol from hydrogen, carbon, and oxygen in Chemistry Practice and recipe previews. You can also dispense Ethanol directly.
+
+- Learn the five-minute revive window, how CPR can extend it, and where on the HF2 to confirm that revival is no longer possible.
+
+- Learn how to recover a donor limb from a deceased human, prepare the recipient’s stump, and reattach the matching part and side.
+
+- Look up which blood bags each patient type can receive and practice matching a bag before transfusion.
+
+- Check blood level before defibrillation and learn when a patient needs a transfusion to stay stable after revival.
+
+- Learn how surgical line and synth-graft can lower damage faster than shock attempts while preparing a patient for defibrillation.
+
+- Learn to add brute and burn damage on the HF2 and get the total below 200% before attempting defibrillation.
+
+- Practice giving Dexalin early when the HF2 shows damaged lungs, before oxygen damage starts to climb.
+
+- Practice reading HF2 organ findings alongside vitals and Chemical Contents, including a bruised-liver and overdose case.
+
+- Practice spotting rising oxygen damage on the HF2, using Dexalin, and checking for blood loss or lung damage on follow-up.
+
+- Learn when medicine can save time over surgery, and practice choosing Coagulex, Imidazoline, or Alkysine from HF2 scanner findings.
+
+- Learn why pain control matters during surgery on an awake patient, and practice recovering from a pain-related failure in the Eye Repair drill.
+
+- Practice moving medical tools between hands and inventory while scanning, treating, and rescanning a patient.
+
+- Practice selecting the exact body part before treating a patient, with feedback on side, limb, and surgery-zone mistakes.
+
+- Learn Gruntz medical care with an HF2 triage guide, left and right body-zone treatments, worked examples, and surgery lessons.
+
 - Preview and download chemistry recipes as PNGs with ordered steps, quantities, notes, and mixture results.
 
 - Create and share Gruntz chemistry recipes with steps for mixing, removing and transferring reagents, and making pills or filling bottles. Save recipes in browser folders or share them by link or JSON.

@@ -16,6 +16,7 @@
           <LoadoutBuilder v-else-if="loadoutPage" />
           <ChemistryPractice v-else-if="chemistryPage" />
           <ChemistryRecipeBuilder v-else-if="recipePage" />
+          <MedicalTraining v-else-if="medicalPage" />
           <ItemComparison v-else :kind="comparisonPage" />
         </div>
         <main v-else class="home-content">
@@ -31,6 +32,7 @@
             <q-btn href="/loadout" icon="assignment" label="Loadout Builder" outline no-caps />
             <q-btn href="/chemistry" icon="science" label="Chemistry Practice" outline no-caps />
             <q-btn href="/chemistry/recipes" icon="menu_book" label="Chemistry Recipes" outline no-caps />
+            <q-btn href="/medical" icon="medical_services" label="Medical Training" outline no-caps />
           </nav>
         </main>
         <SiteAttribution />
@@ -49,8 +51,9 @@ import SiteAttribution from './SiteAttribution.vue';
 
 const ChemistryPractice = defineAsyncComponent(() => import('./ChemistryPractice.vue'));
 const ChemistryRecipeBuilder = defineAsyncComponent(() => import('./ChemistryRecipeBuilder.vue'));
-const props = defineProps({ itemsPage: Boolean, itemSlug: String, comparisonPage: String, loadoutPage: Boolean, chemistryPage: Boolean, recipePage: Boolean });
-const showTopbar = computed(() => props.itemsPage || props.itemSlug || props.comparisonPage || props.loadoutPage || props.chemistryPage || props.recipePage);
+const MedicalTraining = defineAsyncComponent(() => import('./MedicalTraining.vue'));
+const props = defineProps({ itemsPage: Boolean, itemSlug: String, comparisonPage: String, loadoutPage: Boolean, chemistryPage: Boolean, recipePage: Boolean, medicalPage: Boolean });
+const showTopbar = computed(() => props.itemsPage || props.itemSlug || props.comparisonPage || props.loadoutPage || props.chemistryPage || props.recipePage || props.medicalPage);
 </script>
 
 <style scoped>

@@ -32,6 +32,8 @@
             <li v-for="(quantity, name) in recipe.ingredients" :key="name">{{ units(quantity) }} {{ name }} <small>· {{ medicineSource(name) }}</small></li>
             <li v-for="(quantity, name) in recipe.catalysts" :key="name">{{ units(quantity) }} {{ name }} catalyst <small>· {{ medicineSource(name) }}</small></li>
           </ul>
+          <span v-if="recipe.minTemperature !== undefined">Run the thermal exchange unit to at least {{ recipe.minTemperature }} °C.</span>
+          <span v-if="recipe.maxTemperature !== undefined">Chill in the thermal exchange unit to {{ recipe.maxTemperature }} °C or below.</span>
         </li>
         <li><strong>Transfer</strong><span>Use an empty hand to eject the beaker. Insert it in the ChemMaster and move the mixture to its buffer.</span></li>
         <li><strong>Package</strong><span>Hold an empty pill bottle, load it into the rack, and select it. Create pills, then eject the bottle into an empty hand.</span></li>
@@ -40,23 +42,8 @@
       <p v-if="benchStatus || completed" class="chem-status" role="status">{{ benchStatus }} <strong v-if="completed">{{ exercise.name }} practice complete.</strong></p>
     </section>
 
-    <section class="chem-carry" aria-label="Hands and inventory">
-      <div class="chem-carry-group" role="group" aria-label="Hands">
-        <button v-for="hand in hands" :key="hand" type="button" class="chem-slot" :aria-pressed="activeHand === hand"
-          :aria-label="`${handNames[hand]}, ${itemName(held[hand])}`" @click="activeHand = hand">
-          <span>{{ handNames[hand] }}</span><strong>{{ itemName(held[hand]) }}</strong>
-          <small v-if="itemDetail(held[hand])">{{ itemDetail(held[hand]) }}</small>
-        </button>
-      </div>
-      <div class="chem-carry-group chem-inventory" role="group" aria-label="Inventory">
-        <button v-for="(item, index) in inventory" :key="index" type="button" class="chem-slot"
-          :aria-label="`Inventory ${index + 1}, ${itemName(item)}`" :disabled="!item && !held[activeHand]" @click="swapInventory(index)">
-          <span>Inventory {{ index + 1 }}</span><strong>{{ itemName(item) }}</strong>
-          <small v-if="itemDetail(item)">{{ itemDetail(item) }}</small>
-        </button>
-      </div>
-      <small>Select a hand, then tap an inventory slot to swap its contents with that hand.</small>
-    </section>
+    <PracticeInventory v-model:active-hand="activeHand" class="chem-carry" :held="held" :inventory="inventory"
+      :item-name="itemName" :item-detail="itemDetail" @swap="swapInventory" />
 
     <div class="chem-machines">
       <section class="chem-machine" aria-labelledby="dispenser-title">
@@ -86,7 +73,7 @@
         <section class="chem-vessel" aria-labelledby="beaker-title">
           <header><h3 id="beaker-title">Beaker contents</h3><span>{{ units(beakerVolume) }} / {{ units(beakerCapacity) }}</span></header>
           <div class="chem-meter" aria-hidden="true">
-            <span v-for="(quantity, name) in beaker" :key="name" :style="{ background: reagents[name], width: `${100 * quantity / beakerCapacity}%` }" />
+            <span v-for="(quantity, name) in beaker" :key="name" :style="{ background: reagents[name] || 'var(--color-text-muted)', width: `${100 * quantity / beakerCapacity}%` }" />
           </div>
           <dl v-if="beakerVolume" class="chem-mixture">
             <div v-for="(quantity, name) in beaker" :key="name">
@@ -140,7 +127,7 @@
         <section class="chem-vessel" aria-labelledby="buffer-title">
           <header><h3 id="buffer-title">Buffer</h3><span>{{ units(bufferVolume) }} / {{ units(bufferCapacity) }}</span></header>
           <div class="chem-meter" aria-hidden="true">
-            <span v-for="(quantity, name) in buffer" :key="name" :style="{ background: reagents[name], width: `${100 * quantity / bufferCapacity}%` }" />
+            <span v-for="(quantity, name) in buffer" :key="name" :style="{ background: reagents[name] || 'var(--color-text-muted)', width: `${100 * quantity / bufferCapacity}%` }" />
           </div>
           <dl v-if="bufferVolume" class="chem-mixture">
             <div v-for="(quantity, name) in buffer" :key="name">
@@ -211,6 +198,61 @@
           </div>
         </fieldset>
       </section>
+      <section class="chem-machine" aria-labelledby="thermal-title">
+        <header class="chem-machine-heading">
+          <q-icon name="device_thermostat" aria-hidden="true" />
+          <h2 id="thermal-title">Thermal Exchange Unit</h2>
+        </header>
+        <div class="chem-socket">
+          <div><strong>Beaker socket</strong><span>{{ socketText('heater') }}</span></div>
+          <q-btn v-if="socket === 'heater'" outline no-caps label="Eject beaker" aria-label="Eject beaker from thermal unit"
+            :disable="!handEmpty" @click="ejectBeaker" />
+          <q-btn v-else outline no-caps label="Insert beaker" aria-label="Insert beaker in thermal unit"
+            :disable="!holdingBeaker" @click="insertBeaker('heater')" />
+        </div>
+        <form class="chem-controls chem-package" @submit.prevent="heaterRunning = canRunHeater">
+          <label for="heater-target">Target (°C)</label>
+          <input id="heater-target" v-model.number="heaterTarget" type="number" :min="thermalLimits.min" :max="thermalLimits.max" step="1" />
+          <q-btn type="submit" unelevated color="positive" no-caps label="Run" :disable="!canRunHeater || heaterRunning" />
+          <q-btn outline no-caps label="Hold" :disable="!heaterRunning" @click="heaterRunning = false" />
+        </form>
+        <div v-if="socket === 'heater'" class="chem-vessel">
+          <strong>Mixture · {{ beakerTemperature }} °C</strong>
+          <p>{{ describe(beaker) || 'Empty beaker' }}</p>
+          <p>{{ heaterRunning ? (heaterTarget > beakerTemperature ? 'Heating' : 'Chilling') : 'Holding' }}</p>
+        </div>
+      </section>
+      <section class="chem-machine" aria-labelledby="grinder-title">
+        <header class="chem-machine-heading">
+          <q-icon name="blender" aria-hidden="true" />
+          <h2 id="grinder-title">All-In-One Grinder</h2>
+        </header>
+        <div class="chem-socket">
+          <div><strong>Beaker socket</strong><span>{{ socketText('grinder') }}</span></div>
+          <q-btn v-if="socket === 'grinder'" outline no-caps label="Eject beaker" aria-label="Eject beaker from grinder"
+            :disable="!handEmpty" @click="ejectBeaker" />
+          <q-btn v-else outline no-caps label="Insert beaker" aria-label="Insert beaker in grinder"
+            :disable="!holdingBeaker" @click="insertBeaker('grinder')" />
+        </div>
+        <div class="chem-controls">
+          <label for="grinder-sample">Practice sample</label>
+          <select id="grinder-sample" v-model="grinderSample">
+            <option v-for="name in Object.keys(grinderSamples)" :key="name">{{ name }}</option>
+          </select>
+          <q-btn outline no-caps label="Take sample" :disable="!handEmpty" @click="takeGrinderSample" />
+        </div>
+        <div class="chem-vessel">
+          <header><h3>Hopper</h3><span>{{ hopper.length }} / {{ hopperCapacity }}</span></header>
+          <p>{{ hopperSummary || 'Empty hopper' }}</p>
+          <div class="chem-controls">
+            <q-btn outline no-caps label="Load held sample" :disable="!heldSample || hopper.length >= hopperCapacity" @click="loadGrinder" />
+            <q-btn flat no-caps label="Remove last sample" :disable="!hopper.length || !handEmpty" @click="unloadGrinder" />
+            <q-btn outline no-caps label="Grind" :disable="!canProcessSample('grind')" @click="processGrinder('grind')" />
+            <q-btn outline no-caps label="Juice" :disable="!canProcessSample('juice')" @click="processGrinder('juice')" />
+          </div>
+        </div>
+        <p v-if="socket === 'grinder'"><strong>Beaker contents</strong> · {{ describe(beaker) || 'Empty beaker' }}</p>
+      </section>
     </div>
 
     <section v-if="packages.length" class="chem-output" aria-labelledby="output-title">
@@ -222,14 +264,15 @@
         </li>
       </ul>
     </section>
-    <p class="chem-footnote">Practice uses unlimited dispenser charge. Phoron and Carpotoxin are supplied as practice stock for recipes that need them.</p>
+    <p class="chem-footnote">Practice uses unlimited dispenser charge and speeds up heating and chilling. Phoron, Carpotoxin, and Silver are also available as practice stock.</p>
   </main>
 </template>
 
 <script setup>
 import { computed, ref, watch } from 'vue';
-import { atmReagents, combine, dispenseAmounts, dispenserReagents, doseFor, exercises, medicineSource, practiceReagents,
-  react, reagents, recipeFor, startingExercise, stockedMedicines, units, volume, withdraw } from './chemistry-practice.js';
+import PracticeInventory from './PracticeInventory.vue';
+import { atmReagents, combine, dispenseAmounts, dispenserReagents, doseFor, exercises, grinderSamples, medicineSource, practiceReagents,
+  react, reagents, recipeFor, roomTemperature, startingExercise, stockedMedicines, thermalLimits, units, validTemperature, volume, withdraw } from './chemistry-practice.js';
 
 document.title = 'Chemistry Practice | Gruntz Mapper';
 const beakerCapacity = 12000;
@@ -249,6 +292,14 @@ const freeform = computed(() => Boolean(exercise.value.freeform));
 const recipe = computed(() => recipeFor(exercise.value.name));
 const dose = computed(() => doseFor(exercise.value.name));
 const socket = ref(null);
+const machineNames = { dispenser: 'the dispenser', master: 'the ChemMaster', heater: 'the thermal exchange unit', grinder: 'the grinder' };
+const beakerTemperature = ref(roomTemperature);
+const heaterTarget = ref(roomTemperature);
+const heaterRunning = ref(false);
+const defaultSample = Object.keys(grinderSamples)[0];
+const grinderSample = ref(defaultSample);
+const hopperCapacity = 16;
+const hopper = ref([]);
 const activeHand = ref('left');
 const held = ref({ left: null, right: null });
 const inventory = ref(startingInventory());
@@ -276,6 +327,14 @@ const benchStatus = computed(() => feedback.value || (freeform.value ? '' : init
 const beakerVolume = computed(() => volume(beaker.value));
 const bufferVolume = computed(() => volume(buffer.value));
 const activeItem = computed(() => held.value[activeHand.value]);
+const heldSample = computed(() => activeItem.value?.startsWith('sample:') ? activeItem.value.slice(7) : '');
+const canRunHeater = computed(() => socket.value === 'heater' && beakerVolume.value > 0
+  && validTemperature(heaterTarget.value) && heaterTarget.value !== beakerTemperature.value);
+const hopperSummary = computed(() => {
+  const counts = {};
+  for (const name of hopper.value) counts[name] = (counts[name] || 0) + 1;
+  return Object.entries(counts).map(([name, count]) => `${name} ×${count}`).join(' · ');
+});
 const otherHand = computed(() => activeHand.value === 'left' ? 'right' : 'left');
 const handEmpty = computed(() => !activeItem.value);
 const holdingBeaker = computed(() => activeItem.value === 'beaker');
@@ -300,6 +359,7 @@ const pillCountLabel = (count) => `${count} ${count === 1 ? 'pill' : 'pills'}`;
 function itemName(id) {
   if (!id) return 'Empty';
   if (id === 'beaker') return 'Large beaker';
+  if (id.startsWith('sample:')) return id.slice(7);
   if (pillBoxes.value[id]) return 'Pill bottle box';
   if (liquidBottles.value[id]) return `${liquidBottles.value[id].name} bottle`;
   return bottleName(id);
@@ -318,8 +378,8 @@ function filterMedicines(value, update) {
 }
 
 function socketText(machine) {
-  if (socket.value === machine) return `Large beaker · ${units(beakerVolume.value)}`;
-  if (socket.value) return machine === 'master' ? 'Beaker in dispenser' : 'Beaker in ChemMaster';
+  if (socket.value === machine) return `Large beaker · ${units(beakerVolume.value)} · ${beakerTemperature.value} °C`;
+  if (socket.value) return `Beaker in ${machineNames[socket.value]}`;
   const hand = hands.find((side) => held.value[side] === 'beaker');
   return hand ? `Beaker in ${handNames[hand].toLowerCase()}` : 'Beaker in inventory';
 }
@@ -335,10 +395,11 @@ function swapInventory(index) {
 function insertBeaker(machine) {
   held.value[activeHand.value] = null;
   socket.value = machine;
-  feedback.value = `Beaker inserted in ${machine === 'dispenser' ? 'the dispenser' : 'the ChemMaster'}.`;
+  feedback.value = `Beaker inserted in ${machineNames[machine]}.`;
 }
 
 function ejectBeaker() {
+  heaterRunning.value = false;
   held.value[activeHand.value] = 'beaker';
   socket.value = null;
   feedback.value = `Large beaker moved to your ${handNames[activeHand.value].toLowerCase()}.`;
@@ -352,6 +413,7 @@ function dispense(name) {
 
 function emptyBeaker() {
   beaker.value = {};
+  beakerTemperature.value = roomTemperature;
   feedback.value = 'Beaker emptied.';
 }
 
@@ -389,9 +451,63 @@ function disposeBuffer() {
 }
 
 function reportReaction(message) {
-  const created = react(beaker.value);
+  const created = react(beaker.value, beakerTemperature.value);
   const finished = Object.fromEntries(Object.entries(created).filter(([name]) => beaker.value[name]));
   feedback.value = volume(finished) ? `Reaction produced ${describe(finished)}.` : message;
+}
+
+watch(heaterRunning, (running, _, onCleanup) => {
+  if (!running) return;
+  const timer = setInterval(() => {
+    if (!canRunHeater.value) {
+      heaterRunning.value = false;
+      return;
+    }
+    const difference = heaterTarget.value - beakerTemperature.value;
+    beakerTemperature.value += Math.sign(difference) * Math.min(5, Math.abs(difference));
+    reportReaction(`Mixture at ${beakerTemperature.value} °C.`);
+    if (beakerTemperature.value === heaterTarget.value) heaterRunning.value = false;
+  }, 100);
+  onCleanup(() => clearInterval(timer));
+});
+
+function takeGrinderSample() {
+  held.value[activeHand.value] = `sample:${grinderSample.value}`;
+  feedback.value = `Picked up ${grinderSample.value}.`;
+}
+
+function loadGrinder() {
+  hopper.value.push(heldSample.value);
+  feedback.value = `Loaded ${heldSample.value} into the grinder.`;
+  held.value[activeHand.value] = null;
+}
+
+function unloadGrinder() {
+  const name = hopper.value.pop();
+  held.value[activeHand.value] = `sample:${name}`;
+  feedback.value = `Removed ${name} from the grinder.`;
+}
+
+function sampleFits(name, action) {
+  const sample = grinderSamples[name];
+  return sample.action === action && volume(sample.yields) <= beakerCapacity - beakerVolume.value;
+}
+
+function canProcessSample(action) {
+  return socket.value === 'grinder' && hopper.value.some((name) => sampleFits(name, action));
+}
+
+function processGrinder(action) {
+  let count = 0;
+  const processed = {};
+  hopper.value = hopper.value.filter((name) => {
+    if (!sampleFits(name, action)) return true;
+    combine(beaker.value, grinderSamples[name].yields);
+    combine(processed, grinderSamples[name].yields);
+    count++;
+    return false;
+  });
+  reportReaction(`${action === 'grind' ? 'Ground' : 'Juiced'} ${count} · ${describe(processed)}.`);
 }
 
 function vendLiquid(name, refillable) {
@@ -487,6 +603,11 @@ function createLiquidBottle() {
 
 function reset() {
   socket.value = null;
+  heaterRunning.value = false;
+  beakerTemperature.value = roomTemperature;
+  heaterTarget.value = roomTemperature;
+  grinderSample.value = defaultSample;
+  hopper.value = [];
   activeHand.value = 'left';
   held.value = { left: null, right: null };
   inventory.value = startingInventory();
@@ -521,7 +642,7 @@ h2 { font-size:1.05rem; font-weight:700; }
 h3 { font-size:.9rem; }
 p,small,.chem-socket span,.chem-output li span { color:var(--color-text-soft); }
 .chem-heading p { margin-top:var(--space-2); }
-.chem-guide,.chem-carry,.chem-machine,.chem-output { border:1px solid var(--color-border-control); border-radius:var(--radius-panel); background:var(--color-surface-panel); }
+.chem-guide,.chem-machine,.chem-output { border:1px solid var(--color-border-control); border-radius:var(--radius-panel); background:var(--color-surface-panel); }
 .chem-guide { padding:var(--space-4); margin-bottom:var(--space-4); }
 .chem-guide-controls,.chem-socket,.chem-vessel header { display:flex; align-items:center; justify-content:space-between; gap:var(--space-2); flex-wrap:wrap; }
 .chem-medicine-picker { width:min(100%, 320px); }
@@ -535,15 +656,7 @@ p,small,.chem-socket span,.chem-output li span { color:var(--color-text-soft); }
 .chem-ingredients { margin:0; padding-inline-start:var(--space-4); }
 .chem-status { padding:var(--space-2) var(--space-3); color:var(--color-positive-outline); background:var(--color-surface-control); border-radius:var(--radius-control); }
 .chem-supply-note + .chem-status { margin-top:var(--space-3); }
-.chem-carry { position:sticky; top:51px; z-index:2; display:grid; grid-template-columns:minmax(0,1fr) minmax(0,2fr); gap:var(--space-2) var(--space-3); padding:var(--space-2); margin-bottom:var(--space-4); }
-.chem-carry-group { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:var(--space-1); }
-.chem-inventory { grid-template-columns:repeat(4,minmax(0,1fr)); }
-.chem-carry small { grid-column:1 / -1; }
-.chem-slot { min-width:0; min-height:var(--height-control-action); padding:var(--space-1); border:1px solid var(--color-border-control); border-radius:var(--radius-control); color:var(--color-text-primary); background:var(--color-surface-control); text-align:left; cursor:pointer; overflow-wrap:anywhere; }
-.chem-slot[aria-pressed="true"] { border-color:var(--color-positive); box-shadow:inset 0 0 0 1px var(--color-positive); }
-.chem-slot:disabled { cursor:default; }
-.chem-slot :is(span,strong,small) { display:block; font-size:.75rem; line-height:1.25; }
-.chem-slot span { color:var(--color-text-soft); }
+.chem-carry { position:sticky; top:51px; z-index:2; margin-bottom:var(--space-4); }
 .chem-machines { display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); align-items:start; gap:var(--space-4); }
 .chem-machine { display:grid; gap:var(--space-4); padding:var(--space-4); }
 .chem-machine-heading { display:flex; align-items:center; gap:var(--space-2); padding-bottom:var(--space-3); border-bottom:1px solid var(--color-border-divider); }
@@ -561,7 +674,7 @@ p,small,.chem-socket span,.chem-output li span { color:var(--color-text-soft); }
 .chem-options button[aria-pressed="true"] { color:var(--color-on-positive); background:var(--color-positive); border-color:var(--color-positive); font-weight:700; }
 .chem-reagent-grid button { display:flex; align-items:center; justify-content:center; gap:var(--space-2); }
 .chem-reagent-grid button:disabled { opacity:.5; cursor:default; }
-.chem-options button:focus-visible,.chem-reagent-grid button:focus-visible,.chem-package input:focus-visible,.chem-slot:focus-visible { outline:2px solid var(--color-positive-outline); outline-offset:2px; }
+.chem-options button:focus-visible,.chem-reagent-grid button:focus-visible,.chem-package input:focus-visible { outline:2px solid var(--color-positive-outline); outline-offset:2px; }
 .chem-machine :deep(.q-btn),.chem-heading :deep(.q-btn) { min-height:var(--height-control-action); }
 .reagent-dot { display:inline-block; flex:none; width:9px; height:9px; border-radius:var(--radius-circle); background:var(--reagent-color,var(--color-text-muted)); }
 .chem-meter { display:flex; height:8px; margin:var(--space-2) 0; overflow:hidden; border-radius:var(--radius-control); background:var(--color-surface-control); }
@@ -587,7 +700,7 @@ p,small,.chem-socket span,.chem-output li span { color:var(--color-text-soft); }
 .chem-output li { display:flex; align-items:center; gap:var(--space-2); padding:var(--space-2) 0; border-top:1px solid var(--color-border-divider); }
 .chem-output li :deep(.q-icon) { color:var(--color-positive-outline); font-size:22px; }
 .chem-footnote { margin-top:var(--space-3); font-size:.8125rem; }
-@media (max-width:760px) { .chem-steps,.chem-machines,.chem-carry { grid-template-columns:minmax(0,1fr); } }
+@media (max-width:760px) { .chem-steps,.chem-machines { grid-template-columns:minmax(0,1fr); } }
 @media (max-width:420px) { .chem-reagent-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } }
 .chem-heading-actions { display:flex; flex-wrap:wrap; gap:var(--space-2); }
 </style>
