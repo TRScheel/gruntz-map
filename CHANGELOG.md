@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Practice selecting the exact body part before treating a patient, with feedback on side, limb, and surgery-zone mistakes.
+
 - Learn Gruntz medical care with an HF2 triage guide, left and right body-zone treatments, worked examples, and surgery lessons.
 
 - Preview and download chemistry recipes as PNGs with ordered steps, quantities, notes, and mixture results.

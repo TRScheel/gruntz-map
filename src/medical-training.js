@@ -162,3 +162,41 @@ export const bodyZones = [
 
 export const triageTopics = ['scan', 'bleeding', 'internal', 'critical', 'revive', 'oxygen', 'overdose'];
 export const surgeryTopics = ['internal', 'fracture', 'embedded', 'chest', 'kidneys', 'brain', 'eyes', 'missing'];
+
+export const targetingLesson = {
+  title: 'Match the scanner to the aim zone', cue: 'HF2 finding → paper doll → treatment → rescan',
+  steps: [
+    'Read the exact HF2 row and say the full part and side, such as Right hand. Treat each flagged zone separately.',
+    'Select that part on the in-game paper doll and read the aim zone label above it. Use the patient’s left or right. Arms and hands are separate, as are legs and feet.',
+    'Apply the item to the patient with that aim zone selected. In surgery, check that the operation listed for the selected zone matches what you intend to do. Check your aim again when you move to another injury or patient.',
+    'If the selected zone or operation is wrong, correct it before using the item. If a limb flag stays after the expected treatment, rescan and recheck the target and the treatment used.',
+  ],
+  source: { label: 'Gruntz paper doll aim-zone update', url: 'https://forums.ahwoo.com/forums/gruntz/news/changelog-summary-f6683991a.1533/' },
+};
+
+export const targetingCases = [
+  {
+    finding: 'HF2 limb finding · Right hand is bleeding.',
+    task: 'Choose the aim zone before applying the trauma kit.',
+    zone: 'right-hand',
+    feedback: 'Right hand is separate from Right arm and appears on the viewer’s left in this diagram.',
+  },
+  {
+    finding: 'HF2 limb finding · Left foot is broken.',
+    task: 'Choose the aim zone before applying a splint.',
+    zone: 'left-foot',
+    feedback: 'The fracture is on the Left foot. Left leg is a separate target.',
+  },
+  {
+    finding: 'HF2 operation · Eye Repair is available.',
+    task: 'Choose the aim zone for the operation.',
+    zone: 'eyes',
+    feedback: 'Eye Repair has an Eyes operation zone. Head is used for Brain Repair.',
+  },
+  {
+    finding: 'HF2 organ finding · Broken kidneys.',
+    task: 'Choose the aim zone for Organ Rejuvenation.',
+    zone: 'groin',
+    feedback: 'Kidney surgery targets Groin. Heart, lungs, and liver use Chest.',
+  },
+];
