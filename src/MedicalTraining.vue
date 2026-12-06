@@ -23,7 +23,7 @@
             <li><strong>Get to cover</strong><span>Move the casualty out of danger when you can.</span></li>
             <li><strong>Check the HF2</strong><span>Read the status and Medical Advice, then find the affected zones.</span></li>
             <li><strong>Set your aim zone</strong><span>Match the scanner’s body part and side on the paper doll before using a limb-targeted item.</span></li>
-            <li><strong>Treat urgent findings</strong><span>Look for blood loss, oxygen damage, and any active revive timer.</span></li>
+            <li><strong>Treat urgent findings</strong><span>Watch for rising OXYGEN damage, falling blood level, and any active revive timer.</span></li>
             <li><strong>Rescan</strong><span>Confirm which flags cleared and what still needs treatment.</span></li>
           </ol>
         </section>
@@ -34,7 +34,11 @@
           <dl class="medical-medicine-options">
             <div v-for="entry in medicineCases" :key="entry.tool">
               <dt>{{ entry.condition }}</dt>
-              <dd><strong>{{ entry.medicine }}</strong><span>Surgical option · {{ entry.operation }}</span></dd>
+              <dd>
+                <strong>{{ entry.medicine }}</strong>
+                <span v-if="entry.operation">Surgical option · {{ entry.operation }}</span>
+                <span v-else>{{ entry.followUp }}</span>
+              </dd>
             </div>
           </dl>
           <q-btn outline no-caps icon="medication" label="Practice medicine first" class="medical-targeting-start" @click="startMedicine" />
@@ -125,7 +129,7 @@ import { bodyZones, medicalTools, medicineCases, surgeryPreparation, surgeryTopi
 
 const drills = {
   targeting: { title: 'Targeting drill', cases: targetingCases, inventory: ['scanner', 'trauma', 'splint', 'retractor', 'tramadol', null] },
-  medicine: { title: 'Medicine drill', cases: medicineCases, inventory: ['scanner', 'coagulex', 'imidazoline', 'alkysine', null] },
+  medicine: { title: 'Medicine drill', cases: medicineCases, inventory: ['scanner', ...medicineCases.map(({ tool }) => tool), null] },
 };
 const section = ref('triage');
 const zoneId = ref('chest');

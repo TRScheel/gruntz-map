@@ -20,6 +20,8 @@ export const medicalTools = {
   coagulex: { name: 'Coagulex autoinjector', slug: 'reagentcontainer-hypospray-autoinjector-coagulex' },
   imidazoline: { name: 'Imidazoline pill' },
   alkysine: { name: 'Alkysine pill' },
+  dexalin: { name: 'Dexalin pill' },
+  dexalinBottle: { name: 'Dexalin pill bottle', slug: 'storage-pillbottle-dexalin' },
 };
 
 const splintNotes = { label: 'Gruntz fracture update', url: 'https://forums.ahwoo.com/forums/gruntz/news/changelog-summary-2ebecf47f.1523/' };
@@ -80,10 +82,11 @@ export const treatments = {
     ],
   },
   oxygen: {
-    title: 'Oxygen loss', cue: 'OXYGEN damage or gasping',
+    title: 'Oxygen loss', cue: 'Rising OXYGEN damage on repeat HF2 scans or gasping', tools: ['scanner', 'dexalinBottle'],
     steps: [
-      'Check the scan for lung damage, low blood, or critical status. Each can contribute to oxygen loss.',
-      'Dexalin and Dexalin Plus treat oxygen damage. Continue to address the cause and recheck the Oxygen and Organ Damage rows.',
+      'Compare the HF2 OXYGEN damage reading with the previous scan. A climbing number means oxygen damage is getting worse.',
+      'Check Chemical Contents and offer Dexalin when oxygen damage is rising and the patient needs it. Dexalin Plus also treats oxygen damage.',
+      'Check the blood level, bleeding flags, lung damage, and critical status. Treat the cause alongside the oxygen damage. Rescan and keep watching the trend if the cause is still present.',
     ],
   },
   critical: {
@@ -165,7 +168,7 @@ export const bodyZones = [
     }))),
 ];
 
-export const triageTopics = ['scan', 'bleeding', 'internal', 'critical', 'revive', 'oxygen', 'overdose'];
+export const triageTopics = ['scan', 'oxygen', 'bleeding', 'internal', 'critical', 'revive', 'overdose'];
 export const surgeryTopics = ['internal', 'fracture', 'embedded', 'chest', 'kidneys', 'brain', 'eyes', 'missing'];
 
 export const medicineCases = [
@@ -195,6 +198,15 @@ export const medicineCases = [
     tool: 'alkysine',
     feedback: 'Alkysine treats the brain damage without opening the skull.',
     rescan: 'Follow-up HF2 · Brain damage improved. Check the brain reading and any separate head wounds.',
+  },
+  {
+    condition: 'Rising oxygen damage',
+    medicine: 'Dexalin (Dex)',
+    followUp: 'Check blood level, bleeding, and lung damage',
+    finding: 'HF2 trend · OXYGEN damage rose from 6% to 18%. The patient is awake, their lungs are bruised, and no Dexalin is on board.',
+    tool: 'dexalin',
+    feedback: 'Dexalin treats the oxygen damage. Keep checking the lungs and oxygen trend.',
+    rescan: 'Follow-up HF2 · OXYGEN damage fell to 8% in this case. The lungs are still bruised. Keep monitoring oxygen and address the lung injury.',
   },
 ];
 

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Practice spotting rising oxygen damage on the HF2, using Dexalin, and checking for blood loss or lung damage on follow-up.
+
 - Learn when medicine can save time over surgery, and practice choosing Coagulex, Imidazoline, or Alkysine from HF2 scanner findings.
 
 - Learn why pain control matters during surgery on an awake patient, and practice recovering from a pain-related failure in the Eye Repair drill.
