@@ -186,6 +186,18 @@ export const bodyZones = [
     }))),
 ];
 
+// Patient type -> donor types. Verified by checking every pair in the installed game's BloodCompatibility.Accepts.
+export const bloodCompatibility = {
+  'O−': ['O−'],
+  'O+': ['O−', 'O+'],
+  'A−': ['O−', 'A−'],
+  'A+': ['O−', 'O+', 'A−', 'A+'],
+  'B−': ['O−', 'B−'],
+  'B+': ['O−', 'O+', 'B−', 'B+'],
+  'AB−': ['O−', 'A−', 'B−', 'AB−'],
+  'AB+': ['O−', 'O+', 'A−', 'A+', 'B−', 'B+', 'AB−', 'AB+'],
+};
+
 export const organChecks = [
   { organ: 'Liver', check: 'Look for an overdose in Chemical Contents. Track the liver finding separately on follow-up.' },
   { organ: 'Heart', check: 'Check the pulse and status. For a deceased patient, read the HF2 revival verdict.' },

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Look up which blood bags each patient type can receive and practice matching a bag before transfusion.
+
 - Check blood level before defibrillation and learn when a patient needs a transfusion to stay stable after revival.
 
 - Learn how surgical line and synth-graft can lower damage faster than shock attempts while preparing a patient for defibrillation.

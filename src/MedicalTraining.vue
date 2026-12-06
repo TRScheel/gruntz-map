@@ -46,7 +46,9 @@
         </section>
         <MedicalOrganReview />
         <section class="medical-findings" aria-label="Scanner findings and treatments">
-          <MedicalTreatment v-for="id in triageTopics" :key="id" :treatment="treatments[id]" :expanded="id === 'scan'" />
+          <MedicalTreatment v-for="id in triageTopics" :key="id" :treatment="treatments[id]" :expanded="id === 'scan'">
+            <MedicalBloodMatching v-if="id === 'blood'" />
+          </MedicalTreatment>
         </section>
         <section class="medical-findings" aria-labelledby="examples-title">
           <h2 id="examples-title">Worked examples</h2>
@@ -125,6 +127,7 @@
 
 <script setup>
 import { computed, nextTick, ref } from 'vue';
+import MedicalBloodMatching from './MedicalBloodMatching.vue';
 import MedicalOrganReview from './MedicalOrganReview.vue';
 import MedicalTreatment from './MedicalTreatment.vue';
 import PracticeInventory from './PracticeInventory.vue';

@@ -7,6 +7,7 @@
     <ol>
       <li v-for="step in treatment.steps" :key="step">{{ step }}</li>
     </ol>
+    <slot />
     <ul v-if="treatment.tools?.length" class="medical-treatment-tools" aria-label="Related items">
       <li v-for="id in treatment.tools" :key="id">
         <a :href="`/item/${medicalTools[id].slug}`">{{ medicalTools[id].name }}</a>
