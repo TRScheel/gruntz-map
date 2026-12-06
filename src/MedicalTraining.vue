@@ -43,6 +43,7 @@
           <p v-if="stage === 'scan'">Take the HF2 from inventory and use it on the patient to see the finding. Tools act from the active hand.</p>
           <template v-else>
             <p>{{ stage === 'complete' ? targetingCase.rescan : targetingCase.finding }}</p>
+            <p v-if="targetingCase.painRelief && stage !== 'complete'">{{ painManaged ? 'Pain relief is on board.' : 'No pain medicine on board.' }}</p>
             <p v-if="stage === 'treat'">{{ targetingCase.task }}</p>
           </template>
         </section>
@@ -86,12 +87,14 @@
           <h2 id="surgery-title">Follow the operation on the scanner</h2>
           <ol class="medical-checklist">
             <li><strong>Position the patient</strong><span>Work with the patient lying down. Use a surgical surface when available.</span></li>
+            <li><strong>Manage pain before operating</strong><span>A conscious patient can flinch in pain and cause the operation to fail. Check existing medication before giving pain relief.</span></li>
             <li><strong>Select the zone</strong><span>Expand the surgery row on the HF2, then set the same aim zone on the paper doll before using the tool. Eyes has its own operation zone.</span></li>
             <li><strong>Use the listed tool</strong><span>The operation depends on the zone, the tool you hold, and the state of the skin, vessels, or bone.</span></li>
             <li><strong>Finish and rescan</strong><span>Close any opened bone before closing the skin. Confirm the operation and injury flags cleared.</span></li>
           </ol>
         </section>
         <section class="medical-findings" aria-label="Surgery procedures">
+          <MedicalTreatment :treatment="surgeryPreparation" expanded />
           <MedicalTreatment :treatment="surgicalAccess" expanded />
           <MedicalTreatment v-for="id in surgeryTopics" :key="id" :treatment="treatments[id]" />
         </section>
@@ -104,7 +107,7 @@
 import { computed, nextTick, ref } from 'vue';
 import MedicalTreatment from './MedicalTreatment.vue';
 import PracticeInventory from './PracticeInventory.vue';
-import { bodyZones, medicalTools, surgeryTopics, targetingCases, targetingLesson, treatments, triageTopics } from './medical-training.js';
+import { bodyZones, medicalTools, surgeryPreparation, surgeryTopics, targetingCases, targetingLesson, treatments, triageTopics } from './medical-training.js';
 
 const section = ref('triage');
 const zoneId = ref('chest');
@@ -115,6 +118,7 @@ const caseIndex = ref(null);
 const targetingTitle = ref(null);
 const targetId = ref('');
 const stage = ref('scan');
+const painManaged = ref(false);
 const feedback = ref(null);
 const activeHand = ref('left');
 const held = ref({ left: null, right: null });
@@ -128,13 +132,14 @@ function setTargetingCase(index) {
   caseIndex.value = index;
   targetId.value = '';
   stage.value = 'scan';
+  painManaged.value = false;
   feedback.value = null;
 }
 
 async function startTargeting() {
   activeHand.value = 'left';
   held.value = { left: null, right: null };
-  inventory.value = ['scanner', 'trauma', 'splint', 'retractor', null];
+  inventory.value = ['scanner', 'trauma', 'splint', 'retractor', 'tramadol', null];
   section.value = 'zones';
   setTargetingCase(0);
   await nextTick();
@@ -180,7 +185,20 @@ function useOnPatient() {
       : 'Rescan complete. Read the updated finding above.', true);
     return;
   }
-  const { zone, tool, feedback: targetingFeedback } = targetingCase.value;
+  const { zone, tool, painRelief, feedback: targetingFeedback } = targetingCase.value;
+  if (activeTool.value === 'scanner') {
+    report('HF2 recheck complete. Review the finding and current medication, then equip the tool for the next step.', true);
+    return;
+  }
+  if (painRelief && activeTool.value === painRelief) {
+    if (painManaged.value) {
+      report('The patient already has pain relief on board. Switch to the surgical tool.');
+    } else {
+      painManaged.value = true;
+      report('Pain relief given. Equip the surgical tool and confirm the aim zone.', true);
+    }
+    return;
+  }
   if (activeTool.value !== tool) {
     report(`Your active hand holds ${activeTool.value ? itemName(activeTool.value) : 'nothing'}. Equip ${itemName(tool)} for this step.`);
     return;
@@ -189,6 +207,10 @@ function useOnPatient() {
     report(targetId.value
       ? `You selected ${zoneName(targetId.value)}. Match the exact body part and side, then try again.`
       : 'Select an aim zone that matches the HF2 finding first.');
+    return;
+  }
+  if (painRelief && !painManaged.value) {
+    report('The conscious patient flinched in pain and the operation failed. Manage pain before retrying.');
     return;
   }
   stage.value = 'rescan';

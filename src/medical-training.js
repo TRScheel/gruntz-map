@@ -15,6 +15,8 @@ export const medicalTools = {
   boneSetter: { name: 'Bone setter', slug: 'tool-surgery-bonesetter' },
   line: { name: 'Surgical line', slug: 'tool-surgery-surgicalline' },
   cautery: { name: 'Cautery', slug: 'tool-surgery-cautery' },
+  surgicalBed: { name: 'Portable surgical bed', slug: 'roller-surgical' },
+  tramadol: { name: 'Tramadol autoinjector', slug: 'reagentcontainer-hypospray-autoinjector-tramadol' },
 };
 
 const splintNotes = { label: 'Gruntz fracture update', url: 'https://forums.ahwoo.com/forums/gruntz/news/changelog-summary-2ebecf47f.1523/' };
@@ -163,6 +165,17 @@ export const bodyZones = [
 export const triageTopics = ['scan', 'bleeding', 'internal', 'critical', 'revive', 'oxygen', 'overdose'];
 export const surgeryTopics = ['internal', 'fracture', 'embedded', 'chest', 'kidneys', 'brain', 'eyes', 'missing'];
 
+export const surgeryPreparation = {
+  title: 'Prepare an awake patient for surgery',
+  cue: 'Surgical surface, pain control, then the operation',
+  tools: ['surgicalBed', 'tramadol'],
+  steps: [
+    'Have the patient lie down. Use a surgical bed or table when available to speed up the operation.',
+    'If the patient is conscious, check Chemical Contents for pain medicine already on board. Manage pain before starting. A conscious patient can flinch in pain and cause the operation to fail.',
+    'If the operation fails because the patient reacted to pain, pause and rescan. Recheck pain control and the current surgical state before trying again.',
+  ],
+};
+
 export const targetingLesson = {
   title: 'Match the scanner to the aim zone', cue: 'HF2 finding → paper doll → treatment → rescan',
   steps: [
@@ -192,10 +205,11 @@ export const targetingCases = [
     feedback: 'The fracture is on the Left foot. Left leg is a separate target.',
   },
   {
-    finding: 'HF2 operation · Eye Repair is available.',
-    task: 'The surgical site is open. Use the retractor for Eye Repair.',
+    finding: 'HF2 operation · Eye Repair is available. The patient is conscious.',
+    task: 'The surgical site is open. Manage pain, then use the retractor for Eye Repair.',
     zone: 'eyes',
     tool: 'retractor',
+    painRelief: 'tramadol',
     rescan: 'Eyes · Eye Repair performed. Check the organ reading before closing the site.',
     feedback: 'Eye Repair has an Eyes operation zone. Head is used for Brain Repair.',
   },

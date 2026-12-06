@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Learn why pain control matters during surgery on an awake patient, and practice recovering from a pain-related failure in the Eye Repair drill.
+
 - Practice moving medical tools between hands and inventory while scanning, treating, and rescanning a patient.
 
 - Practice selecting the exact body part before treating a patient, with feedback on side, limb, and surgery-zone mistakes.
