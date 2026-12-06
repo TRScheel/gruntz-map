@@ -1,6 +1,6 @@
 <template>
   <q-layout view="hHh Lpr lFf" class="site-layout">
-    <q-header v-if="itemsPage || itemSlug || comparisonPage || loadoutPage" class="site-topbar">
+    <q-header v-if="showTopbar" class="site-topbar">
       <q-toolbar>
         <a href="/" class="site-home-link" aria-label="Gruntz Mapper home">
           <img class="brand-mark" src="/favicon.svg" alt="" width="29" height="29" />
@@ -10,10 +10,12 @@
     </q-header>
     <q-page-container>
       <q-page class="site-page">
-        <div v-if="itemsPage || itemSlug || comparisonPage || loadoutPage" class="catalog-page">
+        <div v-if="showTopbar" class="catalog-page">
           <ItemsCatalog v-if="itemsPage" />
           <ItemDetails v-else-if="itemSlug" :slug="itemSlug" />
           <LoadoutBuilder v-else-if="loadoutPage" />
+          <ChemistryPractice v-else-if="chemistryPage" />
+          <ChemistryRecipeBuilder v-else-if="recipePage" />
           <ItemComparison v-else :kind="comparisonPage" />
         </div>
         <main v-else class="home-content">
@@ -27,6 +29,8 @@
             <q-btn href="/equipment" icon="checkroom" label="Equipment" outline no-caps />
             <q-btn href="/weapons" icon="gps_fixed" label="Weapons" outline no-caps />
             <q-btn href="/loadout" icon="assignment" label="Loadout Builder" outline no-caps />
+            <q-btn href="/chemistry" icon="science" label="Chemistry Practice" outline no-caps />
+            <q-btn href="/chemistry/recipes" icon="menu_book" label="Chemistry Recipes" outline no-caps />
           </nav>
         </main>
         <SiteAttribution />
@@ -36,13 +40,17 @@
 </template>
 
 <script setup>
+import { computed, defineAsyncComponent } from 'vue';
 import ItemsCatalog from './ItemsCatalog.vue';
 import ItemDetails from './ItemDetails.vue';
 import ItemComparison from './ItemComparison.vue';
 import LoadoutBuilder from './LoadoutBuilder.vue';
 import SiteAttribution from './SiteAttribution.vue';
 
-defineProps({ itemsPage: Boolean, itemSlug: String, comparisonPage: String, loadoutPage: Boolean });
+const ChemistryPractice = defineAsyncComponent(() => import('./ChemistryPractice.vue'));
+const ChemistryRecipeBuilder = defineAsyncComponent(() => import('./ChemistryRecipeBuilder.vue'));
+const props = defineProps({ itemsPage: Boolean, itemSlug: String, comparisonPage: String, loadoutPage: Boolean, chemistryPage: Boolean, recipePage: Boolean });
+const showTopbar = computed(() => props.itemsPage || props.itemSlug || props.comparisonPage || props.loadoutPage || props.chemistryPage || props.recipePage);
 </script>
 
 <style scoped>

@@ -21,5 +21,7 @@ const props = isMapper ? {} : {
   itemSlug: pathname.match(/^\/item\/([^/]+)$/)?.[1],
   comparisonPage: pathname.match(/^\/(equipment|weapons)$/)?.[1],
   loadoutPage: pathname === '/loadout',
+  chemistryPage: pathname === '/chemistry',
+  recipePage: pathname === '/chemistry/recipes',
 };
 createApp(Page, props).use(Quasar, { plugins: { Notify } }).mount('#q-app');
