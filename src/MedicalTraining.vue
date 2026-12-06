@@ -284,7 +284,7 @@ const examples = [
   {
     title: 'Deceased patient with a revive window', cue: 'Medical Advice: REVIVAL POSSIBLE',
     steps: [
-      'The first scan shows 160% BRUTE and 45% BURN. Together that is 205%. Treat damage first. CPR can buy time while you work.',
+      'The first scan shows 160% BRUTE and 45% BURN. Together that is 205%. Target a brute-damaged zone with surgical line and stitch it first. CPR can buy time while you work.',
       'At 200% combined, keep treating. On the next scan, 150% BRUTE plus 45% BURN is 195%, below the cutoff.',
       'Check the revive window and any other blockers before using the defibrillator. Continue care and rescan after the patient returns unconscious.',
     ],

@@ -14,6 +14,7 @@ export const medicalTools = {
   boneGel: { name: 'Bone gel', slug: 'tool-surgery-bonegel' },
   boneSetter: { name: 'Bone setter', slug: 'tool-surgery-bonesetter' },
   line: { name: 'Surgical line', slug: 'tool-surgery-surgicalline' },
+  graft: { name: 'Synth-graft', slug: 'tool-surgery-synthgraft' },
   cautery: { name: 'Cautery', slug: 'tool-surgery-cautery' },
   surgicalBed: { name: 'Portable surgical bed', slug: 'roller-surgical' },
   tramadol: { name: 'Tramadol autoinjector', slug: 'reagentcontainer-hypospray-autoinjector-tramadol' },
@@ -98,10 +99,11 @@ export const treatments = {
     ],
   },
   revive: {
-    title: 'Defibrillation', cue: 'REVIVAL POSSIBLE or DEFIBRILLATION REQUIRED', tools: ['defib'],
+    title: 'Defibrillation', cue: 'REVIVAL POSSIBLE or DEFIBRILLATION REQUIRED', tools: ['line', 'graft', 'defib'],
     steps: [
       'Check the HF2 revival verdict and the remaining window. CPR can extend that window while the team treats damage.',
       'Add the BRUTE and BURN percentages in the scan summary. Get the combined damage below 200% before attempting a shock. At 200% or higher, treat the damage and rescan so you can use the revive window effectively.',
+      'For quick damage reduction on another player, target an injured zone with surgical line for brute or synth-graft for burn. A basic treatment pass takes 50 ticks. A defib attempt takes 140 ticks. Use the faster passes to get below the cutoff, then use the paddles.',
       'Check Medical Advice for other blockers, such as a destroyed heart. Once the damage is below the cutoff and the patient can still be revived, use the emergency defibrillator.',
       'A successful revive returns the patient unconscious. Scan again and keep treating.',
       'GONE FOREVER means the defibrillator cannot revive the patient. Follow the verdict shown for the current patient.',

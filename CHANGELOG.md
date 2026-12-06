@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Learn how surgical line and synth-graft can lower damage faster than shock attempts while preparing a patient for defibrillation.
+
 - Learn to add brute and burn damage on the HF2 and get the total below 200% before attempting defibrillation.
 
 - Practice giving Dexalin early when the HF2 shows damaged lungs, before oxygen damage starts to climb.
