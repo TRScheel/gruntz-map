@@ -124,6 +124,7 @@ export const treatments = {
     title: 'Heart, lung, or liver damage', cue: 'BRUISED or BROKEN in Organ Damage at the chest',
     steps: [
       'Read the individual organ rows. Peridaxon helps bruised organs recover over time.',
+      'If the liver is damaged, check Chemical Contents for an OD or OD CRITICAL flag. Use the flagged reagent and the other scan findings to work out what is happening.',
       'For a broken heart, lung, or liver, target Chest for Organ Rejuvenation. The operation requires the bone to be open.',
       'Recheck pulse, oxygen damage, and the organ row. On a deceased patient, check the revival verdict again after treating the organ.',
     ],
@@ -147,6 +148,7 @@ export const treatments = {
     title: 'Toxins and overdose', cue: 'TOXIN damage or OD / OD CRITICAL beside a reagent',
     steps: [
       'Read Chemical Contents to identify the specific reagent and how much is still present. Hold further doses of the flagged medicine.',
+      'Check Organ Damage for a liver finding and follow it on later scans, even after the overdose flag clears.',
       'Dylovene treats toxin damage. Use the in-game Codex for the flagged reagent and keep checking the overdose and toxin readings separately.',
     ],
   },
@@ -166,6 +168,14 @@ export const bodyZones = [
       row: partIndex + 3,
       findings: [...limbFindings, 'missing'],
     }))),
+];
+
+export const organChecks = [
+  { organ: 'Liver', check: 'Look for an overdose in Chemical Contents. Track the liver finding separately on follow-up.' },
+  { organ: 'Heart', check: 'Check the pulse and status. For a deceased patient, read the HF2 revival verdict.' },
+  { organ: 'Lungs', check: 'Compare the OXYGEN damage across scans and check the blood level.' },
+  { organ: 'Kidneys', check: 'Read the kidney row itself. Kidney surgery targets Groin.' },
+  { organ: 'Brain and eyes', check: 'Read each organ individually. Brain Repair targets Head, while Eye Repair targets Eyes.' },
 ];
 
 export const triageTopics = ['scan', 'oxygen', 'bleeding', 'internal', 'critical', 'revive', 'overdose'];

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Practice reading HF2 organ findings alongside vitals and Chemical Contents, including a bruised-liver and overdose case.
+
 - Practice spotting rising oxygen damage on the HF2, using Dexalin, and checking for blood loss or lung damage on follow-up.
 
 - Learn when medicine can save time over surgery, and practice choosing Coagulex, Imidazoline, or Alkysine from HF2 scanner findings.

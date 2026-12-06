@@ -23,6 +23,7 @@
             <li><strong>Get to cover</strong><span>Move the casualty out of danger when you can.</span></li>
             <li><strong>Check the HF2</strong><span>Read the status and Medical Advice, then find the affected zones.</span></li>
             <li><strong>Set your aim zone</strong><span>Match the scanner’s body part and side on the paper doll before using a limb-targeted item.</span></li>
+            <li><strong>Check the organs</strong><span>Read Organ Damage alongside the vitals and Chemical Contents, especially if an overdose is flagged.</span></li>
             <li><strong>Treat urgent findings</strong><span>Watch for rising OXYGEN damage, falling blood level, and any active revive timer.</span></li>
             <li><strong>Rescan</strong><span>Confirm which flags cleared and what still needs treatment.</span></li>
           </ol>
@@ -43,6 +44,7 @@
           </dl>
           <q-btn outline no-caps icon="medication" label="Practice medicine first" class="medical-targeting-start" @click="startMedicine" />
         </section>
+        <MedicalOrganReview />
         <section class="medical-findings" aria-label="Scanner findings and treatments">
           <MedicalTreatment v-for="id in triageTopics" :key="id" :treatment="treatments[id]" :expanded="id === 'scan'" />
         </section>
@@ -123,6 +125,7 @@
 
 <script setup>
 import { computed, nextTick, ref } from 'vue';
+import MedicalOrganReview from './MedicalOrganReview.vue';
 import MedicalTreatment from './MedicalTreatment.vue';
 import PracticeInventory from './PracticeInventory.vue';
 import { bodyZones, medicalTools, medicineCases, surgeryPreparation, surgeryTopics, targetingCases, targetingLesson, treatments, triageTopics } from './medical-training.js';
