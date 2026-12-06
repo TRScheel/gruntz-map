@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Learn Gruntz medical care with an HF2 triage guide, left and right body-zone treatments, worked examples, and surgery lessons.
+
 - Preview and download chemistry recipes as PNGs with ordered steps, quantities, notes, and mixture results.
 
 - Create and share Gruntz chemistry recipes with steps for mixing, removing and transferring reagents, and making pills or filling bottles. Save recipes in browser folders or share them by link or JSON.

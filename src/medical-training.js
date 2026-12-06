@@ -1,0 +1,164 @@
+// Summarized from the Gruntz Codex, Conditions.xml, SurgeryOps.xml, and HF2 scans.
+// Keep build-sensitive doses, thresholds, and operation gates tied to game evidence.
+export const medicalTools = {
+  scanner: { name: 'HF2 health analyzer', slug: 'device-healthanalyzer' },
+  trauma: { name: 'Trauma kit', slug: 'stack-medical-advanced-bruisepack' },
+  burn: { name: 'Burn kit', slug: 'stack-medical-advanced-ointment' },
+  ointment: { name: 'Ointment', slug: 'stack-medical-ointment' },
+  splint: { name: 'Medical splints', slug: 'stack-medical-splint' },
+  defib: { name: 'Emergency defibrillator', slug: 'device-defibrillator' },
+  vein: { name: 'FixOVein', slug: 'tool-surgery-fixovein' },
+  scalpel: { name: 'Scalpel', slug: 'tool-surgery-scalpel' },
+  retractor: { name: 'Retractor', slug: 'tool-surgery-retractor' },
+  hemostat: { name: 'Hemostat', slug: 'tool-surgery-hemostat' },
+  boneGel: { name: 'Bone gel', slug: 'tool-surgery-bonegel' },
+  boneSetter: { name: 'Bone setter', slug: 'tool-surgery-bonesetter' },
+  line: { name: 'Surgical line', slug: 'tool-surgery-surgicalline' },
+  cautery: { name: 'Cautery', slug: 'tool-surgery-cautery' },
+};
+
+const splintNotes = { label: 'Gruntz fracture update', url: 'https://forums.ahwoo.com/forums/gruntz/news/changelog-summary-2ebecf47f.1523/' };
+const limbNotes = { label: 'Gruntz limb reattachment update', url: 'https://forums.ahwoo.com/forums/gruntz/news/changelog-summary-8a8545a15.1472/' };
+const reviveNotes = { label: 'Gruntz revive timer update', url: 'https://forums.ahwoo.com/forums/gruntz/news/changelog-summary-e2a27ff2f.1495/' };
+
+export const treatments = {
+  scan: {
+    title: 'Read the HF2 scan', cue: 'Health, pulse, limb findings, organs, and chemical contents', tools: ['scanner'],
+    steps: [
+      'Use the HF2 on the patient. Check the status banner and pulse, then read Medical Advice.',
+      'Read the named zone on each limb row. Check the damage columns and flags separately. One row can show several problems at once.',
+      'Check Organ Damage and Chemical Contents for specific organ injuries, active medicine, and overdose warnings. Rescan after treatment to see what changed.',
+    ],
+  },
+  bleeding: {
+    title: 'External bleeding', cue: 'BLEEDING on a limb row', tools: ['trauma'],
+    steps: [
+      'Target the exact zone listed on the HF2. Apply gauze to bandage it, or use a trauma kit to treat the brute wound and bandage it.',
+      'Rescan for BANDAGED and check other zones for active bleeding. Read any IB flag separately.',
+    ],
+  },
+  internal: {
+    title: 'Internal bleeding', cue: 'IB on a limb row or falling blood without visible bleeding', tools: ['vein'],
+    steps: [
+      'Check Chemical Contents for Coagulex already in the patient. Coagulex in the bloodstream helps mend internal bleeding over time.',
+      'For surgical repair, target the IB zone and use the Internal Bleeding Repair operation when the skin is open.',
+      'Rescan for the IB flag and blood trend. A bandaged wound can still have IB.',
+    ],
+  },
+  fracture: {
+    title: 'Fracture', cue: 'BROKEN or a FRACTURE entry', tools: ['splint', 'boneGel', 'boneSetter'],
+    steps: [
+      'Splint the affected zone to stabilize it. Check the HF2 for SPLINT, the amount of Osteracil needed, and the time left to mend.',
+      'A full 15 U syringe of Osteracil covers a splinted fracture in the documented build. Use the scanner readout to follow the case.',
+      'The surgical route is Glue Bone followed by Set Bone. Rescan the zone for the BROKEN flag after treatment.',
+    ], source: splintNotes,
+  },
+  brute: {
+    title: 'Brute damage', cue: 'BRUTE in the scan', tools: ['trauma'],
+    steps: [
+      'Use a trauma kit on the damaged zone for local treatment. Bicaridine and Meralyne are in-game medicines for brute damage.',
+      'Check the same row for bleeding, fractures, or embedded objects. Treat those findings on their own.',
+    ],
+  },
+  burn: {
+    title: 'Burn damage', cue: 'BURN in the scan', tools: ['burn', 'ointment'],
+    steps: [
+      'Get the patient away from the damage source and use ointment or a burn kit on the affected zone.',
+      'Kelotane and Dermaline treat burn damage. Check what is already in the patient before administering medicine.',
+    ],
+  },
+  embedded: {
+    title: 'Embedded object', cue: 'Shrapnel or another embedded object in the affected zone',
+    steps: [
+      'Use the scan to locate the injury. For the surgical route, open the skin on that zone and follow Embedded Object Removal with a tool that supports it.',
+      'Recheck the zone for bleeding and close the surgical site when the needed operations are finished.',
+    ],
+  },
+  oxygen: {
+    title: 'Oxygen loss', cue: 'OXYGEN damage or gasping',
+    steps: [
+      'Check the scan for lung damage, low blood, or critical status. Each can contribute to oxygen loss.',
+      'Dexalin and Dexalin Plus treat oxygen damage. Continue to address the cause and recheck the Oxygen and Organ Damage rows.',
+    ],
+  },
+  critical: {
+    title: 'Unconscious or critical', cue: 'Downed with a pulse',
+    steps: [
+      'Read the banner and pulse. For a living patient, look for active blood loss, oxygen damage, organ injuries, and other causes shown in the scan.',
+      'Inaprovaline supports the heart in critical condition. Treat the underlying damage and rescan.',
+    ],
+  },
+  revive: {
+    title: 'Defibrillation', cue: 'REVIVAL POSSIBLE or DEFIBRILLATION REQUIRED', tools: ['defib'],
+    steps: [
+      'Check the HF2 revival verdict and the remaining window. CPR can extend that window while the team treats damage.',
+      'Use Medical Advice to check for blockers, such as a destroyed heart. Address the worst injuries before shocking when the window allows.',
+      'Use the emergency defibrillator when the scanner indicates revival is possible. A successful revive returns the patient unconscious, so scan again and keep treating.',
+      'GONE FOREVER means the defibrillator cannot revive the patient. Follow the verdict shown for the current patient.',
+    ], source: reviveNotes,
+  },
+  brain: {
+    title: 'Brain damage and concussion', cue: 'Brain damage in Organ Damage, or a CONCUSSED moodlet',
+    steps: [
+      'Select Head to check local wounds and read the brain entry separately in Organ Damage. Alkysine treats brain damage.',
+      'Concussion is a separate condition that fades over time in the game.',
+      'For the surgical route, Brain Repair targets Head and requires the bone to be open.',
+    ],
+  },
+  eyes: {
+    title: 'Eye damage', cue: 'Eyes flagged in Organ Damage or blurred sight',
+    steps: [
+      'Check the Eyes finding. Imidazoline treats eye damage.',
+      'Eye Repair uses the separate Eyes operation zone and requires open skin there. Check the scan for the operation available in that zone.',
+    ],
+  },
+  chest: {
+    title: 'Heart, lung, or liver damage', cue: 'BRUISED or BROKEN in Organ Damage at the chest',
+    steps: [
+      'Read the individual organ rows. Peridaxon helps bruised organs recover over time.',
+      'For a broken heart, lung, or liver, target Chest for Organ Rejuvenation. The operation requires the bone to be open.',
+      'Recheck pulse, oxygen damage, and the organ row. On a deceased patient, check the revival verdict again after treating the organ.',
+    ],
+  },
+  kidneys: {
+    title: 'Kidney damage', cue: 'Kidneys flagged in Organ Damage',
+    steps: [
+      'Check whether the scan shows bruised or broken kidneys. Peridaxon helps bruised organs recover.',
+      'For broken kidneys, Organ Rejuvenation targets Groin and requires the skin to be open.',
+    ],
+  },
+  missing: {
+    title: 'Missing limb', cue: 'An arm, hand, leg, or foot is severed',
+    steps: [
+      'Control bleeding and scan the exact missing zone. Stump Repair prepares an untreated stump.',
+      'For reattachment, recover the matching limb and side. The operation requires a prepared stump, and old wounds come back with the limb.',
+      'A matching prosthetic is another route. Follow the attachment and Secure Prosthetic operations shown for the zone.',
+    ], source: limbNotes,
+  },
+  overdose: {
+    title: 'Toxins and overdose', cue: 'TOXIN damage or OD / OD CRITICAL beside a reagent',
+    steps: [
+      'Read Chemical Contents to identify the specific reagent and how much is still present. Hold further doses of the flagged medicine.',
+      'Dylovene treats toxin damage. Use the in-game Codex for the flagged reagent and keep checking the overdose and toxin readings separately.',
+    ],
+  },
+};
+
+const limbFindings = ['bleeding', 'internal', 'fracture', 'brute', 'burn', 'embedded'];
+export const bodyZones = [
+  { id: 'head', label: 'Head', column: 2, row: 1, findings: ['brain', ...limbFindings] },
+  { id: 'eyes', label: 'Eyes', column: 2, row: 2, findings: ['eyes'] },
+  { id: 'chest', label: 'Chest', column: 2, row: 3, findings: ['chest', ...limbFindings] },
+  { id: 'groin', label: 'Groin', column: 2, row: 4, findings: ['kidneys', ...limbFindings] },
+  ...['left', 'right'].flatMap((side, index) =>
+    ['Arm', 'Hand', 'Leg', 'Foot'].map((part, partIndex) => ({
+      id: `${side}-${part.toLowerCase()}`,
+      label: `${side === 'left' ? 'Left' : 'Right'} ${part.toLowerCase()}`,
+      column: index === 0 ? 3 : 1,
+      row: partIndex + 3,
+      findings: [...limbFindings, 'missing'],
+    }))),
+];
+
+export const triageTopics = ['scan', 'bleeding', 'internal', 'critical', 'revive', 'oxygen', 'overdose'];
+export const surgeryTopics = ['internal', 'fracture', 'embedded', 'chest', 'kidneys', 'brain', 'eyes', 'missing'];
