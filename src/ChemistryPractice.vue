@@ -40,23 +40,8 @@
       <p v-if="benchStatus || completed" class="chem-status" role="status">{{ benchStatus }} <strong v-if="completed">{{ exercise.name }} practice complete.</strong></p>
     </section>
 
-    <section class="chem-carry" aria-label="Hands and inventory">
-      <div class="chem-carry-group" role="group" aria-label="Hands">
-        <button v-for="hand in hands" :key="hand" type="button" class="chem-slot" :aria-pressed="activeHand === hand"
-          :aria-label="`${handNames[hand]}, ${itemName(held[hand])}`" @click="activeHand = hand">
-          <span>{{ handNames[hand] }}</span><strong>{{ itemName(held[hand]) }}</strong>
-          <small v-if="itemDetail(held[hand])">{{ itemDetail(held[hand]) }}</small>
-        </button>
-      </div>
-      <div class="chem-carry-group chem-inventory" role="group" aria-label="Inventory">
-        <button v-for="(item, index) in inventory" :key="index" type="button" class="chem-slot"
-          :aria-label="`Inventory ${index + 1}, ${itemName(item)}`" :disabled="!item && !held[activeHand]" @click="swapInventory(index)">
-          <span>Inventory {{ index + 1 }}</span><strong>{{ itemName(item) }}</strong>
-          <small v-if="itemDetail(item)">{{ itemDetail(item) }}</small>
-        </button>
-      </div>
-      <small>Select a hand, then tap an inventory slot to swap its contents with that hand.</small>
-    </section>
+    <PracticeInventory v-model:active-hand="activeHand" class="chem-carry" :held="held" :inventory="inventory"
+      :item-name="itemName" :item-detail="itemDetail" @swap="swapInventory" />
 
     <div class="chem-machines">
       <section class="chem-machine" aria-labelledby="dispenser-title">
@@ -228,6 +213,7 @@
 
 <script setup>
 import { computed, ref, watch } from 'vue';
+import PracticeInventory from './PracticeInventory.vue';
 import { atmReagents, combine, dispenseAmounts, dispenserReagents, doseFor, exercises, medicineSource, practiceReagents,
   react, reagents, recipeFor, startingExercise, stockedMedicines, units, volume, withdraw } from './chemistry-practice.js';
 
@@ -521,7 +507,7 @@ h2 { font-size:1.05rem; font-weight:700; }
 h3 { font-size:.9rem; }
 p,small,.chem-socket span,.chem-output li span { color:var(--color-text-soft); }
 .chem-heading p { margin-top:var(--space-2); }
-.chem-guide,.chem-carry,.chem-machine,.chem-output { border:1px solid var(--color-border-control); border-radius:var(--radius-panel); background:var(--color-surface-panel); }
+.chem-guide,.chem-machine,.chem-output { border:1px solid var(--color-border-control); border-radius:var(--radius-panel); background:var(--color-surface-panel); }
 .chem-guide { padding:var(--space-4); margin-bottom:var(--space-4); }
 .chem-guide-controls,.chem-socket,.chem-vessel header { display:flex; align-items:center; justify-content:space-between; gap:var(--space-2); flex-wrap:wrap; }
 .chem-medicine-picker { width:min(100%, 320px); }
@@ -535,15 +521,7 @@ p,small,.chem-socket span,.chem-output li span { color:var(--color-text-soft); }
 .chem-ingredients { margin:0; padding-inline-start:var(--space-4); }
 .chem-status { padding:var(--space-2) var(--space-3); color:var(--color-positive-outline); background:var(--color-surface-control); border-radius:var(--radius-control); }
 .chem-supply-note + .chem-status { margin-top:var(--space-3); }
-.chem-carry { position:sticky; top:51px; z-index:2; display:grid; grid-template-columns:minmax(0,1fr) minmax(0,2fr); gap:var(--space-2) var(--space-3); padding:var(--space-2); margin-bottom:var(--space-4); }
-.chem-carry-group { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:var(--space-1); }
-.chem-inventory { grid-template-columns:repeat(4,minmax(0,1fr)); }
-.chem-carry small { grid-column:1 / -1; }
-.chem-slot { min-width:0; min-height:var(--height-control-action); padding:var(--space-1); border:1px solid var(--color-border-control); border-radius:var(--radius-control); color:var(--color-text-primary); background:var(--color-surface-control); text-align:left; cursor:pointer; overflow-wrap:anywhere; }
-.chem-slot[aria-pressed="true"] { border-color:var(--color-positive); box-shadow:inset 0 0 0 1px var(--color-positive); }
-.chem-slot:disabled { cursor:default; }
-.chem-slot :is(span,strong,small) { display:block; font-size:.75rem; line-height:1.25; }
-.chem-slot span { color:var(--color-text-soft); }
+.chem-carry { position:sticky; top:51px; z-index:2; margin-bottom:var(--space-4); }
 .chem-machines { display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); align-items:start; gap:var(--space-4); }
 .chem-machine { display:grid; gap:var(--space-4); padding:var(--space-4); }
 .chem-machine-heading { display:flex; align-items:center; gap:var(--space-2); padding-bottom:var(--space-3); border-bottom:1px solid var(--color-border-divider); }
@@ -561,7 +539,7 @@ p,small,.chem-socket span,.chem-output li span { color:var(--color-text-soft); }
 .chem-options button[aria-pressed="true"] { color:var(--color-on-positive); background:var(--color-positive); border-color:var(--color-positive); font-weight:700; }
 .chem-reagent-grid button { display:flex; align-items:center; justify-content:center; gap:var(--space-2); }
 .chem-reagent-grid button:disabled { opacity:.5; cursor:default; }
-.chem-options button:focus-visible,.chem-reagent-grid button:focus-visible,.chem-package input:focus-visible,.chem-slot:focus-visible { outline:2px solid var(--color-positive-outline); outline-offset:2px; }
+.chem-options button:focus-visible,.chem-reagent-grid button:focus-visible,.chem-package input:focus-visible { outline:2px solid var(--color-positive-outline); outline-offset:2px; }
 .chem-machine :deep(.q-btn),.chem-heading :deep(.q-btn) { min-height:var(--height-control-action); }
 .reagent-dot { display:inline-block; flex:none; width:9px; height:9px; border-radius:var(--radius-circle); background:var(--reagent-color,var(--color-text-muted)); }
 .chem-meter { display:flex; height:8px; margin:var(--space-2) 0; overflow:hidden; border-radius:var(--radius-control); background:var(--color-surface-control); }
@@ -587,7 +565,7 @@ p,small,.chem-socket span,.chem-output li span { color:var(--color-text-soft); }
 .chem-output li { display:flex; align-items:center; gap:var(--space-2); padding:var(--space-2) 0; border-top:1px solid var(--color-border-divider); }
 .chem-output li :deep(.q-icon) { color:var(--color-positive-outline); font-size:22px; }
 .chem-footnote { margin-top:var(--space-3); font-size:.8125rem; }
-@media (max-width:760px) { .chem-steps,.chem-machines,.chem-carry { grid-template-columns:minmax(0,1fr); } }
+@media (max-width:760px) { .chem-steps,.chem-machines { grid-template-columns:minmax(0,1fr); } }
 @media (max-width:420px) { .chem-reagent-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } }
 .chem-heading-actions { display:flex; flex-wrap:wrap; gap:var(--space-2); }
 </style>
