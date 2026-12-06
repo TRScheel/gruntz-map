@@ -15,6 +15,7 @@ export const medicalTools = {
   boneSetter: { name: 'Bone setter', slug: 'tool-surgery-bonesetter' },
   line: { name: 'Surgical line', slug: 'tool-surgery-surgicalline' },
   graft: { name: 'Synth-graft', slug: 'tool-surgery-synthgraft' },
+  saw: { name: 'Circular saw', slug: 'tool-surgery-circularsaw' },
   cautery: { name: 'Cautery', slug: 'tool-surgery-cautery' },
   surgicalBed: { name: 'Portable surgical bed', slug: 'roller-surgical' },
   tramadol: { name: 'Tramadol autoinjector', slug: 'reagentcontainer-hypospray-autoinjector-tramadol' },
@@ -153,11 +154,21 @@ export const treatments = {
     ],
   },
   missing: {
-    title: 'Missing limb', cue: 'An arm, hand, leg, or foot is severed',
+    title: 'Missing limb and reattachment', cue: 'An arm, hand, leg, or foot is severed', tools: ['vein', 'line'],
     steps: [
-      'Control bleeding and scan the exact missing zone. Stump Repair prepares an untreated stump.',
-      'For reattachment, recover the matching limb and side. The operation requires a prepared stump, and old wounds come back with the limb.',
+      'Control bleeding and scan the exact missing zone. Use Stump Repair on an untreated stump. FixOVein and surgical line support this operation.',
+      'Hold the matching donor limb in the active hand. Select the exact missing zone on the recipient and use the limb for the Reattach operation. If the operation is unavailable, recheck the stump, body part, and side.',
+      'Rescan after reattachment. Donor injuries come with the limb, including wounds that the recipient may still need treated.',
       'A matching prosthetic is another route. Follow the attachment and Secure Prosthetic operations shown for the zone.',
+    ], source: limbNotes,
+  },
+  donor: {
+    title: 'Amputation and donor limbs', cue: 'Recover a matching limb from a deceased human donor', tools: ['scanner', 'scalpel', 'retractor', 'saw'],
+    steps: [
+      'Scan the recipient for the exact missing part. For example, a missing Right hand needs a donor Right hand. Arms, hands, legs, and feet are separate zones.',
+      'A deceased human such as a PAVN soldier can supply a donor limb. Scan the donor for an intact part on the correct side, or look for a matching human limb that is already severed.',
+      'If the limb is still attached, select that zone on the donor. Follow Incise Skin and Retract Skin to open it, then use a circular saw for Amputation. Pick up the severed limb.',
+      'Prepare the recipient’s stump, then switch to the severed limb in your active hand and select the matching zone for reattachment. Scan the attached limb to check its condition.',
     ], source: limbNotes,
   },
   overdose: {
@@ -207,7 +218,7 @@ export const organChecks = [
 ];
 
 export const triageTopics = ['scan', 'oxygen', 'blood', 'bleeding', 'internal', 'critical', 'revive', 'overdose'];
-export const surgeryTopics = ['internal', 'fracture', 'embedded', 'chest', 'kidneys', 'brain', 'eyes', 'missing'];
+export const surgeryTopics = ['donor', 'missing', 'internal', 'fracture', 'embedded', 'chest', 'kidneys', 'brain', 'eyes'];
 
 export const medicineCases = [
   {

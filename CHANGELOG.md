@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Learn how to recover a donor limb from a deceased human, prepare the recipient’s stump, and reattach the matching part and side.
+
 - Look up which blood bags each patient type can receive and practice matching a bag before transfusion.
 
 - Check blood level before defibrillation and learn when a patient needs a transfusion to stay stable after revival.

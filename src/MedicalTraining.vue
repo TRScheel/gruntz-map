@@ -293,6 +293,14 @@ const examples = [
       'Rescan for blood level, the revive window, and any other blockers before using the defibrillator. Check blood again after the patient returns unconscious.',
     ],
   },
+  {
+    title: 'Replace a missing right hand', cue: 'Recipient HF2 · Right hand missing',
+    steps: [
+      'Find a deceased human donor such as a PAVN soldier with an intact Right hand. Aim at Right hand on the donor, open that zone, and use the circular saw for Amputation.',
+      'Once the recipient’s Right hand stump is prepared, hold the donor hand in the active hand. Aim at Right hand on the recipient and use Reattach Right Hand.',
+      'Rescan the hand. Any injuries it had on the donor still need attention.',
+    ],
+  },
 ];
 </script>
 
