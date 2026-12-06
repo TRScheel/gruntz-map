@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Mix Ethanol from hydrogen, carbon, and oxygen in Chemistry Practice and recipe previews. You can also dispense Ethanol directly.
+
 - Learn the five-minute revive window, how CPR can extend it, and where on the HF2 to confirm that revival is no longer possible.
 
 - Learn how to recover a donor limb from a deceased human, prepare the recipient’s stump, and reattach the matching part and side.

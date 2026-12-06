@@ -27,6 +27,7 @@ export const reactions = {
   "Coagulex": { amount: 300, ingredients: {"Coagulation Factor": 100, "Iron": 100, "Sodium": 100} },
   "Osteracil": { amount: 300, ingredients: {"Ossein Extract": 100, "Phosphorus": 100, "Silicon": 100} },
   "Potassium Iodide": { amount: 200, ingredients: {"Potassium": 100, "Iodine": 100} },
+  "Ethanol": { amount: 100, ingredients: {"Hydrogen": 600, "Carbon": 200, "Oxygen": 100} },
 };
 
 export const medicineEffects = {
