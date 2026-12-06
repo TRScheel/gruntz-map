@@ -101,8 +101,9 @@ export const treatments = {
     title: 'Defibrillation', cue: 'REVIVAL POSSIBLE or DEFIBRILLATION REQUIRED', tools: ['defib'],
     steps: [
       'Check the HF2 revival verdict and the remaining window. CPR can extend that window while the team treats damage.',
-      'Use Medical Advice to check for blockers, such as a destroyed heart. Address the worst injuries before shocking when the window allows.',
-      'Use the emergency defibrillator when the scanner indicates revival is possible. A successful revive returns the patient unconscious, so scan again and keep treating.',
+      'Add the BRUTE and BURN percentages in the scan summary. Get the combined damage below 200% before attempting a shock. At 200% or higher, treat the damage and rescan so you can use the revive window effectively.',
+      'Check Medical Advice for other blockers, such as a destroyed heart. Once the damage is below the cutoff and the patient can still be revived, use the emergency defibrillator.',
+      'A successful revive returns the patient unconscious. Scan again and keep treating.',
       'GONE FOREVER means the defibrillator cannot revive the patient. Follow the verdict shown for the current patient.',
     ], source: reviveNotes,
   },

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Learn to add brute and burn damage on the HF2 and get the total below 200% before attempting defibrillation.
+
 - Practice giving Dexalin early when the HF2 shows damaged lungs, before oxygen damage starts to climb.
 
 - Practice reading HF2 organ findings alongside vitals and Chemical Contents, including a bruised-liver and overdose case.
