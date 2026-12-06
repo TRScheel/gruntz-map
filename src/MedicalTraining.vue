@@ -33,7 +33,7 @@
           <h2 id="medicine-first-title">Try medicine first</h2>
           <p>When the HF2 finding has a matching medicine, you can often start treating it faster than you can set up surgery. Check Chemical Contents before dosing and rescan before deciding to operate.</p>
           <dl class="medical-medicine-options">
-            <div v-for="entry in medicineCases" :key="entry.tool">
+            <div v-for="entry in medicineOptions" :key="entry.tool">
               <dt>{{ entry.condition }}</dt>
               <dd>
                 <strong>{{ entry.medicine }}</strong>
@@ -132,8 +132,9 @@ import { bodyZones, medicalTools, medicineCases, surgeryPreparation, surgeryTopi
 
 const drills = {
   targeting: { title: 'Targeting drill', cases: targetingCases, inventory: ['scanner', 'trauma', 'splint', 'retractor', 'tramadol', null] },
-  medicine: { title: 'Medicine drill', cases: medicineCases, inventory: ['scanner', ...medicineCases.map(({ tool }) => tool), null] },
+  medicine: { title: 'Medicine drill', cases: medicineCases, inventory: ['scanner', ...new Set(medicineCases.map(({ tool }) => tool)), null] },
 };
+const medicineOptions = medicineCases.filter(({ condition }) => condition);
 const section = ref('triage');
 const zoneId = ref('chest');
 const activeZone = computed(() => bodyZones.find(({ id }) => id === zoneId.value));

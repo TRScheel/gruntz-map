@@ -86,6 +86,7 @@ export const treatments = {
     steps: [
       'Compare the HF2 OXYGEN damage reading with the previous scan. A climbing number means oxygen damage is getting worse.',
       'Check Chemical Contents and offer Dexalin when oxygen damage is rising and the patient needs it. Dexalin Plus also treats oxygen damage.',
+      'If the HF2 shows damaged lungs, offer Dexalin early if they do not already have it on board, even before the OXYGEN damage reading starts to rise.',
       'Check the blood level, bleeding flags, lung damage, and critical status. Treat the cause alongside the oxygen damage. Rescan and keep watching the trend if the cause is still present.',
     ],
   },
@@ -124,6 +125,7 @@ export const treatments = {
     title: 'Heart, lung, or liver damage', cue: 'BRUISED or BROKEN in Organ Damage at the chest',
     steps: [
       'Read the individual organ rows. Peridaxon helps bruised organs recover over time.',
+      'Damaged lungs are a cue to offer Dexalin early, even while the OXYGEN damage reading is still clear. Recheck oxygen and follow up on the lung injury itself.',
       'If the liver is damaged, check Chemical Contents for an OD or OD CRITICAL flag. Use the flagged reagent and the other scan findings to work out what is happening.',
       'For a broken heart, lung, or liver, target Chest for Organ Rejuvenation. The operation requires the bone to be open.',
       'Recheck pulse, oxygen damage, and the organ row. On a deceased patient, check the revival verdict again after treating the organ.',
@@ -173,7 +175,7 @@ export const bodyZones = [
 export const organChecks = [
   { organ: 'Liver', check: 'Look for an overdose in Chemical Contents. Track the liver finding separately on follow-up.' },
   { organ: 'Heart', check: 'Check the pulse and status. For a deceased patient, read the HF2 revival verdict.' },
-  { organ: 'Lungs', check: 'Compare the OXYGEN damage across scans and check the blood level.' },
+  { organ: 'Lungs', check: 'Offer Dexalin early for damaged lungs, even before OXYGEN damage rises. Recheck oxygen and blood level.' },
   { organ: 'Kidneys', check: 'Read the kidney row itself. Kidney surgery targets Groin.' },
   { organ: 'Brain and eyes', check: 'Read each organ individually. Brain Repair targets Head, while Eye Repair targets Eyes.' },
 ];
@@ -210,13 +212,20 @@ export const medicineCases = [
     rescan: 'Follow-up HF2 · Brain damage improved. Check the brain reading and any separate head wounds.',
   },
   {
-    condition: 'Rising oxygen damage',
+    condition: 'Lung injury or rising oxygen damage',
     medicine: 'Dexalin (Dex)',
-    followUp: 'Check blood level, bleeding, and lung damage',
+    followUp: 'Give Dex early for damaged lungs. Keep checking oxygen, blood level, and bleeding.',
     finding: 'HF2 trend · OXYGEN damage rose from 6% to 18%. The patient is awake, their lungs are bruised, and no Dexalin is on board.',
     tool: 'dexalin',
     feedback: 'Dexalin treats the oxygen damage. Keep checking the lungs and oxygen trend.',
     rescan: 'Follow-up HF2 · OXYGEN damage fell to 8% in this case. The lungs are still bruised. Keep monitoring oxygen and address the lung injury.',
+  },
+  {
+    finding: 'HF2 Organ Damage · Lungs are broken. OXYGEN damage is still 0%, and Chemical Contents shows no Dexalin. The patient is awake.',
+    task: 'Choose a medicine before oxygen damage starts to build.',
+    tool: 'dexalin',
+    feedback: 'Damaged lungs can cause oxygen loss. Giving Dexalin early helps the patient while you deal with the lung injury.',
+    rescan: 'Follow-up HF2 · OXYGEN damage is still 0% in this case. The lungs remain broken. Keep watching oxygen and arrange treatment for the lungs.',
   },
 ];
 
