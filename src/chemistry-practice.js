@@ -7,8 +7,31 @@ export const stockedMedicines = ['Bicaridine', 'Dylovene', 'Dexalin', 'Inaproval
 export const dispenserReagents = ['Aluminum', 'Carbon', 'Carbon Dioxide', 'Chlorine', 'Copper', 'Ethanol', 'Fluorine',
   'Hydrogen', 'Iodine', 'Iron', 'Lithium', 'Mercury', 'Nitrogen', 'Oxygen', 'Phosphorus', 'Potassium', 'Radium',
   'Silicon', 'Sodium', 'Sugar', 'Sulfur', 'Acid', 'Water'];
-export const practiceReagents = ['Phoron', 'Carpotoxin'];
+export const practiceReagents = ['Phoron', 'Carpotoxin', 'Silver'];
+export const roomTemperature = 20;
+export const thermalLimits = { min: 0, max: 500 };
+export const grinderSamples = {
+  'Phoron sheet': { action: 'grind', yields: { Phoron: 2000 } },
+  'Gold sheet': { action: 'grind', yields: { Gold: 2000 } },
+  'Carp fillet': { action: 'grind', yields: { 'Fish Meat': 300, Carpotoxin: 600 } },
+  'Chocolate bar': { action: 'grind', yields: { 'Chocolate Syrup': 200, Sugar: 200, 'Coco Powder': 200 } },
+  Tomato: { action: 'juice', yields: { 'Tomato Juice': 1500 } },
+  Carrot: { action: 'juice', yields: { 'Carrot Juice': 1500 } },
+  Banana: { action: 'juice', yields: { 'Banana Juice': 500 } },
+  Potato: { action: 'juice', yields: { 'Potato Juice': 2500 } },
+  Lemon: { action: 'juice', yields: { 'Lemon Juice': 2200 } },
+  Orange: { action: 'juice', yields: { 'Orange Juice': 2200 } },
+  Lime: { action: 'juice', yields: { 'Lime Juice': 2200 } },
+  Watermelon: { action: 'juice', yields: { 'Watermelon Juice': 1500 } },
+};
+export const validTemperature = (value) => Number.isInteger(value) && value >= thermalLimits.min && value <= thermalLimits.max;
 export const exercises = Object.entries({ ...medicineEffects,
+  Ammonia: 'An intermediate for Diethylamine.',
+  Methane: 'An intermediate for Formaldehyde.',
+  Diethylamine: 'A heated intermediate for Ketamine.',
+  'Chlorine Trifluoride': 'An industrial reagent made in the thermal exchange unit.',
+  Formaldehyde: 'An industrial reagent made in the thermal exchange unit.',
+  'Firefighting Foam': 'An industrial reagent made by chilling a mixture.',
   Cryptobiolin: 'An intermediate for Rezadone.',
 }).sort(([left], [right]) => left.localeCompare(right)).map(([name, effect]) => ({ name, effect }));
 export const recipeFor = (name) => reactions[name];
@@ -20,6 +43,7 @@ export function medicineSource(name) {
   if (dispenserReagents.includes(name)) return 'Chemical Dispenser';
   if (name === 'Phoron') return 'Grind Phoron sheets in game';
   if (name === 'Carpotoxin') return 'Extract from carp fillets in game';
+  if (name === 'Silver') return 'Practice stock';
   if (stockedMedicines.includes(name)) return 'Wey-Chem Plus or mix it';
   if (recipeFor(name)) return 'Mix it first';
   return '';
@@ -32,12 +56,13 @@ export function combine(target, source) {
   for (const [name, amount] of Object.entries(source)) target[name] = (target[name] || 0) + amount;
 }
 
-export function react(mixture) {
+export function react(mixture, temperature = roomTemperature) {
   const created = {};
   let changed;
   do {
     changed = false;
-    for (const [result, { amount, ingredients, catalysts }] of Object.entries(reactions)) {
+    for (const [result, { amount, ingredients, catalysts, minTemperature, maxTemperature }] of Object.entries(reactions)) {
+      if (temperature < (minTemperature ?? -Infinity) || temperature > (maxTemperature ?? Infinity)) continue;
       const available = (name) => mixture[name] || 0;
       if (Object.entries(catalysts || {}).some(([name, needed]) => available(name) < needed)) continue;
       const entries = Object.entries(ingredients);

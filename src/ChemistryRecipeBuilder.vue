@@ -59,6 +59,22 @@
             <q-btn flat dense no-caps icon="add" label="Add reagent" :disable="step.reagents.length >= maxStepIngredients"
               @click="step.reagents.push(newReagent())" />
           </div>
+          <div v-else-if="step.action === 'thermal'" class="recipe-fields">
+            <label>Target (°C)
+              <input v-model.number="step.temperature" type="number" inputmode="numeric" :min="thermalLimits.min" :max="thermalLimits.max" step="1" />
+            </label>
+          </div>
+          <div v-else-if="step.action === 'grind'" class="recipe-fields">
+            <label>Sample
+              <select v-model="step.sample" :aria-label="`Step ${index + 1} grinder sample`">
+                <option value="">Choose a sample</option>
+                <option v-for="name in Object.keys(grinderSamples)" :key="name">{{ name }}</option>
+              </select>
+            </label>
+            <label>Count
+              <input v-model.number="step.count" type="number" inputmode="numeric" min="1" max="16" />
+            </label>
+          </div>
           <div v-else-if="isPackaging(step)" class="recipe-fields">
             <label>{{ step.action === 'pills' ? 'Pills' : 'Bottles' }}
               <input v-model.number="step.count" type="number" inputmode="numeric" min="1" max="160" />
@@ -73,6 +89,8 @@
           <p v-if="step.action === 'transfer'">{{ vesselName(step.vessel) }} → {{ step.vessel === 'batch' ? 'Reserve' : 'Batch' }}</p>
           <p v-else-if="step.action !== 'note'">
             {{ vesselName(step.vessel) }}<template v-if="isPackaging(step)"> · {{ step.count }} {{ step.action }}<template v-if="step.amount"> × {{ units(Math.round(step.amount * 100)) }}</template></template>
+            <template v-if="step.action === 'thermal'"> · {{ step.temperature }} °C</template>
+            <template v-if="step.action === 'grind'"> · {{ step.sample }} ×{{ step.count }}</template>
           </p>
           <ul v-if="hasReagents(step)" class="recipe-components">
             <li v-for="(reagent, row) in step.reagents" :key="row">{{ units(Math.round(reagent.amount * 100)) }} {{ reagent.name }}</li>
@@ -123,7 +141,7 @@ import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue';
 import { useQuasar } from 'quasar';
 import LoadoutLibrary from './LoadoutLibrary.vue';
 import ChemistryRecipeImage from './ChemistryRecipeImage.vue';
-import { units } from './chemistry-practice.js';
+import { grinderSamples, roomTemperature, thermalLimits, units } from './chemistry-practice.js';
 import {
   makeRecipeLink, maxRecipeSteps, maxStepIngredients, readRecipeLink, reagentOptions, recipeActions,
   describeMixture as describe, recipeVesselName as vesselName, summarizeRecipe, validateRecipe,
@@ -133,7 +151,10 @@ const $q = useQuasar();
 const draftKey = 'gruntzmapper-chemistry-recipe-draft-v1';
 let nextId = 0;
 const newReagent = () => ({ name: '', amount: '' });
-const newStep = () => ({ id: ++nextId, action: 'mix', vessel: 'batch', reagents: [newReagent(), newReagent()], count: 1, amount: '', note: '' });
+const newStep = () => ({
+  id: ++nextId, action: 'mix', vessel: 'batch', reagents: [newReagent(), newReagent()],
+  count: 1, amount: '', temperature: roomTemperature, sample: '', note: '',
+});
 const buildDraft = (name, steps) => ({ kind: 'gruntzmapper-chemistry-recipe', version: 1, name, steps });
 const hasReagents = ({ action }) => action === 'mix' || action === 'remove';
 const isPackaging = ({ action }) => action === 'pills' || action === 'bottles';

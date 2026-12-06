@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Heat and chill mixtures in Chemistry Practice, including the Ketamine and Firefighting Foam recipes. Grind mineral sheets, extract selected foods, or juice produce into a beaker. Add the same steps to shareable recipes.
+
 - Mix Ethanol from hydrogen, carbon, and oxygen in Chemistry Practice and recipe previews. You can also dispense Ethanol directly.
 
 - Learn the five-minute revive window, how CPR can extend it, and where on the HF2 to confirm that revival is no longer possible.
