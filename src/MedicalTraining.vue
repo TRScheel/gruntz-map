@@ -28,6 +28,17 @@
           </ol>
         </section>
         <q-btn outline no-caps icon="my_location" label="Practice targeting" class="medical-targeting-start" @click="startTargeting" />
+        <section class="medical-findings medical-targeting-case" aria-labelledby="medicine-first-title">
+          <h2 id="medicine-first-title">Try medicine first</h2>
+          <p>When the HF2 finding has a matching medicine, you can often start treating it faster than you can set up surgery. Check Chemical Contents before dosing and rescan before deciding to operate.</p>
+          <dl class="medical-medicine-options">
+            <div v-for="entry in medicineCases" :key="entry.tool">
+              <dt>{{ entry.condition }}</dt>
+              <dd><strong>{{ entry.medicine }}</strong><span>Surgical option · {{ entry.operation }}</span></dd>
+            </div>
+          </dl>
+          <q-btn outline no-caps icon="medication" label="Practice medicine first" class="medical-targeting-start" @click="startMedicine" />
+        </section>
         <section class="medical-findings" aria-label="Scanner findings and treatments">
           <MedicalTreatment v-for="id in triageTopics" :key="id" :treatment="treatments[id]" :expanded="id === 'scan'" />
         </section>
@@ -39,17 +50,18 @@
 
       <q-tab-panel name="zones" class="medical-lesson medical-zone-lesson">
         <section v-if="targetingCase" class="medical-targeting-case medical-targeting-instructions" aria-labelledby="targeting-case-title">
-          <h2 id="targeting-case-title" ref="targetingTitle" tabindex="-1">Targeting drill {{ caseIndex + 1 }} of {{ targetingCases.length }}</h2>
+          <h2 id="targeting-case-title" ref="targetingTitle" tabindex="-1">{{ activeDrill.title }} {{ caseIndex + 1 }} of {{ activeDrill.cases.length }}</h2>
           <p v-if="stage === 'scan'">Take the HF2 from inventory and use it on the patient to see the finding. Tools act from the active hand.</p>
           <template v-else>
             <p>{{ stage === 'complete' ? targetingCase.rescan : targetingCase.finding }}</p>
             <p v-if="targetingCase.painRelief && stage !== 'complete'">{{ painManaged ? 'Pain relief is on board.' : 'No pain medicine on board.' }}</p>
-            <p v-if="stage === 'treat'">{{ targetingCase.task }}</p>
+            <p v-if="stage === 'treat'">{{ targetingCase.task || 'Choose the medicine that matches the scan.' }}</p>
+            <p v-if="!targetingCase.zone && stage === 'rescan'">Switch to the HF2 for the follow-up scan. This drill skips the wait for medicine to take effect.</p>
           </template>
         </section>
         <PracticeInventory v-if="targetingCase" v-model:active-hand="activeHand" class="medical-targeting-instructions"
           :held="held" :inventory="inventory" :item-name="itemName" can-pass @swap="swapInventory" @pass="passTool" />
-        <section class="medical-zone-picker" aria-labelledby="zone-picker-title">
+        <section v-if="!targetingCase || targetingCase.zone" class="medical-zone-picker" aria-labelledby="zone-picker-title">
           <h2 id="zone-picker-title">Choose the affected zone</h2>
           <p>The paper doll here faces you. The patient’s right appears on your left. Match the written zone name on the in-game selector before using an item.</p>
           <div class="medical-zone-grid" role="group" aria-label="Patient body zones">
@@ -60,16 +72,17 @@
             </button>
           </div>
         </section>
-        <section v-if="targetingCase" class="medical-findings medical-targeting-case" aria-labelledby="aim-zone-title">
+        <section v-if="targetingCase" class="medical-findings medical-targeting-case" :class="{ 'medical-targeting-instructions': !targetingCase.zone }"
+          aria-labelledby="aim-zone-title">
           <h2 id="aim-zone-title">Use a tool on the patient</h2>
           <dl class="medical-target-name">
             <div><dt>Active item</dt><dd>{{ itemName(activeTool) }}</dd></div>
-            <div><dt>Aim zone</dt><dd>{{ zoneName(targetId) || 'Choose a body part' }}</dd></div>
+            <div v-if="targetingCase.zone"><dt>Aim zone</dt><dd>{{ zoneName(targetId) || 'Choose a body part' }}</dd></div>
           </dl>
           <p v-if="feedback" role="status" class="medical-target-feedback" :class="{ 'medical-target-correct': feedback.success }">{{ feedback.text }}</p>
           <div class="medical-target-actions">
             <q-btn v-if="stage !== 'complete'" color="positive" unelevated no-caps label="Use on patient" @click="useOnPatient" />
-            <q-btn v-else color="positive" unelevated no-caps :label="caseIndex + 1 === targetingCases.length ? 'Finish drill' : 'Next case'" @click="nextTargetingCase" />
+            <q-btn v-else color="positive" unelevated no-caps :label="caseIndex + 1 === activeDrill.cases.length ? 'Finish drill' : 'Next case'" @click="nextTargetingCase" />
             <q-btn flat no-caps label="End drill" @click="setTargetingCase(null)" />
           </div>
         </section>
@@ -87,6 +100,7 @@
           <h2 id="surgery-title">Follow the operation on the scanner</h2>
           <ol class="medical-checklist">
             <li><strong>Position the patient</strong><span>Work with the patient lying down. Use a surgical surface when available.</span></li>
+            <li><strong>Check for a medicine option</strong><span>Coagulex, Imidazoline, and Alkysine can start treating their matching findings without setting up an operation.</span></li>
             <li><strong>Manage pain before operating</strong><span>A conscious patient can flinch in pain and cause the operation to fail. Check existing medication before giving pain relief.</span></li>
             <li><strong>Select the zone</strong><span>Expand the surgery row on the HF2, then set the same aim zone on the paper doll before using the tool. Eyes has its own operation zone.</span></li>
             <li><strong>Use the listed tool</strong><span>The operation depends on the zone, the tool you hold, and the state of the skin, vessels, or bone.</span></li>
@@ -107,14 +121,20 @@
 import { computed, nextTick, ref } from 'vue';
 import MedicalTreatment from './MedicalTreatment.vue';
 import PracticeInventory from './PracticeInventory.vue';
-import { bodyZones, medicalTools, surgeryPreparation, surgeryTopics, targetingCases, targetingLesson, treatments, triageTopics } from './medical-training.js';
+import { bodyZones, medicalTools, medicineCases, surgeryPreparation, surgeryTopics, targetingCases, targetingLesson, treatments, triageTopics } from './medical-training.js';
 
+const drills = {
+  targeting: { title: 'Targeting drill', cases: targetingCases, inventory: ['scanner', 'trauma', 'splint', 'retractor', 'tramadol', null] },
+  medicine: { title: 'Medicine drill', cases: medicineCases, inventory: ['scanner', 'coagulex', 'imidazoline', 'alkysine', null] },
+};
 const section = ref('triage');
 const zoneId = ref('chest');
 const activeZone = computed(() => bodyZones.find(({ id }) => id === zoneId.value));
 const orderedZones = [...bodyZones].sort((left, right) => left.row - right.row || left.column - right.column);
 const zoneName = (id) => bodyZones.find((zone) => zone.id === id)?.label;
 const caseIndex = ref(null);
+const drillId = ref('targeting');
+const activeDrill = computed(() => drills[drillId.value]);
 const targetingTitle = ref(null);
 const targetId = ref('');
 const stage = ref('scan');
@@ -124,7 +144,7 @@ const activeHand = ref('left');
 const held = ref({ left: null, right: null });
 const inventory = ref([]);
 const activeTool = computed(() => held.value[activeHand.value]);
-const targetingCase = computed(() => targetingCases[caseIndex.value]);
+const targetingCase = computed(() => activeDrill.value.cases[caseIndex.value]);
 const selectedZoneId = computed(() => targetingCase.value ? targetId.value : zoneId.value);
 const itemName = (id) => medicalTools[id]?.name || 'Empty';
 
@@ -136,10 +156,14 @@ function setTargetingCase(index) {
   feedback.value = null;
 }
 
-async function startTargeting() {
+const startTargeting = () => startDrill('targeting');
+const startMedicine = () => startDrill('medicine');
+
+async function startDrill(id) {
+  drillId.value = id;
   activeHand.value = 'left';
   held.value = { left: null, right: null };
-  inventory.value = ['scanner', 'trauma', 'splint', 'retractor', 'tramadol', null];
+  inventory.value = [...activeDrill.value.inventory];
   section.value = 'zones';
   setTargetingCase(0);
   await nextTick();
@@ -203,7 +227,7 @@ function useOnPatient() {
     report(`Your active hand holds ${activeTool.value ? itemName(activeTool.value) : 'nothing'}. Equip ${itemName(tool)} for this step.`);
     return;
   }
-  if (targetId.value !== zone) {
+  if (zone && targetId.value !== zone) {
     report(targetId.value
       ? `You selected ${zoneName(targetId.value)}. Match the exact body part and side, then try again.`
       : 'Select an aim zone that matches the HF2 finding first.');
@@ -219,7 +243,7 @@ function useOnPatient() {
 
 async function nextTargetingCase() {
   const next = caseIndex.value + 1;
-  setTargetingCase(next < targetingCases.length ? next : null);
+  setTargetingCase(next < activeDrill.value.cases.length ? next : null);
   await nextTick();
   targetingTitle.value?.focus();
 }
@@ -276,6 +300,12 @@ const examples = [
 .medical-checklist li::before { content:counter(medical-step); grid-row:span 2; color:var(--color-positive-outline); font-weight:700; }
 .medical-checklist strong,.medical-checklist span { grid-column:2; }
 .medical-findings { display:grid; gap:var(--space-2); align-content:start; }
+.medical-medicine-options { display:grid; gap:var(--space-2); grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr)); margin:var(--space-1) 0; }
+.medical-medicine-options > div { padding:var(--space-2); background:var(--color-surface-control); border-radius:var(--radius-control); }
+.medical-medicine-options dt { color:var(--color-text-soft); }
+.medical-medicine-options dd { margin:0; }
+.medical-medicine-options strong { display:block; color:var(--color-positive-outline); }
+.medical-medicine-options span { display:block; margin-top:var(--space-1); color:var(--color-text-soft); font-size:.875rem; }
 .medical-targeting-start { justify-self:start; }
 .medical-zone-lesson { grid-template-columns:minmax(290px,.9fr) minmax(0,1.4fr); }
 .medical-targeting-instructions { grid-column:1 / -1; }

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Learn when medicine can save time over surgery, and practice choosing Coagulex, Imidazoline, or Alkysine from HF2 scanner findings.
+
 - Learn why pain control matters during surgery on an awake patient, and practice recovering from a pain-related failure in the Eye Repair drill.
 
 - Practice moving medical tools between hands and inventory while scanning, treating, and rescanning a patient.

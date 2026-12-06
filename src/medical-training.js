@@ -17,6 +17,9 @@ export const medicalTools = {
   cautery: { name: 'Cautery', slug: 'tool-surgery-cautery' },
   surgicalBed: { name: 'Portable surgical bed', slug: 'roller-surgical' },
   tramadol: { name: 'Tramadol autoinjector', slug: 'reagentcontainer-hypospray-autoinjector-tramadol' },
+  coagulex: { name: 'Coagulex autoinjector', slug: 'reagentcontainer-hypospray-autoinjector-coagulex' },
+  imidazoline: { name: 'Imidazoline pill' },
+  alkysine: { name: 'Alkysine pill' },
 };
 
 const splintNotes = { label: 'Gruntz fracture update', url: 'https://forums.ahwoo.com/forums/gruntz/news/changelog-summary-2ebecf47f.1523/' };
@@ -40,9 +43,9 @@ export const treatments = {
     ],
   },
   internal: {
-    title: 'Internal bleeding', cue: 'IB on a limb row or falling blood without visible bleeding', tools: ['vein'],
+    title: 'Internal bleeding', cue: 'IB on a limb row or falling blood without visible bleeding', tools: ['coagulex', 'vein'],
     steps: [
-      'Check Chemical Contents for Coagulex already in the patient. Coagulex in the bloodstream helps mend internal bleeding over time.',
+      'Coagulex is usually the quicker first option when available. Check Chemical Contents first. Coagulex in the bloodstream helps mend internal bleeding over time.',
       'For surgical repair, target the IB zone and use the Internal Bleeding Repair operation when the skin is open.',
       'Rescan for the IB flag and blood trend. A bandaged wound can still have IB.',
     ],
@@ -102,7 +105,7 @@ export const treatments = {
   brain: {
     title: 'Brain damage and concussion', cue: 'Brain damage in Organ Damage, or a CONCUSSED moodlet',
     steps: [
-      'Select Head to check local wounds and read the brain entry separately in Organ Damage. Alkysine treats brain damage.',
+      'Select Head to check local wounds and read the brain entry separately in Organ Damage. Alkysine can start treating brain damage without opening the skull.',
       'Concussion is a separate condition that fades over time in the game.',
       'For the surgical route, Brain Repair targets Head and requires the bone to be open.',
     ],
@@ -110,7 +113,7 @@ export const treatments = {
   eyes: {
     title: 'Eye damage', cue: 'Eyes flagged in Organ Damage or blurred sight',
     steps: [
-      'Check the Eyes finding. Imidazoline treats eye damage.',
+      'Check the Eyes finding. Imidazoline treats eye damage and can start working without setting up Eye Repair.',
       'Eye Repair uses the separate Eyes operation zone and requires open skin there. Check the scan for the operation available in that zone.',
     ],
   },
@@ -164,6 +167,36 @@ export const bodyZones = [
 
 export const triageTopics = ['scan', 'bleeding', 'internal', 'critical', 'revive', 'oxygen', 'overdose'];
 export const surgeryTopics = ['internal', 'fracture', 'embedded', 'chest', 'kidneys', 'brain', 'eyes', 'missing'];
+
+export const medicineCases = [
+  {
+    condition: 'Internal bleeding',
+    medicine: 'Coagulex (Coag)',
+    operation: 'Internal Bleeding Repair on the affected zone',
+    finding: 'HF2 limb finding · Chest has an IB flag. Chemical Contents shows no Coagulex.',
+    tool: 'coagulex',
+    feedback: 'Coagulex can start mending the internal bleed without opening the injured zone.',
+    rescan: 'Follow-up HF2 · The IB flag cleared in this case. Check the blood level and any other injuries.',
+  },
+  {
+    condition: 'Eye damage',
+    medicine: 'Imidazoline (Imi)',
+    operation: 'Eye Repair on the Eyes zone',
+    finding: 'HF2 organ finding · Eye damage. The patient is awake and has no Imidazoline on board.',
+    tool: 'imidazoline',
+    feedback: 'Imidazoline treats the eye damage without opening the Eyes surgery zone.',
+    rescan: 'Follow-up HF2 · Eye damage improved. Check the Eyes reading before giving more.',
+  },
+  {
+    condition: 'Brain damage',
+    medicine: 'Alkysine (Alk)',
+    operation: 'Brain Repair on the Head zone',
+    finding: 'HF2 organ finding · Brain damage. The patient is awake and has no Alkysine on board.',
+    tool: 'alkysine',
+    feedback: 'Alkysine treats the brain damage without opening the skull.',
+    rescan: 'Follow-up HF2 · Brain damage improved. Check the brain reading and any separate head wounds.',
+  },
+];
 
 export const surgeryPreparation = {
   title: 'Prepare an awake patient for surgery',
