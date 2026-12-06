@@ -294,6 +294,13 @@ const examples = [
     ],
   },
   {
+    title: 'Marine found after the revive window', cue: 'Medical Advice · GONE FOREVER',
+    steps: [
+      'The marine died over five minutes ago and no CPR extended the timer. Scroll to Medical Advice at the bottom of the HF2.',
+      'The scan reads GONE FOREVER // NO TREATMENT POSSIBLE. Move on to other casualties.',
+    ],
+  },
+  {
     title: 'Replace a missing right hand', cue: 'Recipient HF2 · Right hand missing',
     steps: [
       'Find a deceased human donor such as a PAVN soldier with an intact Right hand. Aim at Right hand on the donor, open that zone, and use the circular saw for Amputation.',

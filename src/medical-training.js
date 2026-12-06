@@ -112,13 +112,21 @@ export const treatments = {
   revive: {
     title: 'Defibrillation', cue: 'REVIVAL POSSIBLE or DEFIBRILLATION REQUIRED', tools: ['line', 'graft', 'defib'],
     steps: [
-      'Check the HF2 revival verdict and the remaining window. CPR can extend that window while the team treats damage.',
+      'Check the HF2 revival verdict and the remaining window. The base window is five minutes after death. Successful CPR can extend it while the team treats damage.',
       'Add the BRUTE and BURN percentages in the scan summary. Get the combined damage below 200% before attempting a shock. At 200% or higher, treat the damage and rescan so you can use the revive window effectively.',
       'For quick damage reduction on another player, target an injured zone with surgical line for brute or synth-graft for burn. A basic treatment pass takes 50 ticks. A defib attempt takes 140 ticks. Use the faster passes to get below the cutoff, then use the paddles.',
       'Check blood before shocking. If the HF2 shows very low or critical blood, control the bleeding, transfuse compatible blood, and rescan. A shock can bring a patient back briefly while their blood remains too low to keep them stable.',
       'Check Medical Advice for other blockers, such as a destroyed heart. Once the damage is below the cutoff and the patient can still be revived, use the emergency defibrillator.',
       'A successful revive returns the patient unconscious. Scan again and keep treating.',
-      'GONE FOREVER means the defibrillator cannot revive the patient. Follow the verdict shown for the current patient.',
+      'Read Medical Advice at the bottom of the HF2. GONE FOREVER means the defibrillator cannot revive the patient.',
+    ], source: reviveNotes,
+  },
+  pastRevival: {
+    title: 'When revival is impossible', cue: 'HF2 Medical Advice · GONE FOREVER // NO TREATMENT POSSIBLE', tools: ['scanner'],
+    steps: [
+      'The standard revive window is five minutes after death. Successful CPR during the window can extend it, so check the remaining revive timer.',
+      'When the revive window expires, the marine is permanently dead. At the bottom of the HF2, Medical Advice reads GONE FOREVER // NO TREATMENT POSSIBLE. Once that final verdict appears, CPR and defibrillation will fail.',
+      'Other cases, such as decapitation, can put a body past revival earlier. Use the current HF2 verdict. If the scan still shows REVIVAL POSSIBLE with a treatment blocker, follow that advice while the window remains open.',
     ], source: reviveNotes,
   },
   brain: {
@@ -217,7 +225,7 @@ export const organChecks = [
   { organ: 'Brain and eyes', check: 'Read each organ individually. Brain Repair targets Head, while Eye Repair targets Eyes.' },
 ];
 
-export const triageTopics = ['scan', 'oxygen', 'blood', 'bleeding', 'internal', 'critical', 'revive', 'overdose'];
+export const triageTopics = ['scan', 'oxygen', 'blood', 'bleeding', 'internal', 'critical', 'revive', 'pastRevival', 'overdose'];
 export const surgeryTopics = ['donor', 'missing', 'internal', 'fracture', 'embedded', 'chest', 'kidneys', 'brain', 'eyes'];
 
 export const medicineCases = [
