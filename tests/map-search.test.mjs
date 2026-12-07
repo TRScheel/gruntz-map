@@ -118,3 +118,13 @@ test('only positive prop categories opt into placed fixtures and invalid filters
     assert.equal(search.rank(door), -1, query);
   }
 });
+
+test('category prefixes match all applicable categories without replacing exact categories', () => {
+  const rifle = 'Obj.Item.Weapon.Gun.Rifle.M41A';
+  const vest = 'Obj.Item.Clothing.Suit.Armor.Vest';
+  assert.equal(matches('c:g', rifle, 'M41A pulse rifle'), true);
+  assert.equal(matches('c:g', vest, 'armored vest'), true);
+  assert.equal(matches('c:g', 'Obj.Item.AmmoMagazine.Rifle.M41A', 'M41A magazine'), false);
+  assert.equal(matches('c:gun', vest, 'armored vest'), false);
+  assert.equal(matches('b:c:ge;vest', vest, 'armored vest'), true);
+});

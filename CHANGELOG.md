@@ -2,8 +2,10 @@
 
 ## Unreleased
 
+- Use the site’s green link colors for both new and previously visited links.
+
 - Find map items by partial name. Exact and whole-word matches appear first when a tile contains several matches.
-- Combine map filters with CDDA-style syntax and explicitly search for props such as doors, windows, and furniture. Open the Advanced Search guide under the map search box.
+- Combine map filters with CDDA-style syntax, use category shortcuts such as `c:g` for guns and gear, and explicitly search for props such as doors, windows, and furniture. Open the Advanced Search guide under the map search box.
 
 - Pack pills and bottles from saved Chemistry Recipes into loadouts, or use a compatible recipe to fill a liquid container.
 - Add compatible weapon attachments with their purchase prices, see matching magazines first when packing, and load magazines onto weapons in the planner.

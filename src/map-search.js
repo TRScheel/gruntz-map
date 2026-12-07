@@ -250,10 +250,16 @@ function categoryKey(value) {
 
 function categoryFilter(value) {
   const key = categoryKey(value);
-  const allowsProps = Object.hasOwn(categoryFilters, key);
-  if (allowsProps) return { matches: categoryFilters[key], allowsProps };
-  if (!mapSearchCategories.some((name) => categoryKey(name) === key)) throw new Error(`Unknown category “${value}”.`);
-  return { matches: simpleMapSearch(key), allowsProps: false };
+  const prefix = words(value, false).join(' ');
+  const exact = mapSearchCategories.some((name) => categoryKey(name) === key);
+  const keys = exact ? [key] : [...new Set(mapSearchCategories
+    .filter((name) => prefix && (name.startsWith(prefix) || categoryKey(name).startsWith(prefix)))
+    .map(categoryKey))];
+  if (!keys.length) throw new Error(`Unknown category “${value}”.`);
+
+  const allowsProps = keys.some((name) => Object.hasOwn(categoryFilters, name));
+  const filters = keys.map((name) => Object.hasOwn(categoryFilters, name) ? categoryFilters[name] : simpleMapSearch(name));
+  return { matches: (candidate) => filters.some((filter) => filter(candidate)), allowsProps };
 }
 
 function parseAdvancedSearch(key) {

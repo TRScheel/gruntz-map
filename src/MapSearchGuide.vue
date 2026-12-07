@@ -13,6 +13,7 @@
     </dl>
 
     <h2>Categories</h2>
+    <p>Use a category name or its first few letters. <code>c:g</code> matches both guns and gear.</p>
     <ul class="map-search-categories">
       <li v-for="category in mapSearchCategories" :key="category"><code>c:{{ category }}</code></li>
     </ul>
