@@ -24,6 +24,8 @@ export const medicalTools = {
   alkysine: { name: 'Alkysine pill' },
   dexalin: { name: 'Dexalin pill' },
   dexalinBottle: { name: 'Dexalin pill bottle', slug: 'storage-pillbottle-dexalin' },
+  dialysis: { name: 'Portable dialysis machine', slug: 'tool-portadialysis' },
+  dylovene: { name: 'Dylovene pill bottle', slug: 'storage-pillbottle-antitox' },
 };
 
 const splintNotes = { label: 'Gruntz fracture update', url: 'https://forums.ahwoo.com/forums/gruntz/news/changelog-summary-2ebecf47f.1523/' };
@@ -31,20 +33,22 @@ const limbNotes = { label: 'Gruntz limb reattachment update', url: 'https://foru
 const reviveNotes = { label: 'Gruntz revive timer update', url: 'https://forums.ahwoo.com/forums/gruntz/news/changelog-summary-e2a27ff2f.1495/' };
 const transfusionNotes = { label: 'Gruntz transfusion and revival update', url: 'https://forums.ahwoo.com/forums/gruntz/news/changelog-summary-a3bd28861.1874/' };
 
+export const sutureTreatment = 'Surgical line treats brute damage and synth-graft treats burns. A full treatment removes half the matching damage on the selected limb when you start. It heals up to 10 points per pass. Once finished, that tool can treat the limb again only after new damage of the same type.';
+
 export const treatments = {
   scan: {
     title: 'Read the HF2 scan', cue: 'Health, pulse, limb findings, organs, and chemical contents', tools: ['scanner'],
     steps: [
       'Use the HF2 on the patient. Check the status banner and pulse, then read Medical Advice.',
       'Read the named zone on each limb row. Check the damage columns and flags separately. One row can show several problems at once.',
-      'Check Organ Damage and Chemical Contents for specific organ injuries, active medicine, and overdose warnings. Rescan after treatment to see what changed.',
+      'Check Organ Damage and Chemical Contents for specific organ injuries, active medicine, and overdose warnings. Check the live scan after treatment to see what changed.',
     ],
   },
   bleeding: {
     title: 'External bleeding', cue: 'BLEEDING on a limb row', tools: ['trauma'],
     steps: [
       'Target the exact zone listed on the HF2. Apply gauze to bandage it, or use a trauma kit to treat the brute wound and bandage it.',
-      'Rescan for BANDAGED and check other zones for active bleeding. Read any IB flag separately.',
+      'Check the live scan for BANDAGED and check other zones for active bleeding. Read any IB flag separately.',
     ],
   },
   internal: {
@@ -52,7 +56,7 @@ export const treatments = {
     steps: [
       'Coagulex is usually the quicker first option when available. Check Chemical Contents first. Coagulex in the bloodstream helps mend internal bleeding over time.',
       'For surgical repair, target the IB zone and use the Internal Bleeding Repair operation when the skin is open.',
-      'Rescan for the IB flag and blood trend. A bandaged wound can still have IB.',
+      'Check the live scan for the IB flag and blood trend. A bandaged wound can still have IB.',
     ],
   },
   blood: {
@@ -60,7 +64,7 @@ export const treatments = {
     steps: [
       'Check the blood level and type on the HF2. Compare the level with the previous scan and check the limb rows for external bleeding and IB.',
       'Control any bleeding and start a transfusion with compatible blood when the patient is very low or critical. Use a filled blood pack in give mode.',
-      'Before defib, rescan to check that the blood level has recovered enough to support the revive. A patient can go down again quickly if their blood is still critically low.',
+      'Before defib, check the live scan to see that the blood level has recovered enough to support the revive. A patient can go down again quickly if their blood is still critically low.',
       'Keep checking blood, oxygen damage, and bleeding after the revive, especially if the blood level was still falling on the earlier scans.',
     ], source: transfusionNotes,
   },
@@ -69,7 +73,7 @@ export const treatments = {
     steps: [
       'Splint the affected zone to stabilize it. Check the HF2 for SPLINT, the amount of Osteracil needed, and the time left to mend.',
       'A full 15 U syringe of Osteracil covers a splinted fracture in the documented build. Use the scanner readout to follow the case.',
-      'The surgical route is Glue Bone followed by Set Bone. Rescan the zone for the BROKEN flag after treatment.',
+      'The surgical route is Glue Bone followed by Set Bone. Check the zone on the live scan for the BROKEN flag after treatment.',
     ], source: splintNotes,
   },
   brute: {
@@ -99,23 +103,23 @@ export const treatments = {
       'Compare the HF2 OXYGEN damage reading with the previous scan. A climbing number means oxygen damage is getting worse.',
       'Check Chemical Contents and offer Dexalin when oxygen damage is rising and the patient needs it. Dexalin Plus also treats oxygen damage.',
       'If the HF2 shows damaged lungs, offer Dexalin early if they do not already have it on board, even before the OXYGEN damage reading starts to rise.',
-      'Check the blood level, bleeding flags, lung damage, and critical status. Treat the cause alongside the oxygen damage. Rescan and keep watching the trend if the cause is still present.',
+      'Check the blood level, bleeding flags, lung damage, and critical status. Treat the cause alongside the oxygen damage. Keep watching the trend if the cause is still present.',
     ],
   },
   critical: {
     title: 'Unconscious or critical', cue: 'Downed with a pulse',
     steps: [
       'Read the banner and pulse. For a living patient, look for active blood loss, oxygen damage, organ injuries, and other causes shown in the scan.',
-      'Inaprovaline supports the heart in critical condition. Treat the underlying damage and rescan.',
+      'Inaprovaline prevents oxygen damage from Severe and Horrible pain and provides some pain reduction. Treat the underlying injuries and watch the HF2 oxygen reading.',
     ],
   },
   revive: {
     title: 'Defibrillation', cue: 'REVIVAL POSSIBLE or DEFIBRILLATION REQUIRED', tools: ['line', 'graft', 'defib'],
     steps: [
       'Check the HF2 revival verdict and the remaining window. The base window is five minutes after death. Successful CPR can extend it while the team treats damage.',
-      'Add the BRUTE and BURN percentages in the scan summary. Get the combined damage below 200% before attempting a shock. At 200% or higher, treat the damage and rescan so you can use the revive window effectively.',
-      'For quick damage reduction on another player, target an injured zone with surgical line for brute or synth-graft for burn. A basic treatment pass takes 50 ticks. A defib attempt takes 140 ticks. Use the faster passes to get below the cutoff, then use the paddles.',
-      'Check blood before shocking. If the HF2 shows very low or critical blood, control the bleeding, transfuse compatible blood, and rescan. A shock can bring a patient back briefly while their blood remains too low to keep them stable.',
+      'Add the BRUTE and BURN percentages in the scan summary. Get the combined damage below 200% before attempting a shock. At 200% or higher, treat the damage and watch the live scan so you can use the revive window effectively.',
+      sutureTreatment,
+      'Check blood before shocking. If the HF2 shows very low or critical blood, control the bleeding, transfuse compatible blood, and monitor the live scan. A shock can bring a patient back briefly while their blood remains too low to keep them stable.',
       'Check Medical Advice for other blockers, such as a destroyed heart. Once the damage is below the cutoff and the patient can still be revived, use the emergency defibrillator.',
       'A successful revive returns the patient unconscious. Scan again and keep treating.',
       'Read Medical Advice at the bottom of the HF2. GONE FOREVER means the defibrillator cannot revive the patient.',
@@ -166,7 +170,7 @@ export const treatments = {
     steps: [
       'Control bleeding and scan the exact missing zone. Use Stump Repair on an untreated stump. FixOVein and surgical line support this operation.',
       'Hold the matching donor limb in the active hand. Select the exact missing zone on the recipient and use the limb for the Reattach operation. If the operation is unavailable, recheck the stump, body part, and side.',
-      'Rescan after reattachment. Donor injuries come with the limb, including wounds that the recipient may still need treated.',
+      'Check the live scan after reattachment. Donor injuries come with the limb, including wounds that the recipient may still need treated.',
       'A matching prosthetic is another route. Follow the attachment and Secure Prosthetic operations shown for the zone.',
     ], source: limbNotes,
   },
@@ -180,11 +184,12 @@ export const treatments = {
     ], source: limbNotes,
   },
   overdose: {
-    title: 'Toxins and overdose', cue: 'TOXIN damage or OD / OD CRITICAL beside a reagent',
+    title: 'Toxins and overdose', cue: 'TOXIN damage or OD / OD CRITICAL beside a reagent', tools: ['dialysis', 'dylovene'],
     steps: [
       'Read Chemical Contents to identify the specific reagent and how much is still present. Hold further doses of the flagged medicine.',
+      'Dialysis removes the excess reagent from the bloodstream and costs the patient blood. Check the blood level before starting, monitor it during treatment, and watch the live scan to see when the OD flag clears.',
       'Check Organ Damage for a liver finding and follow it on later scans, even after the overdose flag clears.',
-      'Dylovene treats toxin damage. Use the in-game Codex for the flagged reagent and keep checking the overdose and toxin readings separately.',
+      'Use Dylovene for toxin damage. Check TOXIN in the damage summary and OD in Chemical Contents separately to see which problem still needs treatment.',
     ],
   },
 };
@@ -204,6 +209,16 @@ export const bodyZones = [
       findings: [...limbFindings, 'missing'],
     }))),
 ];
+
+export const numpadTargets = {
+  Numpad8: ['head', 'eyes'],
+  Numpad5: ['chest'],
+  Numpad4: ['right-arm', 'right-hand'],
+  Numpad6: ['left-arm', 'left-hand'],
+  Numpad2: ['groin'],
+  Numpad1: ['right-leg', 'right-foot'],
+  Numpad3: ['left-leg', 'left-foot'],
+};
 
 // Patient type -> donor types. Verified by checking every pair in the installed game's BloodCompatibility.Accepts.
 export const bloodCompatibility = {
@@ -233,44 +248,75 @@ export const medicineCases = [
     condition: 'Internal bleeding',
     medicine: 'Coagulex (Coag)',
     operation: 'Internal Bleeding Repair on the affected zone',
-    finding: 'HF2 limb finding · Chest has an IB flag. Chemical Contents shows no Coagulex.',
+    scanPanel: 'Limbs', scanSubject: 'Chest', scanFlag: 'IB', followUpFlag: 'IB cleared', reagent: 'Coagulex',
+    finding: 'Chest has an IB flag. Chemical Contents shows no Coagulex.',
+    medicalAdvice: ['Internal bleeding · Administer Coagulex or repair the vessel.', 'Internal bleeding cleared.'],
     tool: 'coagulex',
     feedback: 'Coagulex can start mending the internal bleed without opening the injured zone.',
-    rescan: 'Follow-up HF2 · The IB flag cleared in this case. Check the blood level and any other injuries.',
+    followUp: 'Live HF2 update · The IB flag cleared in this case. Check the blood level and any other injuries.',
   },
   {
     condition: 'Eye damage',
     medicine: 'Imidazoline (Imi)',
     operation: 'Eye Repair on the Eyes zone',
-    finding: 'HF2 organ finding · Eye damage. The patient is awake and has no Imidazoline on board.',
+    scanPanel: 'Organs', scanSubject: 'Eyes', scanFlag: 'Damaged', followUpFlag: 'Improved', reagent: 'Imidazoline',
+    finding: 'Eye damage. The patient is awake and has no Imidazoline on board.',
+    medicalAdvice: ['Eye damage · Administer Imidazoline.', 'Eye damage improving.'],
     tool: 'imidazoline',
     feedback: 'Imidazoline treats the eye damage without opening the Eyes surgery zone.',
-    rescan: 'Follow-up HF2 · Eye damage improved. Check the Eyes reading before giving more.',
+    followUp: 'Live HF2 update · Eye damage improved. Check the Eyes reading before giving more.',
   },
   {
     condition: 'Brain damage',
     medicine: 'Alkysine (Alk)',
     operation: 'Brain Repair on the Head zone',
-    finding: 'HF2 organ finding · Brain damage. The patient is awake and has no Alkysine on board.',
+    scanPanel: 'Organs', scanSubject: 'Brain', scanFlag: 'Damaged', followUpFlag: 'Improved', reagent: 'Alkysine',
+    finding: 'Brain damage. The patient is awake and has no Alkysine on board.',
+    medicalAdvice: ['Brain damage · Administer Alkysine.', 'Brain damage improving.'],
     tool: 'alkysine',
     feedback: 'Alkysine treats the brain damage without opening the skull.',
-    rescan: 'Follow-up HF2 · Brain damage improved. Check the brain reading and any separate head wounds.',
+    followUp: 'Live HF2 update · Brain damage improved. Check the brain reading and any separate head wounds.',
   },
   {
     condition: 'Lung injury or rising oxygen damage',
     medicine: 'Dexalin (Dex)',
     followUp: 'Give Dex early for damaged lungs. Keep checking oxygen, blood level, and bleeding.',
-    finding: 'HF2 trend · OXYGEN damage rose from 6% to 18%. The patient is awake, their lungs are bruised, and no Dexalin is on board.',
+    scanPanel: 'Vitals', oxygen: [18, 8], reagent: 'Dexalin',
+    finding: 'OXYGEN damage rose from 6% to 18%. The patient is awake, their lungs are bruised, and no Dexalin is on board.',
+    medicalAdvice: ['Oxygen damage · Administer Dexalin.', 'Oxygen damage falling. Lung injury remains.'],
     tool: 'dexalin',
     feedback: 'Dexalin treats the oxygen damage. Keep checking the lungs and oxygen trend.',
-    rescan: 'Follow-up HF2 · OXYGEN damage fell to 8% in this case. The lungs are still bruised. Keep monitoring oxygen and address the lung injury.',
+    followUp: 'Live HF2 update · OXYGEN damage fell to 8% in this case. The lungs are still bruised. Keep monitoring oxygen and address the lung injury.',
   },
   {
-    finding: 'HF2 Organ Damage · Lungs are broken. OXYGEN damage is still 0%, and Chemical Contents shows no Dexalin. The patient is awake.',
+    scanPanel: 'Organs', scanSubject: 'Lungs', scanFlag: 'Broken', followUpFlag: 'Broken', ongoingInjury: true, oxygen: [0, 0], reagent: 'Dexalin',
+    finding: 'Lungs are broken. OXYGEN damage is still 0%, and Chemical Contents shows no Dexalin. The patient is awake.',
+    medicalAdvice: ['Lungs · Broken organ.', 'Lungs · Broken organ.'],
     task: 'Choose a medicine before oxygen damage starts to build.',
     tool: 'dexalin',
     feedback: 'Damaged lungs can cause oxygen loss. Giving Dexalin early helps the patient while you deal with the lung injury.',
-    rescan: 'Follow-up HF2 · OXYGEN damage is still 0% in this case. The lungs remain broken. Keep watching oxygen and arrange treatment for the lungs.',
+    followUp: 'Live HF2 update · OXYGEN damage is still 0% in this case. The lungs remain broken. Keep watching oxygen and arrange treatment for the lungs.',
+  },
+  {
+    scanPanel: 'Organs', scanSubject: 'Liver', scanFlag: 'Bruised', followUpFlag: 'Bruised', ongoingInjury: true,
+    blood: ['Enough for dialysis', 'Falling after dialysis'],
+    scanChemicals: 'Oxycodone · OD', followUpChemicals: 'Oxycodone · OD flag cleared',
+    finding: 'The liver is bruised and Chemical Contents flags an Oxycodone overdose. The patient has enough blood for dialysis in this drill.',
+    medicalAdvice: ['Oxycodone overdose detected.', 'Overdose flag cleared. Blood level falling.'],
+    task: 'Hold Oxycodone and choose the equipment that clears the excess reagent. Watch the blood level.',
+    tool: 'dialysis',
+    feedback: 'Dialysis removes the excess reagent but costs blood. Keep monitoring blood while treating the overdose.',
+    followUp: 'The Oxycodone OD flag cleared after dialysis. Blood has fallen and the liver is still bruised. Check both again.',
+  },
+  {
+    scanPanel: 'Vitals', toxin: [18, 8],
+    scanChemicals: 'No overdose flagged.', followUpChemicals: 'Dylovene administered. No overdose flagged.',
+    finding: 'TOXIN damage remains after the overdose has cleared.',
+    medicalAdvice: ['Toxin damage · Administer Dylovene.', 'Toxin damage falling.'],
+    task: 'Choose the medicine that treats the remaining toxin damage.',
+    tool: 'dylovene',
+    feedback: 'Dylovene treats toxin damage. The OD flag already cleared, so there is no need to remove more blood with dialysis for this case.',
+    followUp: 'TOXIN damage dropped from 18% to 8%. Continue checking that it is falling.',
   },
 ];
 
@@ -281,53 +327,82 @@ export const surgeryPreparation = {
   steps: [
     'Have the patient lie down. Use a surgical bed or table when available to speed up the operation.',
     'If the patient is conscious, check Chemical Contents for pain medicine already on board. Manage pain before starting. A conscious patient can flinch in pain and cause the operation to fail.',
-    'If the operation fails because the patient reacted to pain, pause and rescan. Recheck pain control and the current surgical state before trying again.',
+    'If the operation fails because the patient reacted to pain, pause and monitor the live scan. Recheck pain control and the current surgical state before trying again.',
   ],
 };
 
 export const targetingLesson = {
-  title: 'Match the scanner to the aim zone', cue: 'HF2 finding → paper doll → treatment → rescan',
+  title: 'Match the scanner to the aim zone', cue: 'HF2 finding → paper doll → treatment → check the live scan',
   steps: [
     'Read the exact HF2 row and say the full part and side, such as Right hand. Treat each flagged zone separately.',
     'Select that part on the in-game paper doll and read the aim zone label above it. Use the patient’s left or right. Arms and hands are separate, as are legs and feet.',
     'Apply the item to the patient with that aim zone selected. In surgery, check that the operation listed for the selected zone matches what you intend to do. Check your aim again when you move to another injury or patient.',
-    'If the selected zone or operation is wrong, correct it before using the item. If a limb flag stays after the expected treatment, rescan and recheck the target and the treatment used.',
+    'If the selected zone or operation is wrong, correct it before using the item. If a limb flag stays after the expected treatment, recheck the live findings and the target and the treatment used.',
   ],
   source: { label: 'Gruntz paper doll aim-zone update', url: 'https://forums.ahwoo.com/forums/gruntz/news/changelog-summary-f6683991a.1533/' },
 };
 
 export const targetingCases = [
   {
-    finding: 'HF2 limb finding · Right hand is bleeding.',
-    task: 'Choose the aim zone before applying the trauma kit.',
-    zone: 'right-hand',
+    scanPanel: 'Limbs', scanSubject: 'Right leg', scanFlag: 'Bleeding', followUpFlag: 'Bandaged',
+    finding: 'Right leg is bleeding.',
+    medicalAdvice: ['Defibrillation required.', 'Defibrillation required.'],
+    task: 'Combined brute and burn exceed the revive threshold. Target the Right leg and use a trauma kit to reduce damage first.',
+    zone: 'right-leg',
     tool: 'trauma',
-    rescan: 'Right hand · BANDAGED. The external bleeding flag cleared.',
-    feedback: 'Right hand is separate from Right arm and appears on the viewer’s left in this diagram.',
+    followUp: 'Right leg bandaged. Combined brute and burn are now below 200%. Defibrillation is required.',
+    feedback: 'Target the Right leg. The Right foot is a separate treatment zone.',
+    patientStatus: 'Deceased',
+    health: [-108, -96],
+    brute: [208, 196], burn: [0, 0], toxin: [0, 0], oxygen: [0, 0],
+    vitals: { bloodPercent: 99, bloodVolume: 555, bloodType: 'O+', pulse: 0 },
+    limbFindings: [
+      { zone: 'Torso', brute: 37, burn: 0, flags: ['Broken', 'Bleeding', 'IB'] },
+      { zone: 'Head', brute: 100, burn: 0, flags: ['Broken', 'Bleeding'] },
+      { zone: 'Groin', brute: 6, burn: 0, flags: ['Bleeding'] },
+      { zone: 'Right arm', brute: 44, burn: 0, flags: ['Bleeding'] },
+      { zone: 'Left leg', brute: 79, burn: 0, flags: ['Broken', 'Bleeding'] },
+      { zone: 'Right leg', brute: 47, burn: 0, flags: ['Bleeding'], treated: { brute: 35, flags: ['Bandaged'] } },
+    ],
+    surgeryFinding: { zone: 'Right leg', state: 'Cut', operations: ['RetractSkin', 'CloseSkin', 'FieldCauterize', 'SutureSkin'] },
+    reagents: [
+      { name: 'Oxycodone', units: 4.02, color: '#55d6b3' },
+      { name: 'Tricordrazine', units: 7.14, color: '#e8aa55' },
+      { name: 'Meralyne', units: 7.50, color: '#d96368' },
+      { name: 'Bicaridine', units: 7.83, color: '#ed8777' },
+      { name: 'Dexalin Plus', units: 0.24, color: '#8c9df2' },
+    ],
   },
   {
-    finding: 'HF2 limb finding · Left foot is broken.',
+    scanPanel: 'Limbs', scanSubject: 'Left foot', scanFlag: 'Broken', followUpFlag: 'Splinted',
+    finding: 'Left foot is broken.',
+    medicalAdvice: ['Fracture · Splint the left foot.', 'Left foot · Splinted.'],
     task: 'Choose the aim zone before applying a splint.',
     zone: 'left-foot',
     tool: 'splint',
-    rescan: 'Left foot · SPLINTED. The fracture still needs to mend.',
+    followUp: 'Left foot · SPLINTED. The fracture still needs to mend.',
     feedback: 'The fracture is on the Left foot. Left leg is a separate target.',
   },
   {
-    finding: 'HF2 operation · Eye Repair is available. The patient is conscious.',
+    scanPanel: 'Surgery', scanSubject: 'Eyes', scanFlag: 'Eye Repair', followUpFlag: 'Repair performed',
+    finding: 'Eye Repair is available. The patient is conscious.',
+    medicalAdvice: ['Eye injury · Eye Repair available.', 'Eye Repair performed.'],
     task: 'The surgical site is open. Manage pain, then use the retractor for Eye Repair.',
     zone: 'eyes',
     tool: 'retractor',
     painRelief: 'tramadol',
-    rescan: 'Eyes · Eye Repair performed. Check the organ reading before closing the site.',
+    surgeryFinding: { zone: 'Eyes', state: 'Open', operations: ['RepairEyes', 'CloseSkin', 'FieldCauterize', 'SutureSkin'], completedOperation: 'RepairEyes' },
+    followUp: 'Eyes · Eye Repair performed. Check the organ reading before closing the site.',
     feedback: 'Eye Repair has an Eyes operation zone. Head is used for Brain Repair.',
   },
   {
-    finding: 'HF2 organ finding · Broken kidneys.',
+    scanPanel: 'Organs', scanSubject: 'Kidneys', scanFlag: 'Broken', followUpFlag: 'Rejuvenation performed',
+    finding: 'Broken kidneys.',
+    medicalAdvice: ['Kidneys · Organ Rejuvenation available.', 'Organ Rejuvenation performed.'],
     task: 'The surgical site is open. Use a trauma kit for Organ Rejuvenation.',
     zone: 'groin',
     tool: 'trauma',
-    rescan: 'Kidneys · Organ Rejuvenation performed. Recheck the organ before closing the site.',
+    followUp: 'Kidneys · Organ Rejuvenation performed. Recheck the organ before closing the site.',
     feedback: 'Kidney surgery targets Groin. Heart, lungs, and liver use Chest.',
   },
 ];

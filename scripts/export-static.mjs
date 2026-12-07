@@ -1,10 +1,12 @@
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { getAtlasPagePng, getGameVersion, getItemCatalog, getItemComparisons, getItemDefinitionBuckets, getLoadoutPresets, getLoadoutSources, getMapDetails, getMaps, getPlacements, getTerrain } from './game-data.mjs';
+import { getAtlasPagePng, getGameVersion, getItemCatalog, getItemComparisons, getItemDefinitionBuckets, getLoadoutPresets, getLoadoutSources, getMedicalInventory, getMapDetails, getMaps, getPlacements, getTerrain } from './game-data.mjs';
+import { catalogPageMetadata, pageMetadata, withPageMetadata } from './page-metadata.mjs';
 
 const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const apiRoot = path.join(projectRoot, 'dist', 'api');
+const distRoot = path.join(projectRoot, 'dist');
+const apiRoot = path.join(distRoot, 'api');
 const mapRoot = path.join(apiRoot, 'maps');
 const atlasRoot = path.join(apiRoot, 'atlas');
 const itemDefinitionsRoot = path.join(apiRoot, 'item-definitions');
@@ -12,18 +14,29 @@ const itemDefinitionsRoot = path.join(apiRoot, 'item-definitions');
 await Promise.all([mapRoot, atlasRoot, itemDefinitionsRoot].map((directory) => mkdir(directory, { recursive: true })));
 
 try {
-  const [maps, catalog, itemDefinitions, gameVersion, comparisons, loadoutPresets, loadoutSources] = await Promise.all([
-    getMaps(), getItemCatalog(), getItemDefinitionBuckets(), getGameVersion(), getItemComparisons(), getLoadoutPresets(), getLoadoutSources(),
+  const [maps, catalog, itemDefinitions, gameVersion, comparisons, loadoutPresets, loadoutSources, medicalInventory] = await Promise.all([
+    getMaps(), getItemCatalog(), getItemDefinitionBuckets(), getGameVersion(), getItemComparisons(), getLoadoutPresets(), getLoadoutSources(), getMedicalInventory(),
   ]);
   await writeFile(path.join(apiRoot, 'maps.json'), JSON.stringify(maps));
   await writeFile(path.join(apiRoot, 'items.json'), JSON.stringify(catalog));
   await writeFile(path.join(apiRoot, 'loadout-presets.json'), JSON.stringify(loadoutPresets));
   await writeFile(path.join(apiRoot, 'loadout-sources.json'), JSON.stringify(loadoutSources));
+  await writeFile(path.join(apiRoot, 'medical-inventory.json'), JSON.stringify(medicalInventory));
   await writeFile(path.join(apiRoot, 'health.json'), JSON.stringify({ ok: true, sourceLabel: 'STATIC BUNDLE', gameVersion }));
   await Promise.all(Object.entries(comparisons).map(([kind, groups]) =>
     writeFile(path.join(apiRoot, `${kind}.json`), JSON.stringify(groups))));
   await Promise.all(itemDefinitions.map((bucket, index) =>
     writeFile(path.join(itemDefinitionsRoot, `${index}.json`), JSON.stringify(bucket))));
+
+  const html = await readFile(path.join(distRoot, 'index.html'), 'utf8');
+  const routes = [...pageMetadata, ...catalogPageMetadata(itemDefinitions, catalog.maps)];
+  for (const pathSegment of ['chemistry', 'item']) await mkdir(path.join(distRoot, pathSegment), { recursive: true });
+  for (let start = 0; start < routes.length; start += 128) {
+    await Promise.all(routes.slice(start, start + 128).map(([pathname, metadata]) => {
+      const file = pathname === '/' ? 'index.html' : `${pathname.slice(1)}.html`;
+      return writeFile(path.join(distRoot, file), withPageMetadata(html, pathname, metadata));
+    }));
+  }
 
   for (const map of maps) {
     const [details, placements, terrain] = await Promise.all([
@@ -41,7 +54,7 @@ try {
     await writeFile(path.join(atlasRoot, `${page}.png`), png);
   }));
 
-  console.log(`Exported ${maps.length} maps and 5 atlas pages to dist/api from the configured Gruntz installation.`);
+  console.log(`Exported ${maps.length} maps, 5 atlas pages, and metadata for ${routes.length} pages from the configured Gruntz installation.`);
 } catch (error) {
   console.error(`Could not export static map data: ${error.message}`);
   console.error('Set AHWOO_GAME_DIR to a complete Ahwoo Gruntz installation and run npm run build again.');

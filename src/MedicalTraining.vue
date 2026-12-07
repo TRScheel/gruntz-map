@@ -1,5 +1,96 @@
 <template>
-  <main class="medical-training">
+  <main v-if="fullScreen" class="triage-page" aria-labelledby="triage-training-title">
+    <section v-if="targetingCase" class="triage-console" aria-label="Triage medical controls">
+      <header class="console-header">
+        <a class="console-home" href="/" aria-label="Gruntz Mapper home">
+          <img class="brand-mark" src="/favicon.svg" alt="" width="29" height="29" />
+          <span class="brand-word">gruntz<span>mapper</span></span>
+        </a>
+        <h1 id="triage-training-title">Triage Training</h1>
+        <div v-if="simulationRules && drillId === 'targeting'" class="simulation-transport" role="group" aria-label="Simulation playback">
+          <button type="button" aria-label="Quarter time" :aria-pressed="simulationRunning && simulationSpeed === 0.25" @click="playSimulation(0.25)">¼×</button>
+          <button type="button" aria-label="Half time" :aria-pressed="simulationRunning && simulationSpeed === 0.5" @click="playSimulation(0.5)">½×</button>
+          <button type="button" :aria-pressed="simulationRunning && simulationSpeed === 1" @click="playSimulation(1)">Play</button>
+          <button type="button" :disabled="!simulationRunning" @click="pauseSimulation">Pause</button>
+        </div>
+        <p class="console-rotate"><q-icon name="screen_rotation" aria-hidden="true" /> Rotate your phone sideways for more room.</p>
+      </header>
+      <div class="console-grid" :class="{ 'console-scanned': scannerOpen }">
+        <MedicalScanner v-if="scannerOpen" class="console-scanner" :scenario="scannerCase" :stage="simulation ? 'treat' : stage"
+          :patient-name="patientName" :pain-managed="painManaged" :status="scanStatus"
+          :surgery-operations="surgeryOperations" :medicine-log="medicineLog" :simulation-paused="Boolean(simulation && !simulationRunning)"
+          @close="scannerOpen = false" />
+        <PracticeInventory v-model:active-hand="activeHand" class="console-tools" :held="held" :inventory="inventory"
+          :item-name="itemName" right-hand-first @select-hand="handleHandClick">
+          <template #inventory>
+            <MedicalInventory :worn="worn" :groups="inventoryGroups" :items="inventory" :holding="Boolean(activeItem)"
+              :item-name="itemName" :item-count="itemCount" :containers="containerNames" :open="openContainers" :atlas-scale="atlasScale"
+              @swap="swapInventory" @toggle="toggleContainer">
+              <template #item="{ item }">
+                <MedicalItemSprite :sprite="item?.sprite" :layers="item?.spriteLayers" :atlas-scale="atlasScale" :icon="toolIcons[toolKey(item)]" />
+              </template>
+            </MedicalInventory>
+          </template>
+          <template #before-hands>
+            <MedicalGearSlots :slots="dockBeforeHands" :worn="worn" :containers="containerNames" :open="openContainers"
+              :atlas-scale="atlasScale" @toggle="toggleContainer" />
+          </template>
+          <template #hand="{ item, side }">
+            <span :title="itemName(item)" class="console-hand-content">
+              <MedicalItemSprite v-if="item" :sprite="item.sprite" :layers="item.spriteLayers" :atlas-scale="atlasScale" :icon="toolIcons[toolKey(item)]" />
+              <span v-else aria-hidden="true">{{ side === 'left' ? 'L' : 'R' }}</span>
+              <small v-if="(simulation || item?.bottle) && itemCount(item) != null" class="console-hand-count" aria-hidden="true">{{ itemCount(item) }}</small>
+            </span>
+          </template>
+          <template #after-hands>
+            <MedicalGearSlots :slots="dockAfterHands" :worn="worn" :containers="containerNames" :open="openContainers"
+              :atlas-scale="atlasScale" @toggle="toggleContainer" />
+          </template>
+        </PracticeInventory>
+        <section class="console-action" aria-label="Patient controls">
+          <button class="console-patient" type="button" aria-label="Use active item on patient" title="Patient"
+            :class="{ 'console-patient-deceased': scannerCase.patientStatus === 'Deceased' }"
+            :disabled="!simulation && stage === 'complete' && activeTool !== 'scanner'" @click="useOnPatient">
+            <span class="console-patient-cutout" aria-hidden="true" />
+          </button>
+          <div v-if="simulationRules && drillId === 'targeting'" class="console-simulation">
+            <label v-if="!simulation">Live case
+              <select v-model="simulationCase" aria-label="Live case">
+                <option value="revival">Vega North · Revival</option>
+                <option value="medicine">Ellis Ward · Mixed injuries</option>
+              </select>
+            </label>
+            <template v-if="simulation">
+              <p class="simulation-clock">Game time <strong>{{ simulationTime }}</strong>
+                <span v-if="!simulationRunning"> · Paused</span>
+              </p>
+              <button type="button" @click="stopSimulation">End run</button>
+              <button v-if="simulation.dead && simulation.reviveUntil > simulation.tick" type="button"
+                :disabled="!simulationRunning || Boolean(simulation.action)" @click="startLiveAction('cpr')">CPR</button>
+              <div v-if="simulation.action" class="simulation-progress">
+                <span>{{ simulation.action.label }}</span>
+                <progress :value="simulation.action.ticks - (simulation.action.due - simulation.tick)"
+                  :max="simulation.action.ticks" :aria-label="simulation.action.label" />
+              </div>
+              <p v-if="feedback || simulation.message" class="simulation-message" role="status">{{ feedback || simulation.message }}</p>
+            </template>
+          </div>
+          <template v-if="!simulation && stage === 'complete'">
+            <q-btn v-if="caseIndex + 1 < activeDrill.cases.length" unelevated no-caps label="Next patient" @click="nextTargetingCase" />
+            <q-btn v-else unelevated no-caps label="Start again" @click="startDrill(drillId)" />
+          </template>
+        </section>
+        <p v-if="!simulation" class="console-feedback" role="status">{{ feedback }}</p>
+        <MedicalAimDoll class="console-aim" :selected="targetId" :selected-name="zoneName(targetId)"
+          :locked="!simulation && stage === 'complete'" @select="selectZone" />
+      </div>
+      <div class="console-footer">
+        <a class="console-exit" href="/medical">Back to Medical Training</a>
+        <SiteAttribution compact />
+      </div>
+    </section>
+  </main>
+  <main v-else class="medical-training">
     <header class="medical-header">
       <div>
         <h1>Medical Training</h1>
@@ -10,100 +101,89 @@
 
     <q-tabs v-model="section" align="left" no-caps active-color="positive" indicator-color="positive"
       aria-label="Medical training lessons" class="medical-tabs">
-      <q-tab name="triage" label="Triage" />
-      <q-tab name="zones" label="Body zones" />
-      <q-tab name="surgery" label="Surgery" />
+      <q-tab name="basic" label="Basic" />
+      <q-tab name="reference" label="Medical Reference" />
+      <q-tab name="effects" label="Effects" />
+      <q-tab v-if="triageEnabled" name="triage" label="Triage" />
+      <q-tab v-if="trainingPreview" name="triage-notes" label="Triage notes" />
+      <q-tab v-if="trainingPreview" name="zones" label="Body zones" />
+      <q-tab v-if="trainingPreview" name="surgery" label="Surgery" />
     </q-tabs>
 
     <q-tab-panels v-model="section" class="medical-panels">
-      <q-tab-panel name="triage" class="medical-lesson">
-        <section aria-labelledby="triage-title">
-          <h2 id="triage-title">Assess the patient</h2>
-          <ol class="medical-checklist">
-            <li><strong>Get to cover</strong><span>Move the casualty out of danger when you can.</span></li>
-            <li><strong>Check the HF2</strong><span>Read the status and Medical Advice, then find the affected zones.</span></li>
-            <li><strong>Set your aim zone</strong><span>Match the scanner’s body part and side on the paper doll before using a limb-targeted item.</span></li>
-            <li><strong>Check the organs</strong><span>Read Organ Damage alongside the vitals and Chemical Contents, especially if an overdose is flagged.</span></li>
-            <li><strong>Treat urgent findings</strong><span>Watch for rising OXYGEN damage, falling blood level, and any active revive timer.</span></li>
-            <li><strong>Rescan</strong><span>Confirm which flags cleared and what still needs treatment.</span></li>
-          </ol>
-        </section>
-        <q-btn outline no-caps icon="my_location" label="Practice targeting" class="medical-targeting-start" @click="startTargeting" />
-        <section class="medical-findings medical-targeting-case" aria-labelledby="medicine-first-title">
-          <h2 id="medicine-first-title">Try medicine first</h2>
-          <p>When the HF2 finding has a matching medicine, you can often start treating it faster than you can set up surgery. Check Chemical Contents before dosing and rescan before deciding to operate.</p>
-          <dl class="medical-medicine-options">
-            <div v-for="entry in medicineOptions" :key="entry.tool">
-              <dt>{{ entry.condition }}</dt>
-              <dd>
-                <strong>{{ entry.medicine }}</strong>
-                <span v-if="entry.operation">Surgical option · {{ entry.operation }}</span>
-                <span v-else>{{ entry.followUp }}</span>
-              </dd>
-            </div>
-          </dl>
-          <q-btn outline no-caps icon="medication" label="Practice medicine first" class="medical-targeting-start" @click="startMedicine" />
-        </section>
-        <MedicalOrganReview />
-        <section class="medical-findings" aria-label="Scanner findings and treatments">
-          <MedicalTreatment v-for="id in triageTopics" :key="id" :treatment="treatments[id]" :expanded="id === 'scan'">
-            <MedicalBloodMatching v-if="id === 'blood'" />
-          </MedicalTreatment>
-        </section>
-        <section class="medical-findings" aria-labelledby="examples-title">
-          <h2 id="examples-title">Worked examples</h2>
-          <MedicalTreatment v-for="example in examples" :key="example.title" :treatment="example" />
-        </section>
+      <q-tab-panel name="basic" class="medical-lesson">
+        <MedicalBasics />
+      </q-tab-panel>
+      <q-tab-panel name="reference" class="medical-lesson">
+        <MedicalReference />
+      </q-tab-panel>
+      <q-tab-panel name="effects" class="medical-lesson">
+        <MedicalEffects />
       </q-tab-panel>
 
-      <q-tab-panel name="zones" class="medical-lesson medical-zone-lesson">
-        <section v-if="targetingCase" class="medical-targeting-case medical-targeting-instructions" aria-labelledby="targeting-case-title">
-          <h2 id="targeting-case-title" ref="targetingTitle" tabindex="-1">{{ activeDrill.title }} {{ caseIndex + 1 }} of {{ activeDrill.cases.length }}</h2>
-          <p v-if="stage === 'scan'">Take the HF2 from inventory and use it on the patient to see the finding. Tools act from the active hand.</p>
-          <template v-else>
-            <p>{{ stage === 'complete' ? targetingCase.rescan : targetingCase.finding }}</p>
-            <p v-if="targetingCase.painRelief && stage !== 'complete'">{{ painManaged ? 'Pain relief is on board.' : 'No pain medicine on board.' }}</p>
-            <p v-if="stage === 'treat'">{{ targetingCase.task || 'Choose the medicine that matches the scan.' }}</p>
-            <p v-if="!targetingCase.zone && stage === 'rescan'">Switch to the HF2 for the follow-up scan. This drill skips the wait for medicine to take effect.</p>
-          </template>
-        </section>
-        <PracticeInventory v-if="targetingCase" v-model:active-hand="activeHand" class="medical-targeting-instructions"
-          :held="held" :inventory="inventory" :item-name="itemName" can-pass @swap="swapInventory" @pass="passTool" />
-        <section v-if="!targetingCase || targetingCase.zone" class="medical-zone-picker" aria-labelledby="zone-picker-title">
+      <q-tab-panel v-if="trainingPreview" name="triage-notes" class="medical-lesson">
+          <section aria-labelledby="triage-title">
+            <h2 id="triage-title">Assess the patient</h2>
+            <ol class="medical-checklist">
+              <li><strong>Get to cover</strong><span>Move the casualty out of danger when you can.</span></li>
+              <li><strong>Check the HF2</strong><span>Read the status and Medical Advice, then find the affected zones.</span></li>
+              <li><strong>Keep the scan open</strong><span>The open HF2 updates while you switch tools and treat.</span></li>
+              <li><strong>Set your aim zone</strong><span>Match the scanner’s body part and side on the paper doll before using a limb-targeted item.</span></li>
+              <li><strong>Check the organs</strong><span>Read Organ Damage alongside the vitals and Chemical Contents, especially if an overdose is flagged.</span></li>
+              <li><strong>Treat urgent findings</strong><span>Watch for rising OXYGEN damage, falling blood level, and any active revive timer.</span></li>
+              <li><strong>Check the live scan</strong><span>Confirm which flags cleared and what still needs treatment.</span></li>
+            </ol>
+          </section>
+          <q-btn outline no-caps icon="my_location" label="Practice targeting" class="medical-targeting-start" @click="startTargeting" />
+          <section class="medical-findings medical-targeting-case" aria-labelledby="medicine-first-title">
+            <h2 id="medicine-first-title">Try medicine first</h2>
+            <p>When the HF2 finding has a matching medicine, you can often start treating it faster than you can set up surgery. Check Chemical Contents before dosing and check the live readings before deciding to operate.</p>
+            <dl class="medical-medicine-options">
+              <div v-for="entry in medicineOptions" :key="entry.tool">
+                <dt>{{ entry.condition }}</dt>
+                <dd>
+                  <strong>{{ entry.medicine }}</strong>
+                  <span v-if="entry.operation">Surgical option · {{ entry.operation }}</span>
+                  <span v-else>{{ entry.followUp }}</span>
+                </dd>
+              </div>
+            </dl>
+            <q-btn outline no-caps icon="medication" label="Practice medicine first" class="medical-targeting-start" @click="startMedicine" />
+          </section>
+          <MedicalOrganReview />
+          <section class="medical-findings" aria-label="Scanner findings and treatments">
+            <MedicalTreatment v-for="id in triageTopics" :key="id" :treatment="treatments[id]" :expanded="id === 'scan'">
+              <MedicalBloodMatching v-if="id === 'blood'" practice />
+            </MedicalTreatment>
+          </section>
+          <section class="medical-findings" aria-labelledby="examples-title">
+            <h2 id="examples-title">Worked examples</h2>
+            <MedicalTreatment v-for="example in examples" :key="example.title" :treatment="example" />
+          </section>
+      </q-tab-panel>
+
+      <q-tab-panel v-if="trainingPreview" name="zones" class="medical-lesson medical-zone-lesson">
+        <section class="medical-zone-picker" aria-labelledby="zone-picker-title">
           <h2 id="zone-picker-title">Choose the affected zone</h2>
           <p>The paper doll here faces you. The patient’s right appears on your left. Match the written zone name on the in-game selector before using an item.</p>
           <div class="medical-zone-grid" role="group" aria-label="Patient body zones">
-            <button v-for="zone in orderedZones" :key="zone.id" type="button" :aria-pressed="zone.id === selectedZoneId"
+            <button v-for="zone in orderedZones" :key="zone.id" type="button" :aria-pressed="zone.id === zoneId"
               :class="{ 'medical-zone-midline': zone.column === 2 }"
               :style="{ gridColumn: zone.column, gridRow: zone.row }" @click="selectZone(zone.id)">
               {{ zone.label }}
             </button>
           </div>
         </section>
-        <section v-if="targetingCase" class="medical-findings medical-targeting-case" :class="{ 'medical-targeting-instructions': !targetingCase.zone }"
-          aria-labelledby="aim-zone-title">
-          <h2 id="aim-zone-title">Use a tool on the patient</h2>
-          <dl class="medical-target-name">
-            <div><dt>Active item</dt><dd>{{ itemName(activeTool) }}</dd></div>
-            <div v-if="targetingCase.zone"><dt>Aim zone</dt><dd>{{ zoneName(targetId) || 'Choose a body part' }}</dd></div>
-          </dl>
-          <p v-if="feedback" role="status" class="medical-target-feedback" :class="{ 'medical-target-correct': feedback.success }">{{ feedback.text }}</p>
-          <div class="medical-target-actions">
-            <q-btn v-if="stage !== 'complete'" color="positive" unelevated no-caps label="Use on patient" @click="useOnPatient" />
-            <q-btn v-else color="positive" unelevated no-caps :label="caseIndex + 1 === activeDrill.cases.length ? 'Finish drill' : 'Next case'" @click="nextTargetingCase" />
-            <q-btn flat no-caps label="End drill" @click="setTargetingCase(null)" />
-          </div>
-        </section>
-        <section v-else class="medical-findings" aria-labelledby="zone-title">
+        <section class="medical-findings" aria-labelledby="zone-title">
           <h2 id="zone-title" aria-live="polite">{{ activeZone.label }}</h2>
           <MedicalTreatment v-for="(id, index) in activeZone.findings" :key="`${zoneId}-${id}`"
             :treatment="treatments[id]" :expanded="index === 0" />
         </section>
-        <MedicalTreatment v-if="!targetingCase" class="medical-targeting-instructions" :treatment="targetingLesson" expanded />
+        <MedicalTreatment class="medical-targeting-instructions" :treatment="targetingLesson" expanded />
         <q-btn v-if="!targetingCase" outline no-caps icon="my_location" label="Practice targeting" class="medical-targeting-instructions medical-targeting-start" @click="startTargeting" />
       </q-tab-panel>
 
-      <q-tab-panel name="surgery" class="medical-lesson">
+      <q-tab-panel v-if="trainingPreview" name="surgery" class="medical-lesson">
         <section aria-labelledby="surgery-title">
           <h2 id="surgery-title">Follow the operation on the scanner</h2>
           <ol class="medical-checklist">
@@ -112,7 +192,7 @@
             <li><strong>Manage pain before operating</strong><span>A conscious patient can flinch in pain and cause the operation to fail. Check existing medication before giving pain relief.</span></li>
             <li><strong>Select the zone</strong><span>Expand the surgery row on the HF2, then set the same aim zone on the paper doll before using the tool. Eyes has its own operation zone.</span></li>
             <li><strong>Use the listed tool</strong><span>The operation depends on the zone, the tool you hold, and the state of the skin, vessels, or bone.</span></li>
-            <li><strong>Finish and rescan</strong><span>Close any opened bone before closing the skin. Confirm the operation and injury flags cleared.</span></li>
+            <li><strong>Finish and check the scan</strong><span>Close any opened bone before closing the skin. Confirm the operation and injury flags cleared.</span></li>
           </ol>
         </section>
         <section class="medical-findings" aria-label="Surgery procedures">
@@ -126,19 +206,33 @@
 </template>
 
 <script setup>
-import { computed, nextTick, ref } from 'vue';
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
+import MedicalAimDoll from './MedicalAimDoll.vue';
+import MedicalBasics from './MedicalBasics.vue';
 import MedicalBloodMatching from './MedicalBloodMatching.vue';
+import MedicalGearSlots from './MedicalGearSlots.vue';
+import MedicalInventory from './MedicalInventory.vue';
+import MedicalItemSprite from './MedicalItemSprite.vue';
 import MedicalOrganReview from './MedicalOrganReview.vue';
+import MedicalReference from './MedicalReference.vue';
+import MedicalEffects from './MedicalEffects.vue';
+import MedicalScanner from './MedicalScanner.vue';
 import MedicalTreatment from './MedicalTreatment.vue';
 import PracticeInventory from './PracticeInventory.vue';
-import { bodyZones, medicalTools, medicineCases, surgeryPreparation, surgeryTopics, targetingCases, targetingLesson, treatments, triageTopics } from './medical-training.js';
+import SiteAttribution from './SiteAttribution.vue';
+import { administerTrainingDose, advanceMedicalSimulation, createMedicalSimulation, formatSimulationTime, medicalSimulationScan,
+  medicineTimeline, startTrainingAction, ticksPerSecond } from './medical-simulation.js';
+import { bodyZones, medicalTools, medicineCases, numpadTargets, surgeryPreparation, surgeryTopics, targetingCases, targetingLesson, treatments, triageTopics } from './medical-training.js';
 
 const drills = {
   targeting: { title: 'Targeting drill', cases: targetingCases, inventory: ['scanner', 'trauma', 'splint', 'retractor', 'tramadol', null] },
   medicine: { title: 'Medicine drill', cases: medicineCases, inventory: ['scanner', ...new Set(medicineCases.map(({ tool }) => tool)), null] },
 };
 const medicineOptions = medicineCases.filter(({ condition }) => condition);
-const section = ref('triage');
+const triageEnabled = import.meta.env.DEV;
+const trainingPreview = triageEnabled && new URLSearchParams(location.search).get('preview') === 'training';
+const props = defineProps({ fullScreen: Boolean });
+const section = ref(props.fullScreen ? 'triage' : 'basic');
 const zoneId = ref('chest');
 const activeZone = computed(() => bodyZones.find(({ id }) => id === zoneId.value));
 const orderedZones = [...bodyZones].sort((left, right) => left.row - right.row || left.column - right.column);
@@ -146,43 +240,218 @@ const zoneName = (id) => bodyZones.find((zone) => zone.id === id)?.label;
 const caseIndex = ref(null);
 const drillId = ref('targeting');
 const activeDrill = computed(() => drills[drillId.value]);
-const targetingTitle = ref(null);
-const targetId = ref('');
+const defaultTarget = 'chest';
+const targetId = ref(defaultTarget);
 const stage = ref('scan');
+const scannerOpen = ref(false);
 const painManaged = ref(false);
 const feedback = ref(null);
 const activeHand = ref('left');
 const held = ref({ left: null, right: null });
 const inventory = ref([]);
-const activeTool = computed(() => held.value[activeHand.value]);
+const activeItem = computed(() => held.value[activeHand.value]);
+const kitGroups = ref([]);
+const worn = ref({});
+const openContainers = ref({});
+const surgeryOperations = ref({});
+const simulationRules = ref(null);
+const simulation = ref(null);
+const simulationCase = ref('revival');
+const simulationSpeed = ref(1);
+const simulationRunning = ref(false);
+let frame = 0;
+let lastFrame = 0;
+let tickRemainder = 0;
+const containerNames = computed(() => Object.fromEntries(kitGroups.value.map(({ slot, name }) => [slot, name])));
+const inventoryGroups = computed(() => [
+  ...kitGroups.value, ...Object.values(held.value).flatMap((item) => item?.bottle ? [item.bottle] : []),
+]);
+const dockBeforeHands = [
+  { slot: 'Back', short: 'BACK', label: 'Back' },
+  { slot: 'Id', short: 'ID', label: 'ID' },
+  { slot: 'Belt', short: 'BELT', label: 'Belt' },
+];
+const dockAfterHands = [
+  { slot: 'PocketLeft', short: 'PCH L', label: 'Left pouch' },
+  { slot: 'PocketRight', short: 'PCH R', label: 'Right pouch' },
+];
+const atlasScale = ref(2);
+let nurseInventory;
+const toolBySlug = Object.fromEntries(Object.entries(medicalTools).filter(([, tool]) => tool.slug).map(([key, tool]) => [tool.slug, key]));
+const pillTools = {
+  'Obj.Item.ReagentContainer.Pill.Dexalin': 'dexalin',
+  'Obj.Item.ReagentContainer.Pill.Tramadol': 'tramadol',
+  'Obj.Item.ReagentContainer.Pill.Alkysine': 'alkysine',
+  'Obj.Item.ReagentContainer.Pill.Antitox': 'dylovene',
+};
+const pillType = (item) => item?.parents?.find((id) => id.startsWith('Obj.Item.ReagentContainer.Pill.'));
+const toolKey = (item) => {
+  if (typeof item === 'string') return item;
+  if (item?.bottle) return undefined;
+  return item?.practiceMedicine || pillTools[pillType(item)] || toolBySlug[item?.slug];
+};
+const activeTool = computed(() => toolKey(activeItem.value));
 const targetingCase = computed(() => activeDrill.value.cases[caseIndex.value]);
-const selectedZoneId = computed(() => targetingCase.value ? targetId.value : zoneId.value);
-const itemName = (id) => medicalTools[id]?.name || 'Empty';
+const scannerCase = computed(() => simulation.value ? medicalSimulationScan(simulation.value, simulationRules.value) : targetingCase.value);
+const medicineLog = computed(() => simulation.value ? medicineTimeline(simulation.value, simulationRules.value) : null);
+const simulationTime = computed(() => formatSimulationTime(Math.floor(simulation.value.tick / ticksPerSecond)));
+const patientNames = ['Vega North', 'Ellis Ward', 'Mara Venn', 'Remy Quill', 'Ari Stone', 'Casey Vale', 'Riley Pike'];
+const patientName = computed(() => simulation.value?.name || targetingCase.value.patientName || patientNames[caseIndex.value]);
+const scanStatus = computed(() => simulation.value ? (simulationRunning.value ? 'Live simulation' : 'Simulation paused') : ({
+  scan: 'Awaiting scan', treat: 'Live scan', complete: 'Live scan updated',
+})[stage.value]);
+const toolIcons = { scanner: 'monitor_heart', trauma: 'medical_services', splint: 'straighten', retractor: 'construction',
+  tramadol: 'vaccines', coagulex: 'vaccines' };
+function itemName(item) {
+  const name = item?.name || medicalTools[item]?.name || 'Empty';
+  if (!simulation.value) return name;
+  const count = itemCount(item);
+  if (item?.trainingDose && !item.trainingDose.oral) return `${name} (${count} doses)`;
+  if (item?.trainingDose?.oral) return `${name} (${item.trainingDose.amount / 100} U)`;
+  if (item?.charges != null) return `${name} (${count} charges)`;
+  return name;
+}
+function itemCount(item) {
+  if (item?.bottle) return item.bottle.indexes.filter((index) => inventory.value[index]).length;
+  if (simulation.value) {
+    const dose = item?.trainingDose;
+    if (dose && !dose.oral) return dose.transfer > 0 ? Math.ceil(dose.amount / dose.transfer) : 0;
+    return item?.charges ?? item?.medical?.count ?? item?.count;
+  }
+  return item?.count;
+}
 
 function setTargetingCase(index) {
   caseIndex.value = index;
-  targetId.value = '';
+  targetId.value = defaultTarget;
   stage.value = 'scan';
+  scannerOpen.value = false;
   painManaged.value = false;
   feedback.value = null;
 }
 
-const startTargeting = () => startDrill('targeting');
-const startMedicine = () => startDrill('medicine');
+const startTargeting = () => location.assign('/triage');
+const startMedicine = () => location.assign('/triage?exercise=medicine');
 
-async function startDrill(id) {
+watch(section, (current) => {
+  if (current === 'triage' && !props.fullScreen) startTargeting();
+});
+
+onMounted(() => {
+  if (props.fullScreen) {
+    document.title = 'Triage Training | Gruntz Mapper';
+    window.addEventListener('keydown', handleTriageShortcut);
+    document.addEventListener('visibilitychange', pauseHiddenSimulation);
+    const exercise = new URLSearchParams(location.search).get('exercise');
+    void startDrill(exercise === 'medicine' ? 'medicine' : 'targeting');
+  }
+});
+
+onUnmounted(() => {
+  if (props.fullScreen) {
+    window.removeEventListener('keydown', handleTriageShortcut);
+    document.removeEventListener('visibilitychange', pauseHiddenSimulation);
+    pauseSimulation();
+  }
+});
+
+async function startDrill(id, live = false) {
+  nurseInventory ??= fetch('/api/medical-inventory.json').then((response) => response.ok ? response.json() : null).catch(() => null);
+  const data = await nurseInventory;
   drillId.value = id;
   activeHand.value = 'left';
   held.value = { left: null, right: null };
-  inventory.value = [...activeDrill.value.inventory];
-  section.value = 'zones';
+  worn.value = data?.worn || {};
+  simulationRules.value = data?.simulationRules || null;
+  const groups = data?.groups?.length
+    ? [...data.groups, ...(id === 'medicine' ? [{ slot: 'supplies', name: 'Lesson supplies', items: data.lessonSupplies }] : []),
+      ...(live && data.simulationSupplies?.length ? [{ slot: 'supplies', name: 'Simulation medicines', items: data.simulationSupplies }] : [])]
+    : [{ slot: 'Belt', name: 'Field kit', items: activeDrill.value.inventory }];
+  const slots = [];
+  function allocateSlots({ slot, name, items, rules }) {
+    const start = slots.length;
+    const size = Math.max(items.length, rules?.slots || rules?.space || Math.ceil(items.length / 7) * 7);
+    slots.push(...items, ...Array(size - items.length).fill(null));
+    return { slot, name, rules, indexes: Array.from({ length: size }, (_, index) => start + index) };
+  }
+  kitGroups.value = groups.map(allocateSlots);
+  slots.slice().forEach((item, index) => {
+    if (!item?.bottle) return;
+    slots[index] = { ...item, bottle: allocateSlots({ ...item.bottle, slot: `pillBottle-${index}`, name: item.name }) };
+  });
+  openContainers.value = Object.fromEntries(kitGroups.value.map(({ slot }) => [slot, !['Id', 'Back', 'Head', 'Suit'].includes(slot)]));
+  atlasScale.value = data?.atlasScale || 2;
+  surgeryOperations.value = data?.surgeryOperations || {};
+  inventory.value = slots;
   setTargetingCase(0);
-  await nextTick();
-  targetingTitle.value?.focus();
+}
+
+function advanceSimulationFrame(now) {
+  const elapsed = now - lastFrame;
+  lastFrame = now;
+  const elapsedTicks = elapsed * ticksPerSecond * simulationSpeed.value / 1000 + tickRemainder;
+  const ticks = Math.floor(elapsedTicks);
+  tickRemainder = elapsedTicks - ticks;
+  if (ticks > 0) {
+    const previousMessage = simulation.value.message;
+    advanceMedicalSimulation(simulation.value, simulationRules.value, ticks);
+    if (simulation.value.message !== previousMessage) feedback.value = null;
+  }
+}
+
+function animateSimulation(now) {
+  if (!simulationRunning.value) return;
+  advanceSimulationFrame(now);
+  frame = requestAnimationFrame(animateSimulation);
+}
+
+function resumeSimulation() {
+  if (simulationRunning.value || !simulation.value) return;
+  simulationRunning.value = true;
+  lastFrame = performance.now();
+  frame = requestAnimationFrame(animateSimulation);
+}
+
+function pauseSimulation() {
+  if (!simulationRunning.value) return;
+  advanceSimulationFrame(Math.max(lastFrame, performance.now()));
+  simulationRunning.value = false;
+  cancelAnimationFrame(frame);
+}
+
+function pauseHiddenSimulation() {
+  if (document.hidden) pauseSimulation();
+}
+
+function setSimulationSpeed(speed) {
+  if (simulationRunning.value) advanceSimulationFrame(Math.max(lastFrame, performance.now()));
+  simulationSpeed.value = speed;
+}
+
+function playSimulation(speed) {
+  setSimulationSpeed(speed);
+  if (simulation.value) resumeSimulation();
+  else void startLiveSimulation();
+}
+
+async function startLiveSimulation() {
+  if (simulation.value) return;
+  await startDrill('targeting', true);
+  if (!simulationRules.value || simulation.value) return;
+  simulation.value = createMedicalSimulation(simulationCase.value, simulationRules.value);
+  scannerOpen.value = true;
+  tickRemainder = 0;
+  resumeSimulation();
+}
+
+function stopSimulation() {
+  pauseSimulation();
+  simulation.value = null;
+  void startDrill('targeting');
 }
 
 function selectZone(id) {
-  if (!targetingCase.value) {
+  if (section.value === 'zones') {
     zoneId.value = id;
   } else if (stage.value === 'scan' || stage.value === 'treat') {
     targetId.value = id;
@@ -190,73 +459,192 @@ function selectZone(id) {
   }
 }
 
-function swapInventory(index) {
-  const hand = activeHand.value;
-  const item = inventory.value[index];
-  inventory.value[index] = held.value[hand];
-  held.value[hand] = item;
+function toggleContainer(slot) {
+  openContainers.value[slot] = !openContainers.value[slot];
 }
 
-function passTool(otherHand) {
-  held.value[otherHand] = activeTool.value;
-  held.value[activeHand.value] = null;
-  activeHand.value = otherHand;
+const itemSizes = ['Tiny', 'Small', 'Medium', 'Large', 'Huge', 'Massive'];
+const quickStoreOrder = ['PocketRight', 'PocketLeft', 'Uniform', 'Belt', 'Suit', 'Head', 'Back'];
+
+function canStoreItem(item, { rules, indexes }, index) {
+  if (!item) return true;
+  if (!rules) return true;
+  const matches = (types) => types.some((type) => item.parents?.some((id) => id === type || id.startsWith(type + '.')));
+  if (matches(rules.rejects) || (rules.accepts.length && !matches(rules.accepts) && !matches(rules.oversize))) return false;
+  if (rules.maxSize && itemSizes.indexOf(item.size) > itemSizes.indexOf(rules.maxSize) && !matches(rules.oversize)) return false;
+  const spaceUsed = indexes.reduce((sum, other) => sum + (other === index ? 0 : inventory.value[other]?.storageCost || 0), 0);
+  return !rules.space || spaceUsed + item.storageCost <= rules.space;
 }
 
-function report(text, success = false) {
-  feedback.value = { text, success };
+function drawPill(bottle, preferredHand) {
+  const index = bottle.indexes.find((index) => pillType(inventory.value[index]));
+  const hand = [preferredHand, preferredHand === 'left' ? 'right' : 'left'].find((side) => !held.value[side]);
+  if (index === undefined || !hand) {
+    report(index === undefined ? 'No pills in the bottle.' : 'Free a hand before drawing a pill.');
+    return;
+  }
+  held.value[hand] = inventory.value[index];
+  inventory.value[index] = null;
+  activeHand.value = hand;
+  feedback.value = null;
+}
+
+function handleHandClick(side, event) {
+  const bottle = held.value[side]?.bottle;
+  if (!bottle) return;
+  if (event.altKey) {
+    event.preventDefault();
+    drawPill(bottle, side === 'left' ? 'right' : 'left');
+  } else {
+    toggleContainer(bottle.slot);
+  }
+}
+
+function swapInventory(group, index, event) {
+  const bottle = inventory.value[index]?.bottle;
+  if (event.altKey && bottle) {
+    event.preventDefault();
+    drawPill(bottle, activeHand.value);
+    return;
+  }
+  const selected = activeHand.value;
+  const hand = held.value[selected]?.bottle?.slot === group.slot
+    ? (selected === 'left' ? 'right' : 'left') : selected;
+  if (!inventory.value[index] && !held.value[hand]) return;
+  if (!canStoreItem(held.value[hand], group, index)) {
+    report(`${itemName(held.value[hand])} cannot go in the ${group.name}.`);
+    return;
+  }
+  if (held.value[hand]?.bottle) openContainers.value[held.value[hand].bottle.slot] = false;
+  [inventory.value[index], held.value[hand]] = [held.value[hand], inventory.value[index]];
+  activeHand.value = hand;
+  feedback.value = null;
+}
+
+function handleTriageShortcut(event) {
+  if (event.defaultPrevented || event.repeat
+    || event.ctrlKey || event.altKey || event.metaKey
+    || event.target.closest?.('input, textarea, select, [contenteditable]')) return;
+  const targets = numpadTargets[event.code];
+  if (targets) {
+    const [primary, secondary = primary] = targets;
+    event.preventDefault();
+    selectZone(targetId.value === primary ? secondary : primary);
+    return;
+  }
+  const key = event.key.toLowerCase();
+  if (key === 'x') {
+    event.preventDefault();
+    activeHand.value = activeHand.value === 'left' ? 'right' : 'left';
+  } else if (key === 'e' && activeItem.value) {
+    event.preventDefault();
+    storeActiveItem();
+  }
+}
+
+function storeActiveItem() {
+  const item = activeItem.value;
+  for (const slot of quickStoreOrder) {
+    const group = kitGroups.value.find((container) => container.slot === slot);
+    const index = group?.indexes.find((index) => !inventory.value[index] && canStoreItem(item, group, index));
+    if (index === undefined) continue;
+    inventory.value[index] = item;
+    if (item.bottle) openContainers.value[item.bottle.slot] = false;
+    held.value[activeHand.value] = null;
+    report(`Stored ${itemName(item)} in ${group.name}.`);
+    return;
+  }
+  report(`No compatible storage space for ${itemName(item)}.`);
+}
+
+function report(text) {
+  feedback.value = text;
 }
 
 function useOnPatient() {
   const step = stage.value;
-  if (step === 'scan' || step === 'rescan') {
-    if (activeTool.value !== 'scanner') {
-      report('Select the hand holding the HF2 health analyzer, or take it from inventory.');
+  if (activeTool.value === 'scanner') {
+    scannerOpen.value = true;
+    if (step === 'scan') {
+      stage.value = 'treat';
+      report('Scan started. Keep the HF2 open while you equip and use the treatment tool.');
+    } else {
+      report('Review the live HF2 readings and equip the treatment tool.');
+    }
+    return;
+  }
+  if (simulation.value) {
+    const item = activeItem.value;
+    if (!item?.trainingDose) {
+      startLiveAction(activeTool.value);
       return;
     }
-    stage.value = step === 'scan' ? 'treat' : 'complete';
-    report(step === 'scan'
-      ? 'Scan complete. Read the finding above, then equip the treatment tool.'
-      : 'Rescan complete. Read the updated finding above.', true);
+    if (!simulationRunning.value || simulation.value.action) {
+      report(simulationRunning.value ? 'Finish the active treatment first.' : 'Resume the simulation to treat.');
+      return;
+    }
+    advanceSimulationFrame(Math.max(lastFrame, performance.now()));
+    const result = administerTrainingDose(simulation.value, item, simulationRules.value);
+    if (result.amount) {
+      if (item.trainingDose.oral) held.value[activeHand.value] = null;
+      else held.value[activeHand.value] = { ...item, trainingDose: { ...item.trainingDose, amount: item.trainingDose.amount - result.amount } };
+    }
+    report(result.message);
+    return;
+  }
+  if (step === 'scan') {
+    report('Select the hand holding the HF2 health analyzer, or take it from inventory.');
     return;
   }
   const { zone, tool, painRelief, feedback: targetingFeedback } = targetingCase.value;
-  if (activeTool.value === 'scanner') {
-    report('HF2 recheck complete. Review the finding and current medication, then equip the tool for the next step.', true);
-    return;
-  }
   if (painRelief && activeTool.value === painRelief) {
     if (painManaged.value) {
       report('The patient already has pain relief on board. Switch to the surgical tool.');
     } else {
       painManaged.value = true;
-      report('Pain relief given. Equip the surgical tool and confirm the aim zone.', true);
+      if (pillType(activeItem.value)) held.value[activeHand.value] = null;
+      report('Pain relief given. Equip the surgical tool and confirm the aim zone.');
     }
     return;
   }
   if (activeTool.value !== tool) {
-    report(`Your active hand holds ${activeTool.value ? itemName(activeTool.value) : 'nothing'}. Equip ${itemName(tool)} for this step.`);
+    const requiredItem = inventory.value.find((item) => toolKey(item) === tool);
+    report(`Your active hand holds ${activeItem.value ? itemName(activeItem.value) : 'nothing'}. Equip ${itemName(requiredItem || tool)} for this step.`);
     return;
   }
   if (zone && targetId.value !== zone) {
-    report(targetId.value
-      ? `You selected ${zoneName(targetId.value)}. Match the exact body part and side, then try again.`
-      : 'Select an aim zone that matches the HF2 finding first.');
+    report(`You selected ${zoneName(targetId.value)}. Match the exact body part and side, then try again.`);
     return;
   }
   if (painRelief && !painManaged.value) {
     report('The conscious patient flinched in pain and the operation failed. Manage pain before retrying.');
     return;
   }
-  stage.value = 'rescan';
-  report(`Correct. ${targetingFeedback} Switch back to the HF2 to rescan.`, true);
+  stage.value = 'complete';
+  if (pillType(activeItem.value)) held.value[activeHand.value] = null;
+  report(`Correct. ${targetingFeedback} Check the updated HF2 reading.`);
 }
 
-async function nextTargetingCase() {
-  const next = caseIndex.value + 1;
-  setTargetingCase(next < activeDrill.value.cases.length ? next : null);
-  await nextTick();
-  targetingTitle.value?.focus();
+function startLiveAction(kind) {
+  if (!simulationRunning.value) {
+    report('Resume the simulation to treat.');
+    return;
+  }
+  advanceSimulationFrame(Math.max(lastFrame, performance.now()));
+  const item = activeItem.value;
+  const result = startTrainingAction(simulation.value, simulationRules.value, kind, targetId.value, item);
+  if (result.started) {
+    if (kind === 'defib') held.value[activeHand.value] = { ...item, charges: item.charges - 1 };
+    else if (kind !== 'cpr' && item?.medical) {
+      const count = item.medical.count - 1;
+      held.value[activeHand.value] = count ? { ...item, medical: { ...item.medical, count } } : null;
+    }
+  }
+  report(result.message);
+}
+
+function nextTargetingCase() {
+  setTargetingCase(caseIndex.value + 1);
 }
 
 const surgicalAccess = {
@@ -265,7 +653,7 @@ const surgicalAccess = {
   steps: [
     'A scalpel starts Incise Skin on an unopened zone. A retractor follows with Retract Skin. When the scan shows vessels unclamped, use the hemostat for Clamp Vessels.',
     'Some operations, including chest organ repair and Brain Repair, require open bone. Follow the scanner’s bone operations. A zone already broken can offer a different opening step.',
-    'After the repair, close opened bone and mend any sawn bone shown on the scan. Use the offered skin closure operation and rescan.',
+    'After the repair, close opened bone and mend any sawn bone shown on the scan. Use the offered skin closure operation and check the live scan.',
   ],
 };
 
@@ -274,7 +662,7 @@ const examples = [
     title: 'Left leg with two flags', cue: 'Left leg: BLEEDING and BROKEN',
     steps: [
       'Select Left leg and use gauze or a trauma kit for the external bleeding.',
-      'Splint the left leg, then follow the FRACTURE guidance for Osteracil or use the bone repair route. Rescan for both flags.',
+      'Splint the left leg, then follow the FRACTURE guidance for Osteracil or use the bone repair route. Check the live scan for both flags.',
     ],
   },
   {
@@ -290,7 +678,7 @@ const examples = [
       'The first scan shows 160% BRUTE and 45% BURN. Together that is 205%. Target a brute-damaged zone with surgical line and stitch it first. CPR can buy time while you work.',
       'At 200% combined, keep treating. On the next scan, 150% BRUTE plus 45% BURN is 195%, below the cutoff.',
       'At 195% combined damage, the HF2 still shows critical blood. Control any ongoing bleeding, start a compatible transfusion, and check that blood is recovering.',
-      'Rescan for blood level, the revive window, and any other blockers before using the defibrillator. Check blood again after the patient returns unconscious.',
+      'Check the live scan for blood level, the revive window, and any other blockers before using the defibrillator. Check blood again after the patient returns unconscious.',
     ],
   },
   {
@@ -305,19 +693,22 @@ const examples = [
     steps: [
       'Find a deceased human donor such as a PAVN soldier with an intact Right hand. Aim at Right hand on the donor, open that zone, and use the circular saw for Amputation.',
       'Once the recipient’s Right hand stump is prepared, hold the donor hand in the active hand. Aim at Right hand on the recipient and use Reattach Right Hand.',
-      'Rescan the hand. Any injuries it had on the donor still need attention.',
+      'Check the hand on the open HF2. Any injuries it had on the donor still need attention.',
     ],
   },
 ];
 </script>
 
 <style scoped>
-.medical-training { display:grid; gap:var(--space-4); max-width:940px; margin-inline:auto; }
+.medical-training { display:grid; grid-template-columns:minmax(0,1fr); gap:var(--space-4); max-width:940px; margin-inline:auto; }
 .medical-header { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:var(--space-3); }
 .medical-training h1,.medical-training h2,.medical-training p { margin:0; }
 .medical-training h1 { font-size:clamp(1.75rem,5vw,2.5rem); line-height:1.15; }
 .medical-training h2 { font-size:1.25rem; line-height:1.3; }
 .medical-training p,.medical-checklist span { color:var(--color-text-soft); }
+.medical-training :deep(a:not(.q-btn)) { color:var(--color-positive-outline); text-decoration:underline; text-underline-offset:.18em; }
+.medical-training :deep(a:not(.q-btn):hover) { color:var(--color-text-primary); }
+.medical-training :deep(a:not(.q-btn):focus-visible) { outline:2px solid var(--color-positive-outline); outline-offset:3px; }
 .medical-header p,.medical-zone-picker p { margin-top:var(--space-1); }
 .medical-tabs { border-bottom:1px solid var(--color-border-divider); }
 .medical-tabs :deep(.q-tab) { min-height:var(--height-toolbar); padding-inline:var(--space-3); }
@@ -338,12 +729,6 @@ const examples = [
 .medical-zone-lesson { grid-template-columns:minmax(290px,.9fr) minmax(0,1.4fr); }
 .medical-targeting-instructions { grid-column:1 / -1; }
 .medical-targeting-case { align-self:start; padding:var(--space-3); border:1px solid var(--color-border-subtle); border-radius:var(--radius-control); background:var(--color-surface-card); }
-.medical-target-name { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:var(--space-2); margin:0; padding:var(--space-2); background:var(--color-surface-control); border-radius:var(--radius-control); }
-.medical-target-name dt { color:var(--color-text-soft); }
-.medical-target-name dd { margin:0; color:var(--color-text-primary); font-weight:650; }
-.medical-targeting-case .medical-target-feedback { color:#ffbc87; }
-.medical-targeting-case .medical-target-correct { color:var(--color-positive-outline); }
-.medical-target-actions { display:flex; flex-wrap:wrap; gap:var(--space-2); }
 .medical-zone-picker { align-self:start; padding:var(--space-3); border:1px solid var(--color-border-subtle); border-radius:var(--radius-control); background:var(--color-surface-panel); }
 .medical-zone-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:var(--space-2); margin-top:var(--space-4); }
 .medical-zone-grid button { min-height:var(--height-toolbar); padding:var(--space-1); color:var(--color-text-primary); background:var(--color-surface-control); border:1px solid var(--color-border-control); border-radius:var(--radius-control); cursor:pointer; }
@@ -353,3 +738,5 @@ const examples = [
 @media (max-width:680px) { .medical-zone-lesson { grid-template-columns:1fr; } }
 @media (max-width:470px) { .medical-checklist { grid-template-columns:1fr; } }
 </style>
+
+<style scoped src="./css/medical-console.css"></style>

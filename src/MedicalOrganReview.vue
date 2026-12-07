@@ -30,8 +30,8 @@ import { organChecks } from './medical-training.js';
 
 const selected = shallowRef(null);
 const answers = [
-  { id: 'repeat', label: 'Give more Oxycodone', feedback: 'Chemical Contents flags Oxycodone as an overdose. Hold more of that medicine and rescan.' },
-  { id: 'hold', label: 'Hold Oxycodone and rescan', feedback: 'Correct. Follow both the OD flag and the liver row. Even after the OD clears, recheck whether the liver still needs treatment.' },
+  { id: 'repeat', label: 'Give more Oxycodone', feedback: 'Chemical Contents flags Oxycodone as an overdose. Hold more of that medicine and monitor the live HF2.' },
+  { id: 'hold', label: 'Hold Oxycodone and monitor the live HF2', feedback: 'Correct. Check blood before dialysis, which clears excess Oxycodone at the cost of blood. Use Dylovene for toxin damage. Follow the OD flag and liver row separately.' },
   { id: 'ignore', label: 'Track only the liver', feedback: 'Read both rows. The bruised liver is an organ finding, and the OD flag tells you which medicine to hold.' },
 ];
 </script>
