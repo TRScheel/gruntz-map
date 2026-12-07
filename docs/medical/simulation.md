@@ -28,14 +28,20 @@ The sources are the installed `HealthTuning.xml`, `Reagents.xml`, `CarrierReagen
 
 ## Triage Trials preview
 
-Open `/triage?preview=trials` in the development build or on the separate preview site. Choose a difficulty and seed. The seed link reproduces the patient order, wounds and deadlines for that difficulty. The ten-minute trial uses game time. A new patient arrives at 2:00, 4:00, 6:00, and 8:00 even if other cases are still in progress.
+Open `/triage?preview=trials` in the development build or on the separate preview site. The same difficulty and seed reproduce the case order, injury values, and deadlines. Trials run for ten game minutes. New patients arrive even while treatment is in progress.
 
-| Difficulty | Starting patients | Opening pressure |
-| --- | ---: | --- |
-| Easy | 1 | One urgent revival with time to use the HF2 and set up. |
-| Medium | 2 | A conscious casualty can help with CPR while you treat the first revival. |
-| Hard | 3 | The first revive deadlines are 7.75, 14.75 and 21.75 seconds from the start. Three consecutive seven-second defibrillator actions can beat them. A first response more than 3.75 seconds late misses the earliest deadline even if you choose four-second CPR. |
-| Impossible | 4 | Two initial patients expire after 7.75 seconds. The fastest intervention that could extend either timer is four-second CPR. One medic cannot complete two in 7.75 seconds, and a revived patient cannot regain consciousness that early. At least one loss is guaranteed. |
+| Difficulty | Starting patients | Reinforcement interval | Opening injuries |
+| --- | ---: | --- | --- |
+| Easy | 1 | 2 min | A conscious patient with field wounds. Later revival cases have generous treatment windows. |
+| Medium | 2 | 2 min | One conscious casualty and one deceased patient with roughly 236–246 combined brute and burn damage. The deceased arrives with 135 seconds to treat and revive. |
+| Hard | 3 | 1 min | Three deceased patients with severe brute and burn damage, broken hearts, and 45, 80, and 113 seconds left on their original revive windows. After repairing the heart, each still needs damage treatment even with Epinephrine. |
+| Impossible | 4 | 1 min | Four deceased patients with major brute and burn injuries and broken hearts. All four original windows run out within 41 seconds. One can be saved with prompt wound care and surgery. Saving all four is impossible with one medic. |
+
+### Surgical capacity
+
+With the supplied tools and portable bed, opening an intact rib cage, repairing the heart, and shocking takes at least 32.75 game seconds. Field treatment, tool switching, closing the site, and mistakes can add to that. Hard has a demonstrated three-patient rescue path that takes 98.25 seconds of timed actions, with the first new casualty arriving at 60 seconds.
+
+For Impossible, even treating all four original deadlines as 41 seconds and allowing CPR on broken hearts cannot save everyone. By second 52, no more than one surgery and shock can have finished, no revived helper can have woken up, and the next patient has yet to arrive. With one rescue, the other three each need at least two four-second CPR actions to survive past second 52. The minimum total is 32.75 plus 24 seconds, which exceeds the time available. Delaying the first rescue past second 52 also fails. Keeping all four alive through an additional seven seconds needs at least sixteen seconds of CPR. These are timing bounds for the simulated cases.
 
 Press **T** and send **cpr**, then **Shift+middle-click** the patient who needs CPR. The selected conscious patient helps if available, otherwise another available conscious patient takes the assignment. A helper follows the same CPR action time and cooldown as a medic and stops once the recipient is up, expires, or the helper cannot continue.
 

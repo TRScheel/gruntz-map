@@ -1,11 +1,24 @@
-import { advanceMedicalSimulation, applyTrainingCpr, cprBlock, createMedicalSimulation, isConscious, revivalBlock,
+import { advanceMedicalSimulation, applyTrainingCpr, cprBlock, createMedicalSimulation, isConscious, revivalWindowBlock,
   ticksPerSecond } from './medical-simulation.js';
 
 export const trialDifficulties = { easy: 1, medium: 2, hard: 3, impossible: 4 };
 export const trialDuration = 600 * ticksPerSecond;
-const arrivalInterval = 120 * ticksPerSecond;
+const arrivalSeconds = { easy: 120, medium: 120, hard: 60, impossible: 60 };
 const names = ['Vega North', 'Ellis Ward', 'Mara Venn', 'Remy Quill', 'Ari Stone', 'Casey Vale',
-  'Riley Pike', 'Morgan Bell', 'Sam Reed', 'Jules Lane', 'Kit Rowan', 'Robin Shaw'];
+  'Riley Pike', 'Morgan Bell', 'Sam Reed', 'Jules Lane', 'Kit Rowan', 'Robin Shaw', 'Dana Wells'];
+
+const openings = {
+  easy: [{ profile: 'field' }],
+  medium: [{ profile: 'field' }, { profile: 'mixed', seconds: 135 }],
+  hard: [45, 80, 113].map((seconds) => ({ profile: 'cardiac', seconds })),
+  impossible: [39, 40, 40, 41].map((seconds) => ({ profile: 'crush', seconds })),
+};
+
+const injuries = {
+  mixed: { chest: [6200, 4200], head: [2600, 1500], groin: [1900, 1800], 'left-leg': [1800, 1200], 'right-arm': [1300, 1200] },
+  cardiac: { chest: [8100, 4900], head: [3000, 1900], groin: [2400, 1800], 'left-leg': [2000, 1000], 'right-arm': [1400, 1200] },
+  crush: { chest: [9100, 6400], head: [3500, 1700], groin: [2500, 2000], 'left-leg': [2500, 1300], 'right-arm': [1700, 1500] },
+};
 
 function seededRandom(seed) {
   let state = 2166136261;
@@ -27,12 +40,15 @@ function shuffle(items, random) {
   return result;
 }
 
-function makeCase(name, difficulty, deadline, random) {
-  const wound = (base) => base + 10 * Math.floor(random() * 80);
-  if (deadline !== null) {
+function makeCase(name, difficulty, { profile, seconds }, random) {
+  const wound = (base) => base + 10 * Math.floor(random() * 20);
+  if (profile !== 'field') {
+    const heart = profile === 'cardiac' || profile === 'crush';
+    const limbs = Object.fromEntries(Object.entries(injuries[profile]).map(([zone, [brute, burn]]) =>
+      [zone, [wound(brute), wound(burn), zone === 'chest' || zone === 'left-leg' ? 110 : 0]]));
     return {
-      name, dead: true, blood: 54200, toxin: 0, oxygen: 4200, reviveTicks: deadline,
-      limbs: { chest: [wound(6500), 0, 100], head: [wound(2600)], 'left-leg': [wound(2700), 0, 110] },
+      name, dead: true, blood: 54200, toxin: 0, oxygen: 4200, reviveTicks: seconds * ticksPerSecond,
+      organs: heart ? { Heart: 32 } : {}, limbs,
     };
   }
   const severity = trialDifficulties[difficulty];
@@ -43,27 +59,27 @@ function makeCase(name, difficulty, deadline, random) {
   };
 }
 
+function incomingCase(difficulty, random) {
+  const roll = random();
+  if (roll < 0.3) return { profile: 'field' };
+  if (difficulty === 'easy') return { profile: 'mixed', seconds: 180 + Math.floor(random() * 45) };
+  if (difficulty === 'medium' || roll < 0.6) return { profile: 'mixed', seconds: 105 + Math.floor(random() * 35) };
+  return { profile: difficulty === 'impossible' ? 'crush' : 'cardiac', seconds: 55 + Math.floor(random() * 40) };
+}
+
 export function createTriageTrial(difficulty, seed, rules) {
-  const random = seededRandom(`triage-v1:${difficulty}:${seed}`);
+  const random = seededRandom(`triage-v2:${difficulty}:${seed}`);
   const shuffledNames = shuffle(names, random);
   const initialCount = trialDifficulties[difficulty];
-  const shock = rules.defib.ticks;
-  const grace = Math.round(ticksPerSecond * 0.75);
-  // Two Impossible casualties expire before a single player can complete two interventions.
-  // The first shock's knockout also keeps a player from recruiting a helper by then.
-  const opening = {
-    easy: [95 * ticksPerSecond],
-    medium: [null, 45 * ticksPerSecond],
-    hard: [shock + grace, 2 * shock + grace, 3 * shock + grace],
-    impossible: [shock + grace, shock + grace, 2 * shock + grace, 3 * shock + grace],
-  };
-  const deadlines = shuffle(opening[difficulty], random);
-  const roster = Array.from({ length: initialCount + 4 }, (_, index) => {
+  const arrivalInterval = arrivalSeconds[difficulty] * ticksPerSecond;
+  const opening = shuffle(openings[difficulty], random);
+  const arrivalCount = Math.ceil(trialDuration / arrivalInterval) - 1;
+  const roster = Array.from({ length: initialCount + arrivalCount }, (_, index) => {
     const initial = index < initialCount;
     const arrival = initial ? 0 : (index - initialCount + 1) * arrivalInterval;
-    const laterDeadline = random() < 0.65 ? (100 - initialCount * 10 + Math.floor(random() * 40)) * ticksPerSecond : null;
-    const fixture = makeCase(shuffledNames[index], difficulty, initial ? deadlines[index] : laterDeadline, random);
-    const patient = createMedicalSimulation(fixture, rules, seededRandom(`triage-v1:${difficulty}:${seed}:${index}`));
+    const scenario = initial ? opening[index] : incomingCase(difficulty, random);
+    const fixture = makeCase(shuffledNames[index], difficulty, scenario, random);
+    const patient = createMedicalSimulation(fixture, rules, seededRandom(`triage-v2:${difficulty}:${seed}:${index}`));
     return { id: index + 1, arrival, patient, neededRevival: fixture.dead, sentAt: null, assignment: null };
   });
   return { difficulty, seed, tick: 0, roster };
@@ -73,7 +89,7 @@ export const currentTrialPatients = (trial) => trial.roster.filter(({ arrival })
 export const activeTrialTreatment = (trial) => currentTrialPatients(trial).find(({ patient }) => patient.action)?.patient;
 
 export function assignTrialCpr(trial, target, preferred) {
-  if (target.sentAt !== null || isConscious(target.patient) || (target.patient.dead && revivalBlock(target.patient))) {
+  if (target.sentAt !== null || isConscious(target.patient) || (target.patient.dead && revivalWindowBlock(target.patient))) {
     return { message: `${target.patient.name} cannot receive CPR right now.` };
   }
   const available = currentTrialPatients(trial).filter((entry) => entry.id !== target.id && entry.sentAt === null
@@ -102,7 +118,7 @@ function advanceHelpers(trial, rules) {
     if (!helper.assignment) continue;
     const target = trial.roster.find(({ id }) => id === helper.assignment.targetId);
     if (!isConscious(helper.patient) || helper.patient.action || target.sentAt !== null || isConscious(target.patient)
-      || (target.patient.dead && revivalBlock(target.patient))) {
+      || (target.patient.dead && revivalWindowBlock(target.patient))) {
       helper.assignment = null;
       continue;
     }

@@ -10,8 +10,8 @@
         </label>
         <label>Seed <input v-model.trim="seed" maxlength="64" autocomplete="off" required /></label>
       </div>
-      <p>Start with Play. A new patient arrives every two game minutes until the 10-minute trial ends.</p>
-      <p>Hard opens with three tight revive windows. Impossible opens with two patients whose windows expire before one medic can finish a treatment on both.</p>
+      <p>Start with Play. New patients arrive every {{ difficulty === 'easy' || difficulty === 'medium' ? 'two minutes' : 'minute' }} during the 10-minute trial.</p>
+      <p>Use the HF2 to decide who to treat first. Hard and Impossible open with severe trauma and broken hearts that require surgery before revival. Impossible has more urgent surgery than one medic can finish.</p>
     </template>
     <template v-else>
       <div class="trial-score" :aria-label="finished ? 'Final score' : 'Trial score'">

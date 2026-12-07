@@ -246,17 +246,20 @@ export function administerTrainingDose(patient, item, rules) {
   return { amount, message: dose.oral ? `${name} swallowed. Absorption pending.` : `${name} injected.` };
 }
 
-export function revivalBlock(patient) {
+export function revivalWindowBlock(patient) {
   if (!patient.dead) return 'The patient has a pulse.';
   if (patient.reviveUntil <= patient.tick) return 'Gone forever // No treatment possible.';
   if (patient.blood <= fatalBlood) return 'Blood level is too low to revive.';
-  if (patient.organs.Heart >= 30) return 'Heart is broken. Repair it before revival.';
   return '';
+}
+
+export function revivalBlock(patient) {
+  return revivalWindowBlock(patient) || (patient.organs.Heart >= 30 ? 'Heart is broken. Repair it before revival.' : '');
 }
 
 export function cprBlock(patient) {
   if (!patient.dead) return canHelpBreathing(patient) ? '' : 'CPR needs an unconscious patient with oxygen damage or a revivable body.';
-  const blocked = revivalBlock(patient);
+  const blocked = revivalWindowBlock(patient);
   if (blocked) return blocked;
   return patient.cprReady > patient.tick ? `CPR ready in ${gameSeconds(patient.cprReady - patient.tick)} game seconds.` : '';
 }
