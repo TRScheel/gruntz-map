@@ -63,6 +63,7 @@
             <label>Target (°C)
               <input v-model.number="step.temperature" type="number" inputmode="numeric" :min="thermalLimits.min" :max="thermalLimits.max" step="1" />
             </label>
+            <p class="recipe-thermal-hint">The mixture keeps its temperature after ejection. Added reagents change it, or use another heat or chill step to set it explicitly.</p>
           </div>
           <div v-else-if="step.action === 'grind'" class="recipe-fields">
             <label>Sample
@@ -99,8 +100,8 @@
         </template>
 
         <dl class="recipe-result" aria-label="After this step">
-          <div><dt>Batch after step</dt><dd>{{ describe(results[index].batch) }}</dd></div>
-          <div><dt>Reserve after step</dt><dd>{{ describe(results[index].reserve) }}</dd></div>
+          <div><dt>Batch after step</dt><dd>{{ describeRecipeVessel(results[index], 'batch') }}</dd></div>
+          <div><dt>Reserve after step</dt><dd>{{ describeRecipeVessel(results[index], 'reserve') }}</dd></div>
           <div v-if="results[index].packed"><dt>Packaged</dt><dd>{{ step.count }} {{ step.action }} × {{ units(results[index].dose) }} · {{ describe(results[index].packed) }} total</dd></div>
         </dl>
         <p v-if="results[index].issue" class="recipe-warning">{{ results[index].issue }}</p>
@@ -144,7 +145,7 @@ import ChemistryRecipeImage from './ChemistryRecipeImage.vue';
 import { grinderSamples, roomTemperature, thermalLimits, units } from './chemistry-practice.js';
 import {
   makeRecipeLink, maxRecipeSteps, maxStepIngredients, readRecipeLink, reagentOptions, recipeActions,
-  describeMixture as describe, recipeVesselName as vesselName, summarizeRecipe, validateRecipe,
+  describeMixture as describe, describeRecipeVessel, recipeVesselName as vesselName, summarizeRecipe, validateRecipe,
 } from './chemistry-recipes.js';
 
 const $q = useQuasar();
@@ -281,6 +282,7 @@ p,.recipe-result dt { color:var(--color-text-soft); }
 .recipe-steps { display:grid; gap:var(--space-3); list-style:none; padding:0; margin:0; }
 .recipe-step { display:grid; gap:var(--space-3); min-width:0; padding:var(--space-3); border:1px solid var(--color-border-subtle); border-radius:var(--radius-control); background:var(--color-surface-panel); overflow-wrap:anywhere; }
 .recipe-fields,.recipe-reagent { display:grid; align-items:end; gap:var(--space-2); grid-template-columns:repeat(2,minmax(0,1fr)); }
+.recipe-thermal-hint { grid-column:1 / -1; }
 .recipe-ingredients { display:grid; justify-items:start; gap:var(--space-2); }
 .recipe-reagent { width:100%; grid-template-columns:minmax(0,1fr) minmax(65px,110px) auto; }
 .recipe-step label { display:grid; gap:var(--space-1); }

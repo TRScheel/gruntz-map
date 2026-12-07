@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- See the mixture temperature after every recipe step. Adding or transferring reagents now adjusts the temperature before reactions are checked in Chemistry Recipes and Chemistry Practice.
 - Start a local Triage Training case with any supported treatment. Use the scalpel and follow-up tools on the aimed zone, and see how much medicine clears and how much damage heals on each game cycle.
 - Choose a case at the top of the local Triage Training preview and see the revival countdown above the patient during the run.
 - See a brief fade when navigating between pages in supported browsers. Reduced-motion settings skip the fade.

@@ -52,6 +52,14 @@ export function medicineSource(name) {
 export const volume = (mixture) => Object.values(mixture).reduce((total, amount) => total + amount, 0);
 export const units = (amount) => `${(amount / 100).toLocaleString('en-US', { maximumFractionDigits: 2 })} U`;
 
+export function blendTemperature(existing, currentTemp, incoming, incomingTemp = roomTemperature) {
+  if (!incoming) return currentTemp;
+  if (!existing) return incomingTemp;
+  // The game weights liquid volume and truncates the result to tenths of a degree.
+  return Math.floor((existing * Math.round(currentTemp * 10) + incoming * Math.round(incomingTemp * 10))
+    / (existing + incoming)) / 10;
+}
+
 export function combine(target, source) {
   for (const [name, amount] of Object.entries(source)) target[name] = (target[name] || 0) + amount;
 }
@@ -79,6 +87,20 @@ export function react(mixture, temperature = roomTemperature) {
       changed = true;
     }
   } while (changed);
+  return created;
+}
+
+export function reactDuringTemperatureChange(mixture, from, to) {
+  if (from === to) return {};
+  const warming = to > from;
+  // Only crossing into a reaction's permitted temperature range can enable it.
+  const thresholds = Object.values(reactions)
+    .map((reaction) => warming ? reaction.minTemperature : reaction.maxTemperature)
+    .filter((point) => warming ? from < point && point < to : from > point && point > to);
+  const created = {};
+  for (const temperature of [...new Set(thresholds)].sort((a, b) => warming ? a - b : b - a).concat(to)) {
+    combine(created, react(mixture, temperature));
+  }
   return created;
 }
 
