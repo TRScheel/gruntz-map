@@ -1524,7 +1524,8 @@ function normalizeSearchTerm(value) {
 
 function searchKind(value) {
   if (/cash|money|moneybag|spacecash|credit/i.test(value)) return 'cash';
-  if (!/\bmedical\b/i.test(value) && /item|weapon|gear|supply/i.test(value)) return 'items';
+  if (/\bmedical\b/i.test(value)) return 'medical';
+  if (/item|weapon|gear|supply/i.test(value)) return 'items';
   return 'name';
 }
 
@@ -1875,6 +1876,9 @@ function collectSearchResults() {
       const riotCharge = def === `obj.item.${riotChargeSearchKey}` || def.startsWith(`obj.item.${riotChargeSearchKey}.`);
       const matches = results.filter(({ key, kind, itemIds }) => {
         if (itemIds) return matchesItemDefinition(candidate.def, itemIds);
+        if (kind === 'medical') {
+          return candidate.category === 'items' && !def.startsWith('obj.item.bedsheet.') && name.includes(key);
+        }
         return (kind === 'cash' ? candidate.category === 'cash' : kind === 'items' ? isItemPlacement(candidate) : name.includes(key))
           && !(key === c4SearchKey && riotCharge);
       });

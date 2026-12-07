@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Match “medical” in map search against object names and definitions so unrelated items stay out of the results.
+- Keep fixtures and bedsheets out of “medical” map search while retaining matches inside containers.
 
 - Choose a map and floor before loading the viewer. See an animation while the map loads.
 - Add padding inside the map and floor picker.
