@@ -11,6 +11,10 @@ export const pageMetadata = new Map([
     title: 'Map Viewer',
     description: 'Explore Gruntz maps floor by floor, locate items and supplies, and draw tactical plans on the interactive map.',
   }],
+  ['/advanced-search', {
+    title: 'Advanced Map Search',
+    description: 'Find items and map props with category filters, combined queries, and exclusions in Gruntz Mapper.',
+  }],
   ['/items', {
     title: 'Item Catalog',
     description: 'Search Gruntz items by name, category, or map. See game definitions and find fixed item placements.',

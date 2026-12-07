@@ -277,11 +277,14 @@
               placeholder="Try “cash”, “fuel”, or “tool”"
               aria-label="Search map objects"
               @clear="clearSearch"
+              @update:model-value="mapSearchError = ''"
               @keyup.enter="applyQuery"
             >
               <template #append><q-btn round dense flat icon="search" aria-label="Search map" @click="applyQuery" /></template>
             </q-input>
-            <p v-if="appliedSearchKey" class="map-page-result-count" role="status">{{ resultCount.toLocaleString() }} matching placements on this floor</p>
+            <a class="map-advanced-search-link" href="/advanced-search">Advanced search</a>
+            <p v-if="mapSearchError" class="map-search-error" role="alert">{{ mapSearchError }}</p>
+            <p v-else-if="appliedSearchKey" class="map-page-result-count" role="status">{{ resultCount.toLocaleString() }} matching placements on this floor</p>
           </section>
           <section class="map-page-sidebar-section">
             <div class="map-page-sidebar-heading">MAP VISIBILITY</div>
@@ -567,7 +570,7 @@ import { Notify } from 'quasar';
 import SiteAttribution from './SiteAttribution.vue';
 import { collectFenceBars, collectFixtureSymbols, collectOpeningBars, drawFixtureBars, drawFixtureSymbols, fixtureIconId, isGlassDoor } from './map-fixture-icons.js';
 import { matchesItemDefinition, spacecashDenomination, spacecashId } from './item-search.js';
-import { compileMapSearch, describeMapSearchCandidate, isMapCashSearch, mapSearchDisplayName, normalizeMapSearch } from './map-search.js';
+import { describeMapSearchCandidate, isMapCashSearch, isSearchableMapProp, mapSearchDisplayName, normalizeMapSearch, prepareMapSearch } from './map-search.js';
 import { mergeHazardBoundaries } from './map-hazard-boundaries.js';
 import { aircraftAxes, aircraftLandingTiles, buildAircraftSurfaces } from './aircraft-landing.js';
 import { defaultStampIcons, drawPlanningStamp, isStampCharacter, stampBackgroundOptions, stampIcons, stampShapeOptions, validStampStyle } from './planning-stamps.js';
@@ -610,6 +613,7 @@ const mapPageLeftSidebarOpen = ref(false);
 const mapSidebarViewportWidth = ref(window.innerWidth);
 const mapSidebarNeedsBackdrop = computed(() => mapSidebarViewportWidth.value < Math.min(mapSidebarViewportWidth.value * 0.86, 340) * 5);
 const query = ref('');
+const mapSearchError = ref('');
 const appliedSearchKey = ref('');
 const searchColors = ['#ff4d5e', '#ff9749', '#ffda57'];
 const searchHistoryStorageKey = 'gruntz-mapper-search-history';
@@ -1283,6 +1287,7 @@ async function selectMap(map, floor = defaultFloor(map)) {
   wallAboveCache = null;
   selectedLayer.value = validMapFloor(map, floor) ? floor : defaultFloor(map);
   query.value = '';
+  mapSearchError.value = '';
   appliedSearchKey.value = '';
   zoom.value = 1;
   pan.x = 0;
@@ -1550,6 +1555,9 @@ function applyQuery() {
   }
   const active = recentSearches.value.find(({ key }) => key === appliedSearchKey.value);
   const itemDef = active?.term === term ? active.itemDef : undefined;
+  const { error } = itemDef ? {} : prepareMapSearch(normalizeMapSearch(term));
+  mapSearchError.value = error || '';
+  if (error) return;
   if (!itemDef) clearLinkedItemParameter();
   activateSearch(term, itemDef);
 }
@@ -1579,6 +1587,7 @@ function clearSearch() {
   if (search) search.enabled = false;
   clearLinkedItemParameter();
   query.value = '';
+  mapSearchError.value = '';
   appliedSearchKey.value = '';
 }
 
@@ -1841,36 +1850,49 @@ function searchItemName(candidate, denomination = null) {
   return name.charAt(0).toUpperCase() + name.slice(1);
 }
 
+function addSearchTileItem(items, name, count, rank) {
+  const item = items.get(name);
+  if (item) {
+    item.count += count;
+    item.rank = Math.max(item.rank, rank);
+  } else {
+    items.set(name, { count, rank });
+  }
+}
+
 function collectSearchResults() {
   const results = recentSearches.value.map(({ key, itemDef }) => ({
     key, itemIds: itemDef?.split(','),
     kind: isMapCashSearch(key, itemDef) ? 'cash' : 'name',
-    matches: compileMapSearch(key),
+    ...prepareMapSearch(key),
     count: 0, tiles: new Map(),
   }));
   const values = placements.value;
   const data = mapData.value;
   const map = selectedMap.value;
   if (!results.length || !values || !data || !map) return results;
+  const allowsProps = results.some((search) => search.allowsProps);
   const paletteMatches = data.palette.map((entry) => {
     const searchable = [...(entry.startingContents || [])];
-    if (isItemPlacement(entry) || entry.category === 'structures' || mapFixtureKind(entry)
-      || results.some(({ key, itemIds }) => itemIds?.includes(entry.def) || key === entry.def.toLowerCase())) {
-      searchable.push({ ...entry, count: 1 });
+    if (isItemPlacement(entry) || (allowsProps && isSearchableMapProp(entry))
+      || results.some(({ itemIds }) => itemIds?.includes(entry.def))) {
+      searchable.push({ ...entry, count: 1, fixture: allowsProps ? mapFixtureKind(entry) : undefined });
     }
     if (!searchable.length) return null;
     const totals = new Map();
     for (const candidate of searchable) {
       const descriptor = describeMapSearchCandidate(candidate);
-      const matches = results.filter(({ matches, itemIds }) =>
-        itemIds ? matchesItemDefinition(candidate.def, itemIds) : matches(descriptor));
-      if (!matches.length) continue;
       const { denomination } = descriptor;
+      const matches = results.flatMap((search) => {
+        const rank = search.itemIds ? (matchesItemDefinition(candidate.def, search.itemIds) ? 2 : -1) : search.rank(descriptor);
+        return rank >= 0 ? [{ search, rank }] : [];
+      });
+      if (!matches.length) continue;
       const itemName = searchItemName(candidate, denomination);
-      for (const search of matches) {
+      for (const { search, rank } of matches) {
         if (!totals.has(search)) totals.set(search, { count: 0, cashValue: 0, items: new Map() });
         const total = totals.get(search);
-        total.items.set(itemName, (total.items.get(itemName) || 0) + candidate.count);
+        addSearchTileItem(total.items, itemName, candidate.count, rank);
         total.count += candidate.count;
         if (denomination !== null) total.cashValue += denomination * candidate.count;
       }
@@ -1890,9 +1912,7 @@ function collectSearchResults() {
         tile = { count: 0, cashValue: 0, items: new Map() };
         search.tiles.set(key, tile);
       }
-      for (const [name, count] of total.items) {
-        tile.items.set(name, (tile.items.get(name) || 0) + count);
-      }
+      for (const [name, { count, rank }] of total.items) addSearchTileItem(tile.items, name, count, rank);
       tile.count += total.count;
       tile.cashValue += total.cashValue;
     }
@@ -1958,7 +1978,9 @@ function searchCalloutAt(event, position, box, layout) {
   const sideInset = Math.min(128, box.width / 2);
   return {
     id: `${tileKey}:${hit.key}`,
-    items: hit.tiles.get(tileKey).items,
+    items: [...hit.tiles.get(tileKey).items]
+      .sort(([left, a], [right, b]) => b.rank - a.rank || left.localeCompare(right))
+      .map(([name, { count }]) => [name, count]),
     color: hit.color,
     x: (dot.x - left) / tile,
     y: (dot.y - top) / tile,
@@ -4741,6 +4763,8 @@ onBeforeUnmount(() => {
 .map-page-home-link:focus-visible { outline:2px solid var(--color-positive-outline); outline-offset:-2px; }
 .map-page-left-sidebar-title { display:flex; flex:0 0 auto; align-items:center; justify-content:space-between; gap:var(--space-1); padding:3px 4px 14px; border-bottom:1px solid var(--color-border-section); color:#e4eee5; font-size:16px; font-weight:700; letter-spacing:-.2px; text-overflow:ellipsis; white-space:nowrap; }
 .map-page-left-sidebar-title > span { min-width:0; overflow:hidden; text-overflow:ellipsis; }
+.map-advanced-search-link { display:inline-block; margin-top:var(--space-2); font-size:.75rem; color:var(--color-positive); }
+.map-search-error { margin:var(--space-2) 0 0; color:#ffc3ac; font-size:.75rem; }
 .map-page-result-count { margin:var(--space-2) 0 0; color:var(--color-text-soft); font-size:11px; }
 .map-page-planning-toggle { min-height:var(--height-control-action); flex:0 0 auto; justify-content:flex-start; margin:11px 0 3px; padding:0 var(--space-field); border:1px solid var(--color-border-control); border-radius:var(--radius-control); color:var(--color-text-secondary); background:var(--color-surface-control); font-size:11px; }
 .map-page-planning-toggle.planning-active { border-color:#89ce78; color:#c4f2b7; background:#263a29; }

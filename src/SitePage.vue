@@ -11,7 +11,8 @@
     <q-page-container>
       <q-page class="site-page">
         <div v-if="showTopbar" class="catalog-page">
-          <ItemsCatalog v-if="itemsPage" />
+          <MapSearchGuide v-if="mapSearchPage" />
+          <ItemsCatalog v-else-if="itemsPage" />
           <ItemDetails v-else-if="itemSlug" :slug="itemSlug" />
           <LoadoutBuilder v-else-if="loadoutPage" />
           <ChemistryPractice v-else-if="chemistryPage" />
@@ -55,10 +56,11 @@ import SiteAttribution from './SiteAttribution.vue';
 const ChemistryPractice = defineAsyncComponent(() => import('./ChemistryPractice.vue'));
 const ChemistryRecipeBuilder = defineAsyncComponent(() => import('./ChemistryRecipeBuilder.vue'));
 const MedicalTraining = defineAsyncComponent(() => import('./MedicalTraining.vue'));
+const MapSearchGuide = defineAsyncComponent(() => import('./MapSearchGuide.vue'));
 const Fortifications = defineAsyncComponent(() => import('./Fortifications.vue'));
-const props = defineProps({ itemsPage: Boolean, itemSlug: String, comparisonPage: String, loadoutPage: Boolean, chemistryPage: Boolean, recipePage: Boolean, medicalPage: Boolean, fortificationsPage: Boolean });
+const props = defineProps({ mapSearchPage: Boolean, itemsPage: Boolean, itemSlug: String, comparisonPage: String, loadoutPage: Boolean, chemistryPage: Boolean, recipePage: Boolean, medicalPage: Boolean, fortificationsPage: Boolean });
 const triageEnabled = import.meta.env.DEV;
-const showTopbar = computed(() => props.itemsPage || props.itemSlug || props.comparisonPage || props.loadoutPage || props.chemistryPage || props.recipePage || props.medicalPage || props.fortificationsPage);
+const showTopbar = computed(() => props.mapSearchPage || props.itemsPage || props.itemSlug || props.comparisonPage || props.loadoutPage || props.chemistryPage || props.recipePage || props.medicalPage || props.fortificationsPage);
 </script>
 
 <style scoped>

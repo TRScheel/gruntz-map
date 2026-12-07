@@ -2,11 +2,14 @@
 
 ## Unreleased
 
+- Find map items by partial name. Exact and whole-word matches appear first when a tile contains several matches.
+- Combine map filters with CDDA-style syntax and explicitly search for props such as doors, windows, and furniture. Open the Advanced Search guide under the map search box.
+
 - Pack pills and bottles from saved Chemistry Recipes into loadouts, or use a compatible recipe to fill a liquid container.
 - Add compatible weapon attachments with their purchase prices, see matching magazines first when packing, and load magazines onto weapons in the planner.
 - Fill in gear that comes with an ATM or QM purchase and duplicate a packed item without searching for it again.
 
-- Search the map with shorthand like C4, HF2, and Dex+, or look for a specific cash amount. Broader searches such as “medical,” “weapon,” and “tool” find relevant supplies and equipment, including items in containers. Searching for “wire” also finds wirecutters.
+- Search the map with shorthand like C4, HF2, and Dex+, or look for a specific cash amount. Broader searches such as “medical,” “weapon,” and “tool” find relevant supplies and equipment, including items in containers.
 
 - Choose a map and floor before loading the viewer. See an animation while the map loads.
 - Add padding inside the map and floor picker.
