@@ -121,10 +121,10 @@
       <q-tab name="reference" label="Medical Reference" />
       <q-tab name="effects" label="Effects" />
       <q-tab name="advanced" label="Advanced" />
-      <q-tab v-if="triageEnabled" name="triage" label="Triage" />
-      <q-tab v-if="trainingPreview" name="triage-notes" label="Triage notes" />
-      <q-tab v-if="trainingPreview" name="zones" label="Body zones" />
-      <q-tab v-if="trainingPreview" name="surgery" label="Surgery" />
+      <q-tab name="triage" label="Triage" />
+      <q-tab name="triage-notes" label="Triage notes" />
+      <q-tab name="zones" label="Body zones" />
+      <q-tab name="surgery" label="Surgery" />
     </q-tabs>
 
     <q-tab-panels v-model="section" class="medical-panels">
@@ -141,7 +141,7 @@
         <MedicalAdvanced />
       </q-tab-panel>
 
-      <q-tab-panel v-if="trainingPreview" name="triage-notes" class="medical-lesson">
+      <q-tab-panel name="triage-notes" class="medical-lesson">
           <section aria-labelledby="triage-title">
             <h2 id="triage-title">Assess the patient</h2>
             <ol class="medical-checklist">
@@ -182,7 +182,7 @@
           </section>
       </q-tab-panel>
 
-      <q-tab-panel v-if="trainingPreview" name="zones" class="medical-lesson medical-zone-lesson">
+      <q-tab-panel name="zones" class="medical-lesson medical-zone-lesson">
         <section class="medical-zone-picker" aria-labelledby="zone-picker-title">
           <h2 id="zone-picker-title">Choose the affected zone</h2>
           <p>The paper doll here faces you. The patient’s right appears on your left. Match the written zone name on the in-game selector before using an item.</p>
@@ -203,7 +203,7 @@
         <q-btn v-if="!targetingCase" outline no-caps icon="my_location" label="Practice targeting" class="medical-targeting-instructions medical-targeting-start" @click="startTargeting" />
       </q-tab-panel>
 
-      <q-tab-panel v-if="trainingPreview" name="surgery" class="medical-lesson">
+      <q-tab-panel name="surgery" class="medical-lesson">
         <section aria-labelledby="surgery-title">
           <h2 id="surgery-title">Follow the operation on the scanner</h2>
           <ol class="medical-checklist">
@@ -250,8 +250,6 @@ const drills = {
   medicine: { title: 'Medicine drill', cases: medicineCases, inventory: ['scanner', ...new Set(medicineCases.map(({ tool }) => tool)), null] },
 };
 const medicineOptions = medicineCases.filter(({ condition }) => condition);
-const triageEnabled = import.meta.env.DEV;
-const trainingPreview = triageEnabled && new URLSearchParams(location.search).get('preview') === 'training';
 const props = defineProps({ fullScreen: Boolean });
 const exercise = new URLSearchParams(location.search).get('exercise');
 const freePractice = props.fullScreen && exercise !== 'medicine' && exercise !== 'targeting';

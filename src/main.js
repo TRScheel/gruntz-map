@@ -15,7 +15,7 @@ if (pathname === '/' && hash.startsWith('#plan=')) {
 }
 
 const isMapper = pathname === '/map';
-const isTriage = import.meta.env.DEV && pathname === '/triage';
+const isTriage = pathname === '/triage';
 const { default: Page } = await (isMapper ? import('./App.vue') : isTriage ? import('./MedicalTraining.vue') : import('./SitePage.vue'));
 const props = isMapper ? {} : isTriage ? { fullScreen: true } : {
   mapSearchPage: pathname === '/advanced-search',

@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Open Triage Training from Medical Training to practice revival and mixed injuries. Triage notes, body zones, and surgery lessons are available on the public site.
 
 - Read Osteracil fracture durations in minutes and seconds on the Advanced tab. The dose calculator opens directly on its inputs.
 - Use the Advanced tab in Medical Training to calculate game dose duration, healing, and overdose thresholds. Compare splinted and unsplinted fracture doses by location.
@@ -8,8 +9,8 @@
 - Follow fracture healing, eye and brain treatment, and Ketamine knockout timing in the live trainer. Chemistry batches now follow the game’s reaction order and catalyst checks. Medical Reference clarifies dose duration and common misconceptions.
 
 - See the mixture temperature after every recipe step. Adding or transferring reagents now adjusts the temperature before reactions are checked in Chemistry Recipes and Chemistry Practice.
-- Start a local Triage Training case with any supported treatment. Use the scalpel and follow-up tools on the aimed zone, and see how much medicine clears and how much damage heals on each game cycle.
-- Choose a case at the top of the local Triage Training preview and see the revival countdown above the patient during the run.
+- Start a Triage Training case with any supported treatment. Use the scalpel and follow-up tools on the aimed zone, and see how much medicine clears and how much damage heals on each game cycle.
+- Choose a case at the top of Triage Training and see the revival countdown above the patient during the run.
 - See a brief fade when navigating between pages in supported browsers. Reduced-motion settings skip the fade.
 - Find homepage tools in grouped panels with larger icons. Fortifications is under Guides.
 

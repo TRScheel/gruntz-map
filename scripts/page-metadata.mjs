@@ -51,6 +51,10 @@ export const pageMetadata = new Map([
     title: 'Medical Training',
     description: 'Learn Gruntz first aid, surgery alternatives, and revival. Look up medicines, doses, and overdose thresholds in the Medical Reference.',
   }],
+  ['/triage', {
+    title: 'Triage Training',
+    description: 'Practice Gruntz triage, surgery, and revival in a live simulation with an HF2 scanner and adjustable game speed.',
+  }],
 ]);
 
 const escapeHtml = (value) => value.replace(/[&<>"']/g, (character) => ({
