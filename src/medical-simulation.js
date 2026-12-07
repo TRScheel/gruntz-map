@@ -259,9 +259,8 @@ export function startTrainingAction(patient, rules, kind, zone, item) {
   const surgeryLimb = zone === 'eyes' ? patient.limbs.find(({ id }) => id === 'head') : limb;
   const suture = item?.suture;
   const remaining = suture && limb && !limb.sutured[suture.track] ? Math.floor(limb[suture.track] / 2) : 0;
-  const surgery = item?.surgeryTools && surgeryLimb
+  const surgery = patient.lying && item?.surgeryTools && surgeryLimb
     && prepareSurgery(patient, rules, zone, surgeryLimb, item, remaining > 0);
-  if (!patient.lying && (item?.surgeryTools || suture)) return { message: 'Lay the patient down before operating.' };
   let action;
   if (kind === 'cpr' || kind === 'defib') {
     const blocked = kind === 'cpr' && !patient.dead
@@ -282,18 +281,25 @@ export function startTrainingAction(patient, rules, kind, zone, item) {
   } else if (remaining) {
     const { track, heal, ticks } = suture;
     action = { kind: 'suture', label: `Treating ${limb.zone.toLowerCase()}`, ticks, track, heal, remaining, limb };
-  } else if (item?.surgeryTools && surgeryLimb) {
-    return { message: `No surgery operation matches ${item.name} on the selected zone right now.` };
   } else if (item?.medical && limb) {
     const { kind: treatment, heal, ticks } = item.medical;
     if (!item.medical.count) return { message: 'This stack is empty.' };
+    const untreatedBrute = limb.external || (limb.brute && !limb.bandaged);
+    const untreatedBurn = limb.burn && !limb.salved;
     const eligible = {
-      TraumaKit: limb.external || (limb.brute && !limb.bandaged),
-      BurnKit: limb.burn && !limb.salved,
+      Gauze: untreatedBrute,
+      TraumaKit: untreatedBrute,
+      Ointment: untreatedBurn,
+      BurnKit: untreatedBurn,
       Splint: limb.broken && !limb.splinted,
     }[treatment];
     if (!eligible) return { message: `This treatment does not match an untreated finding on the ${limb.zone.toLowerCase()}.` };
-    action = { kind: treatment, label: `Treating ${limb.zone.toLowerCase()}`, ticks, heal, limb };
+    action = { kind: treatment, label: `Treating ${limb.zone.toLowerCase()}`, ticks, heal, limb, fieldTreatment: true };
+  } else if (item?.surgeryTools && surgeryLimb) {
+    return { message: patient.lying ? `No surgery operation matches ${item.name} on the selected zone right now.`
+      : 'Lay the patient down before operating.' };
+  } else if (suture && limb) {
+    return { message: `There is no untreated ${suture.track} damage to stitch on the ${limb.zone.toLowerCase()}.` };
   } else {
     return { message: 'Choose a treatment tool or medicine in the active hand.' };
   }
@@ -301,7 +307,7 @@ export function startTrainingAction(patient, rules, kind, zone, item) {
   patient.message = '';
   patient.action = action;
   if (!action.ticks) finishAction(patient, rules);
-  return { started: true, message: patient.action ? action.label + '…' : patient.message };
+  return { started: true, fieldTreatment: action.fieldTreatment, message: patient.action ? action.label + '…' : patient.message };
 }
 
 function finishAction(patient, { tuning, defib, epiReagent, reagents }) {
@@ -368,12 +374,13 @@ function finishAction(patient, { tuning, defib, epiReagent, reagents }) {
     }
   } else {
     if (kind === 'Splint') limb.splinted = true;
-    if (kind === 'TraumaKit') {
+    if (kind === 'TraumaKit' || kind === 'Gauze') {
       limb.brute = Math.max(0, limb.brute - heal);
       limb.external = 0;
+      limb.bleedCycles = 0;
       limb.bandaged = true;
     }
-    if (kind === 'BurnKit') {
+    if (kind === 'BurnKit' || kind === 'Ointment') {
       limb.burn = Math.max(0, limb.burn - heal);
       limb.salved = true;
     }

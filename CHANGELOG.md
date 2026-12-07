@@ -1,6 +1,8 @@
 # Changelog
 
 ## Unreleased
+
+- Trauma kits treat field wounds in Triage Training and still repair organs at an eligible surgery site. Field treatment uses one kit charge. Surgical line and synth-graft can treat wounds while the patient is standing.
 - Open Triage Training from Medical Training to practice revival and mixed injuries. Triage notes, body zones, and surgery lessons are available on the public site.
 
 - Read Osteracil fracture durations in minutes and seconds on the Advanced tab. The dose calculator opens directly on its inputs.

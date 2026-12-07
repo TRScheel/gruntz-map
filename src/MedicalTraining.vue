@@ -347,7 +347,7 @@ function itemCount(item) {
   if (scannedPatient.value) {
     const dose = item?.trainingDose;
     if (dose && !dose.oral) return dose.transfer > 0 ? Math.ceil(dose.amount / dose.transfer) : 0;
-    return item?.surgeryStack ?? item?.charges ?? item?.medical?.count ?? item?.count;
+    return item?.medical?.count ?? item?.surgeryStack ?? item?.charges ?? item?.count;
   }
   return item?.count;
 }
@@ -684,9 +684,10 @@ function startLiveAction(kind) {
   if (result.started) {
     if (!simulation.value) beginRun(patient);
     if (patient.action) patient.action.displayItem = item;
-    if (kind !== 'cpr' && item?.medical) {
+    if (result.fieldTreatment) {
       const count = item.medical.count - 1;
-      held.value[activeHand.value] = count ? { ...item, medical: { ...item.medical, count } } : null;
+      const sharedStack = item.surgeryStack == null ? {} : { surgeryStack: count };
+      held.value[activeHand.value] = count ? { ...item, ...sharedStack, medical: { ...item.medical, count } } : null;
     }
   }
   report(result.started && patient.action ? null : result.message);

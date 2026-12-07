@@ -129,13 +129,42 @@ test('corpse drug contents stay fixed until defibrillation restores metabolism',
 });
 
 test('a standing patient accepts medicine but needs to lie down for surgery', () => {
-  const patient = createMedicalSimulation('medicine', rules);
+  const surgicalRules = { ...rules, surgeryOperations: {
+    InciseSkin: { label: 'Incise Skin', priority: 5, toolClass: 'Incision', zones: ['All'],
+      ticks: 60, require: [], requireAny: [], block: [], set: ['SkinCut'], clear: [] },
+  } };
+  const patient = createMedicalSimulation('medicine', surgicalRules);
   assert(!patient.lying);
-  const line = { suture: { track: 'brute', heal: 1000, ticks: 50 } };
-  assert.match(startTrainingAction(patient, rules, 'line', 'chest', line).message, /Lay the patient down/);
+  const scalpel = { name: 'scalpel', surgeryTools: { Incision: 100 } };
+  assert.match(startTrainingAction(patient, surgicalRules, 'scalpel', 'chest', scalpel).message, /Lay the patient down/);
   assert.equal(dose(patient, bicaridine).amount, 1500);
   patient.lying = true;
-  assert(startTrainingAction(patient, rules, 'line', 'chest', line).started);
+  assert(startTrainingAction(patient, surgicalRules, 'scalpel', 'chest', scalpel).started);
+});
+
+test('dual-use trauma kits treat brute wounds with no open operation on standing and downed patients', () => {
+  for (const caseId of ['medicine', 'revival']) {
+    const patient = createMedicalSimulation(caseId, rules);
+    const limb = patient.limbs.find(({ id }) => id === 'chest');
+    const damage = limb.brute;
+    limb.external = 50;
+    limb.bleedCycles = 30;
+    const kit = { name: 'trauma kit', medical: { kind: 'TraumaKit', heal: 1200, ticks: 0, count: 10 },
+      surgeryTools: { OrganRepair: 100 }, surgeryStack: 10 };
+    assert(startTrainingAction(patient, rules, 'trauma', 'chest', kit).fieldTreatment);
+    assert.equal(limb.brute, damage - 1200);
+    assert.equal(limb.external, 0);
+    assert(limb.bandaged);
+    assert(!startTrainingAction(patient, rules, 'trauma', 'chest', kit).started);
+  }
+});
+
+test('surgical line can stitch a field wound on a standing patient', () => {
+  const patient = createMedicalSimulation('medicine', rules);
+  const item = { name: 'surgical line', surgeryTools: { MendVessel: 140, Suture: 100 },
+    suture: { track: 'brute', heal: 1000, ticks: 50 } };
+  assert(startTrainingAction(patient, rules, 'line', 'chest', item).started);
+  assert.equal(patient.action.kind, 'suture');
 });
 
 test('Osteracil mends a leg in 180 splinted visits including the last fractional dose', () => {
@@ -190,10 +219,14 @@ test('chest organ repair removes a broken-heart revival blocker', () => {
   patient.organs.Heart = 30;
   patient.surgery.chest = ['BoneOpen'];
   assert.match(revivalBlock(patient), /Heart is broken/);
-  const kit = { name: 'Trauma kit', surgeryTools: { OrganRepair: 100 } };
-  assert(startTrainingAction(patient, surgeryRules, 'trauma', 'chest', kit).started);
+  const kit = { name: 'Trauma kit', surgeryTools: { OrganRepair: 100 }, surgeryStack: 10,
+    medical: { kind: 'TraumaKit', heal: 1200, ticks: 0, count: 10 } };
+  const result = startTrainingAction(patient, surgeryRules, 'trauma', 'chest', kit);
+  assert(result.started);
+  assert(!result.fieldTreatment);
   advanceMedicalSimulation(patient, surgeryRules, patient.action.ticks);
   assert.equal(patient.organs.Heart, 0);
+  assert.equal(kit.surgeryStack, 10);
   assert.equal(revivalBlock(patient), '');
 });
 
