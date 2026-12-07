@@ -13,8 +13,6 @@ html { background-color: var(--color-app-background, #101411); }
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  @view-transition { navigation: auto; }
-
   ::view-transition-group(root) {
     animation-duration: 180ms;
     animation-timing-function: ease-out;

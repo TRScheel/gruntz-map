@@ -8,6 +8,12 @@
     <!-- page-metadata:end -->
     <meta name="copyright" content="GRUNTZ and its associated game content are the property of RocketWerkz. Gruntz Mapper is an independent fan-made project." />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <!-- Opt in as the document is parsed so navigation can start before bundled styles arrive. -->
+    <style>
+      @media (prefers-reduced-motion: no-preference) {
+        @view-transition { navigation: auto; }
+      }
+    </style>
     <link rel="stylesheet" href="/src/css/page-transitions.css" />
   </head>
   <body>
