@@ -9,7 +9,7 @@
       </q-toolbar>
     </q-header>
     <q-page-container>
-      <q-page class="site-page">
+      <q-page class="site-page" :class="{ 'site-home-page': !showTopbar }">
         <div v-if="showTopbar" class="catalog-page">
           <MapSearchGuide v-if="mapSearchPage" />
           <ItemsCatalog v-else-if="itemsPage" />
@@ -22,15 +22,7 @@
           <Fortifications v-else-if="fortificationsPage" />
           <ItemComparison v-else :kind="comparisonPage" />
         </div>
-        <main v-else class="home-content">
-          <h1 class="home-brand" aria-label="Gruntz Mapper">
-            <img src="/favicon.svg" alt="" width="64" height="64" />
-            <span class="brand-word">gruntz<span>mapper</span></span>
-          </h1>
-          <nav class="home-actions" aria-label="Explore Gruntz Mapper">
-            <q-btn v-for="link in homeLinks" :key="link.href" v-bind="link" outline no-caps />
-          </nav>
-        </main>
+        <HomeNavigation v-else />
         <SiteAttribution />
       </q-page>
     </q-page-container>
@@ -44,7 +36,7 @@ import ItemDetails from './ItemDetails.vue';
 import ItemComparison from './ItemComparison.vue';
 import LoadoutBuilder from './LoadoutBuilder.vue';
 import SiteAttribution from './SiteAttribution.vue';
-import { homeLinks } from './home-links.js';
+import HomeNavigation from './HomeNavigation.vue';
 
 const ChemistryPractice = defineAsyncComponent(() => import('./ChemistryPractice.vue'));
 const ChemistryRecipeBuilder = defineAsyncComponent(() => import('./ChemistryRecipeBuilder.vue'));
@@ -62,11 +54,6 @@ const showTopbar = computed(() => props.mapSearchPage || props.itemsPage || prop
 .site-home-link { display:inline-flex; align-items:center; padding:var(--space-1); border-radius:var(--radius-control); text-decoration:none; }
 .site-home-link:focus-visible { outline:2px solid var(--color-positive-outline); }
 .site-page { display:flex; flex-direction:column; }
-.home-content { display:grid; flex:1; align-content:center; justify-items:center; gap:var(--space-4); padding:clamp(20px,5vw,64px); }
-.home-brand { display:flex; align-items:center; justify-content:center; gap:var(--space-3); margin:0 0 var(--space-2); line-height:1.1; white-space:nowrap; }
-.home-brand img { width:clamp(44px,10vw,64px); height:auto; }
-.home-brand .brand-word { margin:0; font-size:clamp(32px,7vw,52px); letter-spacing:-.045em; }
-.home-actions { display:grid; width:min(100%, 520px); grid-template-columns:repeat(auto-fit, minmax(min(100%, 190px), 1fr)); gap:var(--space-3); }
-.home-actions .q-btn { min-height:var(--height-toolbar); font-weight:650; }
+.site-home-page { background:linear-gradient(145deg, #18251c, var(--color-app-background) 72%); }
 .catalog-page { padding:clamp(16px,4vw,40px); }
 </style>

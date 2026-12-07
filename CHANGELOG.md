@@ -2,9 +2,12 @@
 
 ## Unreleased
 
+- Find homepage tools in grouped panels with larger icons. Fortifications is under Guides.
+
 - Plan ATM and QM purchases from the homepage. Choose a class, see prices and delivery fees, and split purchases into ordered deliveries. Save plans, share a link, or export a PNG.
 - Keep local catalog requests in sync when the development site reloads.
 - Preview PNG exports from the map, ATM / QM, and Loadout Builder. Copy the image directly or download it as a file.
+- Show one continuous underline across the arrow and label on item detail back links.
 
 - See clearer tile grids and aligned attack diagrams in Fortifications, with new comparisons for pillbox firing slits, solid walls, and entrances.
 
