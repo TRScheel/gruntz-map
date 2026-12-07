@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- See clearer tile grids and aligned attack diagrams in Fortifications, with new comparisons for pillbox firing slits, solid walls, and entrances.
+
 - Use the site’s green link colors for both new and previously visited links.
 
 - Find map items by partial name. Exact and whole-word matches appear first when a tile contains several matches.
