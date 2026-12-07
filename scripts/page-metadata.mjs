@@ -11,6 +11,10 @@ export const pageMetadata = new Map([
     title: 'Map Viewer',
     description: 'Explore Gruntz maps floor by floor, locate items and supplies, and draw tactical plans on the interactive map.',
   }],
+  ['/advanced-search', {
+    title: 'Advanced Map Search',
+    description: 'Find items and map props with category filters, combined queries, and exclusions in Gruntz Mapper.',
+  }],
   ['/items', {
     title: 'Item Catalog',
     description: 'Search Gruntz items by name, category, or map. See game definitions and find fixed item placements.',
@@ -30,6 +34,10 @@ export const pageMetadata = new Map([
   ['/loadout', {
     title: 'Loadout Builder',
     description: 'Plan a Gruntz loadout from role presets, swap equipment, and review protection, carry limits, and weapon stats.',
+  }],
+  ['/atm-qm', {
+    title: 'ATM / QM',
+    description: 'Build and share a Gruntz purchase plan with ATM class discounts, delivery fees, and ordered ATM and QM deliveries.',
   }],
   ['/chemistry', {
     title: 'Chemistry Practice',

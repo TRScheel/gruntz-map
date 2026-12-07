@@ -82,8 +82,9 @@
                   </button>
                 </div>
               </template>
-              <q-btn v-if="availableAccessoryCategories(draft[slot.id]).length" flat dense no-caps icon="add"
-                label="Attach accessory" @click="openContentsPicker(draft[slot.id], 'attach')" />
+              <small v-if="draft[slot.id].recipe" class="loadout-capacity">{{ recipeMixtureLabel(draft[slot.id]) }}</small>
+              <q-btn v-for="action in gearActions(draft[slot.id])" :key="action.id" flat dense no-caps
+                :icon="action.icon" :label="action.label" @click="openContentsPicker(draft[slot.id], action.id)" />
               <div v-if="draft[slot.id].children?.length">
                 <q-btn flat dense no-caps
                   :icon="slotContentsExpanded(slot.id) ? 'expand_less' : 'expand_more'"
@@ -93,9 +94,9 @@
                 <ul v-show="slotContentsExpanded(slot.id)" :id="`loadout-contents-${slot.id}`" class="loadout-packed">
                   <li v-for="(item, index) in draft[slot.id].children" :key="`${index}-${item.slug}`">
                     <LoadoutGear :item="item" :catalog="bySlug" :sources="sourcePlan.byItem" :location="slot.label.toLowerCase()"
-                      :parent="draft[slot.id]" :attachment-target="attachmentTarget"
+                      :parent="draft[slot.id]" :attachment-target="attachmentTarget" :gear-actions="gearActions" :can-duplicate="canDuplicate"
                       @select-source="selectSource" @remove="removePackedItem(draft[slot.id], index)" @remove-child="removePackedItem"
-                      @pack-item="openContentsPicker($event, 'pack')" @attach-item="moveAccessory" />
+                      @open-picker="openContentsPicker" @attach-item="moveAccessory" @duplicate-item="duplicateItem" />
                   </li>
                 </ul>
               </div>
@@ -114,13 +115,24 @@
           <q-input v-model="search" autofocus dark outlined dense clearable label="Search gear" class="loadout-search">
             <template #prepend><q-icon name="search" aria-hidden="true" /></template>
           </q-input>
-          <p v-if="!matches.length" role="status">No gear matches this search.</p>
-          <q-virtual-scroll v-else :key="search" :items="matches" :virtual-scroll-item-size="52" class="loadout-results">
+          <div v-if="pickerAction === 'pack'" class="loadout-recipe-filter">
+            <q-btn flat dense no-caps icon="science" label="Saved recipe outputs" :aria-pressed="recipeOnly"
+              :color="recipeOnly ? 'positive' : undefined" @click="recipeOnly = !recipeOnly; search = ''" />
+          </div>
+          <p v-if="!matches.length" role="status">
+            <template v-if="!search && (recipeOnly || pickerAction === 'fill')">
+              No compatible recipe outputs. Save a recipe with a packaging step in <a href="/chemistry/recipes">Chemistry Recipes</a>.
+            </template>
+            <template v-else>No gear matches this search.</template>
+          </p>
+          <q-virtual-scroll v-else :key="`${search}-${recipeOnly}`" :items="matches" :virtual-scroll-item-size="60" class="loadout-results">
             <template #default="{ item }">
-              <q-item :key="item.slug" clickable tag="button" type="button" class="loadout-option" @click="choose(item)">
+              <q-item :key="item.id" clickable tag="button" type="button" class="loadout-option" @click="choose(item)">
                 <q-item-section>
                   <q-item-label>{{ item.name }}</q-item-label>
                   <q-item-label caption :data-source="item.sourceKind">{{ item.sourceLabel }}</q-item-label>
+                  <q-item-label v-if="item.recipe" caption>{{ recipeMixtureLabel(item) }}</q-item-label>
+                  <q-item-label v-else-if="item.matchesGun" caption>Fits a gun in this loadout</q-item-label>
                 </q-item-section>
                 <q-item-section v-if="item.size" side>{{ item.size }}</q-item-section>
               </q-item>
@@ -129,6 +141,9 @@
         </q-card-section>
         <q-card-actions v-if="pickerAction === 'equip' && equipped[activeSlot?.id]">
           <q-btn flat no-caps label="Empty slot" @click="choose(null)" />
+        </q-card-actions>
+        <q-card-actions v-else-if="pickerAction === 'fill' && pickerTarget?.recipe?.fill">
+          <q-btn v-close-popup flat no-caps label="Empty recipe contents" @click="delete pickerTarget.recipe" />
         </q-card-actions>
       </q-card>
     </q-dialog>
@@ -146,19 +161,7 @@
         </q-card-actions>
       </q-card>
     </q-dialog>
-    <q-dialog v-model="imageOpen" aria-labelledby="loadout-image-title" @show="renderImage">
-      <q-card dark class="loadout-image-dialog">
-        <q-card-section>
-          <h2 id="loadout-image-title">Loadout image</h2>
-          <p v-if="imageError" role="alert">{{ imageError }}</p>
-          <canvas v-show="!imageError" ref="imageCanvas" role="img" aria-label="Loadout stats, paper doll with wearable callouts, carry slots, and condensed gear list" />
-        </q-card-section>
-        <q-card-actions align="right">
-          <q-btn v-close-popup flat no-caps label="Close" />
-          <q-btn color="positive" unelevated no-caps icon="download" label="Download PNG" :disable="!imageReady" @click="downloadImage" />
-        </q-card-actions>
-      </q-card>
-    </q-dialog>
+    <PngExportDialog v-model="imageOpen" title="Loadout image" :render-image="renderImage" />
   </main>
 </template>
 
@@ -169,11 +172,13 @@ import LoadoutGear from './LoadoutGear.vue';
 import LoadoutLibrary from './LoadoutLibrary.vue';
 import LoadoutSourceChoice from './LoadoutSourceChoice.vue';
 import LoadoutStats from './LoadoutStats.vue';
+import PngExportDialog from './PngExportDialog.vue';
 import { pillBottleLabel } from './loadout-pill-bottles.js';
-import { storageCapacityLabel, storageIsFull } from './loadout-storage.js';
-import { initialGear, loadoutSourceOptions, planLoadoutSources, restoreStartingSources, sourceLabels } from './loadout-sources.js';
-import { downloadLoadoutFile, loadoutFileName, makeLoadoutLink, readLoadoutLink, validateLoadoutDocument } from './loadout-documents.js';
+import { storageAccepts, storageCapacityLabel, storageIsFull } from './loadout-storage.js';
+import { duplicatePackedGear, fillLoadoutSource, formatPurchaseCost, initialGear, loadoutSourceOptions, planLoadoutSources, restoreStartingSources, sourceLabels } from './loadout-sources.js';
+import { loadoutFileName, makeLoadoutLink, readLoadoutLink, validateLoadoutDocument } from './loadout-documents.js';
 import { drawLoadoutImage } from './loadout-image.js';
+import { readLoadoutRecipeOutputs, recipeMixtureLabel, recipeOutputAmount } from './loadout-recipe-output.js';
 
 const slotGroups = [
   { title: 'Head and face', icon: 'face', slots: [
@@ -221,14 +226,13 @@ const pickerAction = ref('equip');
 const pickerTarget = shallowRef(null);
 const pickerOpen = ref(false);
 const search = ref('');
+const recipeOnly = ref(false);
+const recipeOutputs = shallowRef([]);
 const loadoutName = ref('');
 const libraryOpen = ref(false);
 const shareOpen = ref(false);
 const shareUrl = ref('');
 const imageOpen = ref(false);
-const imageError = ref('');
-const imageReady = ref(false);
-const imageCanvas = ref(null);
 const linkedPreview = ref(false);
 const undoStack = shallowRef([]);
 const redoStack = shallowRef([]);
@@ -236,6 +240,7 @@ let lastSnapshot = '';
 let restoringHistory = false;
 let draftBeforePreview = '';
 
+const byId = computed(() => new Map(catalog.value.map((item) => [item.id, item])));
 const bySlug = computed(() => new Map(catalog.value.map((item) => [item.slug, item])));
 const equipped = computed(() => Object.fromEntries(Object.entries(draft.value)
   .map(([id, item]) => [id, bySlug.value.get(sourcePlan.value.byItem.get(item)?.slug) || item])));
@@ -245,6 +250,8 @@ const sourcePlan = computed(() => planLoadoutSources(draft.value, sourcing.value
 const pickerTitle = computed(() => {
   if (pickerAction.value === 'pack') return `Pack ${pickerTarget.value?.name || ''}`;
   if (pickerAction.value === 'attach') return `Attach to ${pickerTarget.value?.name || ''}`;
+  if (pickerAction.value === 'load') return `Load ${pickerTarget.value?.name || ''}`;
+  if (pickerAction.value === 'fill') return `Fill ${pickerTarget.value?.name || ''} from a recipe`;
   return `Choose ${activeSlot.value?.label.toLowerCase() || ''}`;
 });
 const modePresets = computed(() => startingGear.value.presets.filter(({ modes }) => modes.includes(selectedMode.value)));
@@ -294,13 +301,24 @@ function applyFirstPreset() {
 }
 
 const candidates = computed(() => {
-  if (pickerAction.value === 'attach') {
-    const categories = availableAccessoryCategories(pickerTarget.value);
-    return catalog.value.filter(({ accessoryCategory }) => categories.includes(accessoryCategory));
-  }
-  const fits = pickerAction.value === 'pack' ? 'Hand' : activeSlot.value?.fits;
+  const host = pickerTarget.value;
+  if (pickerAction.value === 'attach') return attachmentCandidates(host);
+  if (pickerAction.value === 'load') return magazineCandidates(host);
+  if (pickerAction.value === 'fill' || recipeOnly.value) return [];
+  if (pickerAction.value === 'pack') return catalog.value.filter((item) => canPack(host, item));
+  const fits = activeSlot.value?.fits;
   return fits ? catalog.value.filter((item) => item.slots.includes(fits)) : [];
 });
+const compatibleMagazineIds = computed(() => {
+  const ids = new Set();
+  function visit(item) {
+    for (const id of gearDefinition(item)?.compatibleMagazines || []) ids.add(id);
+    for (const child of item.children || []) visit(child);
+  }
+  for (const item of Object.values(draft.value)) visit(item);
+  return ids;
+});
+
 const candidateGroups = computed(() => {
   const groups = new Map();
   for (const item of candidates.value) {
@@ -315,19 +333,44 @@ const candidateGroups = computed(() => {
     const options = loadoutSourceOptions({ slug: canonical.slug, variantSlugs }, sourcing.value, selectedMap.value, mapNames.value);
     const kinds = [...new Set(options.map(({ kind }) => kind))];
     const preferred = variants.find(({ slug }) => options.some((option) => option.slug === slug)) || canonical;
+    const sourceTags = kinds.map((kind) => {
+      const prices = options.filter((option) => option.kind === kind && (option.cost ?? option.price) != null)
+        .map((option) => option.cost ?? option.price);
+      if (!prices.length) return sourceLabels[kind];
+      const min = Math.min(...prices);
+      const max = Math.max(...prices);
+      return `${sourceLabels[kind]} ${formatPurchaseCost(min)}${min === max ? '' : `–${formatPurchaseCost(max)}`}`;
+    });
     return {
       ...preferred,
       variantSlugs,
+      matchesGun: pickerAction.value !== 'load' && variants.some(({ id }) => compatibleMagazineIds.value.has(id)),
       sourceKind: kinds.length === 1 ? kinds[0] : kinds.length ? 'pending' : 'unavailable',
-      sourceLabel: kinds.length ? kinds.map((kind) => sourceLabels[kind]).join(' · ') : sourceLabels.unavailable,
+      sourceLabel: sourceTags.join(' · ') || sourceLabels.unavailable,
       terms: variants.map(({ name, id, slug, aliases }) => [name, id, slug, ...(aliases || [])].join(' ').toLowerCase()),
     };
   });
 });
+const availableRecipeOutputs = computed(() => {
+  const host = pickerTarget.value;
+  if (pickerAction.value !== 'pack' && pickerAction.value !== 'fill') return [];
+  const capacity = gearDefinition(host)?.reagentCapacity || 0;
+  return recipeOutputs.value.filter((item) => pickerAction.value === 'fill'
+    ? item.recipe.form === 'bottle' && recipeOutputAmount(item) <= capacity
+    : canPack(host, bySlug.value.get(item.slug)))
+    .map((item) => ({
+      ...item,
+      sourceKind: 'craft',
+      sourceLabel: `Saved recipe · ${item.folder}`,
+      terms: [`${item.name} ${recipeMixtureLabel(item)} ${item.folder}`.toLowerCase()],
+    }));
+});
 const matches = computed(() => {
   const terms = (search.value || '').trim().toLowerCase().split(/\s+/).filter(Boolean);
-  if (!terms.length) return candidateGroups.value;
-  return candidateGroups.value.filter((item) => item.terms.some((text) => terms.every((term) => text.includes(term))));
+  const gear = candidateGroups.value;
+  return [...gear.filter(({ matchesGun }) => matchesGun), ...availableRecipeOutputs.value,
+    ...gear.filter(({ matchesGun }) => !matchesGun)]
+    .filter((item) => !terms.length || item.terms.some((text) => terms.every((term) => text.includes(term))));
 });
 
 function slotContentsExpanded(id) {
@@ -335,7 +378,13 @@ function slotContentsExpanded(id) {
 }
 
 function selectSource(item, id) {
+  const choice = sourcePlan.value.byItem.get(item)?.options.find((option) => option.id === id);
+  if (!choice) return;
   item.sourceId = id;
+  if (!id.startsWith('included:')) item.includedFrom = undefined;
+  fillLoadoutSource(item, choice, bySlug.value);
+  const slot = Object.keys(draft.value).find((slotId) => draft.value[slotId] === item);
+  if (slot && choice.includes?.length) contentsOpen.value[slot] = true;
 }
 
 function gearDefinition(item) {
@@ -344,6 +393,49 @@ function gearDefinition(item) {
 
 function containerIsFull(item) {
   return storageIsFull(gearDefinition(item)?.storage, item?.children, bySlug.value, sourcePlan.value.byItem);
+}
+
+function canPack(container, definition) {
+  const host = gearDefinition(container);
+  return storageAccepts(host?.storage, definition, container?.children, bySlug.value, sourcePlan.value.byItem, host?.size);
+}
+
+function canDuplicate(container, item) {
+  return item.kind === 'With' && canPack(container, gearDefinition(item));
+}
+
+function duplicateItem(container, item) {
+  if (!canDuplicate(container, item)) return;
+  container.children.push(duplicatePackedGear(item));
+}
+
+function attachmentCandidates(host) {
+  const definition = gearDefinition(host);
+  if (definition?.compatibleAttachments?.length) {
+    const used = new Set((host.children || []).filter(({ kind }) => kind === 'Attach')
+      .map((item) => gearDefinition(item)?.attachmentSlot));
+    return definition.compatibleAttachments.map((id) => byId.value.get(id))
+      .filter((item) => item?.attachmentSlot !== undefined && !used.has(item.attachmentSlot));
+  }
+  const categories = availableAccessoryCategories(host);
+  return categories.length ? catalog.value.filter(({ accessoryCategory }) => categories.includes(accessoryCategory)) : [];
+}
+
+function magazineCandidates(host) {
+  if (host?.children?.some(({ kind }) => kind === 'Load')) return [];
+  const definition = gearDefinition(host);
+  return definition?.boxMagazine ? (definition.compatibleMagazines || []).map((id) => byId.value.get(id)).filter(Boolean) : [];
+}
+
+function gearActions(item) {
+  const actions = [];
+  const definition = gearDefinition(item);
+  if (attachmentCandidates(item).length) {
+    actions.push({ id: 'attach', icon: 'add', label: definition?.ranged ? 'Add attachment' : 'Attach accessory' });
+  }
+  if (magazineCandidates(item).length) actions.push({ id: 'load', icon: 'add', label: 'Load magazine' });
+  if (definition?.reagentCapacity) actions.push({ id: 'fill', icon: 'science', label: 'Fill from recipe' });
+  return actions;
 }
 
 function availableAccessoryCategories(host) {
@@ -376,6 +468,8 @@ function addContents(container, item, kind) {
 
 function showPicker() {
   search.value = '';
+  recipeOnly.value = false;
+  recipeOutputs.value = pickerAction.value === 'pack' || pickerAction.value === 'fill' ? readLoadoutRecipeOutputs() : [];
   pickerOpen.value = true;
 }
 
@@ -394,18 +488,34 @@ function openContentsPicker(item, action) {
 }
 
 function choose(item) {
+  const host = pickerTarget.value;
+  const action = pickerAction.value;
+  if (action === 'fill') {
+    if (!availableRecipeOutputs.value.some(({ id }) => id === item?.id)) return;
+    host.recipe = { ...item.recipe, fill: true };
+    pickerOpen.value = false;
+    return;
+  }
   const gear = item && {
-    slug: item.slug, name: item.name, spawned: false,
+    slug: item.slug, name: item.name, spawned: false, recipe: item.recipe,
     variantSlugs: item.variantSlugs?.length > 1 ? item.variantSlugs : undefined,
   };
-  if (pickerAction.value !== 'equip') {
-    if (pickerAction.value === 'pack' && containerIsFull(pickerTarget.value)) return;
-    addContents(pickerTarget.value, gear, pickerAction.value === 'attach' ? 'Attach' : 'With');
+  if (gear) {
+    const options = loadoutSourceOptions(gear, sourcing.value, selectedMap.value, mapNames.value);
+    if (options.length === 1) fillLoadoutSource(gear, options[0], bySlug.value);
+  }
+  if (action !== 'equip') {
+    if (!item || (action === 'pack' && !canPack(host, bySlug.value.get(item.slug)))) return;
+    const kind = { attach: 'Attach', load: 'Load', pack: 'With' }[action];
+    addContents(host, gear, kind);
+    const slot = Object.keys(draft.value).find((slotId) => draft.value[slotId] === host);
+    if (slot) contentsOpen.value[slot] = true;
   } else if (item) {
     const { id } = activeSlot.value;
     if (!item.variantSlugs.includes(draft.value[id]?.slug)) {
-      const packed = item.storage ? draft.value[id]?.children?.filter(({ kind }) => kind === 'With') : undefined;
-      draft.value[id] = { ...gear, children: packed };
+      const packed = item.storage ? draft.value[id]?.children?.filter(({ kind, includedFrom }) => kind === 'With' && !includedFrom) : undefined;
+      gear.children = [...(gear.children || []), ...(packed || [])];
+      draft.value[id] = gear;
       delete contentsOpen.value[id];
     }
   } else {
@@ -539,25 +649,14 @@ async function loadSharedDocument() {
 }
 
 function renderImage() {
-  imageError.value = '';
-  imageReady.value = false;
-  try {
-    const mode = startingGear.value.modes.find(({ id }) => id === selectedMode.value)?.name;
-    const context = [activePresetName.value, mode, mapNames.value.get(selectedMap.value)].filter(Boolean).join(' · ');
-    drawLoadoutImage(imageCanvas.value, {
-      draft: draft.value, slots, catalog: bySlug.value, sourcePlan: sourcePlan.value,
-      name: currentDocument.value?.name, context,
-    });
-    imageReady.value = true;
-  } catch (error) { imageError.value = error.message; }
-}
-
-function downloadImage() {
-  const filename = `${loadoutFileName(currentDocument.value?.name || 'Loadout')}.png`;
-  imageCanvas.value?.toBlob((blob) => {
-    if (blob) downloadLoadoutFile(blob, filename);
-    else notify('The loadout PNG could not be downloaded.');
+  const canvas = document.createElement('canvas');
+  const mode = startingGear.value.modes.find(({ id }) => id === selectedMode.value)?.name;
+  const context = [activePresetName.value, mode, mapNames.value.get(selectedMap.value)].filter(Boolean).join(' · ');
+  const name = currentDocument.value?.name || 'Loadout';
+  drawLoadoutImage(canvas, {
+    draft: draft.value, slots, catalog: bySlug.value, sourcePlan: sourcePlan.value, name, context,
   });
+  return { canvas, filename: `${loadoutFileName(name)}.png` };
 }
 
 onMounted(async () => {
@@ -620,11 +719,9 @@ onBeforeUnmount(() => {
 .loadout-tools { display:flex; flex-wrap:wrap; align-items:center; gap:var(--space-2); margin-bottom:var(--space-4); }
 .loadout-tools .q-field { flex:1 1 220px; }
 .loadout-tools .q-btn { min-height:var(--height-control-action); }
-.loadout-dialog,.loadout-image-dialog { background:var(--color-surface-dialog); }
+.loadout-dialog { background:var(--color-surface-dialog); }
 .loadout-dialog { width:min(100%, 620px); }
-.loadout-image-dialog { width:min(100%, 920px); }
-.loadout-dialog h2,.loadout-image-dialog h2 { margin:0 0 var(--space-3); font-size:1.125rem; line-height:1.3; }
-.loadout-image-dialog canvas { display:block; width:100%; height:auto; }
+.loadout-dialog h2 { margin:0 0 var(--space-3); font-size:1.125rem; line-height:1.3; }
 .loadout-starting-gear { padding:var(--space-4); margin-bottom:var(--space-4); border:1px solid var(--color-border-section); border-radius:var(--radius-panel); background:var(--color-surface-panel); }
 .loadout-starting-gear h2 { margin:0 0 var(--space-3); font-size:1.125rem; line-height:1.3; }
 .loadout-starting-fields { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:var(--space-3); }
@@ -659,6 +756,7 @@ onBeforeUnmount(() => {
 .loadout-packing-heading button:disabled { opacity:.45; cursor:default; }
 .loadout-packed > li { padding:var(--space-1) 0; border-top:1px solid var(--color-border-subtle); overflow-wrap:anywhere; }
 .loadout-picker { width:min(100%, 540px); color:var(--color-text-primary); background:var(--color-surface-dialog); }
+.loadout-recipe-filter { margin-top:var(--space-2); }
 .loadout-picker-heading { display:flex; justify-content:space-between; align-items:center; gap:var(--space-2); }
 .loadout-picker-body { padding-top:0; }
 .loadout-results { max-height:min(52vh,440px); margin-top:var(--space-2); }

@@ -16,9 +16,10 @@ function measurePage({ target }) {
 const frame = computed(() => {
   const { x, y, width, height, frameWidth, frameHeight, offsetX, offsetY } = props.sprite;
   if (props.fit) {
+    const frameSize = Math.max(frameWidth, frameHeight);
     return {
-      width: props.fit === 'tile' ? '100%' : `${100 * width / frameWidth}%`,
-      height: props.fit === 'tile' ? '100%' : `${100 * height / frameHeight}%`,
+      width: props.fit === 'tile' ? '100%' : `${100 * width / (props.fit === 'center' ? frameSize : frameWidth)}%`,
+      height: props.fit === 'tile' ? '100%' : `${100 * height / (props.fit === 'center' ? frameSize : frameHeight)}%`,
       left: props.fit === 'overlay' ? `${100 * offsetX / frameWidth}%` : undefined,
       top: props.fit === 'overlay' ? `${100 * offsetY / frameHeight}%` : undefined,
       '--sprite-left': `${-100 * x / width}%`,

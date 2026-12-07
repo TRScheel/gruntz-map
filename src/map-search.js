@@ -9,13 +9,14 @@ const medical = /^obj\.item\.(?:stack\.medical|tool\.surgery|device\.(?:healthan
 
 const plurals = new Map(Object.entries({ boxes: 'box', batteries: 'battery', supplies: 'supply', knives: 'knife', shelves: 'shelf' }));
 
-function words(value) {
+function words(value, singular = true) {
   const normalized = value.toLowerCase().normalize('NFKC').replace(/[‐‑‒–—−]/g, '-')
     .replace(/\b(ab|[abo])\s*-(?=\s|$)/g, '$1 negative')
     .replace(/\+/g, ' plus ')
     .replace(/\b([a-z]+)-(\d)/g, '$1$2')
     .replace(/[_/]/g, ' ');
   return (normalized.match(/[a-z0-9]+/g) || []).map((word) => {
+    if (!singular) return word;
     if (plurals.has(word)) return plurals.get(word);
     if (word.length > 3 && /[a-z]s$/.test(word) && !/(?:ss|us|is|as)$/.test(word)) return word.slice(0, -1);
     return word;
@@ -145,11 +146,12 @@ const objectDefinition = /^(?:obj|structure|turf)(?:\.[a-z0-9_-]+)+$/i;
 
 export function normalizeMapSearch(value) {
   const text = value.trim().toLowerCase();
+  if (isAdvancedSearch(text)) return text.replace(/\s*([:;,])\s*/g, '$1');
   if (objectDefinition.test(text)) return text;
   const amount = /^(?:\$\s*(\d+)|(\d+)\s+(?:space\s*cash|dollars?|credits?))$/.exec(text);
   if (amount) return `$${Number(amount[1] || amount[2])}`;
   const key = words(text).join(' ');
-  return aliases.get(key) || key;
+  return aliases.get(key) || words(text, false).join(' ');
 }
 
 function containsWords(name, query) {
@@ -157,9 +159,13 @@ function containsWords(name, query) {
 }
 
 export function describeMapSearchCandidate(candidate) {
+  const displayName = mapSearchDisplayName(candidate) || '';
   return {
     def: candidate.def,
-    name: words(candidate.name || '').join(' '),
+    name: words(displayName).join(' '),
+    literalName: words(displayName, false).join(' '),
+    prop: isSearchableMapProp(candidate),
+    fixture: candidate.fixture,
     category: candidate.category,
     denomination: candidate.spacecashValue ?? spacecashDenomination(candidate.def),
   };
@@ -175,7 +181,7 @@ export function isMapCashSearch(key, itemDef) {
   return itemDef ? itemDef === spacecashId || spacecashDenomination(itemDef) !== null : key === 'cash' || /^\$\d+$/.test(key);
 }
 
-export function compileMapSearch(key) {
+function simpleMapSearch(key) {
   if (!key) return () => false;
   if (objectDefinition.test(key)) return ({ def }) => def.toLowerCase() === key;
   if (/^\$\d+$/.test(key)) return ({ denomination, category }) => category === 'cash' && denomination === Number(key.slice(1));
@@ -203,6 +209,139 @@ export function compileMapSearch(key) {
     && !/\.(?:empty|mre)(?:\.|$)/i.test(def);
   if (family) return ({ def }) => family.test(def);
 
-  if (key.length < 2) return () => false;
-  return ({ name }) => containsWords(name, key);
+  return null;
+}
+
+function rankName(term) {
+  if (term.length < 2) return () => -1;
+  const singular = words(term).join(' ');
+  return ({ name = '', literalName = '' }) => {
+    if (literalName === term || name === singular) return 2;
+    if (containsWords(literalName, term) || containsWords(name, singular)) return 1;
+    return literalName.includes(term) ? 0 : -1;
+  };
+}
+
+export function isSearchableMapProp({ def, name, category }) {
+  if (!name || category === 'items' || category === 'cash') return false;
+  return /^(?:obj\.structure\.|structure\.elevator\.)/i.test(def)
+    && !/^obj\.structure\.(?:blocker|roof|platformdecoration)(?:\.|$)|\.hidden(?:\.|$)/i.test(def);
+}
+
+function isAdvancedSearch(text) {
+  return /[:,;]/.test(text) || /^-/.test(text);
+}
+
+const categoryFilters = {
+  prop: ({ prop }) => prop,
+  door: ({ fixture }) => fixture === 'door' || fixture === 'openDoor',
+  window: ({ fixture }) => fixture === 'window',
+  vegetation: ({ def }) => /^obj\.structure\.flora\./i.test(def),
+};
+
+export const mapSearchCategories = ['items', 'guns', 'weapons', 'rifles', 'pistols', 'shotguns', 'smgs',
+  'ammo', 'magazines', 'tools', 'gear', 'medical', 'supplies', 'food', 'explosives', 'cash',
+  'props', 'structures', 'doors', 'windows', 'vegetation'];
+
+function categoryKey(value) {
+  const name = words(value).join(' ');
+  return name === 'structure' ? 'prop' : aliases.get(name) || name;
+}
+
+function categoryFilter(value) {
+  const key = categoryKey(value);
+  const prefix = words(value, false).join(' ');
+  const exact = mapSearchCategories.some((name) => categoryKey(name) === key);
+  const keys = exact ? [key] : [...new Set(mapSearchCategories
+    .filter((name) => prefix && (name.startsWith(prefix) || categoryKey(name).startsWith(prefix)))
+    .map(categoryKey))];
+  if (!keys.length) throw new Error(`Unknown category “${value}”.`);
+
+  const allowsProps = keys.some((name) => Object.hasOwn(categoryFilters, name));
+  const filters = keys.map((name) => Object.hasOwn(categoryFilters, name) ? categoryFilters[name] : simpleMapSearch(name));
+  return { matches: (candidate) => filters.some((filter) => filter(candidate)), allowsProps };
+}
+
+function parseAdvancedSearch(key) {
+  const allowed = [];
+  const required = [];
+  let allowsProps = false;
+
+  function parseClause(clause) {
+    if (!clause) throw new Error('Add a condition between separators.');
+    const [prefix, value] = clause.match(/^([a-z]+):(.*)$/i)?.slice(1) || ['n', clause];
+    if (!value) throw new Error(`Add a value after “${prefix}:”.`);
+    switch (prefix) {
+      case 'b': {
+        const conditions = value.split(';');
+        if (conditions.length < 2) throw new Error('Separate the conditions after “b:” with a semicolon.');
+        const compiled = conditions.map(parseTerm);
+        return {
+          allowsProps: compiled.some((term) => term.allowsProps),
+          rank: (candidate) => {
+            const ranks = compiled.map((term) => term.rank(candidate));
+            return ranks.includes(-1) ? -1 : Math.max(...ranks);
+          },
+        };
+      }
+      case 'c': {
+        const { matches, allowsProps } = categoryFilter(value);
+        return { allowsProps, rank: (candidate) => matches(candidate) ? 0 : -1 };
+      }
+      case 'n': {
+        if (value.includes(';') || value.includes(':')) throw new Error('Use “b:” to join conditions with a semicolon.');
+        const term = words(value, false).join(' ');
+        if (term.length < 2) throw new Error('Use at least two letters or digits for a name.');
+        return { rank: rankName(term) };
+      }
+      default:
+        throw new Error(`Unknown filter “${prefix}:”. Use “b:”, “c:”, or “n:”.`);
+    }
+  }
+
+  function parseTerm(text) {
+    const modifier = text.match(/^-+/)?.[0] || '';
+    if (modifier.length > 2) throw new Error('Use one dash to exclude or two dashes to require a condition.');
+    const clause = parseClause(text.slice(modifier.length).trim());
+    if (modifier === '-') return { rank: (candidate) => clause.rank(candidate) < 0 ? 0 : -1 };
+    return clause;
+  }
+
+  for (const clause of key.split(',')) {
+    const term = parseTerm(clause.trim());
+    if (term.allowsProps) allowsProps = true;
+    (clause.trimStart().startsWith('-') ? required : allowed).push(term);
+  }
+
+  return {
+    allowsProps,
+    rank(candidate) {
+      const must = required.map((term) => term.rank(candidate));
+      if (must.includes(-1)) return -1;
+      const match = Math.max(...allowed.map((term) => term.rank(candidate)), allowed.length ? -1 : 0);
+      return match < 0 ? -1 : Math.max(match, ...must);
+    },
+  };
+}
+
+export function prepareMapSearch(key) {
+  const noMatch = () => -1;
+  if (!isAdvancedSearch(key)) {
+    const matches = simpleMapSearch(key);
+    const byName = rankName(key);
+    return {
+      allowsProps: false,
+      rank(candidate) {
+        if (candidate.prop) return -1;
+        if (!matches) return byName(candidate);
+        return matches(candidate) ? Math.max(0, byName(candidate)) : -1;
+      },
+    };
+  }
+  try {
+    const { allowsProps, rank } = parseAdvancedSearch(key);
+    return { allowsProps, rank: (candidate) => candidate.prop && !allowsProps ? -1 : rank(candidate) };
+  } catch (error) {
+    return { allowsProps: false, rank: noMatch, error: error.message };
+  }
 }

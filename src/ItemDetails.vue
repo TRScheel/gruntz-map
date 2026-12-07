@@ -1,9 +1,6 @@
 <template>
   <main class="item-details">
-    <a :href="backPage.href" class="catalog-link" @click="goBack">
-      <q-icon name="arrow_back" aria-hidden="true" />
-      <span>Back to {{ backLabel }}</span>
-    </a>
+    <IconTextLink :href="backPage.href" icon="arrow_back" @click="goBack">Back to {{ backLabel }}</IconTextLink>
     <p v-if="loading" role="status">Loading item…</p>
     <template v-else-if="item">
       <header class="item-heading">
@@ -69,6 +66,7 @@
 
 <script setup>
 import { computed, onMounted, ref, shallowRef } from 'vue';
+import IconTextLink from './IconTextLink.vue';
 import ItemDefinition from './ItemDefinition.vue';
 import { itemDefinitionBucket } from './item-definition-bucket.js';
 
@@ -180,9 +178,6 @@ onMounted(async () => {
 
 <style scoped>
 .item-details { width:min(100%, 880px); margin-inline:auto; }
-.catalog-link { display:inline-flex; align-items:center; gap:var(--space-2); color:var(--color-positive-outline); text-decoration:none; }
-.catalog-link .q-icon { font-size:1em; }
-.catalog-link > span { text-decoration:underline; text-underline-offset:.2em; overflow-wrap:anywhere; }
 .item-heading { margin-block:var(--space-4); }
 .item-details h1 { margin:var(--space-3) 0 var(--space-2); font-size:clamp(26px, 5vw, 38px); line-height:1.1; overflow-wrap:anywhere; }
 .item-details h2 { margin:var(--space-4) 0 var(--space-3); font-size:20px; line-height:1.25; }

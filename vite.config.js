@@ -3,6 +3,7 @@ import vue from '@vitejs/plugin-vue';
 import { defineConfig } from 'vite';
 import { fileURLToPath } from 'node:url';
 import { getFortificationData, getItemDefinitionBuckets } from './scripts/game-data.mjs';
+import { handleDevApi } from './scripts/dev-api.mjs';
 import { catalogPageMetadata, pageMetadata, withPageMetadata } from './scripts/page-metadata.mjs';
 
 const quasarVariables = fileURLToPath(new URL('./src/css/quasar.variables.scss', import.meta.url));
@@ -38,6 +39,12 @@ function pageMetadataPlugin() {
 
 export default defineConfig({
   plugins: [
+    {
+      name: 'gruntz-dev-api',
+      configureServer(server) {
+        server.middlewares.use(handleDevApi);
+      },
+    },
     fortificationsPlugin(),
     pageMetadataPlugin(),
     vue({ template: { transformAssetUrls } }),
@@ -45,6 +52,6 @@ export default defineConfig({
   ],
   server: {
     host: process.env.VITE_HOST || '127.0.0.1',
-    proxy: { '/api': 'http://127.0.0.1:4179' },
+    port: Number(process.env.PORT || 5173),
   },
 });

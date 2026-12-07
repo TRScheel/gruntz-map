@@ -6,6 +6,21 @@ const itemKinds = new Set(['With', 'Attach', 'Cell', 'Load']);
 const slugPattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const shortText = (value, limit) => typeof value === 'string' ? value.trim().slice(0, limit) : '';
 
+function readRecipeOutput(recipe) {
+  if (recipe === undefined) return undefined;
+  const name = shortText(recipe?.name, 120);
+  if (!name || !['pill', 'bottle'].includes(recipe.form) || !recipe.mixture || typeof recipe.mixture !== 'object'
+    || Array.isArray(recipe.mixture)) throw new Error('The loadout contains invalid recipe contents.');
+  const mixture = Object.entries(recipe.mixture);
+  if (!mixture.length || mixture.length > 100 || mixture.some(([key, amount]) =>
+    !shortText(key, 120) || key.length > 120 || !Number.isInteger(amount) || amount <= 0)
+    || mixture.reduce((total, [, amount]) => total + amount, 0) > 6000) {
+    throw new Error('The loadout contains an invalid recipe dose.');
+  }
+  return { name, form: recipe.form, fill: recipe.fill === true || undefined, mixture: Object.fromEntries(mixture) };
+}
+
+
 export function validateLoadoutDocument(document, slots) {
   if (document?.version !== 1 || document.kind !== 'gruntzmapper-loadout' || !document.draft || typeof document.draft !== 'object') {
     throw new Error('This is not a supported loadout document.');
@@ -25,6 +40,8 @@ export function validateLoadoutDocument(document, slots) {
       rounds: Number.isInteger(item.rounds) && item.rounds >= 0 ? item.rounds : undefined,
       spawned: item.spawned === true,
       sourceId: shortText(item.sourceId, 160) || undefined,
+      includedFrom: shortText(item.includedFrom, 160) || undefined,
+      recipe: readRecipeOutput(item.recipe),
       variantSlugs: variants.length > 1 ? variants : undefined,
       children: item.children?.map((child) => readItem(child, depth + 1)),
     };

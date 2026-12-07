@@ -2,7 +2,7 @@
   <main class="fortifications">
     <header>
       <h1>Fortifications</h1>
-      <p>See how trenches and concrete palisades affect incoming fire in Gruntz.</p>
+      <p>Compare how trenches, walls, and pillboxes affect incoming fire in Gruntz.</p>
     </header>
 
     <div class="fortification-layout">
@@ -10,6 +10,7 @@
         <label for="fortification-type">Fortification</label>
         <select id="fortification-type" v-model="selectedId" @change="situationId = situations[0].id">
           <option v-for="entry in fortifications" :key="entry.id" :value="entry.id">{{ entry.label }}</option>
+          <option :value="pillbox.id">{{ pillbox.label }}</option>
           <optgroup label="Wall and trench">
             <option v-for="entry in combinations" :key="entry.id" :value="entry.id">{{ entry.label }}</option>
           </optgroup>
@@ -43,38 +44,47 @@
         </fieldset>
         <template v-if="showTravel">
           <label for="trench-travel">Bullet travel past the lip <output for="trench-travel">{{ travel }} tiles</output></label>
-          <input id="trench-travel" v-model.number="travel" type="range" min="0" max="4" step="0.5" />
+          <input id="trench-travel" v-model.number="travel" type="range" min="0.5" max="4.5" step="1" />
         </template>
       </section>
 
       <section class="fortification-scenario" aria-labelledby="fortification-scenario-title">
         <h2 id="fortification-scenario-title">{{ situation.label }}</h2>
         <figure class="fortification-diagram">
-          <div class="diagram-board" :class="{ 'trench-board': fortification.trench }" aria-hidden="true">
+          <div class="diagram-board" :style="{ '--columns': columns, '--rows': rows }" aria-hidden="true">
             <div class="diagram-terrain">
               <span v-for="tile in tiles" :key="tile.id" class="diagram-tile" :class="{ 'diagram-trench-tile': tile.trench }">
                 <FortificationSprite :sprite="tile.trench ? fortification.sprite : tile.grass" :atlas-scale="atlasScale" fit="tile" />
                 <FortificationSprite v-for="(piece, index) in tile.rim" :key="index" :sprite="piece" :atlas-scale="atlasScale" fit="overlay" />
               </span>
             </div>
-            <div v-if="wall" class="diagram-wall">
+            <div v-if="wall" class="diagram-wall" :style="wallStyle">
               <div v-for="(halves, index) in wallRows" :key="index" class="diagram-wall-tile">
                 <FortificationSprite v-for="(half, side) in halves" :key="side" :sprite="half" :atlas-scale="atlasScale" fit="overlay" />
               </div>
             </div>
-            <div class="diagram-path" :class="{ 'bullet-path': attack === 'bullet' }" :style="{ left: sourcePosition + '%', width: targetPosition - sourcePosition + '%' }"></div>
-            <div class="diagram-marker diagram-source" :style="{ left: sourcePosition + '%' }">
-              <FortificationSprite :sprite="attack === 'bullet' ? sprites.rifle : sprites.grenade" :atlas-scale="atlasScale" :size="50" />
+            <div v-if="showPillbox" class="diagram-pillbox" :style="pillboxStyle">
+              <FortificationSprite :sprite="pillbox.interior" :atlas-scale="atlasScale" fit="overlay" />
+            </div>
+            <div class="diagram-grid"></div>
+            <div v-if="showPillbox" class="diagram-pillbox-edge"
+              :class="{ 'open-edge': situation.kind === 'Passage', 'solid-edge': situation.kind === 'Wall' }" :style="pillboxEdgeStyle"></div>
+            <div class="diagram-path" :class="{ 'bullet-path': attack === 'bullet', 'reverse-path': scene.from > scene.to, 'blocked-path': wallStopsShot }"
+              :style="pathStyle"></div>
+            <div class="diagram-marker diagram-source" :style="pointStyle(scene.from, scene.y)">
+              <div class="diagram-marker-art">
+                <FortificationSprite :sprite="attack === 'bullet' ? sprites.rifle : sprites.grenade" :atlas-scale="atlasScale" fit="center" />
+              </div>
               <span>{{ attack === 'bullet' ? 'Shooter' : 'Detonation' }}</span>
             </div>
-            <div class="diagram-marker diagram-target" :style="{ left: targetPosition + '%' }">
-              <div class="target-image" :class="{ 'target-prone': prone && !showObject }">
-                <FortificationSprite :sprite="showObject ? sprites.crate : sprites.target" :atlas-scale="atlasScale" :size="54" />
+            <div class="diagram-marker diagram-target" :style="pointStyle(scene.to, scene.y)">
+              <div class="diagram-marker-art" :class="{ 'target-prone': prone && !showObject }">
+                <FortificationSprite :sprite="showObject ? sprites.crate : sprites.target" :atlas-scale="atlasScale" fit="center" />
               </div>
               <span>{{ showObject ? 'Supply crate' : prone ? 'Prone target' : 'Standing target' }}</span>
             </div>
           </div>
-          <figcaption>{{ showObject ? situation.caption.replace('target', 'crate') : situation.caption }}</figcaption>
+          <figcaption>{{ showObject ? situation.caption.replace('target', 'crate') : situation.caption }}{{ showPillbox ? ' The roof is shown in cutaway.' : '' }}</figcaption>
         </figure>
         <div class="fortification-result" aria-live="polite">
           <span>{{ result.label }}</span>
@@ -94,9 +104,9 @@
             <tr><th scope="col">Fortification</th><th scope="col">Bullet cover</th><th scope="col">Blast taken</th><th scope="col">Fragment hit gets through</th></tr>
           </thead>
           <tbody>
-            <tr v-for="entry in fortifications" :key="entry.id">
+            <tr v-for="entry in protectionRows" :key="entry.id">
               <th scope="row">{{ entry.label }}</th>
-              <td>{{ formatPair(entry.bullet) }}</td>
+              <td>{{ entry.bulletLabel || formatPair(entry.bullet) }}</td>
               <td>{{ formatPair(entry.blast) }}</td>
               <td>{{ formatPair(entry.fragment) }}</td>
             </tr>
@@ -104,7 +114,7 @@
         </table>
       </div>
       <p>Trench blast containment applies to people. Breakable objects use their own blast resistance and may benefit from separate wall cover.</p>
-      <p class="fortification-source">Values from Gruntz {{ gameVersion }}. <a href="https://forums.ahwoo.com/forums/gruntz/news/changelog-summary-a679310ba.1700/">Gruntz notes on blast cover and knockback</a></p>
+      <p class="fortification-source">Values from Gruntz {{ gameVersion }}. <a href="https://forums.ahwoo.com/forums/gruntz/news/changelog-summary-a679310ba.1700/">Gruntz notes on blast cover and knockback</a> · <a href="https://forums.ahwoo.com/forums/gruntz/news/changelog-summary-e09770393.1748/">Pillbox mechanics</a></p>
     </section>
   </main>
 </template>
@@ -114,51 +124,98 @@ import { computed, ref } from 'vue';
 import data from 'virtual:fortifications';
 import FortificationSprite from './FortificationSprite.vue';
 
-const { fortifications, sprites, atlasScale, gameVersion } = data;
+const { fortifications, pillbox, sprites, atlasScale, gameVersion } = data;
 const palisade = fortifications.find(({ id }) => id === 'palisade');
 const combinations = [
   { id: 'sandbag-combined', label: 'Sandbag barricade + sandbagged trench', wall: 'sandbag-wall', trench: 'sandbagged' },
   { id: 'concrete-combined', label: 'Concrete palisade + concrete trench', wall: 'palisade', trench: 'concrete' },
 ];
 const attacks = [['bullet', 'Bullets'], ['blast', 'Blast'], ['fragment', 'Fragments']];
+const columns = 8;
+const wallLength = 3;
+const wallEdge = 4;
+const trenchLip = 2;
+const attackRow = 1.5;
+const combinedTarget = 6.5;
+const combinedTravel = combinedTarget - wallEdge;
+const pillboxOrigin = { x: 3, y: 2 };
 const trenchSituations = [
-  { id: 'incoming', label: 'Outside → inside', caption: 'The attack crosses the lip from open ground to a target in the trench.', source: 16, target: 65 },
-  { id: 'outgoing', label: 'Inside → outside', caption: 'The attack starts in the trench and crosses the lip toward open ground.', source: 41, target: 84 },
-  { id: 'shared', label: 'Same trench', caption: 'The attack and the target share an uninterrupted trench. The path never crosses a lip.', source: 39, target: 66 },
+  { id: 'incoming', label: 'Outside → inside', caption: 'The attack crosses the lip from open ground to a target in the trench.', from: 1.5, to: 4.5 },
+  { id: 'outgoing', label: 'Inside → outside', caption: 'The attack starts in the trench and crosses the lip toward open ground.', from: 4.5, to: 1.5 },
+  { id: 'shared', label: 'Same trench', caption: 'The attack and the target share an uninterrupted trench. The path never crosses a lip.', from: 2.5, to: 5.5 },
 ];
 const wallSituations = [
-  { id: 'across', label: 'Across the wall', caption: 'The attack crosses an intact wall. The target is within the cover’s reach.', source: 16, target: 78 },
-  { id: 'same-side', label: 'Same side of the wall', caption: 'The attack and target are on the same side. The wall is behind them.', source: 16, target: 39 },
+  { id: 'across', label: 'Across the wall', caption: 'The attack crosses an intact wall. The target is within the cover’s reach.', from: 1.5, to: 6.5 },
+  { id: 'same-side', label: 'Same side of the wall', caption: 'The attack and target are on the same side. The wall is behind them.', from: 1.5, to: 3.5 },
 ];
-const combinedTravel = 2;
 const combinedSituations = [{
   id: 'both', label: 'Across the wall into the trench',
-  caption: 'The attack crosses the wall at the trench lip. The target is two tiles inside the trench.',
-  source: 16, target: 75,
+  caption: `The attack crosses the wall at the trench lip. The target is ${combinedTravel} tiles inside the trench.`,
+  from: 1.5, to: combinedTarget,
 }];
+const pillboxSituations = [
+  { id: 'pillbox-slit', label: 'Through a firing slit', caption: 'The attack crosses a firing slit to reach the target inside.', kind: 'Slit', side: 'west' },
+  { id: 'pillbox-solid', label: 'Across a solid wall', caption: 'The attack meets an intact solid edge of the pillbox.', kind: 'Wall', side: 'east' },
+  { id: 'pillbox-entrance', label: 'Through the entrance', caption: 'The attack reaches the target through the open passage.', kind: 'Passage', side: 'east' },
+].map((entry) => {
+  const part = pillbox.parts.find(({ kind, side }) => kind === entry.kind && side === entry.side);
+  const west = part.side === 'west';
+  const edge = pillboxOrigin.x + part.x + Number(!west);
+  const row = pillboxOrigin.y + part.y;
+  return { ...entry, from: west ? 1.5 : 6.5, to: edge + (west ? 0.5 : -0.5), y: row + 0.5, edge, row };
+});
+const protectionRows = [...fortifications,
+  { ...pillbox.slit, id: 'pillbox-slit', label: 'Pillbox firing slit' },
+  { ...pillbox.solid, id: 'pillbox-solid', label: 'Solid pillbox wall', bulletLabel: 'Solid edge' },
+];
 const selectedId = ref('dug');
 const attack = ref('bullet');
 const situationId = ref('incoming');
 const prone = ref(false);
 const objectTarget = ref(false);
 const showObject = computed(() => attack.value === 'blast' && objectTarget.value);
-const travel = ref(3);
+const travel = ref(3.5);
 const combination = computed(() => combinations.find(({ id }) => id === selectedId.value));
+const showPillbox = computed(() => selectedId.value === pillbox.id);
 const fortification = computed(() => fortifications.find(({ id }) => id === (combination.value?.trench || selectedId.value)));
-const wall = computed(() => combination.value
-  ? fortifications.find(({ id }) => id === combination.value.wall)
-  : fortification.value.trench ? null : fortification.value);
-const situations = computed(() => combination.value ? combinedSituations : fortification.value.trench ? trenchSituations : wallSituations);
+const wall = computed(() => {
+  if (combination.value) return fortifications.find(({ id }) => id === combination.value.wall);
+  return fortification.value?.trench ? null : fortification.value;
+});
+const situations = computed(() => {
+  if (showPillbox.value) return pillboxSituations;
+  if (combination.value) return combinedSituations;
+  return fortification.value.trench ? trenchSituations : wallSituations;
+});
 const situation = computed(() => situations.value.find(({ id }) => id === situationId.value) || situations.value[0]);
-const showTravel = computed(() => attack.value === 'bullet' && situationId.value === 'incoming');
-const sourcePosition = computed(() => situation.value.source);
-const targetPosition = computed(() => showTravel.value ? Math.min(74, 25 + travel.value * 12.5) : situation.value.target);
-const columns = 8;
-const rows = 4;
-const wallLength = 3;
-const trenchCells = computed(() => new Set(combination.value
-  ? ['4,1', '5,1', '6,1', '7,1', '4,2', '7,2']
-  : ['2,1', '3,1', '4,1', '5,1', '2,2', '5,2']));
+const showTravel = computed(() => attack.value === 'bullet' && situation.value.id === 'incoming');
+const rows = computed(() => showPillbox.value ? 5 : 4);
+const scene = computed(() => ({
+  from: situation.value.from,
+  to: showTravel.value ? trenchLip + travel.value : situation.value.to,
+  y: situation.value.y ?? attackRow,
+}));
+const columnPercent = (tiles) => `${tiles / columns * 100}%`;
+const rowPercent = (tiles) => `${tiles / rows.value * 100}%`;
+const pointStyle = (x, y) => ({ left: columnPercent(x), top: rowPercent(y) });
+const wallStopsShot = computed(() => attack.value === 'bullet' && situation.value.id === 'pillbox-solid');
+const pathStyle = computed(() => {
+  const { from, to, y } = scene.value;
+  const end = wallStopsShot.value ? situation.value.edge : to;
+  return { ...pointStyle(Math.min(from, end), y), width: columnPercent(Math.abs(end - from)) };
+});
+const wallStyle = computed(() => ({ ...pointStyle(wallEdge, 0), width: columnPercent(1), height: rowPercent(wallLength) }));
+const pillboxStyle = computed(() => ({
+  ...pointStyle(pillboxOrigin.x, pillboxOrigin.y),
+  width: columnPercent(pillbox.width), height: rowPercent(pillbox.height),
+}));
+const pillboxEdgeStyle = computed(() => ({ ...pointStyle(situation.value.edge, situation.value.row), height: rowPercent(1) }));
+const trenchCells = computed(() => {
+  const left = combination.value ? wallEdge : trenchLip;
+  const right = 6;
+  return new Set([...Array.from({ length: right - left + 1 }, (_, index) => `${left + index},1`),
+    `${left},2`, `${right},2`]);
+});
 const wallRows = computed(() => Array.from({ length: wallLength }, (_, row) => {
   const parts = wall.value?.joins;
   if (!parts) return [];
@@ -172,10 +229,10 @@ const corners = [
   [[0, -1], [1, -1], [1, 0]],
   [[0, 1], [-1, 1], [-1, 0]],
 ];
-const tiles = computed(() => Array.from({ length: rows * columns }, (_, id) => {
+const tiles = computed(() => Array.from({ length: rows.value * columns }, (_, id) => {
   const x = id % columns;
   const y = Math.floor(id / columns);
-  const trench = fortification.value.trench && trenchCells.value.has(`${x},${y}`);
+  const trench = fortification.value?.trench && trenchCells.value.has(`${x},${y}`);
   const rim = trench ? corners.flatMap((neighbors, index) => {
     const mask = neighbors.reduce((value, [dx, dy], bit) => value | (Number(trenchCells.value.has(`${x + dx},${y + dy}`)) << bit), 0);
     return fortification.value.corners[index][mask];
@@ -191,6 +248,30 @@ const result = computed(() => {
   const fort = fortification.value;
   const kind = attack.value;
   const position = situation.value.id;
+  if (showPillbox.value) {
+    if (position === 'pillbox-entrance') return {
+      label: 'Entrance cover', summary: 'Open passage',
+      explanation: 'The passage itself gives no wall cover. Pillbox roof and room effects are separate from the opening.',
+    };
+    const isSlit = position === 'pillbox-slit';
+    const edge = isSlit ? pillbox.slit : pillbox.solid;
+    if (showObject.value) return {
+      label: 'Object blast damage', summary: 'Wall cover can apply',
+      explanation: 'The blast crosses a pillbox edge. Damage to the crate also depends on its own blast resistance.',
+    };
+    if (kind === 'bullet' && !isSlit) return {
+      label: 'Bullet path', summary: 'Solid wall',
+      explanation: 'The intact wall stops the round. Shots that cross a slit use its own cover check.',
+    };
+    const posture = prone.value ? 1 : 0;
+    return {
+      label: { bullet: 'Configured bullet cover', blast: 'Crossing blast multiplier', fragment: 'Configured fragment transmission' }[kind],
+      value: edge[kind][posture],
+      explanation: kind === 'bullet'
+        ? 'This is the cover configured for the firing slit. Shot angle, aim point, and penetration affect the result.'
+        : 'This value is for the crossed edge. The pillbox roof and room can affect an actual detonation separately.',
+    };
+  }
   if (showObject.value) {
     if (position === 'across' || position === 'both') return { label: 'Object blast damage', summary: 'Wall cover can apply',
       explanation: position === 'both'
@@ -209,7 +290,7 @@ const result = computed(() => {
     if (kind === 'bullet') return {
       label: 'Cover from both layers',
       summary: `${wallCover}% wall · ${trenchBulletCover(fort, combinedTravel, posture)}% trench`,
-      explanation: 'The wall can intercept the shot first. A shot that reaches the target then takes the trench’s hit chance reduction at two tiles past the lip. Aim, angle, and penetration affect the wall check.',
+      explanation: `The wall can intercept the shot first. A shot that reaches the target then takes the trench’s hit chance reduction at ${combinedTravel} tiles past the lip. Aim, angle, and penetration affect the wall check.`,
     };
     return { label, value: Math.min(wallCover, cover),
       explanation: `Wall ${wallCover}% · Trench ${cover}%. The game uses the lower percentage when both protect the target.` };
@@ -237,12 +318,12 @@ const result = computed(() => {
 .fortifications h1 { font-size:clamp(2rem,5vw,3.4rem); font-weight:750; letter-spacing:-.04em; line-height:1.1; margin-bottom:7px; }
 .fortifications h2 { font-size:1.2rem; line-height:1.3; }
 .fortifications p,.fortifications figcaption { color:var(--color-text-soft); }
-.fortification-layout { display:grid; grid-template-columns:minmax(225px,1fr) minmax(0,2.65fr); gap:var(--space-4); align-items:start; }
+.fortification-layout { display:grid; grid-template-columns:minmax(225px,1fr) minmax(0,2.65fr); gap:var(--space-4); align-items:stretch; }
 .fortification-controls,.fortification-scenario,.fortification-table {
   display:grid; gap:var(--space-3); padding:clamp(12px,2vw,22px); min-width:0;
   border:1px solid var(--color-border-control); border-radius:var(--radius-panel); background:var(--color-surface-panel);
 }
-.fortification-controls { grid-template-columns:minmax(0,1fr); }
+.fortification-controls { grid-template-columns:minmax(0,1fr); align-content:start; }
 .fortification-controls :is(select,input) { width:100%; min-width:0; margin-inline:0; }
 .fortification-controls fieldset { min-width:0; padding:0; margin:0; border:0; }
 .fortification-controls :is(legend,label) { font-weight:650; }
@@ -259,34 +340,44 @@ const result = computed(() => {
 .fortification-controls output { display:block; color:var(--color-positive-outline); font-weight:500; }
 .fortification-controls input { accent-color:var(--color-positive-outline); }
 .diagram-board {
-  --path-y:50%;
-  position:relative; aspect-ratio:8 / 4; overflow:hidden;
-  border:1px solid #4b5a4a; border-radius:var(--radius-control);
+  position:relative; aspect-ratio:var(--columns) / var(--rows); overflow:hidden;
+  outline:1px solid #4b5a4a; outline-offset:-1px; border-radius:var(--radius-control);
   background:#405134;
 }
-.diagram-board.trench-board { --path-y:37.5%; }
 .diagram-terrain {
   position:absolute; inset:0; display:grid;
-  grid-template-columns:repeat(8,minmax(0,1fr));
-  grid-template-rows:repeat(4,minmax(0,1fr));
+  grid-template-columns:repeat(var(--columns),minmax(0,1fr));
+  grid-template-rows:repeat(var(--rows),minmax(0,1fr));
 }
 .diagram-tile { position:relative; min-width:0; min-height:0; }
 .diagram-trench-tile { background:#30281d; }
 .diagram-tile:not(.diagram-trench-tile) { filter:brightness(1.25); }
-.diagram-wall {
-  position:absolute; left:50%; top:0; height:75%; width:12.5%; translate:-50% 0;
-  display:grid; grid-auto-rows:1fr;
-}
+.diagram-wall { position:absolute; translate:-50% 0; display:grid; grid-auto-rows:1fr; }
 .diagram-wall-tile { position:relative; }
-.diagram-path { position:absolute; top:var(--path-y); border-top:2px dashed #ffc46d; }
-.diagram-path.bullet-path { border-top-style:solid; }
-.diagram-path::after { content:''; position:absolute; right:0; top:-5px; width:8px; height:8px; border-top:2px solid #ffc46d; border-right:2px solid #ffc46d; rotate:45deg; }
-.diagram-marker {
-  position:absolute; top:var(--path-y); translate:-50% -25px; display:grid; justify-items:center;
-  grid-template-rows:50px auto; align-items:center; white-space:nowrap; text-align:center;
+.diagram-pillbox { position:absolute; }
+.diagram-grid {
+  position:absolute; inset:0; pointer-events:none;
+  background-image:
+    linear-gradient(to right, #e1f1cf70 1px, transparent 1px calc(100% - 1px), #101611b3 calc(100% - 1px)),
+    linear-gradient(to bottom, #e1f1cf70 1px, transparent 1px calc(100% - 1px), #101611b3 calc(100% - 1px));
+  background-size:calc(100% / var(--columns)) calc(100% / var(--rows));
 }
-.diagram-marker > span:last-child { background:#141e17; border-radius:3px; padding:2px 4px; font-size:clamp(.6rem,1.4vw,.8rem); }
-.diagram-marker :deep(img) { filter:drop-shadow(0 1px 1px #000); }
+.diagram-pillbox-edge {
+  position:absolute; width:2px; translate:-50% 0;
+  background:repeating-linear-gradient(to bottom,#ffc46d 0 4px,transparent 4px 8px);
+}
+.diagram-pillbox-edge.solid-edge { background:#ffc46d; }
+.diagram-pillbox-edge.open-edge { background:linear-gradient(to bottom,#c2f3b7 16%,transparent 16% 84%,#c2f3b7 84%); }
+.diagram-path { position:absolute; border-top:2px dashed #ffc46d; translate:0 -50%; }
+.diagram-path.bullet-path { border-top-style:solid; }
+.diagram-path::after { content:''; position:absolute; right:1px; top:-5px; width:8px; height:8px; border-top:2px solid #ffc46d; border-right:2px solid #ffc46d; rotate:45deg; }
+.diagram-path.reverse-path::after { right:auto; left:1px; rotate:225deg; }
+.diagram-path.blocked-path::after { display:none; }
+.diagram-marker {
+  position:absolute; translate:-50% -50%; width:min(9%,54px); aspect-ratio:1; text-align:center;
+}
+.diagram-marker-art { position:absolute; inset:0; display:grid; place-items:center; filter:drop-shadow(0 1px 1px #000); }
+.diagram-marker > span { position:absolute; left:50%; top:100%; translate:-50% 0; white-space:nowrap; background:#141e17; border-radius:3px; padding:2px 4px; font-size:clamp(.6rem,1.4vw,.8rem); }
 .target-prone { rotate:90deg; }
 .fortifications figcaption { margin-top:6px; font-size:.875rem; }
 .fortification-result { display:grid; grid-template-columns:1fr auto; gap:4px 10px; align-items:center; padding:10px 12px; background:#1f2e24; border-radius:var(--radius-control); }

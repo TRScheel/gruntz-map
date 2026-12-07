@@ -1,7 +1,7 @@
 <template>
   <q-dialog :model-value="modelValue" :aria-labelledby="titleId" @update:model-value="$emit('update:modelValue', $event)">
     <q-card dark class="loadout-library">
-      <q-card-section><h2 :id="titleId">{{ recipes ? 'Load / Save Recipes' : 'Load / Save Loadouts' }}</h2></q-card-section>
+      <q-card-section><h2 :id="titleId">{{ title }}</h2></q-card-section>
       <q-card-section class="loadout-library-columns">
         <section class="loadout-library-folders">
           <h3>Folders</h3>
@@ -35,7 +35,7 @@
             <input ref="fileInput" type="file" accept=".json,application/json" hidden @change="importFile" />
           </div>
           <form class="loadout-library-save" @submit.prevent="saveCurrent">
-            <q-input v-model="name" :label="recipes ? 'Recipe name' : 'Loadout name'" :placeholder="current?.name" maxlength="120" dense dark outlined />
+            <q-input v-model="name" :label="nameLabel" :placeholder="current?.name" maxlength="120" dense dark outlined />
             <q-btn type="submit" color="positive" unelevated no-caps icon="save" :label="`Save current ${singular}`" :disable="!current" />
           </form>
         </section>
@@ -50,18 +50,23 @@ import { computed, ref } from 'vue';
 import { useQuasar } from 'quasar';
 import { downloadLoadoutJson, readLoadoutFolders, validateLoadoutDocument, writeLoadoutFolders } from './loadout-documents.js';
 import { readDocumentFile } from './shared-document.js';
+import { downloadPurchaseJson, readPurchaseFolders, validatePurchasePlan, writePurchaseFolders } from './purchase-orders.js';
 
 import { downloadRecipeJson, readRecipeFolders, validateRecipe, writeRecipeFolders } from './chemistry-recipes.js';
 
-const props = defineProps({ modelValue: Boolean, current: Object, slots: Array, recipes: Boolean });
-const singular = props.recipes ? 'recipe' : 'loadout';
+const props = defineProps({ modelValue: Boolean, current: Object, slots: Array, recipes: Boolean, purchasePlans: Boolean });
+const singular = props.recipes ? 'recipe' : props.purchasePlans ? 'purchase plan' : 'loadout';
 const plural = `${singular}s`;
-const titleId = `${singular}-library-title`;
-const folderKind = props.recipes ? 'gruntzmapper-chemistry-recipe-folder' : 'gruntzmapper-loadout-folder';
-const downloadJson = props.recipes ? downloadRecipeJson : downloadLoadoutJson;
-const readFolders = props.recipes ? readRecipeFolders : readLoadoutFolders;
-const writeFolders = props.recipes ? writeRecipeFolders : writeLoadoutFolders;
-const validate = props.recipes ? validateRecipe : (document) => validateLoadoutDocument(document, props.slots);
+const title = props.recipes ? 'Load / Save Recipes' : props.purchasePlans ? 'Load / Save Purchase Plans' : 'Load / Save Loadouts';
+const nameLabel = props.recipes ? 'Recipe name' : props.purchasePlans ? 'Plan name' : 'Loadout name';
+const titleId = `${singular.replaceAll(' ', '-')}-library-title`;
+const folderKey = props.purchasePlans ? 'plans' : plural;
+const folderKind = props.recipes ? 'gruntzmapper-chemistry-recipe-folder' : props.purchasePlans
+  ? 'gruntzmapper-purchase-folder' : 'gruntzmapper-loadout-folder';
+const downloadJson = props.recipes ? downloadRecipeJson : props.purchasePlans ? downloadPurchaseJson : downloadLoadoutJson;
+const readFolders = props.recipes ? readRecipeFolders : props.purchasePlans ? readPurchaseFolders : readLoadoutFolders;
+const writeFolders = props.recipes ? writeRecipeFolders : props.purchasePlans ? writePurchaseFolders : writeLoadoutFolders;
+const validate = props.recipes ? validateRecipe : props.purchasePlans ? validatePurchasePlan : (document) => validateLoadoutDocument(document, props.slots);
 const emit = defineEmits(['update:modelValue', 'load', 'saved', 'share']);
 const $q = useQuasar();
 const folders = ref(readFolders());
@@ -128,7 +133,7 @@ function load(document) {
 function exportFolder() {
   const folder = selectedFolder.value;
   downloadJson({
-    kind: folderKind, version: 1, name: folder.name, [plural]: folder.loadouts.map(({ document }) => document),
+    kind: folderKind, version: 1, name: folder.name, [folderKey]: folder.loadouts.map(({ document }) => document),
   }, folder.name);
 }
 
@@ -139,10 +144,10 @@ async function importFile(event) {
   try {
     const data = await readDocumentFile(file, singular);
     if (data?.kind === folderKind) {
-      if (data.version !== 1 || !Array.isArray(data[plural]) || data[plural].length > 1000) throw new Error(`This is not a supported ${singular} folder.`);
+      if (data.version !== 1 || !Array.isArray(data[folderKey]) || data[folderKey].length > 1000) throw new Error(`This is not a supported ${singular} folder.`);
       const folder = {
         id: newId(), name: uniqueName(typeof data.name === 'string' && data.name.trim() ? data.name.trim().slice(0, 120) : 'Imported'),
-        loadouts: data[plural].map((document) => ({ id: newId(), document: validate(document) })),
+        loadouts: data[folderKey].map((document) => ({ id: newId(), document: validate(document) })),
       };
       persist([...folders.value, folder]);
       folderId.value = folder.id;

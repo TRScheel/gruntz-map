@@ -1,0 +1,20 @@
+/* The shared HTML entry loads this before any page mounts. */
+html { background-color: var(--color-app-background, #101411); }
+
+.app-start {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 100vh;
+  margin: 0;
+  color: #c5d0c7;
+  font: 500 14px system-ui, sans-serif;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  ::view-transition-group(root) {
+    animation-duration: 180ms;
+    animation-timing-function: ease-out;
+  }
+}
