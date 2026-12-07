@@ -13,6 +13,8 @@ Open the local URL printed by Vite. The default install path is `~/Games/Ahwoo/G
 
 Vite serves the local game-data API on the same port as the website. Set `PORT` to use a different port.
 
+Open `/alt-home` in Vite to review five temporary homepage layouts.
+
 The Map Viewer asks for a map and floor before loading. Copy the address after panning or zooming to share the map, floor, center, and zoom.
 
 ## Build and deploy to Cloudflare

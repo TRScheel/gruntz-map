@@ -28,17 +28,7 @@
             <span class="brand-word">gruntz<span>mapper</span></span>
           </h1>
           <nav class="home-actions" aria-label="Explore Gruntz Mapper">
-            <q-btn href="/map" icon="map" label="Map Viewer" outline no-caps />
-            <q-btn href="/items" icon="inventory_2" label="Items" outline no-caps />
-            <q-btn href="/equipment" icon="checkroom" label="Equipment" outline no-caps />
-            <q-btn href="/weapons" icon="gps_fixed" label="Weapons" outline no-caps />
-            <q-btn href="/fortifications" icon="shield" label="Fortifications" outline no-caps />
-            <q-btn href="/loadout" icon="assignment" label="Loadout Builder" outline no-caps />
-            <q-btn href="/atm-qm" icon="shopping_cart" label="ATM / QM" outline no-caps />
-            <q-btn href="/chemistry" icon="science" label="Chemistry Practice" outline no-caps />
-            <q-btn href="/chemistry/recipes" icon="menu_book" label="Chemistry Recipes" outline no-caps />
-            <q-btn href="/medical" icon="medical_services" label="Medical Training" outline no-caps />
-            <q-btn v-if="triageEnabled" href="/triage" icon="monitor_heart" label="Triage" outline no-caps />
+            <q-btn v-for="link in homeLinks" :key="link.href" v-bind="link" outline no-caps />
           </nav>
         </main>
         <SiteAttribution />
@@ -54,6 +44,7 @@ import ItemDetails from './ItemDetails.vue';
 import ItemComparison from './ItemComparison.vue';
 import LoadoutBuilder from './LoadoutBuilder.vue';
 import SiteAttribution from './SiteAttribution.vue';
+import { homeLinks } from './home-links.js';
 
 const ChemistryPractice = defineAsyncComponent(() => import('./ChemistryPractice.vue'));
 const ChemistryRecipeBuilder = defineAsyncComponent(() => import('./ChemistryRecipeBuilder.vue'));
@@ -62,7 +53,6 @@ const MapSearchGuide = defineAsyncComponent(() => import('./MapSearchGuide.vue')
 const Fortifications = defineAsyncComponent(() => import('./Fortifications.vue'));
 const PurchasePlanner = defineAsyncComponent(() => import('./PurchasePlanner.vue'));
 const props = defineProps({ mapSearchPage: Boolean, itemsPage: Boolean, itemSlug: String, comparisonPage: String, loadoutPage: Boolean, purchasePage: Boolean, chemistryPage: Boolean, recipePage: Boolean, medicalPage: Boolean, fortificationsPage: Boolean });
-const triageEnabled = import.meta.env.DEV;
 const showTopbar = computed(() => props.mapSearchPage || props.itemsPage || props.itemSlug || props.comparisonPage || props.loadoutPage || props.purchasePage || props.chemistryPage || props.recipePage || props.medicalPage || props.fortificationsPage);
 </script>
 
