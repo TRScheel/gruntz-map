@@ -564,6 +564,7 @@ import { Notify } from 'quasar';
 import SiteAttribution from './SiteAttribution.vue';
 import { collectFenceBars, collectFixtureSymbols, collectOpeningBars, drawFixtureBars, drawFixtureSymbols, fixtureIconId, isGlassDoor } from './map-fixture-icons.js';
 import { matchesItemDefinition, spacecashDenomination, spacecashId } from './item-search.js';
+import { compileMapSearch, describeMapSearchCandidate, isMapCashSearch, mapSearchDisplayName, normalizeMapSearch } from './map-search.js';
 import { mergeHazardBoundaries } from './map-hazard-boundaries.js';
 import { aircraftAxes, aircraftLandingTiles, buildAircraftSurfaces } from './aircraft-landing.js';
 import { defaultStampIcons, drawPlanningStamp, isStampCharacter, stampBackgroundOptions, stampIcons, stampShapeOptions, validStampStyle } from './planning-stamps.js';
@@ -609,8 +610,6 @@ const query = ref('');
 const appliedSearchKey = ref('');
 const searchColors = ['#ff4d5e', '#ff9749', '#ffda57'];
 const searchHistoryStorageKey = 'gruntz-mapper-search-history';
-const c4SearchKey = 'explosive.plastic';
-const riotChargeSearchKey = 'explosive.plastic.breachingcharge.rubber';
 const recentSearches = ref(readRecentSearches());
 const hoveredSearchCallout = shallowRef(null);
 const pinnedSearchCallout = shallowRef(null);
@@ -1515,26 +1514,12 @@ function planningOverlayLayer(map, source, key) {
   return layer;
 }
 
-function normalizeSearchTerm(value) {
-  const key = value.toLowerCase().trim();
-  if (key === 'c4' || /^explosive\s*-\s*plastic$/.test(key)) return c4SearchKey;
-  if (key === 'riot charge' || key === 'x17 riot charge') return riotChargeSearchKey;
-  return key;
-}
-
-function searchKind(value) {
-  if (/cash|money|moneybag|spacecash|credit/i.test(value)) return 'cash';
-  if (/\bmedical\b/i.test(value)) return 'medical';
-  if (/item|weapon|gear|supply/i.test(value)) return 'items';
-  return 'name';
-}
-
 function validItemDefinition(id) {
   return typeof id === 'string' && id.split(',').every((part) => /^[a-z0-9_.-]{1,160}$/i.test(part));
 }
 
 function searchKey(term, itemDef) {
-  return itemDef ? `definition:${itemDef}` : normalizeSearchTerm(term);
+  return itemDef ? `definition:${itemDef}` : normalizeMapSearch(term);
 }
 
 function readRecentSearches() {
@@ -1849,14 +1834,15 @@ function isItemPlacement(entry) {
 
 function searchItemName(candidate, denomination = null) {
   if (denomination !== null) return `$${denomination} spacecash`;
-  const name = candidate.name || candidate.def.split('.').at(-1).replace(/([a-z])([A-Z])/g, '$1 $2');
+  const name = mapSearchDisplayName(candidate) || candidate.def.split('.').at(-1).replace(/([a-z])([A-Z])/g, '$1 $2');
   return name.charAt(0).toUpperCase() + name.slice(1);
 }
 
 function collectSearchResults() {
   const results = recentSearches.value.map(({ key, itemDef }) => ({
     key, itemIds: itemDef?.split(','),
-    kind: itemDef ? (itemDef === spacecashId || spacecashDenomination(itemDef) !== null ? 'cash' : 'name') : searchKind(key),
+    kind: isMapCashSearch(key, itemDef) ? 'cash' : 'name',
+    matches: compileMapSearch(key),
     count: 0, tiles: new Map(),
   }));
   const values = placements.value;
@@ -1865,25 +1851,18 @@ function collectSearchResults() {
   if (!results.length || !values || !data || !map) return results;
   const paletteMatches = data.palette.map((entry) => {
     const searchable = [...(entry.startingContents || [])];
-    if (isItemPlacement(entry) || mapFixtureKind(entry) || results.some(({ itemIds }) => itemIds?.includes(entry.def))) {
+    if (isItemPlacement(entry) || entry.category === 'structures' || mapFixtureKind(entry)
+      || results.some(({ key, itemIds }) => itemIds?.includes(entry.def) || key === entry.def.toLowerCase())) {
       searchable.push({ ...entry, count: 1 });
     }
     if (!searchable.length) return null;
     const totals = new Map();
     for (const candidate of searchable) {
-      const def = candidate.def.toLowerCase();
-      const name = `${def} ${candidate.name?.toLowerCase() || ''} ${candidate.category}`;
-      const riotCharge = def === `obj.item.${riotChargeSearchKey}` || def.startsWith(`obj.item.${riotChargeSearchKey}.`);
-      const matches = results.filter(({ key, kind, itemIds }) => {
-        if (itemIds) return matchesItemDefinition(candidate.def, itemIds);
-        if (kind === 'medical') {
-          return candidate.category === 'items' && !def.startsWith('obj.item.bedsheet.') && name.includes(key);
-        }
-        return (kind === 'cash' ? candidate.category === 'cash' : kind === 'items' ? isItemPlacement(candidate) : name.includes(key))
-          && !(key === c4SearchKey && riotCharge);
-      });
+      const descriptor = describeMapSearchCandidate(candidate);
+      const matches = results.filter(({ matches, itemIds }) =>
+        itemIds ? matchesItemDefinition(candidate.def, itemIds) : matches(descriptor));
       if (!matches.length) continue;
-      const denomination = candidate.spacecashValue ?? spacecashDenomination(candidate.def);
+      const { denomination } = descriptor;
       const itemName = searchItemName(candidate, denomination);
       for (const search of matches) {
         if (!totals.has(search)) totals.set(search, { count: 0, cashValue: 0, items: new Map() });

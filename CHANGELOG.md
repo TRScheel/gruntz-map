@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Keep fixtures and bedsheets out of “medical” map search while retaining matches inside containers.
+- Search the map with shorthand like C4, HF2, and Dex+, or look for a specific cash amount. Broader searches such as “medical,” “weapon,” and “tool” find relevant supplies and equipment, including items in containers.
 
 - Choose a map and floor before loading the viewer. See an animation while the map loads.
 - Add padding inside the map and floor picker.
