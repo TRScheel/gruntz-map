@@ -188,6 +188,7 @@ export function compileMapSearch(key) {
   if (key === 'riot charge') return ({ def }) => riotCharge.test(def);
   if (key === 'landing zone') return ({ def, name }) => /^obj\.dockingport\.stationary\.marinedropship\.lz\d+$/i.test(def)
     || (/\.lzsign\./i.test(def) && containsWords(name, key)) || name === 'landing zone semiotic';
+  if (key === 'wire') return ({ def, name }) => containsWords(name, key) || familySearches.wirecutters.test(def);
   if (key === 'cash card') return ({ def }) => /^obj\.item\.spacecash\.ewallet(?:\.|$)/i.test(def);
 
   const medicine = Object.hasOwn(medicines, key) ? medicines[key] : undefined;

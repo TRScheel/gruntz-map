@@ -6,7 +6,7 @@
 - Add compatible weapon attachments with their purchase prices, see matching magazines first when packing, and load magazines onto weapons in the planner.
 - Fill in gear that comes with an ATM or QM purchase and duplicate a packed item without searching for it again.
 
-- Search the map with shorthand like C4, HF2, and Dex+, or look for a specific cash amount. Broader searches such as “medical,” “weapon,” and “tool” find relevant supplies and equipment, including items in containers.
+- Search the map with shorthand like C4, HF2, and Dex+, or look for a specific cash amount. Broader searches such as “medical,” “weapon,” and “tool” find relevant supplies and equipment, including items in containers. Searching for “wire” also finds wirecutters.
 
 - Choose a map and floor before loading the viewer. See an animation while the map loads.
 - Add padding inside the map and floor picker.

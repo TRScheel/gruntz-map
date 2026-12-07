@@ -54,6 +54,14 @@ test('visible words, definitions and categories stay distinct', () => {
   assert.equal(matches('LZ', 'Obj.DockingPort.Stationary.MarineDropship.Lz2', 'LZ2 Landing Zone', 'structures'), true);
 });
 
+test('wire finds wirecutters and loose wire without opening up substring matches', () => {
+  assert.equal(matches('wire', 'Obj.Item.Tool.Wirecutters', 'wirecutters'), true);
+  assert.equal(matches('wire', 'Obj.Item.Tool.Wirecutters.Tactical', 'tactical wirecutters'), true);
+  assert.equal(matches('wire', 'Obj.Item.Stack.Wire', 'heavy duty wire'), true);
+  assert.equal(matches('wire', 'Obj.Structure.WirelessRadio', 'wireless radio', 'structures'), false);
+  assert.equal(matches('wire cutters', 'Obj.Item.Stack.Wire', 'heavy duty wire'), false);
+});
+
 test('health aliases preserve drug qualifiers and identify generically named pills', () => {
   const dexalin = 'Obj.Item.ReagentContainer.Pill.Dexalin';
   const dexalinPlus = 'Obj.Item.ReagentContainer.Hypospray.Autoinjector.DexalinP';
