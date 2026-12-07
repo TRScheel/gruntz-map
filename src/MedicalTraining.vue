@@ -7,13 +7,13 @@
           <span class="brand-word">gruntz<span>mapper</span></span>
         </a>
         <h1 id="triage-training-title">Triage Training</h1>
-        <div v-if="simulationRules && drillId === 'targeting'" class="simulation-transport" role="group" aria-label="Simulation playback">
+        <div v-if="practicePatient" class="simulation-transport" role="group" aria-label="Simulation playback">
           <button type="button" aria-label="Quarter time" :aria-pressed="simulationRunning && simulationSpeed === 0.25" @click="playSimulation(0.25)">¼×</button>
           <button type="button" aria-label="Half time" :aria-pressed="simulationRunning && simulationSpeed === 0.5" @click="playSimulation(0.5)">½×</button>
           <button type="button" :aria-pressed="simulationRunning && simulationSpeed === 1" @click="playSimulation(1)">Play</button>
           <button type="button" :disabled="!simulationRunning" @click="pauseSimulation">Pause</button>
         </div>
-        <div v-if="simulationRules && drillId === 'targeting'" class="simulation-case">
+        <div v-if="practicePatient" class="simulation-case">
           <label for="simulation-case">Live case</label>
           <select id="simulation-case" v-model="simulationCase" :disabled="Boolean(simulation)">
             <option value="revival">Vega North · Revival</option>
@@ -23,9 +23,9 @@
         <p class="console-rotate"><q-icon name="screen_rotation" aria-hidden="true" /> Rotate your phone sideways for more room.</p>
       </header>
       <div class="console-grid" :class="{ 'console-scanned': scannerOpen }">
-        <MedicalScanner v-if="scannerOpen" class="console-scanner" :scenario="scannerCase" :stage="simulation ? 'treat' : stage"
+        <MedicalScanner v-if="scannerOpen" class="console-scanner" :scenario="scannerCase" :stage="practicePatient ? 'treat' : stage"
           :patient-name="patientName" :pain-managed="painManaged" :status="scanStatus"
-          :surgery-operations="surgeryOperations" :medicine-log="medicineLog" :simulation-paused="Boolean(simulation && !simulationRunning)"
+          :surgery-operations="surgeryOperations" :medicine-log="medicineLog" :simulation-paused="Boolean(practicePatient && !simulationRunning)"
           @close="scannerOpen = false" />
         <PracticeInventory v-model:active-hand="activeHand" class="console-tools" :held="held" :inventory="inventory"
           :item-name="itemName" right-hand-first @select-hand="handleHandClick">
@@ -70,7 +70,7 @@
               <span v-if="!simulationRunning"> · Paused</span>
             </p>
             <button type="button" @click="stopSimulation">End run</button>
-            <button v-if="reviveTimeRemaining" type="button"
+            <button v-if="canAttemptCpr" type="button"
               :disabled="!simulationRunning || Boolean(simulation.action)" @click="startLiveAction('cpr')">CPR</button>
             <div v-if="simulation.action" class="simulation-progress">
               <span>{{ simulation.action.label }}</span>
@@ -79,12 +79,14 @@
             </div>
             <p v-if="feedback || simulation.message" class="simulation-message" role="status">{{ feedback || simulation.message }}</p>
           </div>
+          <q-btn v-else-if="practicePatient && canAttemptCpr" unelevated no-caps label="CPR" @click="startLiveAction('cpr')" />
+          <p v-if="practicePatient && !simulation && feedback" class="simulation-message" role="status">{{ feedback }}</p>
           <template v-if="!simulation && stage === 'complete'">
             <q-btn v-if="caseIndex + 1 < activeDrill.cases.length" unelevated no-caps label="Next patient" @click="nextTargetingCase" />
             <q-btn v-else unelevated no-caps label="Start again" @click="startDrill(drillId)" />
           </template>
         </section>
-        <p v-if="!simulation" class="console-feedback" role="status">{{ feedback }}</p>
+        <p v-if="!simulation && !practicePatient" class="console-feedback" role="status">{{ feedback }}</p>
         <MedicalAimDoll class="console-aim" :selected="targetId" :selected-name="zoneName(targetId)"
           :locked="!simulation && stage === 'complete'" @select="selectZone" />
       </div>
@@ -236,6 +238,8 @@ const medicineOptions = medicineCases.filter(({ condition }) => condition);
 const triageEnabled = import.meta.env.DEV;
 const trainingPreview = triageEnabled && new URLSearchParams(location.search).get('preview') === 'training';
 const props = defineProps({ fullScreen: Boolean });
+const exercise = new URLSearchParams(location.search).get('exercise');
+const freePractice = props.fullScreen && exercise !== 'medicine' && exercise !== 'targeting';
 const section = ref(props.fullScreen ? 'triage' : 'basic');
 const zoneId = ref('chest');
 const activeZone = computed(() => bodyZones.find(({ id }) => id === zoneId.value));
@@ -263,6 +267,8 @@ const simulation = ref(null);
 const simulationCase = ref('revival');
 const simulationSpeed = ref(1);
 const simulationRunning = ref(false);
+const practicePatient = computed(() => freePractice && simulationRules.value
+  ? createMedicalSimulation(simulationCase.value, simulationRules.value) : null);
 let frame = 0;
 let lastFrame = 0;
 let tickRemainder = 0;
@@ -296,13 +302,16 @@ const toolKey = (item) => {
 };
 const activeTool = computed(() => toolKey(activeItem.value));
 const targetingCase = computed(() => activeDrill.value.cases[caseIndex.value]);
-const scannerCase = computed(() => simulation.value ? medicalSimulationScan(simulation.value, simulationRules.value) : targetingCase.value);
-const medicineLog = computed(() => simulation.value ? medicineTimeline(simulation.value, simulationRules.value) : null);
+const scannedPatient = computed(() => simulation.value || practicePatient.value);
+const scannerCase = computed(() => scannedPatient.value ? medicalSimulationScan(scannedPatient.value, simulationRules.value) : targetingCase.value);
+const medicineLog = computed(() => scannedPatient.value ? medicineTimeline(scannedPatient.value, simulationRules.value) : null);
 const simulationTime = computed(() => formatSimulationTime(Math.floor(simulation.value.tick / ticksPerSecond)));
-const reviveTimeRemaining = computed(() => reviveSecondsRemaining(simulation.value));
+const reviveTimeRemaining = computed(() => reviveSecondsRemaining(scannedPatient.value));
+const canAttemptCpr = computed(() => Boolean(reviveTimeRemaining.value)
+  || (scannerCase.value?.patientStatus === 'Unconscious' && scannedPatient.value?.oxygen > 0));
 const patientNames = ['Vega North', 'Ellis Ward', 'Mara Venn', 'Remy Quill', 'Ari Stone', 'Casey Vale', 'Riley Pike'];
-const patientName = computed(() => simulation.value?.name || targetingCase.value.patientName || patientNames[caseIndex.value]);
-const scanStatus = computed(() => simulation.value ? (simulationRunning.value ? 'Live simulation' : 'Simulation paused') : ({
+const patientName = computed(() => scannedPatient.value?.name || targetingCase.value.patientName || patientNames[caseIndex.value]);
+const scanStatus = computed(() => practicePatient.value ? (simulationRunning.value ? 'Live simulation' : simulation.value ? 'Simulation paused' : 'Ready') : ({
   scan: 'Awaiting scan', treat: 'Live scan', complete: 'Live scan updated',
 })[stage.value]);
 const toolIcons = { scanner: 'monitor_heart', trauma: 'medical_services', splint: 'straighten', retractor: 'construction',
@@ -318,10 +327,10 @@ function itemName(item) {
 }
 function itemCount(item) {
   if (item?.bottle) return item.bottle.indexes.filter((index) => inventory.value[index]).length;
-  if (simulation.value) {
+  if (scannedPatient.value) {
     const dose = item?.trainingDose;
     if (dose && !dose.oral) return dose.transfer > 0 ? Math.ceil(dose.amount / dose.transfer) : 0;
-    return item?.charges ?? item?.medical?.count ?? item?.count;
+    return item?.surgeryStack ?? item?.charges ?? item?.medical?.count ?? item?.count;
   }
   return item?.count;
 }
@@ -335,11 +344,11 @@ function setTargetingCase(index) {
   feedback.value = null;
 }
 
-const startTargeting = () => location.assign('/triage');
+const startTargeting = () => location.assign('/triage?exercise=targeting');
 const startMedicine = () => location.assign('/triage?exercise=medicine');
 
 watch(section, (current) => {
-  if (current === 'triage' && !props.fullScreen) startTargeting();
+  if (current === 'triage' && !props.fullScreen) location.assign('/triage');
 });
 
 onMounted(() => {
@@ -347,8 +356,7 @@ onMounted(() => {
     document.title = 'Triage Training | Gruntz Mapper';
     window.addEventListener('keydown', handleTriageShortcut);
     document.addEventListener('visibilitychange', pauseHiddenSimulation);
-    const exercise = new URLSearchParams(location.search).get('exercise');
-    void startDrill(exercise === 'medicine' ? 'medicine' : 'targeting');
+    void startDrill(exercise === 'medicine' ? 'medicine' : 'targeting', freePractice);
   }
 });
 
@@ -367,7 +375,7 @@ async function startDrill(id, live = false) {
   activeHand.value = 'left';
   held.value = { left: null, right: null };
   worn.value = data?.worn || {};
-  simulationRules.value = data?.simulationRules || null;
+  simulationRules.value = data?.simulationRules ? { ...data.simulationRules, surgeryOperations: data.surgeryOperations } : null;
   const groups = data?.groups?.length
     ? [...data.groups, ...(id === 'medicine' ? [{ slot: 'supplies', name: 'Lesson supplies', items: data.lessonSupplies }] : []),
       ...(live && data.simulationSupplies?.length ? [{ slot: 'supplies', name: 'Simulation medicines', items: data.simulationSupplies }] : [])]
@@ -376,7 +384,7 @@ async function startDrill(id, live = false) {
   function allocateSlots({ slot, name, items, rules }) {
     const start = slots.length;
     const size = Math.max(items.length, rules?.slots || rules?.space || Math.ceil(items.length / 7) * 7);
-    slots.push(...items, ...Array(size - items.length).fill(null));
+    slots.push(...items.map((item) => structuredClone(item)), ...Array(size - items.length).fill(null));
     return { slot, name, rules, indexes: Array.from({ length: size }, (_, index) => start + index) };
   }
   kitGroups.value = groups.map(allocateSlots);
@@ -436,14 +444,11 @@ function setSimulationSpeed(speed) {
 function playSimulation(speed) {
   setSimulationSpeed(speed);
   if (simulation.value) resumeSimulation();
-  else void startLiveSimulation();
+  else if (practicePatient.value) beginRun(createMedicalSimulation(simulationCase.value, simulationRules.value));
 }
 
-async function startLiveSimulation() {
-  if (simulation.value) return;
-  await startDrill('targeting', true);
-  if (!simulationRules.value || simulation.value) return;
-  simulation.value = createMedicalSimulation(simulationCase.value, simulationRules.value);
+function beginRun(patient) {
+  simulation.value = patient;
   scannerOpen.value = true;
   tickRemainder = 0;
   resumeSimulation();
@@ -452,7 +457,7 @@ async function startLiveSimulation() {
 function stopSimulation() {
   pauseSimulation();
   simulation.value = null;
-  void startDrill('targeting');
+  void startDrill('targeting', true);
 }
 
 function selectZone(id) {
@@ -570,6 +575,7 @@ function useOnPatient() {
   const step = stage.value;
   if (activeTool.value === 'scanner') {
     scannerOpen.value = true;
+    if (practicePatient.value) return;
     if (step === 'scan') {
       stage.value = 'treat';
       report('Scan started. Keep the HF2 open while you equip and use the treatment tool.');
@@ -578,19 +584,17 @@ function useOnPatient() {
     }
     return;
   }
-  if (simulation.value) {
+  if (practicePatient.value) {
     const item = activeItem.value;
     if (!item?.trainingDose) {
       startLiveAction(activeTool.value);
       return;
     }
-    if (!simulationRunning.value || simulation.value.action) {
-      report(simulationRunning.value ? 'Finish the active treatment first.' : 'Resume the simulation to treat.');
-      return;
-    }
-    advanceSimulationFrame(Math.max(lastFrame, performance.now()));
-    const result = administerTrainingDose(simulation.value, item, simulationRules.value);
+    const patient = patientForTreatment();
+    if (!patient) return;
+    const result = administerTrainingDose(patient, item, simulationRules.value);
     if (result.amount) {
+      if (!simulation.value) beginRun(patient);
       if (item.trainingDose.oral) held.value[activeHand.value] = null;
       else held.value[activeHand.value] = { ...item, trainingDose: { ...item.trainingDose, amount: item.trainingDose.amount - result.amount } };
     }
@@ -631,14 +635,12 @@ function useOnPatient() {
 }
 
 function startLiveAction(kind) {
-  if (!simulationRunning.value) {
-    report('Resume the simulation to treat.');
-    return;
-  }
-  advanceSimulationFrame(Math.max(lastFrame, performance.now()));
+  const patient = patientForTreatment();
+  if (!patient) return;
   const item = activeItem.value;
-  const result = startTrainingAction(simulation.value, simulationRules.value, kind, targetId.value, item);
+  const result = startTrainingAction(patient, simulationRules.value, kind, targetId.value, item);
   if (result.started) {
+    if (!simulation.value) beginRun(patient);
     if (kind === 'defib') held.value[activeHand.value] = { ...item, charges: item.charges - 1 };
     else if (kind !== 'cpr' && item?.medical) {
       const count = item.medical.count - 1;
@@ -646,6 +648,20 @@ function startLiveAction(kind) {
     }
   }
   report(result.message);
+}
+
+function patientForTreatment() {
+  if (!simulation.value) return createMedicalSimulation(simulationCase.value, simulationRules.value);
+  if (!simulationRunning.value) {
+    report('Resume the simulation to treat.');
+    return null;
+  }
+  advanceSimulationFrame(Math.max(lastFrame, performance.now()));
+  if (simulation.value.action) {
+    report('Finish the active treatment first.');
+    return null;
+  }
+  return simulation.value;
 }
 
 function nextTargetingCase() {
