@@ -15,7 +15,7 @@ export function readDefinitionTree(xml, parseAttributes) {
 }
 
 function componentKey({ name, attributes }) {
-  return name + ':' + (attributes.Slot || attributes.Id || '');
+  return name + ':' + (attributes.Slot || attributes.Id || (name === 'SurgeryTool' ? attributes.Class : '') || '');
 }
 
 function mergeComponents(inherited, declared) {

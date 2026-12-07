@@ -2,11 +2,20 @@
 
 ## Unreleased
 
+- Browse and search the game’s reagent effects in Medical Training, including which reagents have each effect.
+
 - Open Fortifications from the homepage to compare bullet cover, blast damage, and fragments in interactive diagrams with connected trench sprites on grass.
 - Compare blast protection for a person and a supply crate inside or outside fortifications.
 - See connected wall sprites and compare sandbag or concrete walls placed at a trench lip.
 - Keep the Fortifications dropdown and slider within the controls panel.
+- Correct how Inaprovaline affects oxygen damage and pain in the medical and chemistry references.
+- Clarify what Dexalin Plus, Peridaxon, Epinephrine, and other medicines do in game.
+- Run live Triage Training cases at normal, half, or quarter speed. Pause under the Gruntz Mapper logo and use the HF2 training log to follow doses, absorption, and damage healed.
 - See page-specific titles and descriptions when sharing Gruntz Mapper links. The homepage preview now describes the map, item, loadout, chemistry, and medical tools.
+- Learn to prioritize field stabilization, coordinate treatment, and follow the live HF2 as it updates. Added medical reference notes distilled from community guides.
+- Look up medicine uses, stock doses, overdose thresholds, and common community mixes in the Medical Reference tab.
+- Search the Medical Reference for community mixes such as IB+, a combination of Coag and Dex+.
+- Open Medical Training to a brief guide to the first steps as a medic, common medicines, surgical substitutes, and revive blockers.
 
 - Heat and chill mixtures in Chemistry Practice, including the Ketamine and Firefighting Foam recipes. Grind mineral sheets, extract selected foods, or juice produce into a beaker. Add the same steps to shareable recipes.
 
@@ -16,7 +25,8 @@
 
 - Learn how to recover a donor limb from a deceased human, prepare the recipient’s stump, and reattach the matching part and side.
 
-- Look up which blood bags each patient type can receive and practice matching a bag before transfusion.
+- Use the blood compatibility chart in Medical Reference to match a donor pack to the patient’s HF2 blood type. The Triage Training medical pouch shows two full O− blood packs.
+- See why surgical line and synth-graft stop after treating half the matching damage on a limb.
 
 - Check blood level before defibrillation and learn when a patient needs a transfusion to stay stable after revival.
 

@@ -35,6 +35,7 @@
             <q-btn href="/chemistry" icon="science" label="Chemistry Practice" outline no-caps />
             <q-btn href="/chemistry/recipes" icon="menu_book" label="Chemistry Recipes" outline no-caps />
             <q-btn href="/medical" icon="medical_services" label="Medical Training" outline no-caps />
+            <q-btn v-if="triageEnabled" href="/triage" icon="monitor_heart" label="Triage" outline no-caps />
           </nav>
         </main>
         <SiteAttribution />
@@ -56,6 +57,7 @@ const ChemistryRecipeBuilder = defineAsyncComponent(() => import('./ChemistryRec
 const MedicalTraining = defineAsyncComponent(() => import('./MedicalTraining.vue'));
 const Fortifications = defineAsyncComponent(() => import('./Fortifications.vue'));
 const props = defineProps({ itemsPage: Boolean, itemSlug: String, comparisonPage: String, loadoutPage: Boolean, chemistryPage: Boolean, recipePage: Boolean, medicalPage: Boolean, fortificationsPage: Boolean });
+const triageEnabled = import.meta.env.DEV;
 const showTopbar = computed(() => props.itemsPage || props.itemSlug || props.comparisonPage || props.loadoutPage || props.chemistryPage || props.recipePage || props.medicalPage || props.fortificationsPage);
 </script>
 

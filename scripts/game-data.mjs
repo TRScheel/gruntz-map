@@ -4,7 +4,7 @@ import os from 'node:os';
 import { deflateSync, zstdDecompressSync } from 'node:zlib';
 import { createHazardLookup, mergeHazards } from './map-hazards.mjs';
 import { createItemComparisons } from './item-comparisons.mjs';
-import { readDefinitionTree } from './definition-xml.mjs';
+import { createDefinitionResolver, readDefinitionTree } from './definition-xml.mjs';
 import { createLoadoutPresets } from './loadout-presets.mjs';
 import { createLoadoutSources } from './loadout-sources.mjs';
 import { groupCatalogItems } from './item-catalog-groups.mjs';
@@ -958,6 +958,231 @@ export function getLoadoutSources() {
     return createLoadoutSources(sourcing, definitions, catalog, atmMaps, parseAttributes);
   })();
   return loadoutSourcesPromise;
+}
+
+async function getSurgeryOperations(definitions, resolve) {
+  const xml = await readFile(path.join(defsRoot, 'SurgeryOps.xml'), 'utf8').catch((error) => {
+    if (error.code === 'ENOENT') return '';
+    throw error;
+  });
+  const operations = readDefinitionTree(xml, parseAttributes)?.children || [];
+  const toolsByClass = new Map();
+  for (const [id, definition] of definitions) {
+    if (!id.startsWith('Obj.Item.') || definition.abstract) continue;
+    const itemName = definition.displayName || definition.name;
+    if (!itemName) continue;
+    const name = id.endsWith('.Lit') ? `lit ${itemName}` : itemName;
+    for (const { name: component, attributes } of resolve(id)) {
+      if (component !== 'SurgeryTool' || !attributes.Class) continue;
+      const multiplier = Number(attributes.MultPct ?? 100);
+      if (!Number.isFinite(multiplier) || multiplier <= 0) continue;
+      const byName = toolsByClass.get(attributes.Class) || new Map();
+      const key = name.toLowerCase();
+      if (!byName.has(key) || byName.get(key).multiplier > multiplier) byName.set(key, { name, multiplier });
+      toolsByClass.set(attributes.Class, byName);
+    }
+  }
+  return Object.fromEntries(operations.filter(({ name }) => name === 'SurgeryOp').map(({ attributes, children }) => {
+    const label = children.find(({ name }) => name === 'Display')?.attributes.Text || attributes.Id;
+    const toolClass = children.find(({ name }) => name === 'Tool')?.attributes.Class;
+    const tools = [...(toolsByClass.get(toolClass)?.values() || [])]
+      .sort((a, b) => a.multiplier - b.multiplier || a.name.localeCompare(b.name))
+      .map(({ name }) => name);
+    return [attributes.Id, { label, tools }];
+  }));
+}
+
+async function getReagentEffects() {
+  const coreRoot = path.dirname(defsRoot);
+  const manifest = await readFile(path.join(coreRoot, 'mod.toml'), 'utf8');
+  const files = [...manifest.matchAll(/"((?:Converted\/)?Defs\/[^"]+\.xml)"/g)].map(([, file]) => file);
+  const definitions = await Promise.all(files.map(async (file) => {
+    const xml = await readFile(path.join(coreRoot, file), 'utf8');
+    return /<Reagent\s/.test(xml) ? readDefinitionTree(xml, parseAttributes).children : [];
+  }));
+  const reagentsByEffect = new Map();
+  for (const { name, attributes, children } of definitions.flat()) {
+    if (name !== 'Reagent' || !attributes.Id) continue;
+    const reagent = children.find((node) => node.name === 'Name')?.attributes.Text || attributes.Id.split('.').at(-1);
+    for (const property of children) {
+      const { Property: effect, CentiLevel } = property.attributes;
+      if (property.name !== 'Property' || !effect || !Number(CentiLevel)) continue;
+      if (!reagentsByEffect.has(effect)) reagentsByEffect.set(effect, new Set());
+      reagentsByEffect.get(effect).add(reagent);
+    }
+  }
+  return Object.fromEntries([...reagentsByEffect].map(([effect, reagents]) =>
+    [effect, [...reagents].sort((a, b) => a.localeCompare(b))]));
+}
+
+let medicalInventoryPromise;
+async function getMedicalSimulationRules(resolve) {
+  const [converted, carriers, health] = await Promise.all([
+    readFile(path.join(convertedDefsRoot, 'Reagents.xml'), 'utf8'),
+    readFile(path.join(defsRoot, 'CarrierReagents.xml'), 'utf8'),
+    readFile(path.join(defsRoot, 'HealthTuning.xml'), 'utf8'),
+  ]);
+  const reagents = {};
+  const supported = new Set(['Bicaridine', 'Kelotane', 'Meralyne', 'Dermaline', 'Tricordrazine', 'Dexalin',
+    'Dexalinp', 'AntiToxin', 'Coagulex', 'Adrenaline']);
+  for (const xml of [converted, carriers]) {
+    for (const { name, attributes, children } of readDefinitionTree(xml, parseAttributes).children) {
+      const id = attributes.Id;
+      if (name !== 'Reagent' || !id?.startsWith('Reagent.Medical.') || !supported.has(id.split('.').at(-1))) continue;
+      const color = Number(attributes.Color).toString(16).padStart(8, '0').slice(-6);
+      reagents[id] = {
+        name: children.find((node) => node.name === 'Name').attributes.Text,
+        color: '#' + color.match(/../g).reverse().join(''),
+        metabolism: Number(attributes.MetabolismRate),
+        overdose: Number(attributes.Overdose),
+        critical: Number(attributes.OverdoseCritical),
+        properties: Object.fromEntries(children.filter((node) => node.name === 'Property')
+          .map(({ attributes }) => [attributes.Property, Number(attributes.CentiLevel)])),
+      };
+    }
+  }
+  const tuning = readDefinitionTree(health, parseAttributes).children.find(({ name }) => name === 'HealthTuning').attributes;
+  const fields = ['NaturalHealCenti', 'TreatedHealCenti', 'AutohealCutoffCenti', 'OxygenRecoveryCenti', 'StomachAbsorbTicks',
+    'ReviveGraceSeconds', 'CprExtendSeconds', 'CprCooldownSeconds', 'CprDoAfterTicks', 'CprOxyHealCenti', 'EpiBonusCenti'];
+  const defib = resolve('Obj.Item.Device.Defibrillator.Ready').find(({ name }) => name === 'Defib').attributes;
+  return { reagents, tuning: Object.fromEntries(fields.map((field) => [field, Number(tuning[field])])),
+    epiReagent: tuning.EpiReagent, defib: { heal: Number(defib.HealCenti), ticks: Number(defib.DoAfterTicks) } };
+}
+
+export function getMedicalInventory() {
+  medicalInventoryPromise ??= Promise.all([getLoadoutPresets(), getItemCatalog(), getEntityDefinitions()]).then(
+    async ([{ presets }, catalog, definitions]) => {
+      const nurse = presets.find(({ id }) => id === 'Loadout.Nurse')?.equipment;
+      const items = new Map(catalog.items.map(({ slug, id }) => [slug, id]));
+      const resolve = createDefinitionResolver(definitions, parseAttributes);
+      const [simulationRules, reagentEffects, gameVersion] = await Promise.all([
+        getMedicalSimulationRules(resolve).catch(() => null),
+        getReagentEffects().catch(() => null),
+        getGameVersion(),
+      ]);
+      const itemId = (gear) => gear.id || items.get(gear.slug);
+      function storageRules(gear) {
+        const storage = resolve(itemId(gear)).find(({ name }) => name === 'Storage');
+        if (!storage) return null;
+        const { Slots, Space, MaxItemSize } = storage.attributes;
+        const ids = (kind) => storage.children.filter(({ name, attributes }) => name === kind && attributes.Id)
+          .map(({ attributes }) => attributes.Id);
+        return { slots: Number(Slots), space: Number(Space), maxSize: MaxItemSize,
+          accepts: ids('Holds'), rejects: ids('HoldsNever'), oversize: ids('HoldsOversize') };
+      }
+      async function entry({ name, slug, id = items.get(slug), children, practiceMedicine }) {
+        const components = resolve(id);
+        const item = components.find(({ name }) => name === 'Item')?.attributes || {};
+        const parents = new Set();
+        for (let current = id; current && !parents.has(current); current = definitions.get(current)?.parent) parents.add(current);
+        const details = { name, slug, parents: [...parents], size: item.Size,
+          storageCost: Number(item.StorageCost) || 1, count: children?.length, practiceMedicine };
+        const reagents = components.find(({ name }) => name === 'Reagents');
+        const payloads = reagents?.children.filter(({ name }) => name === 'Payload') || [];
+        const payload = payloads.length === 1 ? payloads[0].attributes : null;
+        if (simulationRules?.reagents[payload?.Id]) {
+          const behavior = reagents.attributes.Behavior?.split(/\s+/) || [];
+          if (behavior.includes('Swallowable') || behavior.includes('InstantInject')) {
+            const amount = Number(payload.Amount);
+            const oral = behavior.includes('Swallowable');
+            details.trainingDose = { reagent: payload.Id, amount, oral,
+              transfer: oral ? amount : Number(reagents.attributes.DefaultTransfer) };
+          }
+        }
+        const medical = components.find(({ name }) => name === 'Medical')?.attributes;
+        const suture = components.find(({ name }) => name === 'Suture')?.attributes;
+        if (medical) details.medical = { kind: medical.Kind, heal: Number(medical.HealCenti),
+          ticks: Number(medical.DoAfterTicks || 0), count: Number(components.find(({ name }) => name === 'Stack')?.attributes.Count) };
+        if (suture) details.suture = { track: suture.Track.toLowerCase(), heal: Number(suture.PassHealCenti), ticks: Number(suture.PassTicks) };
+        if (parents.has('Obj.Item.Device.Defibrillator')) {
+          details.charges = Number(components.find(({ name }) => name === 'Cell')?.attributes.MaxCharge);
+        }
+        if ([...parents].some((parent) => parent.startsWith('Obj.Item.Storage.PillBottle'))) {
+          const rules = storageRules({ id });
+          if (rules) {
+            const prefill = [...parents].map((parent) => definitions.get(parent)?.inventory?.Storage)
+              .find((storage) => storage?.children.length)?.children || [];
+            const contents = children || prefill.map((childId) => {
+              const definition = definitions.get(childId);
+              return { id: childId, name: definition?.displayName || definition?.name || childId };
+            });
+            const pillName = name.replace(/ pill bottle$/i, ' pill');
+            details.bottle = { rules, items: await Promise.all(contents.map((child) =>
+              entry(child.name === 'pill' ? { ...child, name: pillName } : child))) };
+          }
+        }
+        for (const current of parents) {
+          const match = definitions.get(current)?.declaration.match(/<Sprite\b([^>]*)>/);
+          if (!match) continue;
+          const { Icon: icon, State: state } = parseAttributes(match[1]);
+          const { sprite } = await attachSprite({ icon, state });
+          if (!sprite) continue;
+          const transfusion = components.find(({ name }) => name === 'Transfusion')?.attributes;
+          if (transfusion?.Source === 'Bag' && transfusion.FillIcon) {
+            const payload = reagents?.children.find(({ name, attributes }) =>
+              name === 'Payload' && attributes.Id?.startsWith('Reagent.Blood.'))?.attributes;
+            const type = payload?.Id.match(/^Reagent\.Blood\.(AB|A|B|O)(Neg|Pos)$/);
+            if (type && Number(payload.Amount) > 0 && payload.Amount === reagents.attributes.Capacity) {
+              const bloodType = type[1] + (type[2] === 'Neg' ? '-' : '+');
+              const label = bloodType.replace('-', '−');
+              const volume = Number(payload.Amount) / 100;
+              const spriteLayers = await Promise.all([
+                { icon: transfusion.FillIcon, state: `${state}100`, kind: 'blood-fill' },
+                { icon, state: bloodType, kind: 'blood-label' },
+              ].map(async ({ kind, ...layer }) => ({ kind, sprite: (await attachSprite(layer)).sprite })));
+              return { ...details, name: `Full ${label} blood pack (${volume} U)`, sprite,
+                spriteLayers: spriteLayers.filter(({ sprite }) => sprite) };
+            }
+          }
+          return { ...details, sprite };
+        }
+        return details;
+      }
+      const surgeryKit = nurse?.Uniform?.children?.find(({ kind }) => kind === 'Attach');
+      const groups = nurse ? [
+        ['PocketRight', 'Autoinjector pouch', nurse.PocketRight],
+        ['PocketLeft', 'Medical pouch', nurse.PocketLeft],
+        ['Id', nurse.Id?.name, nurse.Id],
+        ['Back', nurse.Back?.name, nurse.Back],
+        ['Belt', 'Medical rig', nurse.Belt],
+        ['Head', nurse.Head?.name, nurse.Head],
+        ['Suit', nurse.Suit?.name, nurse.Suit],
+        ['Uniform', surgeryKit?.name, surgeryKit],
+      ] : [];
+      const lessonSupplies = await Promise.all([
+        { name: 'Coagulex autoinjector', slug: 'reagentcontainer-hypospray-autoinjector-coagulex' },
+        { name: 'Portable dialysis machine', slug: 'tool-portadialysis', id: 'Obj.Item.Tool.Portadialysis' },
+        { name: 'Imidazoline pill bottle', slug: 'storage-pillbottle-imidazoline', children: [
+          { name: 'Imidazoline pill', id: 'Obj.Item.ReagentContainer.Pill.Custom1', practiceMedicine: 'imidazoline' },
+        ] },
+        { name: 'Alkysine pill', slug: 'alkysine', id: 'Obj.Item.ReagentContainer.Pill.Alkysine' },
+      ].map(entry));
+      const simulationSupplies = simulationRules ? await Promise.all([
+        ['Coagulex autoinjector', 'Coagulex'],
+        ['Meralyne autoinjector', 'Meralyne'],
+        ['Dermaline autoinjector', 'Dermaline'],
+        ['Dexalin Plus autoinjector', 'Dexalinp'],
+        ['Tricordrazine autoinjector', 'Tricord'],
+      ].map(([name, suffix]) => entry({ name, id: `Obj.Item.ReagentContainer.Hypospray.Autoinjector.${suffix}` }))) : [];
+      return {
+        groups: await Promise.all(groups.flatMap(([slot, name, gear]) => {
+          const rules = gear && storageRules(gear);
+          if (!rules) return [];
+          return [Promise.all((gear.children || []).map(entry)).then((items) => ({ slot, name, rules, items }))];
+        })),
+        worn: Object.fromEntries(await Promise.all(Object.entries(nurse || {})
+          .map(async ([slot, gear]) => [slot, await entry(gear)]))),
+        lessonSupplies,
+        simulationRules,
+        reagentEffects,
+        gameVersion,
+        simulationSupplies: simulationSupplies.filter(({ trainingDose }) => trainingDose),
+        surgeryOperations: await getSurgeryOperations(definitions, resolve),
+        atlasScale,
+      };
+    },
+  );
+  return medicalInventoryPromise;
 }
 
 export function getItemDefinitionBuckets() {

@@ -20,7 +20,7 @@
         </q-select>
       </div>
       <p v-if="!freeform" class="chem-effect"><strong>{{ exercise.name }}</strong> · {{ exercise.effect }}</p>
-      <div v-if="dose" class="chem-dose-note">
+      <div v-if="dose && (dose.playerStart || dose.note || dose.stock || dose.overdose)" class="chem-dose-note">
         <p v-if="dose.playerStart"><strong>Player-reported starting dose</strong> · {{ units(dose.playerStart) }}</p>
         <p v-if="dose.note">{{ dose.note }} <a v-if="dose.source" :href="dose.source" target="_blank" rel="noopener">Gruntz patch notes</a></p>
         <p v-if="dose.stock"><strong>Stock dose</strong> · {{ units(dose.stock[0]) }} per {{ dose.stock[1] }}</p>
