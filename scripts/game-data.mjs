@@ -1125,7 +1125,7 @@ async function getMedicalSimulationRules(resolve) {
   const reagents = {};
   const supported = new Set(['Bicaridine', 'Kelotane', 'Meralyne', 'Dermaline', 'Tricordrazine', 'Dexalin',
     'Dexalinp', 'AntiToxin', 'Coagulex', 'Adrenaline', 'Inaprovaline', 'Tramadol', 'Paracetamol', 'Oxycodone',
-    'Osteracil', 'Ketamine', 'Imidazoline', 'Alkysine']);
+    'Osteracil', 'Ketamine', 'Imidazoline', 'Alkysine', 'Peridaxon', 'Arithrazine']);
   for (const xml of [converted, carriers, ketamine]) {
     for (const { name, attributes, children } of readDefinitionTree(xml, parseAttributes).children) {
       const id = attributes.Id;

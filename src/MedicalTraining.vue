@@ -120,6 +120,7 @@
       <q-tab name="basic" label="Basic" />
       <q-tab name="reference" label="Medical Reference" />
       <q-tab name="effects" label="Effects" />
+      <q-tab name="advanced" label="Advanced" />
       <q-tab v-if="triageEnabled" name="triage" label="Triage" />
       <q-tab v-if="trainingPreview" name="triage-notes" label="Triage notes" />
       <q-tab v-if="trainingPreview" name="zones" label="Body zones" />
@@ -135,6 +136,9 @@
       </q-tab-panel>
       <q-tab-panel name="effects" class="medical-lesson">
         <MedicalEffects />
+      </q-tab-panel>
+      <q-tab-panel name="advanced" class="medical-lesson">
+        <MedicalAdvanced />
       </q-tab-panel>
 
       <q-tab-panel v-if="trainingPreview" name="triage-notes" class="medical-lesson">
@@ -223,6 +227,7 @@
 
 <script setup>
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
+import MedicalAdvanced from './MedicalAdvanced.vue';
 import MedicalAimDoll from './MedicalAimDoll.vue';
 import MedicalBasics from './MedicalBasics.vue';
 import MedicalBloodMatching from './MedicalBloodMatching.vue';
@@ -250,7 +255,7 @@ const trainingPreview = triageEnabled && new URLSearchParams(location.search).ge
 const props = defineProps({ fullScreen: Boolean });
 const exercise = new URLSearchParams(location.search).get('exercise');
 const freePractice = props.fullScreen && exercise !== 'medicine' && exercise !== 'targeting';
-const section = ref(props.fullScreen ? 'triage' : 'basic');
+const section = ref(props.fullScreen ? 'triage' : location.hash === '#advanced' ? 'advanced' : 'basic');
 const zoneId = ref('chest');
 const activeZone = computed(() => bodyZones.find(({ id }) => id === zoneId.value));
 const orderedZones = [...bodyZones].sort((left, right) => left.row - right.row || left.column - right.column);
@@ -362,7 +367,12 @@ const startTargeting = () => location.assign('/triage?exercise=targeting');
 const startMedicine = () => location.assign('/triage?exercise=medicine');
 
 watch(section, (current) => {
-  if (current === 'triage' && !props.fullScreen) location.assign('/triage');
+  if (props.fullScreen) return;
+  if (current === 'triage') {
+    location.assign('/triage');
+  } else if (current === 'advanced' || location.hash === '#advanced') {
+    history.replaceState(history.state, '', location.pathname + location.search + (current === 'advanced' ? '#advanced' : ''));
+  }
 });
 
 onMounted(() => {

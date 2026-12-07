@@ -1,3 +1,4 @@
+import { fractureProgressPerCycle, fractureTargets, medicineHealing, overdoseLevel, splintedFractureProgress } from './medical-dosing.js';
 import { finishSurgery, prepareSurgery, surgeryFinding } from './medical-surgery.js';
 
 // Gruntz simulation ticks and human limb caps from the installed game.
@@ -7,8 +8,6 @@ const normalBlood = 56000;
 const fatalBlood = 12200;
 const deathHealth = -10000;
 const osteracilId = 'Reagent.Medical.Osteracil';
-// Per-zone targets in visits at full splinted potency, in game limb order.
-const fractureCycles = [360, 300, 360, 180, 180, 90, 90, 180, 180, 90, 90];
 const humanLimbs = [
   ['chest', 'Torso', 20000], ['head', 'Head', 6000], ['groin', 'Groin', 20000],
   ['left-arm', 'Left arm', 3500], ['right-arm', 'Right arm', 3500], ['left-hand', 'Left hand', 3000],
@@ -44,11 +43,11 @@ export function createMedicalSimulation(caseId, rules) {
     contents: Object.fromEntries(Object.entries(rules.reagents)
       .filter(([, reagent]) => fixture.bloodContents?.[reagent.name])
       .map(([id, reagent]) => [id, fixture.bloodContents[reagent.name]])),
-    limbs: humanLimbs.map(([id, zone, cap], index) => {
+    limbs: humanLimbs.map(([id, zone, cap]) => {
       const [brute = 0, burn = 0, external = 0, internal = 0, broken = false] = fixture.limbs[id] || [];
       return { id, zone, cap, brute, burn, external, internal, broken, splinted: false, bandaged: false,
         salved: false, sutured: { brute: false, burn: false }, bleedCycles: external ? 32 : 0,
-        mendProgress: 0, mendTarget: fractureCycles[index] * 25 };
+        mendProgress: 0, mendTarget: fractureTargets[id] * splintedFractureProgress };
     }),
   };
 }
@@ -69,14 +68,12 @@ function painReduction(patient, reagents) {
   }, 0);
 }
 
-const fractureProgressPerCycle = (limb, potency) => Math.floor(Math.max(0, potency - (limb.splinted ? 0 : 100)) / 10);
-
 function mendFractures(patient, reagents) {
   const potency = Math.max(0, ...Object.keys(patient.contents).map((id) => reagents[id].properties.Bonemending || 0));
   if (!potency) return;
   for (const limb of patient.limbs) {
     if (!limb.broken) continue;
-    limb.mendProgress += fractureProgressPerCycle(limb, potency);
+    limb.mendProgress += fractureProgressPerCycle(limb.splinted, potency);
     if (limb.mendProgress < limb.mendTarget) continue;
     limb.mendProgress = 0;
     limb.broken = false;
@@ -114,11 +111,6 @@ function reduceTrack(patient, track, amount) {
   const reduction = Math.min(patient[track], amount);
   patient[track] -= reduction;
   return reduction;
-}
-
-function overdoseLevel(reagent, amount) {
-  if (!reagent.overdose || amount <= reagent.overdose) return '';
-  return reagent.critical && amount > reagent.critical ? 'Critical overdose' : 'Overdose';
 }
 
 function reconcile(patient, tuning) {
@@ -191,22 +183,16 @@ function metabolize(patient, rules) {
   for (const [id, amount] of Object.entries(patient.contents).sort(([a], [b]) => a.localeCompare(b))) {
     const reagent = rules.reagents[id];
     const effects = reagent.properties;
-    const healed = { brute: 0, burn: 0, toxin: 0, oxygen: 0 };
-    for (const [property, track] of [['Neogenetic', 'brute'], ['Anticorrosive', 'burn']]) {
-      const potency = Math.floor((effects[property] || 0) / 2);
-      healed[track] = healLimbs(patient, track, potency > 200 ? potency + Math.floor(potency / 2) : potency);
-    }
-    healed.toxin = reduceTrack(patient, 'toxin', 2 * Math.floor((effects.Antitoxic || 0) / 2));
+    const healing = medicineHealing(effects);
     const oxygen = Math.floor((effects.Oxygenating || 0) / 2);
-    healed.oxygen = reduceTrack(patient, 'oxygen', oxygen >= 300 ? patient.oxygen : oxygen);
-    if (effects.Neuropeutic) {
-      const potency = Math.floor(effects.Neuropeutic / 2);
-      healed.brain = reduceTrack(patient.organs, 'Brain', Math.floor(3 * potency / 100)) * 100;
-    }
-    if (effects.Oculopeutic) {
-      const potency = Math.floor(effects.Oculopeutic / 2);
-      healed.eyes = reduceTrack(patient.organs, 'Eyes', Math.max(1, Math.floor(potency / 100))) * 100;
-    }
+    const healed = {
+      brute: healLimbs(patient, 'brute', healing.brute),
+      burn: healLimbs(patient, 'burn', healing.burn),
+      toxin: reduceTrack(patient, 'toxin', healing.toxin),
+      oxygen: reduceTrack(patient, 'oxygen', healing.oxygen),
+    };
+    if (healing.brain) healed.brain = reduceTrack(patient.organs, 'Brain', healing.brain / 100) * 100;
+    if (healing.eyes) healed.eyes = reduceTrack(patient.organs, 'Eyes', healing.eyes / 100) * 100;
     if (effects.Sedative > 0 && amount >= effects.Sedative) {
       patient.unconsciousUntil = Math.max(patient.unconsciousUntil, patient.tick + 80);
     }
@@ -446,7 +432,7 @@ export function medicalSimulationScan(patient, rules) {
 
 function fractureEstimate(limb, reagent, active = 0) {
   if (!reagent) return null;
-  const progress = fractureProgressPerCycle(limb, reagent.properties.Bonemending);
+  const progress = fractureProgressPerCycle(limb.splinted, reagent.properties.Bonemending);
   if (!progress) return null;
   const cycles = Math.ceil((limb.mendTarget - limb.mendProgress) / progress);
   const needed = cycles * reagent.metabolism;

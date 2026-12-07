@@ -3,6 +3,7 @@
 ## Use and dose references
 
 Amounts are in-game reagent units. Stock amounts describe what the checked item delivers, including one use of an autoinjector where listed. An OD threshold is a total in the bloodstream, including prior doses and ingredients in mixes. Consult live Chemical Contents and allow for absorption before redosing.
+Use the site’s Advanced tab at `/medical#advanced` to estimate a dose from the live damage reading and the amounts already in the bloodstream or awaiting absorption. It also compares splinted and unsplinted Osteracil budgets.
 
 | Medicine | In-game use | Checked example | OD / critical |
 | --- | --- | --- | --- |
