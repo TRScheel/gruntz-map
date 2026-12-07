@@ -25,3 +25,18 @@ In the revival case, take the scalpel from the surgery kit and use it on the aim
 | Pain and Inaprovaline | The strongest active pain reduction applies. Inaprovaline reduces effective pain and suppresses the separate oxygen gain from severe pain. Oxygenating drugs suppress the critical-state oxygen term. The trainer uses the available injury and medicine data for pain and surgical failure. |
 
 The sources are the installed `HealthTuning.xml`, `Reagents.xml`, `CarrierReagents.xml`, `SurgeryOps.xml`, item definitions, and the installed engine's metabolism, health, oxygen, surgery, and revival methods. The simulator fixes each patient's starting state and aligns processing to its own simulation clock. The fixtures approximate circulation and recovery. Blood transfusions, dialysis, organ complications, anesthesia, limb replacement, and treatment interruptions are outside this simulator. See the [parity audit](game-parity-audit.md) for verified recommendations and limits.
+
+## Triage Trials preview
+
+Open `/triage?preview=trials` in the development build or on the separate preview site. Choose a difficulty and seed. The seed link reproduces the patient order, wounds and deadlines for that difficulty. The ten-minute trial uses game time. A new patient arrives at 2:00, 4:00, 6:00, and 8:00 even if other cases are still in progress.
+
+| Difficulty | Starting patients | Opening pressure |
+| --- | ---: | --- |
+| Easy | 1 | One urgent revival with time to use the HF2 and set up. |
+| Medium | 2 | A conscious casualty can help with CPR while you treat the first revival. |
+| Hard | 3 | The first revive deadlines are 7.75, 14.75 and 21.75 seconds from the start. Three consecutive seven-second defibrillator actions can beat them. A first response more than 3.75 seconds late misses the earliest deadline even if you choose four-second CPR. |
+| Impossible | 4 | Two initial patients expire after 7.75 seconds. The fastest intervention that could extend either timer is four-second CPR. One medic cannot complete two in 7.75 seconds, and a revived patient cannot regain consciousness that early. At least one loss is guaranteed. |
+
+Press **T** and send **cpr**, then **Shift+middle-click** the patient who needs CPR. The selected conscious patient helps if available, otherwise another available conscious patient takes the assignment. A helper follows the same CPR action time and cooldown as a medic and stops once the recipient is up, expires, or the helper cannot continue.
+
+Press **T** and send **good to go**, then **Shift+click** a conscious patient who is free to leave. Patients sent to the frontline leave the treatment area. The score shows patients who needed revival and are alive, patients lost, and total time contributed by patients on the frontline. Two patients on the frontline for one game minute contribute two gun-minutes.

@@ -54,7 +54,7 @@ export function prepareSurgery(patient, rules, zone, limb, item, canStitch) {
 export function finishSurgery(patient, action, painReduction, patientAwake) {
   const { zone, limb, op, item } = action;
   const painChance = patientAwake ? 2 * Math.floor(Math.max(0, op.painRequired - painReduction) / 100) : 0;
-  if ((painChance && Math.random() * 100 < painChance) || (action.failChance && Math.random() * 100 < action.failChance)) {
+  if ((painChance && patient.random() * 100 < painChance) || (action.failChance && patient.random() * 100 < action.failChance)) {
     if (op.failBrute) limb.brute = Math.min(limb.cap, limb.brute + op.failBrute);
     if (op.failBurn) limb.burn = Math.min(limb.cap, limb.burn + op.failBurn);
     if (op.failFracture) limb.broken = true;
@@ -76,7 +76,7 @@ export function finishSurgery(patient, action, painReduction, patientAwake) {
   if (op.fixBleed) limb.internal = 0;
   if (op.clearsBroken) limb.broken = false;
   if (op.clearsSplinted) limb.splinted = false;
-  if (op.fractureChance && Math.random() * 100 < op.fractureChance) limb.broken = true;
+  if (op.fractureChance && patient.random() * 100 < op.fractureChance) limb.broken = true;
   if (op.healOrgan) patient.organs[op.healOrgan] = Math.max(0, patient.organs[op.healOrgan] - op.healOrganAmount);
   if (op.healsCavityOrgan) {
     const organ = op.cavityOrgans.find((candidate) => patient.organs[candidate] > 0);

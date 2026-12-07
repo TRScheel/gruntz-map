@@ -32,11 +32,11 @@ const cases = {
   },
 };
 
-export function createMedicalSimulation(caseId, rules) {
-  const fixture = cases[caseId];
+export function createMedicalSimulation(caseId, rules, random = Math.random) {
+  const fixture = typeof caseId === 'string' ? cases[caseId] : caseId;
   return {
-    name: fixture.name, tick: 0, dead: fixture.dead, lying: fixture.dead, blood: fixture.blood, toxin: fixture.toxin, oxygen: fixture.oxygen,
-    reviveUntil: fixture.dead ? rules.tuning.ReviveGraceSeconds * ticksPerSecond : null,
+    name: fixture.name, tick: 0, random, dead: fixture.dead, lying: fixture.dead, blood: fixture.blood, toxin: fixture.toxin, oxygen: fixture.oxygen,
+    reviveUntil: fixture.dead ? fixture.reviveTicks ?? rules.tuning.ReviveGraceSeconds * ticksPerSecond : null,
     cprReady: 0, unconsciousUntil: 0, stun: 0, action: null, message: '',
     absorbAt: null, stomach: {}, ledger: {}, surgery: {},
     organs: { Heart: 0, Brain: 0, Eyes: 0, ...fixture.organs },
@@ -60,6 +60,7 @@ export const gameSeconds = (ticks) => Math.max(0, Math.ceil(ticks / ticksPerSeco
 export const reviveSecondsRemaining = (patient) => patient?.dead ? gameSeconds(patient.reviveUntil - patient.tick) : 0;
 const unconscious = (patient) => patient.unconsciousUntil > patient.tick || patient.oxygen >= 5000;
 const canHelpBreathing = (patient) => !patient.dead && unconscious(patient) && patient.oxygen > 0;
+export const isConscious = (patient) => !patient.dead && !unconscious(patient) && effective(patient) > -5000;
 
 function painReduction(patient, reagents) {
   return Object.keys(patient.contents).reduce((strongest, id) => {
@@ -253,6 +254,25 @@ export function revivalBlock(patient) {
   return '';
 }
 
+export function cprBlock(patient) {
+  if (!patient.dead) return canHelpBreathing(patient) ? '' : 'CPR needs an unconscious patient with oxygen damage or a revivable body.';
+  const blocked = revivalBlock(patient);
+  if (blocked) return blocked;
+  return patient.cprReady > patient.tick ? `CPR ready in ${gameSeconds(patient.cprReady - patient.tick)} game seconds.` : '';
+}
+
+export function applyTrainingCpr(patient, tuning) {
+  const blocked = cprBlock(patient);
+  if (blocked) return blocked;
+  if (!patient.dead) {
+    reduceTrack(patient, 'oxygen', tuning.CprOxyHealCenti ?? 1000);
+    return 'CPR reduced oxygen damage.';
+  }
+  patient.reviveUntil += tuning.CprExtendSeconds * ticksPerSecond;
+  patient.cprReady = patient.tick + tuning.CprCooldownSeconds * ticksPerSecond;
+  return `Chest compressions extended the window by ${tuning.CprExtendSeconds} game seconds.`;
+}
+
 export function startTrainingAction(patient, rules, kind, zone, item) {
   if (patient.action) return { message: 'Finish the active treatment first.' };
   const limb = patient.limbs.find(({ id }) => id === zone);
@@ -263,13 +283,8 @@ export function startTrainingAction(patient, rules, kind, zone, item) {
     && prepareSurgery(patient, rules, zone, surgeryLimb, item, remaining > 0);
   let action;
   if (kind === 'cpr' || kind === 'defib') {
-    const blocked = kind === 'cpr' && !patient.dead
-      ? (canHelpBreathing(patient) ? '' : 'CPR needs an unconscious patient with oxygen damage or a revivable body.')
-      : revivalBlock(patient);
+    const blocked = kind === 'cpr' ? cprBlock(patient) : revivalBlock(patient);
     if (blocked) return { message: blocked };
-    if (kind === 'cpr' && patient.dead && patient.cprReady > patient.tick) {
-      return { message: `CPR ready in ${gameSeconds(patient.cprReady - patient.tick)} game seconds.` };
-    }
     if (kind === 'defib' && !item?.charges) return { message: 'The defibrillator is out of charges.' };
     if (kind === 'defib' && !item.ready) return { message: 'Click the held defibrillator to ready it first.' };
     const ticks = kind === 'cpr' ? rules.tuning.CprDoAfterTicks : rules.defib.ticks;
@@ -330,21 +345,12 @@ function finishAction(patient, { tuning, defib, epiReagent, reagents }) {
       if (track === 'brute') limb.external = 0;
       patient.message = `Finished treating the ${limb.zone.toLowerCase()}.`;
     }
-  } else if (kind === 'cpr' || kind === 'defib') {
-    if (kind === 'cpr' && !patient.dead) {
-      if (canHelpBreathing(patient)) {
-        reduceTrack(patient, 'oxygen', tuning.CprOxyHealCenti ?? 1000);
-        patient.message = 'CPR reduced oxygen damage.';
-      } else patient.message = 'The patient no longer needs CPR.';
-      return;
-    }
+  } else if (kind === 'cpr') {
+    patient.message = applyTrainingCpr(patient, tuning);
+  } else if (kind === 'defib') {
     const blocked = revivalBlock(patient);
     if (blocked) {
       patient.message = blocked;
-    } else if (kind === 'cpr') {
-      patient.reviveUntil += tuning.CprExtendSeconds * ticksPerSecond;
-      patient.cprReady = patient.tick + tuning.CprCooldownSeconds * ticksPerSecond;
-      patient.message = `Chest compressions extended the window by ${tuning.CprExtendSeconds} game seconds.`;
     } else {
       action.defibrillator.charges -= 1;
       if (!action.defibrillator.charges) action.defibrillator.ready = false;
@@ -359,8 +365,8 @@ function finishAction(patient, { tuning, defib, epiReagent, reagents }) {
       reduceTrack(patient, 'toxin', amount);
       patient.oxygen = 0;
       const revived = effective(patient) > deathHealth;
-      if (revived || Math.random() < 0.25) {
-        patient.organs.Heart = Math.min(200, patient.organs.Heart + 3 + Math.floor(Math.random() * 3));
+      if (revived || patient.random() < 0.25) {
+        patient.organs.Heart = Math.min(200, patient.organs.Heart + 3 + Math.floor(patient.random() * 3));
       }
       if (revived) {
         patient.dead = false;

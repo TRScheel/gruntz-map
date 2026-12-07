@@ -105,6 +105,7 @@
 }
 .console-tools :deep(.practice-carry-help) { display:none; }
 .console-action { grid-area:action; align-self:center; justify-self:center; width:min(100%,260px); }
+.console-trial-action { width:min(100%,360px); max-height:72dvh; overflow:auto; }
 .console-scanner { grid-area:scan; }
 .console-aim { grid-area:aim; align-self:end; justify-self:end; min-width:0; }
 .console-grid .console-scanner {
@@ -203,6 +204,7 @@
 }
 
 @media (orientation:portrait) and (max-width:720px) {
+  .console-trial-action { max-height:none; }
   .triage-console .console-rotate { display:block; }
   .console-grid {
     grid-template-rows:auto;

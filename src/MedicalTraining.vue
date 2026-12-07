@@ -6,13 +6,13 @@
           <img class="brand-mark" src="/favicon.svg" alt="" width="29" height="29" />
           <span class="brand-word">gruntz<span>mapper</span></span>
         </a>
-        <h1 id="triage-training-title">Triage Training</h1>
-        <div v-if="practicePatient" class="simulation-transport" role="group" aria-label="Simulation playback">
-          <button type="button" aria-label="Quarter time" :aria-pressed="simulationRunning && simulationSpeed === 0.25" @click="playSimulation(0.25)">¼×</button>
-          <button type="button" aria-label="Half time" :aria-pressed="simulationRunning && simulationSpeed === 0.5" @click="playSimulation(0.5)">½×</button>
-          <button type="button" :aria-pressed="simulationRunning && simulationSpeed === 1" @click="playSimulation(1)">Play</button>
+        <h1 id="triage-training-title">{{ trialMode ? 'Triage Trials · Preview' : 'Triage Training' }}</h1>
+        <div v-if="practicePatient || (trialMode && simulationRules)" class="simulation-transport" role="group" aria-label="Simulation playback">
+          <button type="button" aria-label="Quarter time" :disabled="trialFinished" :aria-pressed="simulationRunning && simulationSpeed === 0.25" @click="playSimulation(0.25)">¼×</button>
+          <button type="button" aria-label="Half time" :disabled="trialFinished" :aria-pressed="simulationRunning && simulationSpeed === 0.5" @click="playSimulation(0.5)">½×</button>
+          <button type="button" :disabled="trialFinished" :aria-pressed="simulationRunning && simulationSpeed === 1" @click="playSimulation(1)">Play</button>
           <button type="button" :disabled="!simulationRunning" @click="pauseSimulation">Pause</button>
-          <button v-if="simulation" type="button" class="simulation-end" @click="stopSimulation">End run</button>
+          <button v-if="runActive" type="button" class="simulation-end" @click="stopSimulation">{{ trialFinished ? 'New run' : 'End run' }}</button>
         </div>
         <div v-if="practicePatient" class="simulation-case">
           <label for="simulation-case">Live case</label>
@@ -24,9 +24,9 @@
         <p class="console-rotate"><q-icon name="screen_rotation" aria-hidden="true" /> Rotate your phone sideways for more room.</p>
       </header>
       <div class="console-grid" :class="{ 'console-scanned': scannerOpen }">
-        <MedicalScanner v-if="scannerOpen" class="console-scanner" :scenario="scannerCase" :stage="practicePatient ? 'treat' : stage"
+        <MedicalScanner v-if="scannerOpen" class="console-scanner" :scenario="scannerCase" :stage="practicePatient || trialMode ? 'treat' : stage"
           :patient-name="patientName" :pain-managed="painManaged" :status="scanStatus"
-          :surgery-operations="surgeryOperations" :medicine-log="medicineLog" :simulation-paused="Boolean(practicePatient && !simulationRunning)"
+          :surgery-operations="surgeryOperations" :medicine-log="medicineLog" :simulation-paused="Boolean((practicePatient || trialMode) && !simulationRunning)"
           @close="scannerOpen = false" />
         <PracticeInventory v-model:active-hand="activeHand" class="console-tools" :held="held" :inventory="inventory"
           :item-name="itemName" right-hand-first @select-hand="handleHandClick">
@@ -49,7 +49,7 @@
                 :layers="item.spriteLayers" :atlas-scale="atlasScale" :icon="toolIcons[toolKey(item)]" />
               <span v-else aria-hidden="true">{{ side === 'left' ? 'L' : 'R' }}</span>
               <small v-if="item?.ready" class="console-hand-ready" aria-hidden="true">Ready</small>
-              <small v-if="(simulation || item?.bottle) && itemCount(item) != null" class="console-hand-count" aria-hidden="true">{{ itemCount(item) }}</small>
+              <small v-if="(runActive || item?.bottle) && itemCount(item) != null" class="console-hand-count" aria-hidden="true">{{ itemCount(item) }}</small>
             </span>
           </template>
           <template #after-hands>
@@ -57,51 +57,58 @@
               :atlas-scale="atlasScale" @toggle="toggleContainer" />
           </template>
         </PracticeInventory>
-        <section class="console-action" aria-label="Patient controls">
-          <div class="console-patient-position">
+        <section class="console-action" :class="{ 'console-trial-action': trialMode }" aria-label="Patient controls">
+          <TriageTrialBoard v-if="trialMode" v-model:difficulty="difficulty" v-model:seed="trialSeed"
+            :trial="trial" :selected="trialSelection" :share-url="trialShareUrl" :talking="talking" :emote="trialEmote"
+            @select="selectTrialPatient" @auxclick="giveTrialCprOrder" @talk="submitTrialSpeech" @close-talk="talking = false" />
+          <div v-if="!trialMode || (selectedTrialPatient && !trialFinished)" class="console-patient-position">
             <span v-if="reviveTimeRemaining" class="console-revive-timer" role="timer" aria-label="Revival time remaining">
               {{ formatSimulationTime(reviveTimeRemaining) }}
             </span>
             <button class="console-patient" type="button" aria-label="Use active item on patient" title="Patient"
               :class="{ 'console-patient-lying': scannedPatient ? scannedPatient.lying : scannerCase.patientStatus === 'Deceased' }"
-              :disabled="!simulation && stage === 'complete' && activeTool !== 'scanner'" @click="useOnPatient">
+              :disabled="!runActive && stage === 'complete' && activeTool !== 'scanner'" @click="useOnPatient">
               <span class="console-patient-cutout" aria-hidden="true" />
             </button>
           </div>
-          <div v-if="simulation" class="console-simulation">
-            <p class="simulation-clock">Game time <strong>{{ simulationTime }}</strong>
+          <div v-if="runActive" class="console-simulation">
+            <p v-if="!trialMode" class="simulation-clock">Game time <strong>{{ simulationTime }}</strong>
               <span v-if="!simulationRunning"> · Paused</span>
             </p>
-            <div v-if="simulation.action" class="simulation-progress">
-              <div class="simulation-progress-ring" role="progressbar" :aria-label="simulation.action.label"
+            <div v-if="activeTreatment?.action" class="simulation-progress">
+              <div class="simulation-progress-ring" role="progressbar" :aria-label="activeTreatment.action.label"
                 :aria-valuenow="actionPercent" :aria-valuemin="0" :aria-valuemax="100"
                 :style="{ '--action-fill': actionPercent + '%' }">
                 <div class="simulation-progress-center">
-                  <MedicalItemSprite v-if="simulation.action.displayItem" :sprite="simulation.action.displayItem.readySprite || simulation.action.displayItem.sprite"
-                    :layers="simulation.action.displayItem.spriteLayers" :atlas-scale="atlasScale"
-                    :icon="toolIcons[toolKey(simulation.action.displayItem)]" />
+                  <MedicalItemSprite v-if="activeTreatment.action.displayItem" :sprite="activeTreatment.action.displayItem.readySprite || activeTreatment.action.displayItem.sprite"
+                    :layers="activeTreatment.action.displayItem.spriteLayers" :atlas-scale="atlasScale"
+                    :icon="toolIcons[toolKey(activeTreatment.action.displayItem)]" />
                   <q-icon v-else name="medical_services" aria-hidden="true" />
                 </div>
               </div>
-              <span aria-hidden="true">{{ simulation.action.label }}</span>
+              <span aria-hidden="true">{{ activeTreatment.action.label }}</span>
+              <small v-if="trialMode">{{ activeTreatment.name }}</small>
             </div>
-            <p v-if="feedback || simulation.message" class="simulation-message" role="status">{{ feedback || simulation.message }}</p>
+            <p v-if="feedback || scannedPatient?.message" class="simulation-message" role="status">{{ feedback || scannedPatient?.message }}</p>
           </div>
           <button v-if="canChangePosture" class="console-posture" type="button" @click="changePosture">
             {{ scannedPatient.lying ? 'Stand patient up' : 'Lay patient down' }}
           </button>
-          <p v-if="practicePatient && !simulation && feedback" class="simulation-message" role="status">{{ feedback }}</p>
-          <template v-if="!simulation && stage === 'complete'">
+          <p v-if="(practicePatient || trialMode) && !runActive && feedback" class="simulation-message" role="status">{{ feedback }}</p>
+          <template v-if="!trialMode && !simulation && stage === 'complete'">
             <q-btn v-if="caseIndex + 1 < activeDrill.cases.length" unelevated no-caps label="Next patient" @click="nextTargetingCase" />
             <q-btn v-else unelevated no-caps label="Start again" @click="startDrill(drillId)" />
           </template>
         </section>
-        <p v-if="!simulation && !practicePatient" class="console-feedback" role="status">{{ feedback }}</p>
+        <p v-if="!trialMode && !simulation && !practicePatient" class="console-feedback" role="status">{{ feedback }}</p>
         <MedicalAimDoll class="console-aim" :selected="targetId" :selected-name="zoneName(targetId)"
-          :locked="!simulation && stage === 'complete'" @select="selectZone" />
+          :locked="!runActive && stage === 'complete'" @select="selectZone" />
       </div>
       <div class="console-footer">
         <a class="console-exit" href="/medical">Back to Medical Reference</a>
+        <a v-if="showTrialPreviewLink" class="console-exit" :href="trialMode ? '/triage' : '/triage?preview=trials'">
+          {{ trialMode ? 'Back to free practice' : 'Triage Trials preview' }}
+        </a>
         <SiteAttribution compact />
       </div>
     </section>
@@ -239,6 +246,9 @@ import MedicalReference from './MedicalReference.vue';
 import MedicalEffects from './MedicalEffects.vue';
 import MedicalScanner from './MedicalScanner.vue';
 import MedicalTreatment from './MedicalTreatment.vue';
+import TriageTrialBoard from './TriageTrialBoard.vue';
+import { activeTrialTreatment, advanceTriageTrial, assignTrialCpr, createTriageTrial, currentTrialPatients, sendTrialPatient,
+  trialDifficulties, trialDuration } from './triage-trials.js';
 import PracticeInventory from './PracticeInventory.vue';
 import SiteAttribution from './SiteAttribution.vue';
 import { administerTrainingDose, advanceMedicalSimulation, createMedicalSimulation, formatSimulationTime, medicalSimulationScan,
@@ -251,8 +261,11 @@ const drills = {
 };
 const medicineOptions = medicineCases.filter(({ condition }) => condition);
 const props = defineProps({ fullScreen: Boolean });
-const exercise = new URLSearchParams(location.search).get('exercise');
-const freePractice = props.fullScreen && exercise !== 'medicine' && exercise !== 'targeting';
+const query = new URLSearchParams(location.search);
+const exercise = query.get('exercise');
+const showTrialPreviewLink = (import.meta.env.DEV || import.meta.env.VITE_TRIAGE_TRIALS_PREVIEW === '1') && props.fullScreen;
+const trialMode = showTrialPreviewLink && query.get('preview') === 'trials';
+const freePractice = props.fullScreen && !trialMode && exercise !== 'medicine' && exercise !== 'targeting';
 const section = ref(props.fullScreen ? 'triage' : location.hash === '#advanced' ? 'advanced' : 'basic');
 const zoneId = ref('chest');
 const activeZone = computed(() => bodyZones.find(({ id }) => id === zoneId.value));
@@ -277,6 +290,20 @@ const openContainers = ref({});
 const surgeryOperations = ref({});
 const simulationRules = ref(null);
 const simulation = ref(null);
+const trial = ref(null);
+const requestedDifficulty = query.get('difficulty');
+const difficulty = ref(Object.hasOwn(trialDifficulties, requestedDifficulty) ? requestedDifficulty : 'easy');
+const trialSeed = ref(query.get('seed')?.trim().slice(0, 64) || 'gruntz');
+const trialSelection = ref(null);
+const talking = ref(false);
+const trialEmote = ref('');
+const trialFinished = computed(() => Boolean(trial.value && trial.value.tick >= trialDuration));
+const trialShareUrl = computed(() => '/triage?' + new URLSearchParams({
+  preview: 'trials', difficulty: trial.value?.difficulty || difficulty.value, seed: trial.value?.seed || trialSeed.value,
+}));
+const runActive = computed(() => simulation.value || trial.value);
+const selectedTrialPatient = computed(() => trial.value && currentTrialPatients(trial.value)
+  .find(({ id, sentAt }) => id === trialSelection.value && sentAt === null));
 const simulationCase = ref('revival');
 const simulationSpeed = ref(1);
 const simulationRunning = ref(false);
@@ -315,20 +342,21 @@ const toolKey = (item) => {
 };
 const activeTool = computed(() => toolKey(activeItem.value));
 const targetingCase = computed(() => activeDrill.value.cases[caseIndex.value]);
-const scannedPatient = computed(() => simulation.value || practicePatient.value);
+const scannedPatient = computed(() => trialMode ? selectedTrialPatient.value?.patient : simulation.value || practicePatient.value);
+const activeTreatment = computed(() => trial.value ? activeTrialTreatment(trial.value) : simulation.value);
 const scannerCase = computed(() => scannedPatient.value ? medicalSimulationScan(scannedPatient.value, simulationRules.value) : targetingCase.value);
 const medicineLog = computed(() => scannedPatient.value ? medicineTimeline(scannedPatient.value, simulationRules.value) : null);
 const simulationTime = computed(() => formatSimulationTime(Math.floor(simulation.value.tick / ticksPerSecond)));
 const actionPercent = computed(() => {
-  const { tick, action } = simulation.value;
+  const { tick, action } = activeTreatment.value;
   return Math.round(100 * (action.ticks - (action.due - tick)) / action.ticks);
 });
 const reviveTimeRemaining = computed(() => reviveSecondsRemaining(scannedPatient.value));
-const canChangePosture = computed(() => Boolean(scannedPatient.value && !scannedPatient.value.action
-  && !scannerCase.value.patientStatus && (!simulation.value || simulationRunning.value)));
+const canChangePosture = computed(() => Boolean(scannedPatient.value && !activeTreatment.value?.action
+  && !scannerCase.value.patientStatus && (!runActive.value || simulationRunning.value)));
 const patientNames = ['Vega North', 'Ellis Ward', 'Mara Venn', 'Remy Quill', 'Ari Stone', 'Casey Vale', 'Riley Pike'];
 const patientName = computed(() => scannedPatient.value?.name || targetingCase.value.patientName || patientNames[caseIndex.value]);
-const scanStatus = computed(() => practicePatient.value ? (simulationRunning.value ? 'Live simulation' : simulation.value ? 'Simulation paused' : 'Ready') : ({
+const scanStatus = computed(() => practicePatient.value || trialMode ? (simulationRunning.value ? 'Live simulation' : runActive.value ? 'Simulation paused' : 'Ready') : ({
   scan: 'Awaiting scan', treat: 'Live scan', complete: 'Live scan updated',
 })[stage.value]);
 const toolIcons = { scanner: 'monitor_heart', trauma: 'medical_services', splint: 'straighten', retractor: 'construction',
@@ -336,7 +364,7 @@ const toolIcons = { scanner: 'monitor_heart', trauma: 'medical_services', splint
 function itemName(item) {
   const name = item?.name || medicalTools[item]?.name || 'Empty';
   if (item?.charges != null) return `${name} (${item.ready ? 'ready, ' : ''}${item.charges} charges)`;
-  if (!simulation.value) return name;
+  if (!runActive.value) return name;
   const count = itemCount(item);
   if (item?.trainingDose && !item.trainingDose.oral) return `${name} (${count} doses)`;
   if (item?.trainingDose?.oral) return `${name} (${item.trainingDose.amount / 100} U)`;
@@ -375,10 +403,10 @@ watch(section, (current) => {
 
 onMounted(() => {
   if (props.fullScreen) {
-    document.title = 'Triage Training | Gruntz Mapper';
+    document.title = trialMode ? 'Triage Trials Preview | Gruntz Mapper' : 'Triage Training | Gruntz Mapper';
     window.addEventListener('keydown', handleTriageShortcut);
     document.addEventListener('visibilitychange', pauseHiddenSimulation);
-    void startDrill(exercise === 'medicine' ? 'medicine' : 'targeting', freePractice);
+    void startDrill(exercise === 'medicine' ? 'medicine' : 'targeting', freePractice || trialMode);
   }
 });
 
@@ -428,20 +456,29 @@ function advanceSimulationFrame(now) {
   const ticks = Math.floor(elapsedTicks);
   tickRemainder = elapsedTicks - ticks;
   if (ticks > 0) {
-    const previousMessage = simulation.value.message;
-    advanceMedicalSimulation(simulation.value, simulationRules.value, ticks);
-    if (simulation.value.message !== previousMessage) feedback.value = null;
+    const previousMessage = scannedPatient.value?.message;
+    if (trial.value) {
+      advanceTriageTrial(trial.value, simulationRules.value, ticks);
+      if (trialFinished.value) {
+        simulationRunning.value = false;
+        cancelAnimationFrame(frame);
+        talking.value = false;
+      }
+    } else {
+      advanceMedicalSimulation(simulation.value, simulationRules.value, ticks);
+    }
+    if (scannedPatient.value?.message !== previousMessage) feedback.value = null;
   }
 }
 
 function animateSimulation(now) {
   if (!simulationRunning.value) return;
   advanceSimulationFrame(now);
-  frame = requestAnimationFrame(animateSimulation);
+  if (simulationRunning.value) frame = requestAnimationFrame(animateSimulation);
 }
 
 function resumeSimulation() {
-  if (simulationRunning.value || !simulation.value) return;
+  if (simulationRunning.value || !runActive.value || trialFinished.value) return;
   simulationRunning.value = true;
   lastFrame = performance.now();
   frame = requestAnimationFrame(animateSimulation);
@@ -465,8 +502,19 @@ function setSimulationSpeed(speed) {
 
 function playSimulation(speed) {
   setSimulationSpeed(speed);
-  if (simulation.value) resumeSimulation();
-  else if (practicePatient.value) beginRun(createMedicalSimulation(simulationCase.value, simulationRules.value));
+  if (runActive.value) resumeSimulation();
+  else if (trialMode && simulationRules.value) {
+    if (!trialSeed.value) {
+      report('Enter a seed to start the trial.');
+      return;
+    }
+    trial.value = createTriageTrial(difficulty.value, trialSeed.value, simulationRules.value);
+    trialSelection.value = trial.value.roster[0].id;
+    scannerOpen.value = true;
+    tickRemainder = 0;
+    history.replaceState(history.state, '', trialShareUrl.value);
+    resumeSimulation();
+  } else if (practicePatient.value) beginRun(createMedicalSimulation(simulationCase.value, simulationRules.value));
 }
 
 function beginRun(patient) {
@@ -479,6 +527,10 @@ function beginRun(patient) {
 function stopSimulation() {
   pauseSimulation();
   simulation.value = null;
+  trial.value = null;
+  trialSelection.value = null;
+  talking.value = false;
+  trialEmote.value = '';
   void startDrill('targeting', true);
 }
 
@@ -524,12 +576,12 @@ function drawPill(bottle, preferredHand) {
 
 function handleHandClick(side, event) {
   const item = held.value[side];
-  if (practicePatient.value && toolKey(item) === 'defib' && activeHand.value === side) {
+  if ((practicePatient.value || trialMode) && toolKey(item) === 'defib' && activeHand.value === side) {
     if (!item.charges) {
       report('The defibrillator is out of charges.');
       return;
     }
-    if (simulation.value?.action?.defibrillator === item) return;
+    if (activeTreatment.value?.action?.defibrillator === item) return;
     item.ready = !item.ready;
     report(item.ready ? 'Defibrillator ready. Click the patient to use it.' : 'Defibrillator secured.');
     return;
@@ -581,7 +633,10 @@ function handleTriageShortcut(event) {
     return;
   }
   const key = event.key.toLowerCase();
-  if (key === 'x') {
+  if (key === 't' && trial.value && !trialFinished.value) {
+    event.preventDefault();
+    talking.value = true;
+  } else if (key === 'x') {
     event.preventDefault();
     activeHand.value = activeHand.value === 'left' ? 'right' : 'left';
   } else if (key === 'e' && activeItem.value) {
@@ -617,7 +672,7 @@ function useOnPatient() {
   const step = stage.value;
   if (activeTool.value === 'scanner') {
     scannerOpen.value = true;
-    if (practicePatient.value) return;
+    if (practicePatient.value || trialMode) return;
     if (step === 'scan') {
       stage.value = 'treat';
       report('Scan started. Keep the HF2 open while you equip and use the treatment tool.');
@@ -626,7 +681,7 @@ function useOnPatient() {
     }
     return;
   }
-  if (practicePatient.value) {
+  if (practicePatient.value || trialMode) {
     const item = activeItem.value;
     if (!item?.trainingDose) {
       startLiveAction(item ? activeTool.value : 'cpr');
@@ -636,7 +691,7 @@ function useOnPatient() {
     if (!patient) return;
     const result = administerTrainingDose(patient, item, simulationRules.value);
     if (result.amount) {
-      if (!simulation.value) beginRun(patient);
+      if (!runActive.value) beginRun(patient);
       if (item.trainingDose.oral) held.value[activeHand.value] = null;
       else held.value[activeHand.value] = { ...item, trainingDose: { ...item.trainingDose, amount: item.trainingDose.amount - result.amount } };
     }
@@ -682,7 +737,7 @@ function startLiveAction(kind) {
   const item = activeItem.value;
   const result = startTrainingAction(patient, simulationRules.value, kind, targetId.value, item);
   if (result.started) {
-    if (!simulation.value) beginRun(patient);
+    if (!runActive.value) beginRun(patient);
     if (patient.action) patient.action.displayItem = item;
     if (result.fieldTreatment) {
       const count = item.medical.count - 1;
@@ -697,22 +752,65 @@ function changePosture() {
   const patient = patientForTreatment();
   if (!patient) return;
   patient.lying = !patient.lying;
-  if (!simulation.value) beginRun(patient);
+  if (!runActive.value) beginRun(patient);
   report(patient.lying ? 'Patient is lying down.' : 'Patient is standing.');
 }
 
 function patientForTreatment() {
-  if (!simulation.value) return createMedicalSimulation(simulationCase.value, simulationRules.value);
+  if (trialMode && (!trial.value || trialFinished.value || !selectedTrialPatient.value)) return null;
+  if (!runActive.value) return createMedicalSimulation(simulationCase.value, simulationRules.value);
   if (!simulationRunning.value) {
     report('Resume the simulation to treat.');
     return null;
   }
   advanceSimulationFrame(Math.max(lastFrame, performance.now()));
-  if (simulation.value.action) {
+  if (activeTreatment.value?.action) {
     report('Finish the active treatment first.');
     return null;
   }
-  return simulation.value;
+  return trialFinished.value ? null : scannedPatient.value;
+}
+
+function submitTrialSpeech(phrase) {
+  const words = phrase.trim().toLowerCase().replace(/\s+/g, ' ');
+  talking.value = false;
+  if (words !== 'cpr' && words !== 'good to go') {
+    trialEmote.value = '';
+    report('Use “cpr” or “good to go” for a trial order.');
+    return;
+  }
+  trialEmote.value = words;
+  report(words === 'cpr' ? 'Shift+middle-click the patient who needs CPR.' : 'Shift+click a conscious patient to dismiss them.');
+}
+
+function advanceBeforeTrialOrder() {
+  if (!simulationRunning.value) {
+    report('Resume the trial to give an order.');
+    return false;
+  }
+  advanceSimulationFrame(Math.max(lastFrame, performance.now()));
+  return !trialFinished.value;
+}
+
+function selectTrialPatient(entry, event) {
+  if (event.shiftKey && trialEmote.value === 'good to go') {
+    if (!advanceBeforeTrialOrder()) return;
+    report(sendTrialPatient(trial.value, entry).message);
+    if (entry.sentAt !== null && trialSelection.value === entry.id) {
+      const next = currentTrialPatients(trial.value).find(({ sentAt }) => sentAt === null);
+      trialSelection.value = next?.id;
+      if (!next) scannerOpen.value = false;
+    }
+    return;
+  }
+  trialSelection.value = entry.id;
+  scannerOpen.value = true;
+  feedback.value = null;
+}
+
+function giveTrialCprOrder(entry, event) {
+  if (!event.shiftKey || trialEmote.value !== 'cpr' || !advanceBeforeTrialOrder()) return;
+  report(assignTrialCpr(trial.value, entry, selectedTrialPatient.value).message);
 }
 
 function nextTargetingCase() {
