@@ -3,10 +3,10 @@
 ## Unreleased
 
 - Trauma kits treat field wounds in Triage Training and still repair organs at an eligible surgery site. Field treatment uses one kit charge. Surgical line and synth-graft can treat wounds while the patient is standing.
-- Open Triage Training from Medical Training to practice revival and mixed injuries. Triage notes, body zones, and surgery lessons are available on the public site.
+- Open Triage Training directly from the homepage, below Medical Reference. Practice revival and mixed injuries, or read the triage, body zone, and surgery lessons in Medical Reference.
 
 - Read Osteracil fracture durations in minutes and seconds on the Advanced tab. The dose calculator opens directly on its inputs.
-- Use the Advanced tab in Medical Training to calculate game dose duration, healing, and overdose thresholds. Compare splinted and unsplinted fracture doses by location.
+- Use the Advanced tab in Medical Reference to calculate game dose duration, healing, and overdose thresholds. Compare splinted and unsplinted fracture doses by location.
 - In Triage Training, click the patient with an empty hand for CPR. Ready and secure the defibrillator in hand, use the circular action indicator, and end the run from the top left. A revived patient stays down for treatment.
 - Follow fracture healing, eye and brain treatment, and Ketamine knockout timing in the live trainer. Chemistry batches now follow the game’s reaction order and catalyst checks. Medical Reference clarifies dose duration and common misconceptions.
 

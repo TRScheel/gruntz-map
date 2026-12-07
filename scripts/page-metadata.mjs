@@ -48,7 +48,7 @@ export const pageMetadata = new Map([
     description: 'Write and share step-by-step Gruntz chemistry recipes, track mixtures and yields, and export recipe cards.',
   }],
   ['/medical', {
-    title: 'Medical Training',
+    title: 'Medical Reference',
     description: 'Learn Gruntz first aid, surgery alternatives, and revival. Look up medicines, doses, and overdose thresholds in the Medical Reference.',
   }],
   ['/triage', {

@@ -101,7 +101,7 @@
           :locked="!simulation && stage === 'complete'" @select="selectZone" />
       </div>
       <div class="console-footer">
-        <a class="console-exit" href="/medical">Back to Medical Training</a>
+        <a class="console-exit" href="/medical">Back to Medical Reference</a>
         <SiteAttribution compact />
       </div>
     </section>
@@ -109,16 +109,16 @@
   <main v-else class="medical-training">
     <header class="medical-header">
       <div>
-        <h1>Medical Training</h1>
+        <h1>Medical Reference</h1>
         <p>Learn to read the HF2, target the right body part, and treat casualties in Gruntz.</p>
       </div>
       <q-btn flat no-caps href="/chemistry" icon="science" label="Chemistry Practice" />
     </header>
 
     <q-tabs v-model="section" align="left" no-caps active-color="positive" indicator-color="positive"
-      aria-label="Medical training lessons" class="medical-tabs">
+      aria-label="Medical reference sections" class="medical-tabs">
       <q-tab name="basic" label="Basic" />
-      <q-tab name="reference" label="Medical Reference" />
+      <q-tab name="reference" label="Medicines" />
       <q-tab name="effects" label="Effects" />
       <q-tab name="advanced" label="Advanced" />
       <q-tab name="triage" label="Triage" />

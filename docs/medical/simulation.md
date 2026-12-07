@@ -1,6 +1,6 @@
 # Live triage simulation
 
-Open the Triage tab from Medical Training or go directly to `/triage`. Choose the revival or mixed-injury case at the top. The patient is ready to examine and the first valid treatment starts the simulation. A scan is optional. Use Play for normal speed or the ½× and ¼× buttons under the Gruntz Mapper logo to start or resume the clock manually. Pause freezes CPR, active treatments, and medicine processing. End run at the top left resets the patient and inventory so the case can be repeated.
+Open Triage Training from the homepage, use the Triage tab in Medical Reference, or go directly to `/triage`. Choose the revival or mixed-injury case at the top. The patient is ready to examine and the first valid treatment starts the simulation. A scan is optional. Use Play for normal speed or the ½× and ¼× buttons under the Gruntz Mapper logo to start or resume the clock manually. Pause freezes CPR, active treatments, and medicine processing. End run at the top left resets the patient and inventory so the case can be repeated.
 
 In a live revival case, the countdown over the body starts at **5:00**. It follows game time, reflects extensions from CPR, and disappears after revival or expiry. Use an empty active hand on an eligible patient for CPR. Click the held defibrillator to ready it before use and secure it before storage. The action ring shows time remaining with the tool in the middle. Casualties stay lying down after revival.
 
