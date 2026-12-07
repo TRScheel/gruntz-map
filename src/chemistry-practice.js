@@ -74,8 +74,8 @@ export function react(mixture, temperature = roomTemperature) {
       const available = (name) => mixture[name] || 0;
       if (Object.entries(catalysts || {}).some(([name, needed]) => available(name) < needed)) continue;
       const entries = Object.entries(ingredients);
-      const batches = Math.min(...entries.map(([name, needed]) =>
-        Math.floor((available(name) - Math.max(needed, catalysts?.[name] || 0)) / needed) + 1));
+      // Catalysts qualify the reaction before it fires. Required reagents determine batch size.
+      const batches = Math.min(...entries.map(([name, needed]) => Math.floor(available(name) / needed)));
       if (batches <= 0) continue;
       for (const [name, needed] of entries) {
         mixture[name] -= needed * batches;
@@ -85,6 +85,7 @@ export function react(mixture, temperature = roomTemperature) {
       combine(mixture, { [result]: produced });
       combine(created, { [result]: produced });
       changed = true;
+      break;
     }
   } while (changed);
   return created;

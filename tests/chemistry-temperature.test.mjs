@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { blendTemperature, reactDuringTemperatureChange } from '../src/chemistry-practice.js';
+import { blendTemperature, react, reactDuringTemperatureChange } from '../src/chemistry-practice.js';
 import { summarizeRecipe } from '../src/chemistry-recipes.js';
 
 const batch = (action, fields = {}) => ({ action, vessel: 'batch', ...fields });
@@ -47,4 +47,12 @@ test('emptying the vessel leaves the next addition at its incoming temperature',
 test('heating checks crossed bands as well as the final target', () => {
   const mixture = { Ammonia: 100, Ethanol: 100 };
   assert.deepEqual(reactDuringTemperatureChange(mixture, 20, 200), { Diethylamine: 200 });
+});
+
+test('an eligible catalyst allows the entire batch before the catalyst is checked again', () => {
+  const mixture = { Oxygen: 600, Phoron: 500 };
+  assert.deepEqual(react(mixture), { Dexalin: 300 });
+  assert.deepEqual(mixture, { Phoron: 470, Dexalin: 300 });
+  mixture.Oxygen = 200;
+  assert.deepEqual(react(mixture), {});
 });
