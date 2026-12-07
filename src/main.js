@@ -24,5 +24,6 @@ const props = isMapper ? {} : {
   chemistryPage: pathname === '/chemistry',
   recipePage: pathname === '/chemistry/recipes',
   medicalPage: pathname === '/medical',
+  fortificationsPage: pathname === '/fortifications',
 };
 createApp(Page, props).use(Quasar, { plugins: { Notify } }).mount('#q-app');

@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Open Fortifications from the homepage to compare bullet cover, blast damage, and fragments in interactive diagrams with connected trench sprites on grass.
+- Compare blast protection for a person and a supply crate inside or outside fortifications.
+- See connected wall sprites and compare sandbag or concrete walls placed at a trench lip.
+- Keep the Fortifications dropdown and slider within the controls panel.
+- See page-specific titles and descriptions when sharing Gruntz Mapper links. The homepage preview now describes the map, item, loadout, chemistry, and medical tools.
+
 - Heat and chill mixtures in Chemistry Practice, including the Ketamine and Firefighting Foam recipes. Grind mineral sheets, extract selected foods, or juice produce into a beaker. Add the same steps to shareable recipes.
 
 - Mix Ethanol from hydrogen, carbon, and oxygen in Chemistry Practice and recipe previews. You can also dispense Ethanol directly.

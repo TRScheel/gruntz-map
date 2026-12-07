@@ -452,6 +452,64 @@ export async function getAtlasPagePng(page) {
   return atlasPngCache.get(page);
 }
 
+export async function getFortificationData() {
+  const [trenchXml, wallXml, convertedXml, gameVersion] = await Promise.all([
+    readFile(path.join(defsRoot, 'Trench.xml'), 'utf8'),
+    readFile(path.join(defsRoot, 'Palisade.xml'), 'utf8'),
+    readFile(path.join(convertedDefsRoot, 'Converted.xml'), 'utf8'),
+    getGameVersion(),
+  ]);
+  const trenchDefs = readDefinitionTree(trenchXml, parseAttributes).children;
+  const wallDefs = [wallXml, convertedXml].flatMap((xml) => readDefinitionTree(xml, parseAttributes).children);
+  const component = (node, name) => node.children.find((child) => child.name === name);
+  const pair = (attributes, suffix) => [Number(attributes['Standing' + suffix]), Number(attributes['Lying' + suffix])];
+  const presets = [
+    ['dug', 'Dug trench', 'Turf.Open.Trench'],
+    ['sandbagged', 'Sandbagged trench', 'Turf.Open.Trench.Sandbagged'],
+    ['concrete', 'Concrete trench', 'Turf.Open.Trench.Concrete'],
+    ['sandbag-wall', 'Sandbag barricade', 'Obj.Structure.Barricade.Sandbags'],
+    ['palisade', 'Concrete palisade', 'Obj.Structure.Barricade.Palisade'],
+  ];
+  const fortifications = await Promise.all(presets.map(async ([id, label, defId]) => {
+    const trench = defId.startsWith('Turf.');
+    const definition = (trench ? trenchDefs : wallDefs).find(({ attributes }) => attributes.Id === defId);
+    const shelter = component(definition, trench ? 'Trench' : 'WallCover');
+    const cover = trench ? component(shelter, 'Cover').attributes : shelter.attributes;
+    const { Icon: icon, State: state } = component(definition, 'Sprite').attributes;
+    const { sprite } = await attachSprite({ icon, state });
+    const prefixes = [...new Set([shelter.attributes.Pieces, shelter.attributes.Lining].filter(Boolean))];
+    // The atlas directions for trench corners are northwest, southeast, northeast, southwest.
+    const corners = trench ? await Promise.all([2, 0, 4, 6].map(async (dir) =>
+      Promise.all(Array.from({ length: 8 }, async (_, mask) => {
+        const states = ['_ground', ''].flatMap((layer) => prefixes.map((prefix) => `${prefix}${layer}${mask}`));
+        const frames = await Promise.all(states.map((state) => attachSprite({ icon, state, dir })));
+        return frames.map((entry) => entry.sprite).filter((frame) => frame && (frame.width > 4 || frame.height > 4));
+      })))) : null;
+    const join = component(definition, 'EdgeJoin')?.attributes;
+    // Each vertical segment joins a south-facing half at its top vertex to a north-facing half at its bottom.
+    const joins = join ? Object.fromEntries(await Promise.all(['h0030s', 'h3030s', 'h3030n', 'h3000n'].map(async (state) => {
+      const { sprite: half } = await attachSprite({ icon: join.Sheet || join.Icon, state });
+      return [state, half && { ...half, frameHeight: 32, offsetY: half.offsetY - (half.frameHeight - 32) }];
+    }))) : null;
+    return {
+      id, label, trench, sprite, corners, joins, bullet: pair(cover, 'Percent'),
+      fadeFrom: Number(cover.FadeFromTiles || 0), fullAt: Number(cover.FullAtTiles || 0),
+      reach: Number(cover.ReachTiles || 0),
+      blast: pair(component(shelter, 'BlastShelter').attributes, 'TakenPercent'),
+      fragment: pair(component(shelter, 'FragmentShelter').attributes, 'TakenPercent'),
+    };
+  }));
+  const [grenade, rifle, target, crate] = await Promise.all([
+    { icon: 'icons/obj/items/weapons/grenade.dmi', state: 'grenade' },
+    { icon: 'icons/obj/items/weapons/guns/guns_by_faction/USCM/assault_rifles.dmi', state: 'm41a' },
+    { icon: 'icons/mob/humans/human.dmi', state: 'marine spriting template' },
+    { icon: 'icons/obj/structures/crates.dmi', state: 'closed_basic' },
+  ].map(attachSprite));
+  const grass = await Promise.all([0, 2, 4, 6].map(async (dir) =>
+    (await attachSprite({ icon: 'icons/turf/floors/auto_strata_grass.dmi', state: 'grass_0', dir })).sprite));
+  return { fortifications, sprites: { grenade: grenade.sprite, rifle: rifle.sprite, target: target.sprite, crate: crate.sprite, grass }, atlasScale, gameVersion };
+}
+
 function parseMapHeader(xml) {
   const tag = xml.match(/<Map\b[^>]*>/)?.[0];
   if (!tag) throw new Error('Map XML is missing its root Map element');

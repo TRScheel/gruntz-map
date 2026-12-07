@@ -1,0 +1,95 @@
+const siteName = 'Gruntz Mapper';
+const siteOrigin = 'https://gruntzmapper.com';
+const metadataBlock = /<!-- page-metadata:start -->[\s\S]*?<!-- page-metadata:end -->/;
+
+export const pageMetadata = new Map([
+  ['/', {
+    title: siteName,
+    description: 'Explore interactive Gruntz maps and the item catalog, compare weapons and equipment, build loadouts, and learn chemistry and medical care.',
+  }],
+  ['/map', {
+    title: 'Map Viewer',
+    description: 'Explore Gruntz maps floor by floor, locate items and supplies, and draw tactical plans on the interactive map.',
+  }],
+  ['/items', {
+    title: 'Item Catalog',
+    description: 'Search Gruntz items by name, category, or map. See game definitions and find fixed item placements.',
+  }],
+  ['/equipment', {
+    title: 'Equipment',
+    description: 'Compare Gruntz equipment and clothing by slot, with armor, protection, storage, and movement stats.',
+  }],
+  ['/weapons', {
+    title: 'Weapons',
+    description: 'Compare Gruntz weapons by type, damage, armor penetration, and other combat stats.',
+  }],
+  ['/fortifications', {
+    title: 'Fortifications',
+    description: 'Compare bullet cover, blast damage, and fragmentation for trenches and concrete palisades in Gruntz.',
+  }],
+  ['/loadout', {
+    title: 'Loadout Builder',
+    description: 'Plan a Gruntz loadout from role presets, swap equipment, and review protection, carry limits, and weapon stats.',
+  }],
+  ['/chemistry', {
+    title: 'Chemistry Practice',
+    description: 'Practice Gruntz chemistry with a virtual dispenser, heater, grinder, and ChemMaster. Learn how to mix and package reagents.',
+  }],
+  ['/chemistry/recipes', {
+    title: 'Chemistry Recipe Builder',
+    description: 'Write and share step-by-step Gruntz chemistry recipes, track mixtures and yields, and export recipe cards.',
+  }],
+  ['/medical', {
+    title: 'Medical Training',
+    description: 'Learn Gruntz first aid, surgery alternatives, and revival. Look up medicines, doses, and overdose thresholds in the Medical Reference.',
+  }],
+]);
+
+const escapeHtml = (value) => value.replace(/[&<>"']/g, (character) => ({
+  '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+})[character]);
+
+function itemPageMetadata(item, mapNames) {
+  const aliases = item.aliases?.length ? ` (${item.aliases.join(', ')})` : '';
+  const category = item.categories[0] || 'Item';
+  const locations = mapNames.filter(({ id }) => item.mapCounts?.[id] > 0).map(({ name }) => name);
+  return {
+    title: `${item.name}${aliases}`,
+    description: locations.length
+      ? `${item.name}${aliases} · ${category} in Gruntz. View its game definition and find fixed placements on ${locations.join(', ')}.`
+      : `${item.name}${aliases} · ${category} in Gruntz. View its game definition and related items in the catalog.`,
+  };
+}
+
+export function catalogPageMetadata(buckets, mapNames) {
+  const items = new Map(buckets.flatMap(({ items }) => Object.entries(items)));
+  return new Map(Array.from(items, ([slug, item]) => {
+    const canonicalSlug = item.groupSlug || slug;
+    return [`/item/${slug}`, {
+      ...itemPageMetadata(items.get(canonicalSlug) || item, mapNames),
+      canonicalPath: `/item/${canonicalSlug}`,
+    }];
+  }));
+}
+
+export function withPageMetadata(html, pathname, entry = pageMetadata.get(pathname)) {
+  if (!entry) return html;
+  if (!metadataBlock.test(html)) throw new Error('The HTML template is missing its page metadata block.');
+
+  const title = escapeHtml(pathname === '/' ? entry.title : `${entry.title} | ${siteName}`);
+  const description = escapeHtml(entry.description);
+  const url = escapeHtml(new URL(entry.canonicalPath || pathname, siteOrigin).href);
+  return html.replace(metadataBlock, () => `<!-- page-metadata:start -->
+    <title>${title}</title>
+    <meta name="description" content="${description}" />
+    <link rel="canonical" href="${url}" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="${siteName}" />
+    <meta property="og:title" content="${title}" />
+    <meta property="og:description" content="${description}" />
+    <meta property="og:url" content="${url}" />
+    <meta name="twitter:card" content="summary" />
+    <meta name="twitter:title" content="${title}" />
+    <meta name="twitter:description" content="${description}" />
+    <!-- page-metadata:end -->`);
+}
