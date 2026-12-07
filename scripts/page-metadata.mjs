@@ -35,6 +35,10 @@ export const pageMetadata = new Map([
     title: 'Loadout Builder',
     description: 'Plan a Gruntz loadout from role presets, swap equipment, and review protection, carry limits, and weapon stats.',
   }],
+  ['/atm-qm', {
+    title: 'ATM / QM',
+    description: 'Build and share a Gruntz purchase plan with ATM class discounts, delivery fees, and ordered ATM and QM deliveries.',
+  }],
   ['/chemistry', {
     title: 'Chemistry Practice',
     description: 'Practice Gruntz chemistry with a virtual dispenser, heater, grinder, and ChemMaster. Learn how to mix and package reagents.',

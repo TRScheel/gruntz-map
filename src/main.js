@@ -23,6 +23,7 @@ const props = isMapper ? {} : isTriage ? { fullScreen: true } : {
   itemSlug: pathname.match(/^\/item\/([^/]+)$/)?.[1],
   comparisonPage: pathname.match(/^\/(equipment|weapons)$/)?.[1],
   loadoutPage: pathname === '/loadout',
+  purchasePage: pathname === '/atm-qm',
   chemistryPage: pathname === '/chemistry',
   recipePage: pathname === '/chemistry/recipes',
   medicalPage: pathname === '/medical',

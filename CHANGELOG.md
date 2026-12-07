@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Plan ATM and QM purchases from the homepage. Choose a class, see prices and delivery fees, and split purchases into ordered deliveries. Save plans, share a link, or export a PNG.
+
 - See clearer tile grids and aligned attack diagrams in Fortifications, with new comparisons for pillbox firing slits, solid walls, and entrances.
 
 - Use the site’s green link colors for both new and previously visited links.
