@@ -1,3 +1,5 @@
+import { finishSurgery, prepareSurgery, surgeryFinding } from './medical-surgery.js';
+
 // Gruntz simulation ticks and human limb caps from the installed game.
 export const ticksPerSecond = 20;
 const cycleTicks = 40;
@@ -32,8 +34,8 @@ export function createMedicalSimulation(caseId, rules) {
   return {
     name: fixture.name, tick: 0, dead: fixture.dead, blood: fixture.blood, toxin: fixture.toxin, oxygen: fixture.oxygen,
     reviveUntil: fixture.dead ? rules.tuning.ReviveGraceSeconds * ticksPerSecond : null,
-    cprReady: 0, unconsciousUntil: 0, action: null, message: '',
-    absorbAt: null, stomach: {}, ledger: {},
+    cprReady: 0, unconsciousUntil: 0, stun: 0, action: null, message: '',
+    absorbAt: null, stomach: {}, ledger: {}, surgery: {},
     contents: Object.fromEntries(Object.entries(rules.reagents)
       .filter(([, reagent]) => fixture.bloodContents?.[reagent.name])
       .map(([id, reagent]) => [id, fixture.bloodContents[reagent.name]])),
@@ -51,6 +53,22 @@ const effective = (patient) => 10000 - total(patient, 'brute') - total(patient, 
 const tenths = (count) => Math.round(count / 10) / 10;
 export const gameSeconds = (ticks) => Math.max(0, Math.ceil(ticks / ticksPerSecond));
 export const reviveSecondsRemaining = (patient) => patient?.dead ? gameSeconds(patient.reviveUntil - patient.tick) : 0;
+const unconscious = (patient) => patient.unconsciousUntil > patient.tick || patient.oxygen >= 5000;
+const canHelpBreathing = (patient) => !patient.dead && unconscious(patient) && patient.oxygen > 0;
+
+function painReduction(patient, reagents) {
+  return Object.keys(patient.contents).reduce((sum, id) => {
+    const properties = reagents[id].properties;
+    return sum + (properties.Painkilling || 0) * 20 + (properties.Cardiostabilizing || 0) * 10;
+  }, 0);
+}
+
+function painPercent(patient, reagents) {
+  const injuries = total(patient, 'brute') + Math.floor(total(patient, 'burn') * 12 / 10) + Math.floor(patient.toxin * 3 / 2);
+  const fractures = patient.limbs.reduce((sum, limb) => sum + (limb.broken ? (limb.splinted ? 1000 : 2500) : limb.splinted ? 1500 : 0), 0);
+  const incisions = Object.values(patient.surgery).filter((gates) => gates.includes('SkinOpen') || gates.includes('SkinCut')).length;
+  return Math.floor(Math.max(0, Math.min(20000, injuries + fractures + incisions * 2500) - painReduction(patient, reagents)) / 200);
+}
 
 function healLimbs(patient, track, requested) {
   const damage = total(patient, track);
@@ -121,9 +139,11 @@ function runHealthCycle(patient, rules) {
   const bloodOxygen = patient.blood <= 22400 ? 800 : patient.blood <= 33600 ? 300
     : patient.blood <= 50100 && patient.oxygen < bloodDeficit * 50 ? bloodDeficit * 20 : 0;
   const criticalOxygen = effective(patient) <= -5000 && !properties.has('Oxygenating') ? 100 : 0;
+  const pain = painPercent(patient, reagents);
+  const painOxygen = properties.has('Cardiostabilizing') || pain < 70 ? 0 : pain >= 80 ? 100 : 20;
   if (patient.blood <= 22400) patient.toxin += 300;
-  patient.oxygen = Math.max(0, patient.oxygen + bloodOxygen + criticalOxygen
-    - (bloodOxygen || criticalOxygen ? 0 : tuning.OxygenRecoveryCenti));
+  const oxygenGain = bloodOxygen + criticalOxygen + painOxygen;
+  patient.oxygen = Math.max(0, patient.oxygen + oxygenGain - (oxygenGain ? 0 : tuning.OxygenRecoveryCenti));
   reconcile(patient, tuning);
 }
 
@@ -141,7 +161,10 @@ function addLimbDamage(patient, track, amount) {
   }
 }
 
+const ledgerEntry = (patient, id) => patient.ledger[id] ??= { given: 0, spent: 0, lastSpent: 0, lastHealed: {}, healed: {} };
+
 function metabolize(patient, rules) {
+  patient.stun = Math.max(0, patient.stun - 300);
   for (const [id, amount] of Object.entries(patient.contents).sort(([a], [b]) => a.localeCompare(b))) {
     const reagent = rules.reagents[id];
     const effects = reagent.properties;
@@ -153,11 +176,19 @@ function metabolize(patient, rules) {
     healed.toxin = reduceTrack(patient, 'toxin', effects.Antitoxic || 0);
     const oxygen = Math.floor((effects.Oxygenating || 0) / 2);
     healed.oxygen = reduceTrack(patient, 'oxygen', oxygen >= 300 ? patient.oxygen : oxygen);
-    const dose = patient.ledger[id];
-    if (dose) for (const [track, value] of Object.entries(healed)) add(dose.healed, track, value);
+    const dose = ledgerEntry(patient, id);
+    for (const [track, value] of Object.entries(healed)) add(dose.healed, track, value);
+    dose.lastHealed = healed;
 
     const overdose = overdoseLevel(reagent, amount);
     if (overdose) {
+      if (effects.Cardiostabilizing) {
+        patient.stun += 6000;
+        if (patient.stun >= 10000) {
+          patient.stun = 9900;
+          patient.unconsciousUntil = Math.max(patient.unconsciousUntil, patient.tick + 400);
+        }
+      }
       const brute = Math.floor((effects.Neogenetic || 0) / 2);
       const burn = Math.floor((effects.Anticorrosive || 0) / 2);
       addLimbDamage(patient, 'burn', brute);
@@ -169,8 +200,10 @@ function metabolize(patient, rules) {
         patient.toxin += 2 * brute + 5 * burn + 2 * oxygen;
       }
     }
-    if (amount <= reagent.metabolism) delete patient.contents[id];
-    else patient.contents[id] -= reagent.metabolism;
+    dose.lastSpent = Math.min(amount, reagent.metabolism);
+    dose.spent += dose.lastSpent;
+    if (amount === dose.lastSpent) delete patient.contents[id];
+    else patient.contents[id] -= dose.lastSpent;
   }
   reconcile(patient, rules.tuning);
 }
@@ -181,7 +214,7 @@ export function administerTrainingDose(patient, item, rules) {
   if (dose.oral && patient.dead) return { message: 'A deceased patient cannot take a pill.' };
   const amount = Math.min(dose.amount, dose.transfer);
   const { name } = rules.reagents[dose.reagent];
-  const ledger = patient.ledger[dose.reagent] ??= { given: 0, healed: {} };
+  const ledger = ledgerEntry(patient, dose.reagent);
   ledger.given += amount;
   if (dose.oral) {
     add(patient.stomach, dose.reagent, amount);
@@ -202,21 +235,31 @@ export function revivalBlock(patient) {
 export function startTrainingAction(patient, rules, kind, zone, item) {
   if (patient.action) return { message: 'Finish the active treatment first.' };
   const limb = patient.limbs.find(({ id }) => id === zone);
+  const surgeryLimb = zone === 'eyes' ? patient.limbs.find(({ id }) => id === 'head') : limb;
+  const suture = item?.suture;
+  const remaining = suture && limb && !limb.sutured[suture.track] ? Math.floor(limb[suture.track] / 2) : 0;
+  const surgery = item?.surgeryTools && surgeryLimb
+    && prepareSurgery(patient, rules, zone, surgeryLimb, item, remaining > 0);
   let action;
   if (kind === 'cpr' || kind === 'defib') {
-    const blocked = revivalBlock(patient);
+    const blocked = kind === 'cpr' && !patient.dead
+      ? (canHelpBreathing(patient) ? '' : 'CPR needs an unconscious patient with oxygen damage or a revivable body.')
+      : revivalBlock(patient);
     if (blocked) return { message: blocked };
-    if (kind === 'cpr' && patient.cprReady > patient.tick) {
+    if (kind === 'cpr' && patient.dead && patient.cprReady > patient.tick) {
       return { message: `CPR ready in ${gameSeconds(patient.cprReady - patient.tick)} game seconds.` };
     }
     if (kind === 'defib' && !item.charges) return { message: 'The defibrillator is out of charges.' };
     const ticks = kind === 'cpr' ? rules.tuning.CprDoAfterTicks : rules.defib.ticks;
     action = { kind, label: kind === 'cpr' ? 'Chest compressions' : 'Charging defibrillator', ticks };
-  } else if (item?.suture && limb) {
-    const { track, heal, ticks } = item.suture;
-    const remaining = Math.floor(limb[track] / 2);
-    if (!remaining || limb.sutured[track]) return { message: `There is no untreated ${track} damage for this tool on the ${limb.zone.toLowerCase()}.` };
+  } else if (surgery) {
+    if (surgery.op.consumesStack && !item.surgeryStack) return { message: `${item.name} is empty.` };
+    action = surgery;
+  } else if (remaining) {
+    const { track, heal, ticks } = suture;
     action = { kind: 'suture', label: `Treating ${limb.zone.toLowerCase()}`, ticks, track, heal, remaining, limb };
+  } else if (item?.surgeryTools && surgeryLimb) {
+    return { message: `No surgery operation matches ${item.name} on the selected zone right now.` };
   } else if (item?.medical && limb) {
     const { kind: treatment, heal, ticks } = item.medical;
     if (!item.medical.count) return { message: 'This stack is empty.' };
@@ -228,7 +271,7 @@ export function startTrainingAction(patient, rules, kind, zone, item) {
     if (!eligible) return { message: `This treatment does not match an untreated finding on the ${limb.zone.toLowerCase()}.` };
     action = { kind: treatment, label: `Treating ${limb.zone.toLowerCase()}`, ticks, heal, limb };
   } else {
-    return { message: 'Use a supported medicine, trauma or burn kit, suture tool, splint, or defibrillator.' };
+    return { message: 'Choose a treatment tool or medicine in the active hand.' };
   }
   action.due = patient.tick + action.ticks;
   patient.action = action;
@@ -236,11 +279,15 @@ export function startTrainingAction(patient, rules, kind, zone, item) {
   return { started: true, message: patient.action ? action.label + '…' : patient.message };
 }
 
-function finishAction(patient, { tuning, defib, epiReagent }) {
+function finishAction(patient, { tuning, defib, epiReagent, reagents }) {
   const action = patient.action;
   const { kind, limb, heal, track } = action;
   patient.action = null;
-  if (kind === 'suture') {
+  if (kind === 'surgery') {
+    finishSurgery(patient, action, painReduction(patient, reagents), !patient.dead && effective(patient) > -5000
+      && patient.tick >= patient.unconsciousUntil && patient.oxygen < 5000);
+    reconcile(patient, tuning);
+  } else if (kind === 'suture') {
     const pass = Math.min(action.remaining, heal);
     limb[track] = Math.max(0, limb[track] - pass);
     action.remaining -= pass;
@@ -253,6 +300,13 @@ function finishAction(patient, { tuning, defib, epiReagent }) {
       patient.message = `Finished treating the ${limb.zone.toLowerCase()}.`;
     }
   } else if (kind === 'cpr' || kind === 'defib') {
+    if (kind === 'cpr' && !patient.dead) {
+      if (canHelpBreathing(patient)) {
+        reduceTrack(patient, 'oxygen', tuning.CprOxyHealCenti ?? 1000);
+        patient.message = 'CPR reduced oxygen damage.';
+      } else patient.message = 'The patient no longer needs CPR.';
+      return;
+    }
     const blocked = revivalBlock(patient);
     if (blocked) {
       patient.message = blocked;
@@ -317,7 +371,7 @@ export function medicalSimulationScan(patient, rules) {
   let advice = patient.limbs.some((limb) => limb.internal) ? 'Internal bleeding detected.' : 'No additional advice.';
   if (patient.dead) advice = revivalBlock(patient) || `Defibrillation required. Revive window ${formatSimulationTime(reviveTime)}.`;
   return {
-    patientStatus: patient.dead ? 'Deceased' : patient.unconsciousUntil > patient.tick || patient.oxygen >= 5000
+    patientStatus: patient.dead ? 'Deceased' : unconscious(patient)
       ? 'Unconscious' : health <= -5000 ? 'Critical' : '',
     health: [tenths(health)], brute: [tenths(total(patient, 'brute'))], burn: [tenths(total(patient, 'burn'))],
     toxin: [tenths(patient.toxin)], oxygen: [tenths(patient.oxygen)],
@@ -333,23 +387,29 @@ export function medicalSimulationScan(patient, rules) {
       name: reagents[id].name, units: amount / 100, color: reagents[id].color, overdose: overdoseLevel(reagents[id], amount),
     })),
     medicalAdvice: [advice],
+    surgeryFindings: Object.keys(patient.surgery).map((zone) => surgeryFinding(patient, rules, zone)),
     task: 'Read the live HF2 as you treat. Check the medicine log for absorption and the amount each drug healed.',
   };
 }
 
 export function medicineTimeline(patient, rules) {
-  return Object.entries(patient.ledger).map(([id, entry]) => {
+  const ids = new Set([...Object.keys(patient.ledger), ...Object.keys(patient.contents)]);
+  const describeHealed = (tracks) => Object.entries(tracks || {}).filter(([, amount]) => amount > 0)
+    .map(([track, amount]) => `${(amount / 100).toFixed(2)} ${track}`).join(', ');
+  return [...ids].map((id) => {
+    const entry = patient.ledger[id];
     const reagent = rules.reagents[id];
     const pending = patient.stomach[id] || 0;
     const blood = patient.contents[id] || 0;
     return {
-      name: reagent.name, given: entry.given / 100, pending: pending / 100, blood: blood / 100,
+      name: reagent.name, given: (entry?.given || 0) / 100, pending: pending / 100, blood: blood / 100,
+      rate: reagent.metabolism / 100, cycleSeconds: cycleTicks / ticksPerSecond,
+      spent: (entry?.spent || 0) / 100, lastSpent: (entry?.lastSpent || 0) / 100,
       absorption: pending && patient.absorbAt !== null
         ? gameSeconds(Math.ceil(patient.absorbAt / cycleTicks) * cycleTicks - patient.tick) : null,
       clearsIn: blood && reagent.metabolism ? (Math.ceil(blood / reagent.metabolism) - 1) * 2
         + gameSeconds(cycleTicks - (patient.tick % cycleTicks)) : null,
-      healed: Object.entries(entry.healed).filter(([, amount]) => amount > 0)
-        .map(([track, amount]) => `${(amount / 100).toFixed(2)} ${track}`).join(', '),
+      healed: describeHealed(entry?.healed), lastHealed: describeHealed(entry?.lastHealed),
     };
   });
 }

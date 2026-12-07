@@ -123,3 +123,58 @@ test('suture runs timed passes for half the starting limb damage, then locks tha
   assert.equal(torso.external, 0);
   assert(!startTrainingAction(patient, rules, 'line', 'chest', item).started);
 });
+
+test('a scalpel can initiate surgery on a closed site without a scan or prerequisite treatment', () => {
+  const baseOperation = { zones: ['All'], priority: 5, ticks: 60, require: [], requireAny: [], block: [], set: [], clear: [] };
+  const surgicalRules = {
+    ...rules,
+    surgeryOperations: {
+      InciseSkin: { ...baseOperation, label: 'Incise Skin', toolClass: 'Incision', block: ['SkinCut', 'SkinOpen'],
+        set: ['SkinCut', 'VesselsUnclamped'], incise: true },
+      RetractSkin: { ...baseOperation, label: 'Retract Skin', toolClass: 'Retract', require: ['SkinCut'],
+        set: ['SkinOpen'], clear: ['SkinCut'] },
+    },
+  };
+  const patient = createMedicalSimulation('revival', surgicalRules);
+  const scalpel = { name: 'scalpel', surgeryTools: { Incision: 100, Retract: 180 } };
+  assert(startTrainingAction(patient, surgicalRules, 'scalpel', 'left-leg', scalpel).started);
+  advanceMedicalSimulation(patient, surgicalRules, 78);
+  assert.equal(medicalSimulationScan(patient, surgicalRules).surgeryFindings.length, 0);
+  advanceMedicalSimulation(patient, surgicalRules, 1);
+  assert.equal(patient.limbs.find(({ id }) => id === 'left-leg').external, 12);
+  assert.deepEqual(medicalSimulationScan(patient, surgicalRules).surgeryFindings[0], {
+    zone: 'Left leg', state: 'Cut · Unclamped', operations: ['RetractSkin'],
+  });
+  assert(startTrainingAction(patient, surgicalRules, 'scalpel', 'left-leg', scalpel).started);
+  assert.equal(patient.action.ticks, 143);
+  advanceMedicalSimulation(patient, surgicalRules, 143);
+  assert.equal(medicalSimulationScan(patient, surgicalRules).surgeryFindings[0].state, 'Open · Unclamped');
+  assert(!startTrainingAction(patient, surgicalRules, 'scalpel', 'left-leg', scalpel).started);
+  assert(startTrainingAction(patient, surgicalRules, 'scalpel', 'chest', scalpel).started);
+});
+
+test('the medicine log reports starting reagents and actual per-cycle consumption and healing', () => {
+  const patient = createMedicalSimulation('medicine', rules);
+  patient.contents[bicaridine] = 25;
+  assert.equal(medicineTimeline(patient, rules)[0].blood, 0.25);
+  advanceMedicalSimulation(patient, rules, 39);
+  assert.equal(medicineTimeline(patient, rules)[0].lastSpent, 0);
+  advanceMedicalSimulation(patient, rules, 1);
+  assert.equal(medicineTimeline(patient, rules)[0].lastSpent, 0.2);
+  assert.equal(medicineTimeline(patient, rules)[0].lastHealed, '1.00 brute');
+  advanceMedicalSimulation(patient, rules, 40);
+  assert.equal(medicineTimeline(patient, rules)[0].lastSpent, 0.05);
+  assert.equal(medicineTimeline(patient, rules)[0].blood, 0);
+  assert.equal(medicineTimeline(patient, rules)[0].healed, '2.00 brute');
+});
+
+test('CPR reduces oxygen damage on an unconscious living patient without changing a revive window', () => {
+  const patient = createMedicalSimulation('medicine', rules);
+  patient.unconsciousUntil = 200;
+  patient.oxygen = 3000;
+  assert(startTrainingAction(patient, rules, 'cpr', 'chest').started);
+  advanceMedicalSimulation(patient, rules, 80);
+  assert.equal(patient.message, 'CPR reduced oxygen damage.');
+  assert.equal(patient.reviveUntil, null);
+  assert.equal(patient.oxygen, 3000 - 1000 - 2 * rules.tuning.OxygenRecoveryCenti);
+});

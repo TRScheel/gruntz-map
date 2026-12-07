@@ -1059,11 +1059,31 @@ async function getSurgeryOperations(definitions, resolve) {
   }
   return Object.fromEntries(operations.filter(({ name }) => name === 'SurgeryOp').map(({ attributes, children }) => {
     const label = children.find(({ name }) => name === 'Display')?.attributes.Text || attributes.Id;
-    const toolClass = children.find(({ name }) => name === 'Tool')?.attributes.Class;
+    const child = (kind) => children.find(({ name }) => name === kind);
+    const toolClass = child('Tool')?.attributes.Class;
     const tools = [...(toolsByClass.get(toolClass)?.values() || [])]
       .sort((a, b) => a.multiplier - b.multiplier || a.name.localeCompare(b.name))
       .map(({ name }) => name);
-    return [attributes.Id, { label, tools }];
+    const gates = child('Gates')?.children || [];
+    const gateIds = (kind) => gates.filter(({ name }) => name === kind).map(({ attributes }) => attributes.Id);
+    const success = child('Success');
+    const outcome = success?.attributes || {};
+    const failure = child('Fail')?.attributes || {};
+    const outcomeGates = (kind) => (success?.children || []).filter(({ name }) => name === kind).map(({ attributes }) => attributes.Id);
+    return [attributes.Id, { label, tools, toolClass, priority: Number(attributes.Priority),
+      ticks: Number(child('Channel')?.attributes.Ticks), zones: children.filter(({ name }) => name === 'Zone').map(({ attributes }) => attributes.Id),
+      require: gateIds('Require'), requireAny: gateIds('RequireAny'), block: gateIds('Block'),
+      broken: gates.some(({ name, attributes }) => name === 'Limb' && attributes.Broken === 'true'),
+      painRequired: Number(child('Channel')?.attributes.PainReductionCenti || 0),
+      failBrute: Number(failure.BruteCenti || 0), failBurn: Number(failure.BurnCenti || 0), failFracture: failure.FailFracture === 'true',
+      failBleed: Number(failure.FailBleedRateCenti || 0), failBleedTicks: Number(failure.FailBleedCycles || 0),
+      fractureChance: Number(outcome.SuccessFracturePercent || 0),
+      selfOnly: Boolean(child('SelfOnly')), set: outcomeGates('SetGate'), clear: outcomeGates('ClearGate'),
+      clearsBroken: outcomeGates('ClearStatus').includes('Broken'), clearsSplinted: outcomeGates('ClearStatus').includes('Splinted'),
+      incise: outcome.AppliesIncisionBleed === 'true', clearZone: outcome.ClearsZone === 'true',
+      stopBleed: outcome.ClearsExternalBleed === 'true', clamp: outcome.BleedScaleBySurface === 'true',
+      fixBleed: outcome.ClearsInternalBleed === 'true', consumesStack: outcome.ConsumesStack === 'true',
+    }];
   }));
 }
 
@@ -1092,14 +1112,15 @@ async function getReagentEffects() {
 
 let medicalInventoryPromise;
 async function getMedicalSimulationRules(resolve) {
-  const [converted, carriers, health] = await Promise.all([
+  const [converted, carriers, health, surgery] = await Promise.all([
     readFile(path.join(convertedDefsRoot, 'Reagents.xml'), 'utf8'),
     readFile(path.join(defsRoot, 'CarrierReagents.xml'), 'utf8'),
     readFile(path.join(defsRoot, 'HealthTuning.xml'), 'utf8'),
+    readFile(path.join(defsRoot, 'SurgeryTuning.xml'), 'utf8'),
   ]);
   const reagents = {};
   const supported = new Set(['Bicaridine', 'Kelotane', 'Meralyne', 'Dermaline', 'Tricordrazine', 'Dexalin',
-    'Dexalinp', 'AntiToxin', 'Coagulex', 'Adrenaline']);
+    'Dexalinp', 'AntiToxin', 'Coagulex', 'Adrenaline', 'Inaprovaline', 'Tramadol', 'Paracetamol', 'Oxycodone']);
   for (const xml of [converted, carriers]) {
     for (const { name, attributes, children } of readDefinitionTree(xml, parseAttributes).children) {
       const id = attributes.Id;
@@ -1120,7 +1141,10 @@ async function getMedicalSimulationRules(resolve) {
   const fields = ['NaturalHealCenti', 'TreatedHealCenti', 'AutohealCutoffCenti', 'OxygenRecoveryCenti', 'StomachAbsorbTicks',
     'ReviveGraceSeconds', 'CprExtendSeconds', 'CprCooldownSeconds', 'CprDoAfterTicks', 'CprOxyHealCenti', 'EpiBonusCenti'];
   const defib = resolve('Obj.Item.Device.Defibrillator.Ready').find(({ name }) => name === 'Defib').attributes;
+  const { ThresholdMultiplierCenti, FailPercentPerSecond } = readDefinitionTree(surgery, parseAttributes).children
+    .find(({ name }) => name === 'SurgeryTuning').attributes;
   return { reagents, tuning: Object.fromEntries(fields.map((field) => [field, Number(tuning[field])])),
+    surgeryTuning: { threshold: Number(ThresholdMultiplierCenti), failPerSecond: Number(FailPercentPerSecond) },
     epiReagent: tuning.EpiReagent, defib: { heal: Number(defib.HealCenti), ticks: Number(defib.DoAfterTicks) } };
 }
 
@@ -1130,10 +1154,11 @@ export function getMedicalInventory() {
       const nurse = presets.find(({ id }) => id === 'Loadout.Nurse')?.equipment;
       const items = new Map(catalog.items.map(({ slug, id }) => [slug, id]));
       const resolve = createDefinitionResolver(definitions, parseAttributes);
-      const [simulationRules, reagentEffects, gameVersion] = await Promise.all([
+      const [simulationRules, reagentEffects, gameVersion, surgeryOperations] = await Promise.all([
         getMedicalSimulationRules(resolve).catch(() => null),
         getReagentEffects().catch(() => null),
         getGameVersion(),
+        getSurgeryOperations(definitions, resolve),
       ]);
       const itemId = (gear) => gear.id || items.get(gear.slug);
       function storageRules(gear) {
@@ -1166,6 +1191,13 @@ export function getMedicalInventory() {
         }
         const medical = components.find(({ name }) => name === 'Medical')?.attributes;
         const suture = components.find(({ name }) => name === 'Suture')?.attributes;
+        const surgeryTools = components.filter(({ name }) => name === 'SurgeryTool');
+        if (surgeryTools.length) {
+          details.surgeryTools = Object.fromEntries(surgeryTools.map(({ attributes }) =>
+            [attributes.Class, Number(attributes.MultPct ?? 100)]));
+          const stack = components.find(({ name }) => name === 'Stack');
+          if (stack) details.surgeryStack = Number(stack.attributes.Count);
+        }
         if (medical) details.medical = { kind: medical.Kind, heal: Number(medical.HealCenti),
           ticks: Number(medical.DoAfterTicks || 0), count: Number(components.find(({ name }) => name === 'Stack')?.attributes.Count) };
         if (suture) details.suture = { track: suture.Track.toLowerCase(), heal: Number(suture.PassHealCenti), ticks: Number(suture.PassTicks) };
@@ -1252,7 +1284,7 @@ export function getMedicalInventory() {
         reagentEffects,
         gameVersion,
         simulationSupplies: simulationSupplies.filter(({ trainingDose }) => trainingDose),
-        surgeryOperations: await getSurgeryOperations(definitions, resolve),
+        surgeryOperations,
         atlasScale,
       };
     },
