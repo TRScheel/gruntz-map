@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- See a brief fade when navigating between pages in supported browsers. Reduced-motion settings skip the fade.
 - Find homepage tools in grouped panels with larger icons. Fortifications is under Guides.
 
 - Plan ATM and QM purchases from the homepage. Choose a class, see prices and delivery fees, and split purchases into ordered deliveries. Save plans, share a link, or export a PNG.
