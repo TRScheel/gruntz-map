@@ -453,16 +453,23 @@ export async function getAtlasPagePng(page) {
 }
 
 export async function getFortificationData() {
-  const [trenchXml, wallXml, convertedXml, gameVersion] = await Promise.all([
+  const [trenchXml, wallXml, convertedXml, pillboxXml, gameVersion] = await Promise.all([
     readFile(path.join(defsRoot, 'Trench.xml'), 'utf8'),
     readFile(path.join(defsRoot, 'Palisade.xml'), 'utf8'),
     readFile(path.join(convertedDefsRoot, 'Converted.xml'), 'utf8'),
+    readFile(path.join(defsRoot, 'Pillbox.xml'), 'utf8'),
     getGameVersion(),
   ]);
   const trenchDefs = readDefinitionTree(trenchXml, parseAttributes).children;
   const wallDefs = [wallXml, convertedXml].flatMap((xml) => readDefinitionTree(xml, parseAttributes).children);
   const component = (node, name) => node.children.find((child) => child.name === name);
   const pair = (attributes, suffix) => [Number(attributes['Standing' + suffix]), Number(attributes['Lying' + suffix])];
+  const shelterValues = (shelter, cover = shelter.attributes) => ({
+    bullet: pair(cover, 'Percent'),
+    reach: Number(cover.ReachTiles || 0),
+    blast: pair(component(shelter, 'BlastShelter').attributes, 'TakenPercent'),
+    fragment: pair(component(shelter, 'FragmentShelter').attributes, 'TakenPercent'),
+  });
   const presets = [
     ['dug', 'Dug trench', 'Turf.Open.Trench'],
     ['sandbagged', 'Sandbagged trench', 'Turf.Open.Trench.Sandbagged'],
@@ -492,11 +499,8 @@ export async function getFortificationData() {
       return [state, half && { ...half, frameHeight: 32, offsetY: half.offsetY - (half.frameHeight - 32) }];
     }))) : null;
     return {
-      id, label, trench, sprite, corners, joins, bullet: pair(cover, 'Percent'),
+      id, label, trench, sprite, corners, joins, ...shelterValues(shelter, cover),
       fadeFrom: Number(cover.FadeFromTiles || 0), fullAt: Number(cover.FullAtTiles || 0),
-      reach: Number(cover.ReachTiles || 0),
-      blast: pair(component(shelter, 'BlastShelter').attributes, 'TakenPercent'),
-      fragment: pair(component(shelter, 'FragmentShelter').attributes, 'TakenPercent'),
     };
   }));
   const [grenade, rifle, target, crate] = await Promise.all([
@@ -507,7 +511,29 @@ export async function getFortificationData() {
   ].map(attachSprite));
   const grass = await Promise.all([0, 2, 4, 6].map(async (dir) =>
     (await attachSprite({ icon: 'icons/turf/floors/auto_strata_grass.dmi', state: 'grass_0', dir })).sprite));
-  return { fortifications, sprites: { grenade: grenade.sprite, rifle: rifle.sprite, target: target.sprite, crate: crate.sprite, grass }, atlasScale, gameVersion };
+  const pillboxDefs = readDefinitionTree(pillboxXml, parseAttributes).children;
+  const pillboxDef = (suffix) => pillboxDefs.find(({ attributes }) => attributes.Id === 'Obj.Structure.Pillbox' + suffix);
+  const west = pillboxDef('.West');
+  const { Icon, State } = component(west, 'Sprite').attributes;
+  const { sprite: interior } = await attachSprite({ icon: Icon, state: State });
+  const width = Number(west.attributes.FootprintWidth);
+  const height = Number(west.attributes.FootprintHeight);
+  const parts = component(west, 'Parts').children.map(({ attributes }) => ({
+    kind: attributes.Def.replace('Obj.Structure.Pillbox', ''),
+    x: Number(attributes.X),
+    y: height - 1 - Number(attributes.Y),
+    side: attributes.Facing.toLowerCase(),
+  }));
+  // The frame has overhang above the floor and padding beside its two-tile footprint.
+  const pillbox = {
+    id: 'pillbox', label: 'Pillbox', width, height, parts,
+    interior: interior && { ...interior, frameWidth: width * gameTilePixels, frameHeight: height * gameTilePixels,
+      offsetX: interior.offsetX - (interior.frameWidth - width * gameTilePixels) / 2,
+      offsetY: interior.offsetY - (interior.frameHeight - height * gameTilePixels - 4) },
+    slit: shelterValues(component(pillboxDef('Slit'), 'WallCover')),
+    solid: shelterValues(component(pillboxDef('Wall'), 'WallCover')),
+  };
+  return { fortifications, pillbox, sprites: { grenade: grenade.sprite, rifle: rifle.sprite, target: target.sprite, crate: crate.sprite, grass }, atlasScale, gameVersion };
 }
 
 function parseMapHeader(xml) {
