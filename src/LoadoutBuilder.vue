@@ -161,19 +161,7 @@
         </q-card-actions>
       </q-card>
     </q-dialog>
-    <q-dialog v-model="imageOpen" aria-labelledby="loadout-image-title" @show="renderImage">
-      <q-card dark class="loadout-image-dialog">
-        <q-card-section>
-          <h2 id="loadout-image-title">Loadout image</h2>
-          <p v-if="imageError" role="alert">{{ imageError }}</p>
-          <canvas v-show="!imageError" ref="imageCanvas" role="img" aria-label="Loadout stats, paper doll with wearable callouts, carry slots, and condensed gear list" />
-        </q-card-section>
-        <q-card-actions align="right">
-          <q-btn v-close-popup flat no-caps label="Close" />
-          <q-btn color="positive" unelevated no-caps icon="download" label="Download PNG" :disable="!imageReady" @click="downloadImage" />
-        </q-card-actions>
-      </q-card>
-    </q-dialog>
+    <PngExportDialog v-model="imageOpen" title="Loadout image" :render-image="renderImage" />
   </main>
 </template>
 
@@ -184,10 +172,11 @@ import LoadoutGear from './LoadoutGear.vue';
 import LoadoutLibrary from './LoadoutLibrary.vue';
 import LoadoutSourceChoice from './LoadoutSourceChoice.vue';
 import LoadoutStats from './LoadoutStats.vue';
+import PngExportDialog from './PngExportDialog.vue';
 import { pillBottleLabel } from './loadout-pill-bottles.js';
 import { storageAccepts, storageCapacityLabel, storageIsFull } from './loadout-storage.js';
 import { duplicatePackedGear, fillLoadoutSource, formatPurchaseCost, initialGear, loadoutSourceOptions, planLoadoutSources, restoreStartingSources, sourceLabels } from './loadout-sources.js';
-import { downloadLoadoutFile, loadoutFileName, makeLoadoutLink, readLoadoutLink, validateLoadoutDocument } from './loadout-documents.js';
+import { loadoutFileName, makeLoadoutLink, readLoadoutLink, validateLoadoutDocument } from './loadout-documents.js';
 import { drawLoadoutImage } from './loadout-image.js';
 import { readLoadoutRecipeOutputs, recipeMixtureLabel, recipeOutputAmount } from './loadout-recipe-output.js';
 
@@ -244,9 +233,6 @@ const libraryOpen = ref(false);
 const shareOpen = ref(false);
 const shareUrl = ref('');
 const imageOpen = ref(false);
-const imageError = ref('');
-const imageReady = ref(false);
-const imageCanvas = ref(null);
 const linkedPreview = ref(false);
 const undoStack = shallowRef([]);
 const redoStack = shallowRef([]);
@@ -663,25 +649,14 @@ async function loadSharedDocument() {
 }
 
 function renderImage() {
-  imageError.value = '';
-  imageReady.value = false;
-  try {
-    const mode = startingGear.value.modes.find(({ id }) => id === selectedMode.value)?.name;
-    const context = [activePresetName.value, mode, mapNames.value.get(selectedMap.value)].filter(Boolean).join(' · ');
-    drawLoadoutImage(imageCanvas.value, {
-      draft: draft.value, slots, catalog: bySlug.value, sourcePlan: sourcePlan.value,
-      name: currentDocument.value?.name, context,
-    });
-    imageReady.value = true;
-  } catch (error) { imageError.value = error.message; }
-}
-
-function downloadImage() {
-  const filename = `${loadoutFileName(currentDocument.value?.name || 'Loadout')}.png`;
-  imageCanvas.value?.toBlob((blob) => {
-    if (blob) downloadLoadoutFile(blob, filename);
-    else notify('The loadout PNG could not be downloaded.');
+  const canvas = document.createElement('canvas');
+  const mode = startingGear.value.modes.find(({ id }) => id === selectedMode.value)?.name;
+  const context = [activePresetName.value, mode, mapNames.value.get(selectedMap.value)].filter(Boolean).join(' · ');
+  const name = currentDocument.value?.name || 'Loadout';
+  drawLoadoutImage(canvas, {
+    draft: draft.value, slots, catalog: bySlug.value, sourcePlan: sourcePlan.value, name, context,
   });
+  return { canvas, filename: `${loadoutFileName(name)}.png` };
 }
 
 onMounted(async () => {
@@ -744,11 +719,9 @@ onBeforeUnmount(() => {
 .loadout-tools { display:flex; flex-wrap:wrap; align-items:center; gap:var(--space-2); margin-bottom:var(--space-4); }
 .loadout-tools .q-field { flex:1 1 220px; }
 .loadout-tools .q-btn { min-height:var(--height-control-action); }
-.loadout-dialog,.loadout-image-dialog { background:var(--color-surface-dialog); }
+.loadout-dialog { background:var(--color-surface-dialog); }
 .loadout-dialog { width:min(100%, 620px); }
-.loadout-image-dialog { width:min(100%, 920px); }
-.loadout-dialog h2,.loadout-image-dialog h2 { margin:0 0 var(--space-3); font-size:1.125rem; line-height:1.3; }
-.loadout-image-dialog canvas { display:block; width:100%; height:auto; }
+.loadout-dialog h2 { margin:0 0 var(--space-3); font-size:1.125rem; line-height:1.3; }
 .loadout-starting-gear { padding:var(--space-4); margin-bottom:var(--space-4); border:1px solid var(--color-border-section); border-radius:var(--radius-panel); background:var(--color-surface-panel); }
 .loadout-starting-gear h2 { margin:0 0 var(--space-3); font-size:1.125rem; line-height:1.3; }
 .loadout-starting-fields { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:var(--space-3); }

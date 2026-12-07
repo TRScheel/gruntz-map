@@ -27,7 +27,7 @@
         <div class="planner-actions">
           <q-btn outline no-caps icon="folder_open" label="Load / Save" @click="libraryOpen = true" />
           <q-btn outline no-caps icon="link" label="Share link" :disable="!nonEmptyOrders.length" @click="sharePlan(currentPlan)" />
-          <q-btn outline no-caps icon="image" label="Export PNG" :disable="!nonEmptyOrders.length" @click="exportImage" />
+          <q-btn outline no-caps icon="image" label="Export PNG" :disable="!nonEmptyOrders.length" @click="imageOpen = true" />
         </div>
       </section>
 
@@ -119,6 +119,7 @@
         </section>
       </div>
       <LoadoutLibrary v-model="libraryOpen" purchase-plans :current="currentPlan" @load="loadSavedPlan" @saved="name = $event" @share="sharePlan" />
+      <PngExportDialog v-model="imageOpen" title="Purchase plan image" :render-image="renderImage" />
       <q-dialog v-model="shareOpen">
         <q-card dark class="purchase-share">
           <q-card-section>
@@ -139,8 +140,9 @@
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
 import { useQuasar } from 'quasar';
 import LoadoutLibrary from './LoadoutLibrary.vue';
+import PngExportDialog from './PngExportDialog.vue';
 import { formatPurchaseCost } from './loadout-sources.js';
-import { documentFileName, downloadDocumentFile } from './shared-document.js';
+import { documentFileName } from './shared-document.js';
 import { drawPurchaseImage } from './purchase-image.js';
 import {
   addPurchaseLine, atmMaxLines, makePurchaseLink, maxOrders, purchaseDraftKey, purchaseNames, purchasePrice,
@@ -161,6 +163,7 @@ const query = ref('');
 const libraryOpen = ref(false);
 const shareOpen = ref(false);
 const shareUrl = ref('');
+const imageOpen = ref(false);
 const sharedPreview = ref(false);
 let nextOrderId = 0;
 
@@ -317,26 +320,22 @@ async function copyLink() {
   }
 }
 
-async function exportImage() {
-  try {
-    if (document.fonts) await document.fonts.ready;
-    const canvas = document.createElement('canvas');
-    drawPurchaseImage(canvas, {
-      title: currentPlan.value.name,
-      context: [buyingRole.value?.name || 'Standard pricing', catalog.value.maps.find(({ id }) => id === map.value)?.name || 'Any map',
-        hasMissingItems.value ? 'Total excludes missing entries' : 'Gruntz Mapper'].join(' · '),
-      total: grandTotal.value,
-      format: money,
-      orders: orders.value.flatMap((order, index) => order.lines.length ? [{
-        ...orderQuotes.value[index], label: `Order ${index + 1} · ${purchaseNames[order.vendor]}`,
-        note: orderQuotes.value[index].issue || orderNote(order, orderQuotes.value[index]),
-      }] : []),
-    });
-    canvas.toBlob((blob) => {
-      if (blob) downloadDocumentFile(blob, `${documentFileName(currentPlan.value.name, 'purchase-plan')}.png`);
-      else notify('The PNG could not be downloaded.');
-    });
-  } catch { notify('The PNG could not be created.'); }
+async function renderImage() {
+  if (document.fonts) await document.fonts.ready;
+  const canvas = document.createElement('canvas');
+  const name = currentPlan.value.name;
+  drawPurchaseImage(canvas, {
+    title: name,
+    context: [buyingRole.value?.name || 'Standard pricing', catalog.value.maps.find(({ id }) => id === map.value)?.name || 'Any map',
+      hasMissingItems.value ? 'Total excludes missing entries' : 'Gruntz Mapper'].join(' · '),
+    total: grandTotal.value,
+    format: money,
+    orders: orders.value.flatMap((order, index) => order.lines.length ? [{
+      ...orderQuotes.value[index], label: `Order ${index + 1} · ${purchaseNames[order.vendor]}`,
+      note: orderQuotes.value[index].issue || orderNote(order, orderQuotes.value[index]),
+    }] : []),
+  });
+  return { canvas, filename: `${documentFileName(name, 'purchase-plan')}.png` };
 }
 
 watch(currentPlan, (plan) => {

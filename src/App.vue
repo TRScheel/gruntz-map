@@ -205,7 +205,7 @@
               <q-btn dense no-caps class="planning-tool legend-toggle wall-legend-toggle" :class="{ 'tool-selected': showWallLegend }" :unelevated="showWallLegend" :aria-pressed="showWallLegend" label="Show wall legend" @click="showWallLegend = !showWallLegend; drawMap()" />
             </div>
           </template>
-          <q-btn dense no-caps icon="image" label="Export PNG" class="planning-tool map-page-planning-export" @click="exportPng" />
+          <q-btn dense no-caps icon="image" label="Export PNG" class="planning-tool map-page-planning-export" :disable="!mapData" @click="mapImageOpen = true" />
           <q-btn dense no-caps icon="center_focus_strong" label="Fit map" class="planning-tool" @click="fitMap" />
           <SiteAttribution compact />
         </aside>
@@ -547,6 +547,7 @@
         </q-card-actions>
       </q-card>
     </q-dialog>
+    <PngExportDialog v-model="mapImageOpen" title="Map image" :render-image="renderMapImage" />
     <Teleport v-if="stage" :to="stage">
       <div v-if="planningMode && drawingTool === 'callout' && !calloutDialogOpen" class="callout-placement-hint" role="status">
         {{ calloutAnchor ? 'Choose where the text goes' : 'Choose a tile to reference' }}
@@ -568,6 +569,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, shallowRef, watch } from 'vue';
 import { Notify } from 'quasar';
 import SiteAttribution from './SiteAttribution.vue';
+import PngExportDialog from './PngExportDialog.vue';
 import { collectFenceBars, collectFixtureSymbols, collectOpeningBars, drawFixtureBars, drawFixtureSymbols, fixtureIconId, isGlassDoor } from './map-fixture-icons.js';
 import { matchesItemDefinition, spacecashDenomination, spacecashId } from './item-search.js';
 import { describeMapSearchCandidate, isMapCashSearch, isSearchableMapProp, mapSearchDisplayName, normalizeMapSearch, prepareMapSearch } from './map-search.js';
@@ -843,6 +845,7 @@ const planNameDialogOpen = ref(false);
 const planNameDraft = ref('');
 const planNameStorageKey = 'gruntz-mapper-plan-names';
 const shareUrlDialogOpen = ref(false);
+const mapImageOpen = ref(false);
 const shareUrl = ref('');
 const maxShareUrlLength = 8000;
 const planFolders = ref(readPlanFolders());
@@ -4239,6 +4242,7 @@ function confirmClearStrokes() {
   clearStrokes();
 }
 function handlePlanningHistoryKeydown(event) {
+  if (mapImageOpen.value) return;
   if (event.key === 'Escape' && drawingTool.value === 'callout' && calloutAnchor.value && !calloutDialogOpen.value) {
     resetCallout();
     return;
@@ -4526,23 +4530,22 @@ function drawMobileExportMetadata(context, exportCanvas, planName, map, floor, r
   for (const line of rangeLines) { context.fillText(line, x + padding, textY); textY += lineHeight; }
   context.restore();
 }
-async function exportPng() {
+async function renderMapImage() {
   if (hasVisibleIconStamps.value && !stampIconPaths.value) {
     try {
       await loadStampIcons();
     } catch {
-      Notify.create({ message: 'Could not load the stamp icons for export.', color: 'negative', position: 'bottom' });
-      return;
+      throw new Error('Could not load the stamp icons for export.');
     }
   }
-  if (!canvas.value || !selectedMap.value) return;
+  if (!canvas.value || !selectedMap.value) throw new Error('Open a map to export it.');
   const map = selectedMap.value;
   const planName = hasCurrentMapPlan.value ? activePlanName.value : map.name;
   const floor = selectedLayer.value;
   const range = visibleTileRange();
   const box = stage.value?.getBoundingClientRect();
   const layout = box && mapLayout(box);
-  if (!box || !layout || layout.tile <= 0) return;
+  if (!box || !layout || layout.tile <= 0) throw new Error('The current map view could not be exported.');
   const screenScale = canvas.value.width / Math.max(1, box.width);
   // Re-render the canvas so tile-sized labels stay crisp at the export resolution.
   const minimumExportTilePx = 32;
@@ -4550,7 +4553,7 @@ async function exportPng() {
   const exportCanvas = document.createElement('canvas');
   renderMap(exportCanvas, exportScale, { minimumPlanningLabelPixels: 10 });
   const context = exportCanvas.getContext('2d');
-  if (!context) return;
+  if (!context) throw new Error('The current map view could not be exported.');
   if (mapSidebarNeedsBackdrop.value) {
     drawMobileExportLegends(context, exportCanvas);
     drawMobileExportMetadata(context, exportCanvas, planName, map, floor, range);
@@ -4560,15 +4563,10 @@ async function exportPng() {
     drawPlanningLegend(context, box.width, box.height, 38);
     drawExportTitle(context, exportCanvas, planName, map, floor, range);
   }
-  exportCanvas.toBlob((blob) => {
-    if (!blob) return;
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `gruntz-${map.id.toLowerCase()}-${safeFilename(planName)}-floor-${floor}-range-x${range.minX}-y${range.minY}-to-x${range.maxX}-y${range.maxY}.png`;
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(url), 0);
-  }, 'image/png');
+  return {
+    canvas: exportCanvas,
+    filename: `gruntz-${map.id.toLowerCase()}-${safeFilename(planName)}-floor-${floor}-range-x${range.minX}-y${range.minY}-to-x${range.maxX}-y${range.maxY}.png`,
+  };
 }
 async function openMapFromParams(params, map, fallbackFloor) {
   const sameMap = !params.has('map') || params.get('map') === map.id;
