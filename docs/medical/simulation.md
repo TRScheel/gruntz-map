@@ -1,6 +1,8 @@
 # Live triage simulation
 
-Open the local `/triage` preview and choose the revival or mixed-injury case. Use Play for normal speed or the ½× and ¼× buttons under the Gruntz Mapper logo. Each starts a new run or resumes the current run at that speed. Pause freezes the game clock, including CPR, active treatments, and medicine processing. End run resets the patient and inventory so the case can be repeated.
+Open the local `/triage` preview and choose the revival or mixed-injury case at the top. Use Play for normal speed or the ½× and ¼× buttons under the Gruntz Mapper logo. Each starts a new run or resumes the current run at that speed. Pause freezes the game clock, including CPR, active treatments, and medicine processing. End run resets the patient and inventory so the case can be repeated.
+
+In a live revival case, the countdown over the body starts at **5:00**. It follows game time, reflects extensions from CPR, and disappears after revival or expiry.
 
 The HF2 opens when the run starts. Use the normal inventory, hand, and body-zone controls. Alt-click a pill bottle to take a single pill. Use the patient with the pill or injector in the active hand. Under the HF2 readouts, **Training medicine log** shows each medicine given during the run, how much is still awaiting absorption or in the bloodstream, and how much damage that medicine healed. Clearance estimates assume no further doses and a living patient. Compare drugs by repeating the same case and treating at the same game time.
 

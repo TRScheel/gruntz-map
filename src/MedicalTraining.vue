@@ -13,6 +13,13 @@
           <button type="button" :aria-pressed="simulationRunning && simulationSpeed === 1" @click="playSimulation(1)">Play</button>
           <button type="button" :disabled="!simulationRunning" @click="pauseSimulation">Pause</button>
         </div>
+        <div v-if="simulationRules && drillId === 'targeting'" class="simulation-case">
+          <label for="simulation-case">Live case</label>
+          <select id="simulation-case" v-model="simulationCase" :disabled="Boolean(simulation)">
+            <option value="revival">Vega North · Revival</option>
+            <option value="medicine">Ellis Ward · Mixed injuries</option>
+          </select>
+        </div>
         <p class="console-rotate"><q-icon name="screen_rotation" aria-hidden="true" /> Rotate your phone sideways for more room.</p>
       </header>
       <div class="console-grid" :class="{ 'console-scanned': scannerOpen }">
@@ -48,32 +55,29 @@
           </template>
         </PracticeInventory>
         <section class="console-action" aria-label="Patient controls">
-          <button class="console-patient" type="button" aria-label="Use active item on patient" title="Patient"
-            :class="{ 'console-patient-deceased': scannerCase.patientStatus === 'Deceased' }"
-            :disabled="!simulation && stage === 'complete' && activeTool !== 'scanner'" @click="useOnPatient">
-            <span class="console-patient-cutout" aria-hidden="true" />
-          </button>
-          <div v-if="simulationRules && drillId === 'targeting'" class="console-simulation">
-            <label v-if="!simulation">Live case
-              <select v-model="simulationCase" aria-label="Live case">
-                <option value="revival">Vega North · Revival</option>
-                <option value="medicine">Ellis Ward · Mixed injuries</option>
-              </select>
-            </label>
-            <template v-if="simulation">
-              <p class="simulation-clock">Game time <strong>{{ simulationTime }}</strong>
-                <span v-if="!simulationRunning"> · Paused</span>
-              </p>
-              <button type="button" @click="stopSimulation">End run</button>
-              <button v-if="simulation.dead && simulation.reviveUntil > simulation.tick" type="button"
-                :disabled="!simulationRunning || Boolean(simulation.action)" @click="startLiveAction('cpr')">CPR</button>
-              <div v-if="simulation.action" class="simulation-progress">
-                <span>{{ simulation.action.label }}</span>
-                <progress :value="simulation.action.ticks - (simulation.action.due - simulation.tick)"
-                  :max="simulation.action.ticks" :aria-label="simulation.action.label" />
-              </div>
-              <p v-if="feedback || simulation.message" class="simulation-message" role="status">{{ feedback || simulation.message }}</p>
-            </template>
+          <div class="console-patient-position">
+            <span v-if="reviveTimeRemaining" class="console-revive-timer" role="timer" aria-label="Revival time remaining">
+              {{ formatSimulationTime(reviveTimeRemaining) }}
+            </span>
+            <button class="console-patient" type="button" aria-label="Use active item on patient" title="Patient"
+              :class="{ 'console-patient-deceased': scannerCase.patientStatus === 'Deceased' }"
+              :disabled="!simulation && stage === 'complete' && activeTool !== 'scanner'" @click="useOnPatient">
+              <span class="console-patient-cutout" aria-hidden="true" />
+            </button>
+          </div>
+          <div v-if="simulation" class="console-simulation">
+            <p class="simulation-clock">Game time <strong>{{ simulationTime }}</strong>
+              <span v-if="!simulationRunning"> · Paused</span>
+            </p>
+            <button type="button" @click="stopSimulation">End run</button>
+            <button v-if="reviveTimeRemaining" type="button"
+              :disabled="!simulationRunning || Boolean(simulation.action)" @click="startLiveAction('cpr')">CPR</button>
+            <div v-if="simulation.action" class="simulation-progress">
+              <span>{{ simulation.action.label }}</span>
+              <progress :value="simulation.action.ticks - (simulation.action.due - simulation.tick)"
+                :max="simulation.action.ticks" :aria-label="simulation.action.label" />
+            </div>
+            <p v-if="feedback || simulation.message" class="simulation-message" role="status">{{ feedback || simulation.message }}</p>
           </div>
           <template v-if="!simulation && stage === 'complete'">
             <q-btn v-if="caseIndex + 1 < activeDrill.cases.length" unelevated no-caps label="Next patient" @click="nextTargetingCase" />
@@ -221,7 +225,7 @@ import MedicalTreatment from './MedicalTreatment.vue';
 import PracticeInventory from './PracticeInventory.vue';
 import SiteAttribution from './SiteAttribution.vue';
 import { administerTrainingDose, advanceMedicalSimulation, createMedicalSimulation, formatSimulationTime, medicalSimulationScan,
-  medicineTimeline, startTrainingAction, ticksPerSecond } from './medical-simulation.js';
+  medicineTimeline, reviveSecondsRemaining, startTrainingAction, ticksPerSecond } from './medical-simulation.js';
 import { bodyZones, medicalTools, medicineCases, numpadTargets, surgeryPreparation, surgeryTopics, targetingCases, targetingLesson, treatments, triageTopics } from './medical-training.js';
 
 const drills = {
@@ -295,6 +299,7 @@ const targetingCase = computed(() => activeDrill.value.cases[caseIndex.value]);
 const scannerCase = computed(() => simulation.value ? medicalSimulationScan(simulation.value, simulationRules.value) : targetingCase.value);
 const medicineLog = computed(() => simulation.value ? medicineTimeline(simulation.value, simulationRules.value) : null);
 const simulationTime = computed(() => formatSimulationTime(Math.floor(simulation.value.tick / ticksPerSecond)));
+const reviveTimeRemaining = computed(() => reviveSecondsRemaining(simulation.value));
 const patientNames = ['Vega North', 'Ellis Ward', 'Mara Venn', 'Remy Quill', 'Ari Stone', 'Casey Vale', 'Riley Pike'];
 const patientName = computed(() => simulation.value?.name || targetingCase.value.patientName || patientNames[caseIndex.value]);
 const scanStatus = computed(() => simulation.value ? (simulationRunning.value ? 'Live simulation' : 'Simulation paused') : ({

@@ -50,6 +50,7 @@ const total = (patient, track) => patient.limbs.reduce((sum, limb) => sum + limb
 const effective = (patient) => 10000 - total(patient, 'brute') - total(patient, 'burn') - patient.toxin - patient.oxygen;
 const tenths = (count) => Math.round(count / 10) / 10;
 export const gameSeconds = (ticks) => Math.max(0, Math.ceil(ticks / ticksPerSecond));
+export const reviveSecondsRemaining = (patient) => patient?.dead ? gameSeconds(patient.reviveUntil - patient.tick) : 0;
 
 function healLimbs(patient, track, requested) {
   const damage = total(patient, track);
@@ -312,7 +313,7 @@ export function advanceMedicalSimulation(patient, rules, ticks) {
 export function medicalSimulationScan(patient, rules) {
   const { reagents } = rules;
   const health = effective(patient);
-  const reviveTime = gameSeconds(patient.reviveUntil - patient.tick);
+  const reviveTime = reviveSecondsRemaining(patient);
   let advice = patient.limbs.some((limb) => limb.internal) ? 'Internal bleeding detected.' : 'No additional advice.';
   if (patient.dead) advice = revivalBlock(patient) || `Defibrillation required. Revive window ${formatSimulationTime(reviveTime)}.`;
   return {

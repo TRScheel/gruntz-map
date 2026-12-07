@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   administerTrainingDose, advanceMedicalSimulation, createMedicalSimulation, medicalSimulationScan,
-  medicineTimeline, revivalBlock, startTrainingAction,
+  medicineTimeline, revivalBlock, reviveSecondsRemaining, startTrainingAction,
 } from '../src/medical-simulation.js';
 
 const bicaridine = 'Reagent.Medical.Bicaridine';
@@ -82,13 +82,17 @@ test('Dexalin Plus clears oxygen damage each pass while Coagulex suppresses blee
 
 test('CPR consumes four game seconds, extends revival by seven, and respects the cooldown', () => {
   const patient = createMedicalSimulation('revival', rules);
+  assert.equal(reviveSecondsRemaining(patient), 300);
   assert(startTrainingAction(patient, rules, 'cpr', 'chest').started);
   advanceMedicalSimulation(patient, rules, 79);
   assert.equal(patient.reviveUntil, 6000);
+  assert.equal(reviveSecondsRemaining(patient), 297);
   advanceMedicalSimulation(patient, rules, 1);
   assert.equal(patient.reviveUntil, 6140);
+  assert.equal(reviveSecondsRemaining(patient), 303);
   assert.match(startTrainingAction(patient, rules, 'cpr', 'chest').message, /ready in 7/);
   advanceMedicalSimulation(patient, rules, 6060);
+  assert.equal(reviveSecondsRemaining(patient), 0);
   assert.match(revivalBlock(patient), /Gone forever/);
 });
 
@@ -101,6 +105,7 @@ test('corpse drug contents stay fixed until defibrillation restores metabolism',
   assert.equal(patient.contents[bicaridine], baseline);
   advanceMedicalSimulation(patient, rules, 1);
   assert(!patient.dead);
+  assert.equal(reviveSecondsRemaining(patient), 0);
   assert.equal(medicalSimulationScan(patient, rules).patientStatus, 'Unconscious');
   advanceMedicalSimulation(patient, rules, 20);
   assert.equal(patient.contents[bicaridine], baseline - 20);

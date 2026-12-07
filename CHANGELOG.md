@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Choose a case at the top of the local Triage Training preview and see the revival countdown above the patient during the run.
 - See a brief fade when navigating between pages in supported browsers. Reduced-motion settings skip the fade.
 - Find homepage tools in grouped panels with larger icons. Fortifications is under Guides.
 
