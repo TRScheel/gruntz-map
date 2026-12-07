@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Choose a map and floor before loading the viewer. See an animation while the map loads.
+- Add padding inside the map and floor picker.
 - Load the map list separately and build detailed overlays as needed for faster startup.
 - Copy the map URL to share the current floor, center position, and zoom.
 

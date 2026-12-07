@@ -4680,7 +4680,7 @@ onBeforeUnmount(() => {
 .map-only-stage canvas { touch-action:none; }
 .map-start { display:grid; place-items:center; height:100%; min-height:100dvh; padding:var(--space-4); overflow-y:auto; }
 .map-start-panel {
-  display:grid; gap:var(--space-2); width:min(100%,360px); padding:var(--space-5);
+  display:grid; gap:var(--space-2); width:min(100%,360px); padding:clamp(var(--space-4),4vw,24px);
   border:1px solid var(--color-border-control); border-radius:var(--radius-panel); background:var(--color-surface-panel);
 }
 .map-start-panel h1 { margin:var(--space-2) 0; font-size:1.4rem; line-height:1.3; }
