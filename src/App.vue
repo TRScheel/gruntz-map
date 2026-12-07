@@ -1524,7 +1524,7 @@ function normalizeSearchTerm(value) {
 
 function searchKind(value) {
   if (/cash|money|moneybag|spacecash|credit/i.test(value)) return 'cash';
-  if (/item|weapon|medical|gear|supply/i.test(value)) return 'items';
+  if (!/\bmedical\b/i.test(value) && /item|weapon|gear|supply/i.test(value)) return 'items';
   return 'name';
 }
 
@@ -1871,7 +1871,7 @@ function collectSearchResults() {
     const totals = new Map();
     for (const candidate of searchable) {
       const def = candidate.def.toLowerCase();
-      const name = `${def} ${candidate.category}`;
+      const name = `${def} ${candidate.name?.toLowerCase() || ''} ${candidate.category}`;
       const riotCharge = def === `obj.item.${riotChargeSearchKey}` || def.startsWith(`obj.item.${riotChargeSearchKey}.`);
       const matches = results.filter(({ key, kind, itemIds }) => {
         if (itemIds) return matchesItemDefinition(candidate.def, itemIds);
