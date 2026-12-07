@@ -6,8 +6,12 @@ const quantity = (value) => Number.isInteger(Number(value)) && Number(value) > 0
 
 export function createLoadoutSources(sourcing, definitions, catalog, atmMaps, parseAttributes) {
   const catalogById = new Map(catalog.items.map((item) => [item.id, item]));
+  const namesBySlug = new Map(catalog.items.map(({ slug, name }) => [slug, name]));
   const items = Object.fromEntries(catalog.items.filter((item) => item.maps.length).map((item) => [item.slug, { maps: item.maps }]));
   const entityNodes = new Map();
+  const purchaseEntries = { atm: [], qm: [] };
+  const qmRules = {};
+  let atmRules;
 
   function component(id, name) {
     const seen = new Set();
@@ -92,7 +96,15 @@ export function createLoadoutSources(sourcing, definitions, catalog, atmMaps, pa
     const { name, attributes } = node;
     if (/^Test\./i.test(attributes.Id || '')) continue;
     if (name === 'MapModifiers') {
-      if (supportedMaps.has(attributes.Map) && find(node, 'FieldSupply')) qmMaps.push(attributes.Map);
+      const supply = find(node, 'FieldSupply');
+      if (supportedMaps.has(attributes.Map) && supply) {
+        qmMaps.push(attributes.Map);
+        qmRules[attributes.Map] = {
+          crates: Number(supply.attributes.MaxCratesPerOrder),
+          cooldown: Number(supply.attributes.OrderCooldownSeconds),
+          sharedFunds: !find(supply, 'PersonalFunds'),
+        };
+      }
       continue;
     }
     if (name === 'Recipe' || name === 'Construction') {
@@ -101,12 +113,19 @@ export function createLoadoutSources(sourcing, definitions, catalog, atmMaps, pa
       continue;
     }
     const kind = name === 'AtmCatalog' ? 'atm' : 'qm';
+    const plannerCatalog = attributes.Id === (kind === 'atm' ? 'AtmCatalog.Standard' : 'SupplyCatalog.Field');
+    if (plannerCatalog && kind === 'atm') {
+      const airdrop = find(node, 'Airdrop')?.attributes;
+      const landed = find(component(airdrop?.Crate, 'Parachute'), 'Land')?.attributes.Def;
+      atmRules = { fee: Number(airdrop?.Fee), slots: Number(component(landed, 'Storage')?.attributes.Slots) };
+    }
     const entries = node.children.filter(({ name }) => name === 'Category')
-      .flatMap(({ children }) => children.filter(({ name }) => name === 'Entry'));
-    entries.forEach((entry, index) => {
-      const { Def: id, Price: price } = entry.attributes;
+      .flatMap(({ children, attributes }) => children.filter(({ name }) => name === 'Entry')
+        .map((entry) => ({ entry, category: attributes.Name })));
+    entries.forEach(({ entry, category }, index) => {
+      const { Def: id, Display: display, Price: price } = entry.attributes;
+      if (price === undefined || !Number.isFinite(Number(price))) return;
       const goods = products(entry);
-      if (!goods.length || price === undefined || !Number.isFinite(Number(price))) return;
       const units = goods.reduce((total, item) => total + item.count, 0);
       const definition = definitions.get(id);
       const offer = {
@@ -114,6 +133,24 @@ export function createLoadoutSources(sourcing, definitions, catalog, atmMaps, pa
         label: definition?.displayName || definition?.name || catalogById.get(id)?.name || id,
         stack: quantity(find(entry, 'Stack')?.attributes.Size),
       };
+      if (plannerCatalog) {
+        const shown = definitions.get(display);
+        const stack = component(id, 'Stack')?.attributes;
+        const airdrop = Boolean(component(id, 'Parachute'));
+        const direct = kind === 'atm' && !airdrop;
+        const catalogItem = catalogById.get(display) || catalogById.get(id);
+        purchaseEntries[kind].push({
+          id, category, price: offer.price,
+          name: kind === 'atm' ? shown?.displayName || shown?.name || offer.label : offer.label,
+          slug: catalogItem?.slug,
+          drop: kind === 'atm' && airdrop,
+          pack: direct && stack ? quantity(find(entry, 'Stack')?.attributes.Size ?? stack.Count) : undefined,
+          stackMax: direct && stack ? quantity(stack.Max) : undefined,
+          contents: goods.flatMap(({ slug, count, children }) =>
+            kind === 'qm' || airdrop ? [{ slug, count }] : (children || []).map(({ slug, count }) => ({ slug, count })))
+            .map(({ slug, count }) => ({ name: namesBySlug.get(slug) || slug, count })),
+        });
+      }
       goods.forEach((item, productIndex) => addOffer(item, offer, units, productIndex));
     });
   }
@@ -126,5 +163,5 @@ export function createLoadoutSources(sourcing, definitions, catalog, atmMaps, pa
     }
     item.offers = [...distinct.values()];
   }
-  return { items, atmMaps, qmMaps };
+  return { items, atmMaps, qmMaps, purchaseEntries, atmRules, qmRules };
 }

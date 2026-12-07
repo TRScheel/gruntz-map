@@ -988,7 +988,7 @@ export function getLoadoutPresets() {
   return loadoutPresetsPromise;
 }
 
-export function getLoadoutSources() {
+function getSourcingData() {
   loadoutSourcesPromise ??= (async () => {
     const [manifest, catalog, { definitions, sourcesByFile }, maps] = await Promise.all([
       readFile(path.join(gameRoot, 'Content/Core/mod.toml'), 'utf8'),
@@ -1000,6 +1000,39 @@ export function getLoadoutSources() {
     return createLoadoutSources(sourcing, definitions, catalog, atmMaps, parseAttributes);
   })();
   return loadoutSourcesPromise;
+}
+
+export async function getLoadoutSources() {
+  const { items, atmMaps, qmMaps } = await getSourcingData();
+  return { items, atmMaps, qmMaps };
+}
+
+export async function getPurchaseCatalog() {
+  const [{ atmMaps, purchaseEntries, atmRules, qmRules }, { presets, maps }, loadoutXml, traitsXml, gameVersion] = await Promise.all([
+    getSourcingData(), getLoadoutPresets(),
+    readFile(path.join(defsRoot, 'Loadouts.xml'), 'utf8'),
+    readFile(path.join(defsRoot, 'Traits.xml'), 'utf8'),
+    getGameVersion(),
+  ]);
+  const traits = new Map(readDefinitionTree(traitsXml, parseAttributes).children.filter(({ name }) => name === 'Trait')
+    .map(({ attributes, children }) => [attributes.Id,
+      Number(children.find(({ attributes }) => attributes.Kind === 'TradePrices')?.attributes.Percent ?? 100)]));
+  const loadouts = new Map(readDefinitionTree(loadoutXml, parseAttributes).children
+    .filter(({ name }) => name === 'Loadout').map(({ attributes, children }) => [attributes.Id, children]));
+  const roles = new Map();
+  for (const { id, name } of presets) {
+    const pricePercent = (loadouts.get(id) || []).filter(({ name }) => name === 'Trait')
+      .reduce((percent, { attributes }) => Math.max(1, Math.trunc(percent * (traits.get(attributes.Id) ?? 100) / 100)), 100);
+    const key = JSON.stringify([name, pricePercent]);
+    if (!roles.has(key)) roles.set(key, { id, name, pricePercent });
+  }
+  if (!Number.isInteger(atmRules?.slots) || atmRules.slots < 1 || !Number.isFinite(atmRules.fee)) {
+    throw new Error('The ATM delivery fee or case capacity is missing from the game data.');
+  }
+  return {
+    gameVersion, maps, atmMaps, atmRules, qmRules, entries: purchaseEntries,
+    roles: [...roles.values()].sort((a, b) => a.name.localeCompare(b.name)),
+  };
 }
 
 async function getSurgeryOperations(definitions, resolve) {
