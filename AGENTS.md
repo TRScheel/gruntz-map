@@ -27,4 +27,4 @@ The available history contains only the initial commit, so no established commit
 
 ## Configuration and Data
 
-Keep local installation paths in the environment variable `AHWOO_GAME_DIR`; do not hard-code machine-specific paths or check in proprietary game assets. The development API binds to `127.0.0.1`; only the Vite UI host changes when `VITE_HOST` is set.
+Keep local installation paths in the environment variable `AHWOO_GAME_DIR`; do not hard-code machine-specific paths or check in proprietary game assets. Vite serves the development API and UI on the same host and port. The host defaults to `127.0.0.1` and can be set with `VITE_HOST`.
