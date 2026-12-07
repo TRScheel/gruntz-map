@@ -1,4 +1,5 @@
 import { armorLocations, armorTypes, loadoutArmor, loadoutMovement, loadoutWeapons, signedTicks } from './loadout-stats.js';
+import { recipeMixtureLabel } from './loadout-recipe-output.js';
 import { formatPurchaseCost, sourceLabels } from './loadout-sources.js';
 import { attackTimeNote, damageLimitNote, damageRateNote, formatDamage } from './weapon-damage.js';
 
@@ -43,13 +44,13 @@ function packLines(item, sources, depth = 0) {
   const groups = new Map();
   for (const child of item.children || []) {
     const kind = sources.get(child)?.kind;
-    const key = JSON.stringify([child.name, kind, child.kind, child.rounds, child.children]);
+    const key = JSON.stringify([child.name, kind, child.kind, child.rounds, child.recipe, child.children]);
     if (groups.has(key)) groups.get(key).count++;
     else groups.set(key, { child, kind, count: 1 });
   }
   return [...groups.values()].flatMap(({ child, kind, count }) => {
     const prefix = { Attach: 'Attached', Load: 'Loaded', Cell: 'Cell' }[child.kind];
-    const label = [prefix, child.name, child.rounds === undefined ? '' : `(${child.rounds} rounds)`, count > 1 ? `×${count}` : ''].filter(Boolean).join(' ');
+    const label = [prefix, child.name, child.rounds === undefined ? '' : `(${child.rounds} rounds)`, count > 1 ? `×${count}` : '', recipeMixtureLabel(child)].filter(Boolean).join(' ');
     return [{ label, depth, kind }, ...packLines(child, sources, depth + 1)];
   });
 }
@@ -78,7 +79,9 @@ export function drawLoadoutImage(canvas, model) {
   if (!ctx) throw new Error('This browser could not open a canvas for the image.');
   font(ctx, 17);
   const cards = gear.map(({ label, item, source }) => {
-    const lines = packLines(item, sources).flatMap(({ label, depth, kind }) => {
+    const mixture = recipeMixtureLabel(item);
+    const entries = mixture ? [{ label: mixture, depth: 0, kind: 'craft' }, ...packLines(item, sources)] : packLines(item, sources);
+    const lines = entries.flatMap(({ label, depth, kind }) => {
       const indent = 16 * Math.min(depth, 5);
       return wrap(ctx, label, 556 - indent).map((text) => ({ text, indent, color: sourceColors[kind] }));
     });

@@ -12,14 +12,19 @@
         :icon="expanded ? 'expand_less' : 'expand_more'"
         :aria-label="`${expanded ? 'Hide' : 'Show'} contents of ${item.name}`"
         :aria-expanded="expanded" :aria-controls="contentsId" @click="expanded = !expanded" />
+      <q-btn v-if="item.kind === 'With'" type="button" flat dense round icon="content_copy" :disable="!canDuplicate(parent, item)"
+        :aria-label="`Duplicate ${item.name} in ${location}`" @click="$emit('duplicate-item', parent, item)" />
       <q-btn type="button" flat dense round icon="remove_circle_outline"
         :aria-label="`Remove ${item.name} from ${location}`" @click="$emit('remove')" />
     </div>
   </div>
   <LoadoutSourceChoice :source="source" :name="item.name" :data-source="source.kind" @select="$emit('select-source', item, $event)" />
+  <small v-if="item.recipe" class="gear-capacity">{{ recipeMixtureLabel(item) }}</small>
   <small v-if="capacity && !pillLabel" class="gear-capacity">{{ capacity }}</small>
   <q-btn v-if="capacity" flat dense no-caps icon="add" label="Pack item" :disable="full"
-    :aria-label="`Pack item in ${item.name}`" @click="packItem" />
+    :aria-label="`Pack item in ${item.name}`" @click="openPicker('pack')" />
+  <q-btn v-for="action in gearActions(item)" :key="action.id" flat dense no-caps
+    :icon="action.icon" :label="action.label" @click="openPicker(action.id)" />
   <q-btn v-if="destination" flat dense no-caps icon="link"
     :label="`Attach to ${destination === 'suit' ? 'outerwear' : 'uniform'}`"
     @click="$emit('attach-item', item, parent)" />
@@ -27,10 +32,12 @@
     <template v-if="expanded || !pillLabel">
       <li v-for="(child, index) in item.children" :key="`${index}-${child.slug}`">
         <LoadoutGear :item="child" :catalog="catalog" :sources="sources" :location="item.name"
-          :parent="item" :attachment-target="attachmentTarget"
+          :parent="item" :attachment-target="attachmentTarget" :gear-actions="gearActions" :can-duplicate="canDuplicate"
           @select-source="(item, id) => $emit('select-source', item, id)"
           @remove="$emit('remove-child', item, index)" @remove-child="(parent, index) => $emit('remove-child', parent, index)"
-          @pack-item="$emit('pack-item', $event)" @attach-item="(item, parent) => $emit('attach-item', item, parent)" />
+          @open-picker="(target, action) => $emit('open-picker', target, action)"
+          @duplicate-item="(container, gear) => $emit('duplicate-item', container, gear)"
+          @attach-item="(item, parent) => $emit('attach-item', item, parent)" />
       </li>
     </template>
   </ul>
@@ -40,6 +47,7 @@
 import { computed, ref, useId } from 'vue';
 import LoadoutSourceChoice from './LoadoutSourceChoice.vue';
 import { pillBottleLabel } from './loadout-pill-bottles.js';
+import { recipeMixtureLabel } from './loadout-recipe-output.js';
 import { storageCapacityLabel, storageIsFull } from './loadout-storage.js';
 
 const props = defineProps({
@@ -49,8 +57,10 @@ const props = defineProps({
   location: { type: String, required: true },
   parent: { type: Object, required: true },
   attachmentTarget: { type: Function, required: true },
+  gearActions: { type: Function, required: true },
+  canDuplicate: { type: Function, required: true },
 });
-const emit = defineEmits(['select-source', 'remove', 'remove-child', 'pack-item', 'attach-item']);
+const emit = defineEmits(['select-source', 'remove', 'remove-child', 'open-picker', 'attach-item', 'duplicate-item']);
 const expanded = ref(!pillBottleLabel(props.item));
 const contentsId = useId();
 const labels = { Attach: 'Attached', Load: 'Loaded', Cell: 'Cell' };
@@ -62,9 +72,9 @@ const capacity = computed(() => storageCapacityLabel(storage.value, props.item.c
 const full = computed(() => storageIsFull(storage.value, props.item.children, props.catalog, props.sources));
 const destination = computed(() => props.attachmentTarget(props.item));
 
-function packItem() {
+function openPicker(action) {
   expanded.value = true;
-  emit('pack-item', props.item);
+  emit('open-picker', props.item, action);
 }
 </script>
 

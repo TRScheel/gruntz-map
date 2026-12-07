@@ -32,6 +32,7 @@ export function restoreStartingSources(item, original) {
 
 export function loadoutSourceOptions(item, catalog, mapId, mapNames) {
   const availableOnMap = (maps) => mapId ? maps?.includes(mapId) : maps?.length > 0;
+  if (item.recipe && !item.recipe.fill) return [{ id: 'recipe', kind: 'craft', slug: item.slug, label: 'Crafted from saved recipe' }];
   const slugs = [...new Set([item.slug, ...(item.variantSlugs || [])])];
   const variants = slugs.flatMap((slug) => Object.hasOwn(catalog.items, slug) ? [{ slug, ...catalog.items[slug] }] : []);
   const options = [];
@@ -93,8 +94,7 @@ export function planLoadoutSources(draft, catalog, mapId, mapNames) {
     const remaining = (choice?.includes || []).map((entry) => ({ ...entry }));
     for (const child of item.children || []) {
       const match = remaining.find((entry) =>
-        entry.count > 0 && (entry.slug === child.slug || child.variantSlugs?.includes(entry.slug)) && entry.kind === child.kind
-        && (child.rounds === undefined || child.rounds === entry.rounds));
+        entry.count > 0 && matchesIncludedItem(entry, child));
       if (match) match.count--;
       visit(child, match ? {
         id: `included:${choice.id}`, kind: choice.kind, slug: match.slug,
@@ -108,4 +108,53 @@ export function planLoadoutSources(draft, catalog, mapId, mapNames) {
     costs.atm += price * Math.max(...[...items.values()].map(({ stock, used }) => Math.ceil(used / stock)));
   }
   return { byItem, costs };
+}
+
+function matchesIncludedItem(entry, item) {
+  return (entry.slug === item.slug || item.variantSlugs?.includes(entry.slug))
+    && entry.kind === item.kind && (item.rounds === undefined || item.rounds === entry.rounds)
+    && (!item.recipe || item.recipe.fill) && (!item.sourceId || item.sourceId.startsWith('included:'));
+}
+
+function occupiesIncludedSlot(child, entry, definition, catalog) {
+  if (child.kind !== entry.kind) return false;
+  if (entry.kind === 'Load' || entry.kind === 'Cell') return true;
+  if (entry.kind !== 'Attach') return false;
+  const part = catalog.get(child.slug);
+  return (definition.attachmentSlot !== undefined && part?.attachmentSlot === definition.attachmentSlot)
+    || (definition.accessoryCategory && part?.accessoryCategory === definition.accessoryCategory);
+}
+
+export function fillLoadoutSource(item, choice, catalog) {
+  const contents = (item.children || []).filter((child) => !child.includedFrom || child.includedFrom === choice?.id);
+  const existing = [...contents];
+  for (const entry of choice?.includes || []) {
+    const definition = catalog.get(entry.slug);
+    for (let i = 0; i < entry.count; i++) {
+      const index = existing.findIndex((child) => matchesIncludedItem(entry, child));
+      if (index >= 0) {
+        const [child] = existing.splice(index, 1);
+        fillLoadoutSource(child, { ...entry, includes: entry.children }, catalog);
+      } else if (definition && !contents.some((child) => occupiesIncludedSlot(child, entry, definition, catalog))) {
+        const child = { slug: entry.slug, name: definition.name, kind: entry.kind, rounds: entry.rounds, includedFrom: choice.id };
+        fillLoadoutSource(child, { ...entry, includes: entry.children }, catalog);
+        contents.push(child);
+      }
+    }
+  }
+  item.children = contents.length ? contents : undefined;
+}
+
+export function duplicatePackedGear(item) {
+  function clone(gear) {
+    const freeSource = gear.sourceId === 'spawn' || gear.sourceId?.startsWith('included:');
+    return {
+      ...gear,
+      spawned: false,
+      sourceId: freeSource ? undefined : gear.sourceId,
+      recipe: gear.recipe && { ...gear.recipe, mixture: { ...gear.recipe.mixture } },
+      children: gear.children?.map(clone),
+    };
+  }
+  return { ...clone(item), includedFrom: undefined };
 }
