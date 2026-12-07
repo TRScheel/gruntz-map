@@ -24,6 +24,8 @@
   --color-positive-outline: #c2f3b7;
   --color-positive-glow: #a4e79255;
   --color-positive-glow-soft: #ffffff35;
+  --color-link: var(--color-positive-outline);
+  --color-link-hover: #e0ffd7;
   --color-white: #fff;
   --shadow-overlay: #0009;
 
@@ -57,6 +59,22 @@
 * { box-sizing: border-box; }
 body { margin: 0; min-width: 360px; background: var(--color-app-background); font-family: Inter, sans-serif; }
 button, input { font: inherit; }
+
+/* Keep browser link history from introducing colors outside the site palette. */
+:where(a:any-link) {
+  color: var(--color-link);
+  text-underline-offset: .16em;
+}
+
+:where(a:any-link:hover) {
+  color: var(--color-link-hover);
+}
+
+:where(a:any-link:focus-visible) {
+  outline: 2px solid var(--color-positive-outline);
+  outline-offset: 2px;
+}
+
 .brand-mark { display:block; width:29px; height:29px; flex:none; }
 .brand-word { margin-left:var(--space-field); color:#eef5ee; font-weight:800; letter-spacing:-.7px; font-size:15px; }
 .brand-word span { color:#7f8a81; font-weight:500; }
