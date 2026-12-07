@@ -14,9 +14,6 @@
         Medicine values are unavailable. <button type="button" @click="loadRules">Retry</button>
       </p>
       <template v-else>
-        <div class="advanced-examples" aria-label="Load an example">
-          <button v-for="example in examples" :key="example.label" type="button" @click="loadExample(example)">{{ example.label }}</button>
-        </div>
         <div class="advanced-inputs">
           <label>Medicine
             <select v-model="selected">
@@ -82,8 +79,8 @@
           <tbody>
             <tr v-for="row in fractures" :key="row.label">
               <th scope="row">{{ row.label }}</th>
-              <td>{{ units(row.splinted.dose) }} · {{ row.splinted.minutes }} min</td>
-              <td>{{ units(row.unsplinted.dose) }} · {{ row.unsplinted.minutes }} min</td>
+              <td>{{ units(row.splinted.dose) }} · {{ row.splinted.duration }}</td>
+              <td>{{ units(row.unsplinted.dose) }} · {{ row.unsplinted.duration }}</td>
             </tr>
           </tbody>
         </table>
@@ -118,12 +115,6 @@ const pending = ref(0);
 const proposed = ref(4);
 const damage = ref(30);
 
-const examples = [
-  { label: '30 brute damage', medicine: 'Meralyne', track: 'brute', damage: 30, proposed: 4 },
-  { label: '8 eye damage', medicine: 'Imidazoline', track: 'eyes', damage: 8, proposed: 1.6 },
-  { label: '20 oxygen damage', medicine: 'Dexalin Plus', track: 'oxygen', damage: 20, proposed: 1 },
-  { label: 'Repeat Meralyne dose', medicine: 'Meralyne', track: 'brute', damage: 30, current: 15, proposed: 15 },
-];
 const medicineNote = {
   Coagulex: 'Bleed control lasts while the reagent is active. The dose calculator shows how many cycles it will cover.',
   Epinephrine: 'The 1 U consumed during a shock is separate from metabolism. Check the revival rule below.',
@@ -161,19 +152,16 @@ const fractures = computed(() => {
     const estimate = (splinted) => {
       const progress = fractureProgressPerCycle(splinted, osteracil.properties.Bonemending);
       const cycles = Math.ceil(fractureTargets[zone] * splintedFractureProgress / progress);
-      return { dose: cycles * osteracil.metabolism, minutes: cycles * medicineCycleSeconds / 60 };
+      return { dose: cycles * osteracil.metabolism, duration: formatDuration(cycles * medicineCycleSeconds) };
     };
     return { label, splinted: estimate(true), unsplinted: estimate(false) };
   });
 });
 
-function loadExample(example) {
-  selected.value = example.medicine;
-  track.value = example.track;
-  current.value = example.current ?? 0;
-  pending.value = 0;
-  proposed.value = example.proposed;
-  damage.value = example.damage;
+function formatDuration(seconds) {
+  const minutes = Math.floor(seconds / 60);
+  const remainder = seconds % 60;
+  return remainder ? `${minutes} min ${remainder} s` : `${minutes} min`;
 }
 
 async function loadRules() {
@@ -201,7 +189,6 @@ onMounted(loadRules);
 .medical-advanced h3 { font-size:1.125rem; line-height:1.3; }
 .advanced-card { padding:var(--space-3); border:1px solid var(--color-border-subtle); border-radius:var(--radius-control); background:var(--color-surface-card); }
 .advanced-muted { color:var(--color-text-soft); }
-.advanced-examples { display:flex; flex-wrap:wrap; gap:var(--space-1); }
 .medical-advanced :is(button,input,select) { min-width:0; border:1px solid var(--color-border-control); border-radius:var(--radius-control); background:var(--color-surface-control); color:var(--color-text-primary); padding:var(--space-1) var(--space-2); font:inherit; }
 .medical-advanced button { cursor:pointer; }
 .medical-advanced button:hover { border-color:var(--color-positive-outline); }

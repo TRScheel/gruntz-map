@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Read Osteracil fracture durations in minutes and seconds on the Advanced tab. The dose calculator opens directly on its inputs.
 - Use the Advanced tab in Medical Training to calculate game dose duration, healing, and overdose thresholds. Compare splinted and unsplinted fracture doses by location.
 - In Triage Training, click the patient with an empty hand for CPR. Ready and secure the defibrillator in hand, use the circular action indicator, and end the run from the top left. A revived patient stays down for treatment.
 - Follow fracture healing, eye and brain treatment, and Ketamine knockout timing in the live trainer. Chemistry batches now follow the game’s reaction order and catalyst checks. Medical Reference clarifies dose duration and common misconceptions.
