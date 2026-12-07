@@ -4,6 +4,7 @@ const supported = new Set([
   'InciseSkin', 'RetractSkin', 'ClampVessels', 'CloseSkin', 'SutureSkin',
   'SawBone', 'PryOpenBone', 'PryOpenBrokenBone', 'PryCloseBone', 'MendBoneShut',
   'FixVein', 'GlueBone', 'SetBone',
+  'OrganRepairChest', 'OrganRepairGroin', 'BrainRepair', 'RepairEyes',
 ]);
 
 const gateLabels = {
@@ -11,16 +12,18 @@ const gateLabels = {
   BoneSawed: 'Bone sawn', BoneOpen: 'Bone open', BoneGlued: 'Glued',
 };
 
-function availableOperations(rules, zone, gates, limb) {
+function availableOperations(patient, rules, zone, gates, limb) {
   const encased = zone === 'head' || zone === 'chest';
+  const exactZone = zone.charAt(0).toUpperCase() + zone.slice(1);
   return Object.entries(rules.surgeryOperations || {}).filter(([id, op]) =>
     supported.has(id) && !op.selfOnly
-    && (zone === 'eyes' ? op.zones.includes('Eyes') : op.zones.includes('All') || (encased && op.zones.includes('Encased')))
+    && (op.zones.includes(exactZone) || (zone !== 'eyes' && (op.zones.includes('All') || (encased && op.zones.includes('Encased')))))
     && (!op.broken || limb.broken)
     && op.require.every((gate) => gates.includes(gate))
     && (!op.requireAny.length || op.requireAny.some((gate) => gates.includes(gate)))
     && !op.block.some((gate) => gates.includes(gate))
-    && (id !== 'FixVein' || limb.internal > 0));
+    && (id !== 'FixVein' || limb.internal > 0)
+    && (!op.healsCavityOrgan || op.cavityOrgans.some((organ) => patient.organs[organ] > 0)));
 }
 
 export function surgeryFinding(patient, rules, zone) {
@@ -29,13 +32,13 @@ export function surgeryFinding(patient, rules, zone) {
   return {
     zone: zone === 'eyes' ? 'Eyes' : zone === 'chest' ? 'Chest' : limb.zone,
     state: Object.keys(gateLabels).filter((gate) => gates.includes(gate)).map((gate) => gateLabels[gate]).join(' · '),
-    operations: availableOperations(rules, zone, gates, limb).map(([id]) => id),
+    operations: availableOperations(patient, rules, zone, gates, limb).map(([id]) => id),
   };
 }
 
 export function prepareSurgery(patient, rules, zone, limb, item, canStitch) {
   const gates = patient.surgery[zone] || [];
-  const match = availableOperations(rules, zone, gates, limb)
+  const match = availableOperations(patient, rules, zone, gates, limb)
     .filter(([id, op]) => item.surgeryTools[op.toolClass] && !(id === 'SutureSkin' && canStitch))
     .sort(([, left], [, right]) => right.priority - left.priority)[0];
   if (!match) return null;
@@ -74,6 +77,11 @@ export function finishSurgery(patient, action, painReduction, patientAwake) {
   if (op.clearsBroken) limb.broken = false;
   if (op.clearsSplinted) limb.splinted = false;
   if (op.fractureChance && Math.random() * 100 < op.fractureChance) limb.broken = true;
+  if (op.healOrgan) patient.organs[op.healOrgan] = Math.max(0, patient.organs[op.healOrgan] - op.healOrganAmount);
+  if (op.healsCavityOrgan) {
+    const organ = op.cavityOrgans.find((candidate) => patient.organs[candidate] > 0);
+    if (organ) patient.organs[organ] = 0;
+  }
   const gates = [...new Set([...(patient.surgery[zone] || []), ...op.set])].filter((gate) => !op.clear.includes(gate));
   if (op.clearZone || !gates.length) delete patient.surgery[zone];
   else patient.surgery[zone] = gates;

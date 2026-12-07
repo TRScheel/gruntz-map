@@ -117,7 +117,7 @@ export const treatments = {
     title: 'Defibrillation', cue: 'REVIVAL POSSIBLE or DEFIBRILLATION REQUIRED', tools: ['line', 'graft', 'defib'],
     steps: [
       'Check the HF2 revival verdict and the remaining window. The base window is five minutes after death. Successful CPR can extend it while the team treats damage.',
-      'Add the BRUTE and BURN percentages in the scan summary. Get the combined damage below 200% before attempting a shock. At 200% or higher, treat the damage and watch the live scan so you can use the revive window effectively.',
+      'Use a combined BRUTE and BURN reading below 200% as a conservative treatment target. The game checks whether effective health is above −100% after the shock applies healing and clears oxygen damage. Toxin damage can still prevent revival.',
       sutureTreatment,
       'Check blood before shocking. If the HF2 shows very low or critical blood, control the bleeding, transfuse compatible blood, and monitor the live scan. A shock can bring a patient back briefly while their blood remains too low to keep them stable.',
       'Check Medical Advice for other blockers, such as a destroyed heart. Once the damage is below the cutoff and the patient can still be revived, use the emergency defibrillator.',
@@ -151,7 +151,7 @@ export const treatments = {
   chest: {
     title: 'Heart, lung, or liver damage', cue: 'BRUISED or BROKEN in Organ Damage at the chest',
     steps: [
-      'Read the individual organ rows. Peridaxon helps bruised organs recover over time.',
+      'Read the individual organ rows. Peridaxon suppresses organ complications while it is in the bloodstream. Use the organ readout to check for injury that still needs treatment.',
       'Damaged lungs are a cue to offer Dexalin early, even while the OXYGEN damage reading is still clear. Recheck oxygen and follow up on the lung injury itself.',
       'If the liver is damaged, check Chemical Contents for an OD or OD CRITICAL flag. Use the flagged reagent and the other scan findings to work out what is happening.',
       'For a broken heart, lung, or liver, target Chest for Organ Rejuvenation. The operation requires the bone to be open.',
@@ -161,7 +161,7 @@ export const treatments = {
   kidneys: {
     title: 'Kidney damage', cue: 'Kidneys flagged in Organ Damage',
     steps: [
-      'Check whether the scan shows bruised or broken kidneys. Peridaxon helps bruised organs recover.',
+      'Check whether the scan shows bruised or broken kidneys. Peridaxon suppresses organ complications while active.',
       'For broken kidneys, Organ Rejuvenation targets Groin and requires the skin to be open.',
     ],
   },

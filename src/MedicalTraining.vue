@@ -12,6 +12,7 @@
           <button type="button" aria-label="Half time" :aria-pressed="simulationRunning && simulationSpeed === 0.5" @click="playSimulation(0.5)">½×</button>
           <button type="button" :aria-pressed="simulationRunning && simulationSpeed === 1" @click="playSimulation(1)">Play</button>
           <button type="button" :disabled="!simulationRunning" @click="pauseSimulation">Pause</button>
+          <button v-if="simulation" type="button" class="simulation-end" @click="stopSimulation">End run</button>
         </div>
         <div v-if="practicePatient" class="simulation-case">
           <label for="simulation-case">Live case</label>
@@ -44,8 +45,10 @@
           </template>
           <template #hand="{ item, side }">
             <span :title="itemName(item)" class="console-hand-content">
-              <MedicalItemSprite v-if="item" :sprite="item.sprite" :layers="item.spriteLayers" :atlas-scale="atlasScale" :icon="toolIcons[toolKey(item)]" />
+              <MedicalItemSprite v-if="item" :sprite="item.ready ? item.readySprite || item.sprite : item.sprite"
+                :layers="item.spriteLayers" :atlas-scale="atlasScale" :icon="toolIcons[toolKey(item)]" />
               <span v-else aria-hidden="true">{{ side === 'left' ? 'L' : 'R' }}</span>
+              <small v-if="item?.ready" class="console-hand-ready" aria-hidden="true">Ready</small>
               <small v-if="(simulation || item?.bottle) && itemCount(item) != null" class="console-hand-count" aria-hidden="true">{{ itemCount(item) }}</small>
             </span>
           </template>
@@ -60,7 +63,7 @@
               {{ formatSimulationTime(reviveTimeRemaining) }}
             </span>
             <button class="console-patient" type="button" aria-label="Use active item on patient" title="Patient"
-              :class="{ 'console-patient-deceased': scannerCase.patientStatus === 'Deceased' }"
+              :class="{ 'console-patient-lying': scannedPatient ? scannedPatient.lying : scannerCase.patientStatus === 'Deceased' }"
               :disabled="!simulation && stage === 'complete' && activeTool !== 'scanner'" @click="useOnPatient">
               <span class="console-patient-cutout" aria-hidden="true" />
             </button>
@@ -69,17 +72,24 @@
             <p class="simulation-clock">Game time <strong>{{ simulationTime }}</strong>
               <span v-if="!simulationRunning"> · Paused</span>
             </p>
-            <button type="button" @click="stopSimulation">End run</button>
-            <button v-if="canAttemptCpr" type="button"
-              :disabled="!simulationRunning || Boolean(simulation.action)" @click="startLiveAction('cpr')">CPR</button>
             <div v-if="simulation.action" class="simulation-progress">
-              <span>{{ simulation.action.label }}</span>
-              <progress :value="simulation.action.ticks - (simulation.action.due - simulation.tick)"
-                :max="simulation.action.ticks" :aria-label="simulation.action.label" />
+              <div class="simulation-progress-ring" role="progressbar" :aria-label="simulation.action.label"
+                :aria-valuenow="actionPercent" :aria-valuemin="0" :aria-valuemax="100"
+                :style="{ '--action-fill': actionPercent + '%' }">
+                <div class="simulation-progress-center">
+                  <MedicalItemSprite v-if="simulation.action.displayItem" :sprite="simulation.action.displayItem.readySprite || simulation.action.displayItem.sprite"
+                    :layers="simulation.action.displayItem.spriteLayers" :atlas-scale="atlasScale"
+                    :icon="toolIcons[toolKey(simulation.action.displayItem)]" />
+                  <q-icon v-else name="medical_services" aria-hidden="true" />
+                </div>
+              </div>
+              <span aria-hidden="true">{{ simulation.action.label }}</span>
             </div>
             <p v-if="feedback || simulation.message" class="simulation-message" role="status">{{ feedback || simulation.message }}</p>
           </div>
-          <q-btn v-else-if="practicePatient && canAttemptCpr" unelevated no-caps label="CPR" @click="startLiveAction('cpr')" />
+          <button v-if="canChangePosture" class="console-posture" type="button" @click="changePosture">
+            {{ scannedPatient.lying ? 'Stand patient up' : 'Lay patient down' }}
+          </button>
           <p v-if="practicePatient && !simulation && feedback" class="simulation-message" role="status">{{ feedback }}</p>
           <template v-if="!simulation && stage === 'complete'">
             <q-btn v-if="caseIndex + 1 < activeDrill.cases.length" unelevated no-caps label="Next patient" @click="nextTargetingCase" />
@@ -306,9 +316,13 @@ const scannedPatient = computed(() => simulation.value || practicePatient.value)
 const scannerCase = computed(() => scannedPatient.value ? medicalSimulationScan(scannedPatient.value, simulationRules.value) : targetingCase.value);
 const medicineLog = computed(() => scannedPatient.value ? medicineTimeline(scannedPatient.value, simulationRules.value) : null);
 const simulationTime = computed(() => formatSimulationTime(Math.floor(simulation.value.tick / ticksPerSecond)));
+const actionPercent = computed(() => {
+  const { tick, action } = simulation.value;
+  return Math.round(100 * (action.ticks - (action.due - tick)) / action.ticks);
+});
 const reviveTimeRemaining = computed(() => reviveSecondsRemaining(scannedPatient.value));
-const canAttemptCpr = computed(() => Boolean(reviveTimeRemaining.value)
-  || (scannerCase.value?.patientStatus === 'Unconscious' && scannedPatient.value?.oxygen > 0));
+const canChangePosture = computed(() => Boolean(scannedPatient.value && !scannedPatient.value.action
+  && !scannerCase.value.patientStatus && (!simulation.value || simulationRunning.value)));
 const patientNames = ['Vega North', 'Ellis Ward', 'Mara Venn', 'Remy Quill', 'Ari Stone', 'Casey Vale', 'Riley Pike'];
 const patientName = computed(() => scannedPatient.value?.name || targetingCase.value.patientName || patientNames[caseIndex.value]);
 const scanStatus = computed(() => practicePatient.value ? (simulationRunning.value ? 'Live simulation' : simulation.value ? 'Simulation paused' : 'Ready') : ({
@@ -318,11 +332,11 @@ const toolIcons = { scanner: 'monitor_heart', trauma: 'medical_services', splint
   tramadol: 'vaccines', coagulex: 'vaccines' };
 function itemName(item) {
   const name = item?.name || medicalTools[item]?.name || 'Empty';
+  if (item?.charges != null) return `${name} (${item.ready ? 'ready, ' : ''}${item.charges} charges)`;
   if (!simulation.value) return name;
   const count = itemCount(item);
   if (item?.trainingDose && !item.trainingDose.oral) return `${name} (${count} doses)`;
   if (item?.trainingDose?.oral) return `${name} (${item.trainingDose.amount / 100} U)`;
-  if (item?.charges != null) return `${name} (${count} charges)`;
   return name;
 }
 function itemCount(item) {
@@ -478,6 +492,7 @@ const quickStoreOrder = ['PocketRight', 'PocketLeft', 'Uniform', 'Belt', 'Suit',
 
 function canStoreItem(item, { rules, indexes }, index) {
   if (!item) return true;
+  if (item.ready) return false;
   if (!rules) return true;
   const matches = (types) => types.some((type) => item.parents?.some((id) => id === type || id.startsWith(type + '.')));
   if (matches(rules.rejects) || (rules.accepts.length && !matches(rules.accepts) && !matches(rules.oversize))) return false;
@@ -500,7 +515,18 @@ function drawPill(bottle, preferredHand) {
 }
 
 function handleHandClick(side, event) {
-  const bottle = held.value[side]?.bottle;
+  const item = held.value[side];
+  if (practicePatient.value && toolKey(item) === 'defib' && activeHand.value === side) {
+    if (!item.charges) {
+      report('The defibrillator is out of charges.');
+      return;
+    }
+    if (simulation.value?.action?.defibrillator === item) return;
+    item.ready = !item.ready;
+    report(item.ready ? 'Defibrillator ready. Click the patient to use it.' : 'Defibrillator secured.');
+    return;
+  }
+  const bottle = item?.bottle;
   if (!bottle) return;
   if (event.altKey) {
     event.preventDefault();
@@ -521,6 +547,10 @@ function swapInventory(group, index, event) {
   const hand = held.value[selected]?.bottle?.slot === group.slot
     ? (selected === 'left' ? 'right' : 'left') : selected;
   if (!inventory.value[index] && !held.value[hand]) return;
+  if (held.value[hand]?.ready) {
+    report('Click the held defibrillator to secure it before storing.');
+    return;
+  }
   if (!canStoreItem(held.value[hand], group, index)) {
     report(`${itemName(held.value[hand])} cannot go in the ${group.name}.`);
     return;
@@ -554,6 +584,10 @@ function handleTriageShortcut(event) {
 
 function storeActiveItem() {
   const item = activeItem.value;
+  if (item.ready) {
+    report('Click the held defibrillator to secure it before storing.');
+    return;
+  }
   for (const slot of quickStoreOrder) {
     const group = kitGroups.value.find((container) => container.slot === slot);
     const index = group?.indexes.find((index) => !inventory.value[index] && canStoreItem(item, group, index));
@@ -587,7 +621,7 @@ function useOnPatient() {
   if (practicePatient.value) {
     const item = activeItem.value;
     if (!item?.trainingDose) {
-      startLiveAction(activeTool.value);
+      startLiveAction(item ? activeTool.value : 'cpr');
       return;
     }
     const patient = patientForTreatment();
@@ -641,13 +675,21 @@ function startLiveAction(kind) {
   const result = startTrainingAction(patient, simulationRules.value, kind, targetId.value, item);
   if (result.started) {
     if (!simulation.value) beginRun(patient);
-    if (kind === 'defib') held.value[activeHand.value] = { ...item, charges: item.charges - 1 };
-    else if (kind !== 'cpr' && item?.medical) {
+    if (patient.action) patient.action.displayItem = item;
+    if (kind !== 'cpr' && item?.medical) {
       const count = item.medical.count - 1;
       held.value[activeHand.value] = count ? { ...item, medical: { ...item.medical, count } } : null;
     }
   }
-  report(result.message);
+  report(result.started && patient.action ? null : result.message);
+}
+
+function changePosture() {
+  const patient = patientForTreatment();
+  if (!patient) return;
+  patient.lying = !patient.lying;
+  if (!simulation.value) beginRun(patient);
+  report(patient.lying ? 'Patient is lying down.' : 'Patient is standing.');
 }
 
 function patientForTreatment() {
@@ -697,7 +739,7 @@ const examples = [
     title: 'Deceased patient with a revive window', cue: 'Medical Advice: REVIVAL POSSIBLE',
     steps: [
       'The first scan shows 160% BRUTE and 45% BURN. Together that is 205%. Target a brute-damaged zone with surgical line and stitch it first. CPR can buy time while you work.',
-      'At 200% combined, keep treating. On the next scan, 150% BRUTE plus 45% BURN is 195%, below the cutoff.',
+      'On the next scan, 150% BRUTE plus 45% BURN is 195%. That is below the conservative 200% treatment target. Check toxin damage and the other revive blockers too.',
       'At 195% combined damage, the HF2 still shows critical blood. Control any ongoing bleeding, start a compatible transfusion, and check that blood is recovering.',
       'Check the live scan for blood level, the revive window, and any other blockers before using the defibrillator. Check blood again after the patient returns unconscious.',
     ],

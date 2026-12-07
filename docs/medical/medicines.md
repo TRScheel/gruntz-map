@@ -37,7 +37,7 @@ The installed reagent and item definitions back the table. [Official fracture gu
 
 ### Oxygen damage and pain
 
-The installed Gruntz build `2026.12.06.2144` gives Inaprovaline and Dathwei the `Cardiostabilizing` property. The game’s pain cycle suppresses the oxygen damage that Severe and Horrible pain would otherwise cause, and the pain calculation uses the strongest applicable reduction across the active reagents. The HF2 heart reading tracks a separate organ injury.
+The installed Gruntz build `2026.12.08.0114` gives Inaprovaline and Dathwei the `Cardiostabilizing` property. The game’s pain cycle suppresses the oxygen damage that Severe and Horrible pain would otherwise cause, and the pain calculation uses the strongest applicable reduction across the active reagents. The HF2 heart reading tracks a separate organ injury.
 
 Dexalin and Dexalin Plus have the `Oxygenating` property. The game checks that property separately to prevent the oxygen damage that comes from critical condition itself. Peridaxon has `Organstabilize`, which also bypasses the oxygen penalties from damaged lungs and impaired circulation while the reagent is active. These distinctions come from the game’s pain, oxygen, and metabolism rules as well as the reagent definitions.
 
@@ -61,7 +61,7 @@ Dexalin and Dexalin Plus have the `Oxygenating` property. The game checks that p
 
 In the Keta + Coag discussion, another player suggested replacing Tricord with “MB” and a little “D+.” In context, those appear to mean MeraBica and Dexalin Plus. The player gave no quantities or test results for that variation.
 
-Community medics often favor regular Dex for sustained support and reserve Dex+ for acute cases. Their canister blends depend on mission and existing drugs. Read the per-use label, since a batch quantity says little about what lands in the patient.
+The 15 U stock Dexalin pill lasts longer than the 1 U stock Dex+ injection. Both clear at 0.20 U per living metabolism visit. Their canister blends depend on mission and existing drugs. Read the per-use label, since a batch quantity says little about what lands in the patient.
 
 ## Corrections to the submitted guides
 
@@ -70,4 +70,4 @@ Community medics often favor regular Dex for sustained support and reserve Dex+ 
 - Use the fracture readout and splint first rather than routinely giving 29 U Osteracil. The published 15 U case is for a splinted fracture.
 - The guides give several Coagulex amounts. Those are player practice examples and are not interchangeable with the 15 U stock injector.
 - The blanket two-pill rule and the idea that 30 U is safe if injected in several clicks do not account for different doses, thresholds, prior medicine, or mixes. Use the live readout instead.
-- Treat the widely reported Ketamine and Oxycodone blackout interaction as a warning about overlapping sedatives, not a precisely established 8 U cutoff or proof that lower combinations are safe.
+- Ketamine’s explicit knockout check uses its own bloodstream amount, starting at 10 U. The reported blackout near 8 U with Oxycodone may have another cause.

@@ -67,6 +67,9 @@
               <span class="scanner-flags">
                 <span v-for="flag in limb.flags" :key="flag" class="scanner-flag"
                   :class="flag === 'Bandaged' ? 'scanner-flag-ok' : 'scanner-danger'">{{ flag }}</span>
+                <span v-if="limb.fracture" class="scanner-fracture">
+                  Fracture · {{ limb.fracture.additional.toFixed(2) }} U more · {{ formatSimulationTime(limb.fracture.seconds) }}
+                </span>
               </span>
             </li>
           </ul>
@@ -84,6 +87,15 @@
               </details>
             </div>
           </details>
+        </template>
+        <template v-else-if="panel === 'Organs' && scenario.organFindings">
+          <ul v-if="scenario.organFindings.length" class="scanner-reagents">
+            <li v-for="organ in scenario.organFindings" :key="organ.name">
+              <span>{{ organ.name }}</span><strong>{{ organ.damage }}</strong>
+              <span v-if="organ.status" class="scanner-danger">{{ organ.status }}</span>
+            </li>
+          </ul>
+          <p v-else class="scanner-muted">No organ damage.</p>
         </template>
         <template v-else-if="panel === 'Chemical Contents'">
           <ul v-if="scenario.reagents?.length" class="scanner-reagents">
@@ -138,6 +150,7 @@
 
 <script setup>
 import { computed } from 'vue';
+import { formatSimulationTime } from './medical-simulation.js';
 
 const props = defineProps({
   scenario: { type: Object, required: true },
@@ -277,6 +290,7 @@ details[open] > summary::before { transform:rotate(90deg); }
   display:grid; grid-template-columns:auto minmax(0,1fr) 4ch; align-items:center; gap:2px; font-size:.65rem;
 }
 .scanner-flags { display:flex; flex-wrap:wrap; gap:3px; }
+.scanner-fracture { flex-basis:100%; }
 .scanner-limb-meter abbr { color:var(--scan-subtle); text-decoration:none; }
 .scanner-finding { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-top:5px; }
 .scanner-flag {

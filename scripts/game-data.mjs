@@ -1083,6 +1083,9 @@ async function getSurgeryOperations(definitions, resolve) {
       incise: outcome.AppliesIncisionBleed === 'true', clearZone: outcome.ClearsZone === 'true',
       stopBleed: outcome.ClearsExternalBleed === 'true', clamp: outcome.BleedScaleBySurface === 'true',
       fixBleed: outcome.ClearsInternalBleed === 'true', consumesStack: outcome.ConsumesStack === 'true',
+      cavityOrgans: children.filter(({ name }) => name === 'Organ').map(({ attributes }) => attributes.Id),
+      healsCavityOrgan: outcome.HealsCavityOrgan === 'true',
+      healOrgan: outcome.HealOrgan, healOrganAmount: Number(outcome.HealOrganAmount || 0),
     }];
   }));
 }
@@ -1112,19 +1115,21 @@ async function getReagentEffects() {
 
 let medicalInventoryPromise;
 async function getMedicalSimulationRules(resolve) {
-  const [converted, carriers, health, surgery] = await Promise.all([
+  const [converted, carriers, ketamine, health, surgery] = await Promise.all([
     readFile(path.join(convertedDefsRoot, 'Reagents.xml'), 'utf8'),
     readFile(path.join(defsRoot, 'CarrierReagents.xml'), 'utf8'),
+    readFile(path.join(defsRoot, 'Ketamine.xml'), 'utf8'),
     readFile(path.join(defsRoot, 'HealthTuning.xml'), 'utf8'),
     readFile(path.join(defsRoot, 'SurgeryTuning.xml'), 'utf8'),
   ]);
   const reagents = {};
   const supported = new Set(['Bicaridine', 'Kelotane', 'Meralyne', 'Dermaline', 'Tricordrazine', 'Dexalin',
-    'Dexalinp', 'AntiToxin', 'Coagulex', 'Adrenaline', 'Inaprovaline', 'Tramadol', 'Paracetamol', 'Oxycodone']);
-  for (const xml of [converted, carriers]) {
+    'Dexalinp', 'AntiToxin', 'Coagulex', 'Adrenaline', 'Inaprovaline', 'Tramadol', 'Paracetamol', 'Oxycodone',
+    'Osteracil', 'Ketamine', 'Imidazoline', 'Alkysine']);
+  for (const xml of [converted, carriers, ketamine]) {
     for (const { name, attributes, children } of readDefinitionTree(xml, parseAttributes).children) {
       const id = attributes.Id;
-      if (name !== 'Reagent' || !id?.startsWith('Reagent.Medical.') || !supported.has(id.split('.').at(-1))) continue;
+      if (name !== 'Reagent' || !id || !supported.has(id.split('.').at(-1))) continue;
       const color = Number(attributes.Color).toString(16).padStart(8, '0').slice(-6);
       reagents[id] = {
         name: children.find((node) => node.name === 'Name').attributes.Text,
@@ -1203,6 +1208,8 @@ export function getMedicalInventory() {
         if (suture) details.suture = { track: suture.Track.toLowerCase(), heal: Number(suture.PassHealCenti), ticks: Number(suture.PassTicks) };
         if (parents.has('Obj.Item.Device.Defibrillator')) {
           details.charges = Number(components.find(({ name }) => name === 'Cell')?.attributes.MaxCharge);
+          const readySprite = resolve('Obj.Item.Device.Defibrillator.Ready').find(({ name }) => name === 'Sprite')?.attributes;
+          if (readySprite) details.readySprite = (await attachSprite({ icon: readySprite.Icon, state: readySprite.State })).sprite;
         }
         if ([...parents].some((parent) => parent.startsWith('Obj.Item.Storage.PillBottle'))) {
           const rules = storageRules({ id });
@@ -1271,6 +1278,17 @@ export function getMedicalInventory() {
         ['Dexalin Plus autoinjector', 'Dexalinp'],
         ['Tricordrazine autoinjector', 'Tricord'],
       ].map(([name, suffix]) => entry({ name, id: `Obj.Item.ReagentContainer.Hypospray.Autoinjector.${suffix}` }))) : [];
+      for (const [label, reagent, amount] of [
+        ['Osteracil pill (15 U)', 'Reagent.Medical.Osteracil', 1500],
+        ['Ketamine pill (5 U)', 'Reagent.Ketamine', 500],
+        ['Ketamine pill (10 U)', 'Reagent.Ketamine', 1000],
+        ['Imidazoline pill (1 U)', 'Reagent.Medical.Imidazoline', 100],
+        ['Alkysine pill (1 U)', 'Reagent.Medical.Alkysine', 100],
+      ]) {
+        if (!simulationRules?.reagents[reagent]) continue;
+        const pill = await entry({ name: label, id: 'Obj.Item.ReagentContainer.Pill.Custom1' });
+        simulationSupplies.push({ ...pill, trainingDose: { reagent, amount, oral: true, transfer: amount } });
+      }
       return {
         groups: await Promise.all(groups.flatMap(([slot, name, gear]) => {
           const rules = gear && storageRules(gear);
