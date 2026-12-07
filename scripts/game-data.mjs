@@ -1,4 +1,4 @@
-import { readFile, readdir } from 'node:fs/promises';
+import { open, readFile, readdir } from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
 import { deflateSync, zstdDecompressSync } from 'node:zlib';
@@ -797,6 +797,22 @@ function summary(map) {
 
 export async function getMaps() {
   return Promise.all(mapIds.map(async (id) => summary(await loadMap(id))));
+}
+
+export async function getMapIndex() {
+  return Promise.all(mapIds.map(async (id) => {
+    const filename = path.join(mapRoot, `${id}.xml`);
+    const file = await open(filename);
+    try {
+      const header = Buffer.alloc(4096);
+      const { bytesRead } = await file.read(header, 0, header.length, 0);
+      const prefix = header.toString('utf8', 0, bytesRead);
+      const { name, width, height, layers } = parseMapHeader(/<Map\b[^>]*>/.test(prefix) ? prefix : await file.readFile('utf8'));
+      return { id, name, width, height, layers };
+    } finally {
+      await file.close();
+    }
+  }));
 }
 
 const itemFamilies = {

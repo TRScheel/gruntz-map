@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Choose a map and floor before loading the viewer. See an animation while the map loads.
+- Load the map list separately and build detailed overlays as needed for faster startup.
+- Copy the map URL to share the current floor, center position, and zoom.
+
 - Browse and search the game’s reagent effects in Medical Training, including which reagents have each effect.
 
 - Open Fortifications from the homepage to compare bullet cover, blast damage, and fragments in interactive diagrams with connected trench sprites on grass.
