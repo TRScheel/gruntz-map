@@ -2,12 +2,50 @@
   <q-layout view="hHh Lpr lFf" class="app-layout map-only-mode">
     <q-page-container>
       <q-page class="map-only-page">
-        <div ref="stage" class="map-stage map-only-stage" :class="{ 'with-thumb-tools': planningMode }" @pointerdown="startPan" @pointermove="movePointer" @pointerup="endPan" @pointercancel="endPan" @contextmenu="preventMiddleContextMenu" @wheel.prevent="wheelZoom" @pointerleave="leaveMap">
+        <main v-if="!selectedMap" class="map-start">
+          <form class="map-start-panel" @submit.prevent="openSelectedMap">
+            <a href="/" class="map-page-home-link" aria-label="Gruntz Mapper home">
+              <img class="brand-mark" src="/favicon.svg" alt="" width="29" height="29" />
+              <span class="brand-word">gruntz<span>mapper</span></span>
+            </a>
+            <h1>Choose a map and floor</h1>
+            <div v-if="mapIndexLoading" class="map-load-status" role="status">
+              <q-spinner color="positive" size="1.5rem" aria-hidden="true" />
+              Loading maps…
+            </div>
+            <template v-else-if="loadError">
+              <p role="alert">{{ loadError }}</p>
+              <q-btn type="button" outline no-caps label="Retry" @click="loadData" />
+            </template>
+            <template v-else>
+              <label for="start-map">Map</label>
+              <select id="start-map" v-model="startMapId" @change="startFloor = defaultFloor(startMap)">
+                <option v-for="map in maps" :key="map.id" :value="map.id">{{ map.name }} ({{ map.id }})</option>
+              </select>
+              <label for="start-floor">Floor</label>
+              <select id="start-floor" v-model.number="startFloor">
+                <option v-for="floor in startMap?.layers || 0" :key="floor" :value="floor">Floor {{ floor }}</option>
+              </select>
+              <q-btn type="submit" color="positive" unelevated no-caps label="Open map" :disable="!startMap" />
+            </template>
+          </form>
+        </main>
+        <div v-show="selectedMap" ref="stage" class="map-stage map-only-stage" :class="{ 'with-thumb-tools': planningMode }" @pointerdown="startPan" @pointermove="movePointer" @pointerup="endPan" @pointercancel="endPan" @contextmenu="preventMiddleContextMenu" @wheel.prevent="wheelZoom" @pointerleave="leaveMap">
           <canvas ref="canvas" aria-label="Map canvas" />
           <canvas ref="markerCanvas" class="marker-canvas" aria-hidden="true" />
           <div v-if="hoverTile" class="tile-highlight" :style="hoverTile" />
-          <div v-if="loadError" class="map-error" role="alert">{{ loadError }}</div>
           <div v-if="showClearableAircraftNote" class="aircraft-clearable-note" role="status">Clearable assumes blocking props are removed.</div>
+        </div>
+        <template v-if="selectedMap">
+        <div v-if="mapLoading || loadError" class="map-load-overlay">
+          <div v-if="mapLoading" class="map-load-status" role="status">
+            <q-spinner color="positive" size="1.5rem" aria-hidden="true" />
+            Loading {{ selectedMap.name }} · Floor {{ selectedLayer }}…
+          </div>
+          <div v-else class="map-load-status">
+            <span role="alert">{{ loadError }}</span>
+            <q-btn outline no-caps label="Retry" @click="retryMap" />
+          </div>
         </div>
         <div class="map-page-top-stack" :class="{ 'with-legend': mapSidebarNeedsBackdrop && (colorLegendVisible || wallLegendVisible) }">
           <section v-if="mapSidebarNeedsBackdrop && colorLegendVisible" class="map-page-color-legend map-page-legend-mobile" aria-label="Planning color legend">
@@ -47,7 +85,10 @@
           <div v-if="planningMode" class="map-page-plan-layer-indicator" role="group" aria-label="Plan layer visibility" aria-live="polite">
             <span v-for="planLayer in planDrawingLayers" :key="planLayer" role="img" class="map-page-plan-layer-status" :class="{ selected: selectedPlanDrawingLayer === planLayer, faded: !isPlanLayerVisible(planLayer) }" :aria-current="selectedPlanDrawingLayer === planLayer ? 'true' : undefined" :aria-label="`Plan layer ${planLayer}: ${selectedPlanDrawingLayer === planLayer ? 'selected' : isPlanLayerVisible(planLayer) ? 'visible' : 'hidden'}`" :title="`Plan layer ${planLayer}: ${selectedPlanDrawingLayer === planLayer ? 'selected' : isPlanLayerVisible(planLayer) ? 'visible' : 'hidden'}`">{{ planLayer }}</span>
           </div>
-          <div v-if="cursorPosition" class="coordinate-readout map-page-coordinate-readout">{{ cursorPosition }}</div>
+          <div v-if="cursorPosition || centerPosition" class="coordinate-readout map-page-coordinate-readout">
+            <div v-if="centerPosition">CENTER {{ centerPosition }}</div>
+            <div v-if="cursorPosition">CURSOR {{ cursorPosition }}</div>
+          </div>
         </div>
         <div
           v-if="(mapPageSidebarOpen || mapPageLeftSidebarOpen) && mapSidebarNeedsBackdrop"
@@ -292,6 +333,7 @@
           :aria-label="mapPageSidebarOpen ? 'Close map tools' : 'Open map tools'"
           @click.stop="toggleMapPageRightSidebar"
         ><q-icon :name="mapPageSidebarOpen ? 'chevron_right' : 'chevron_left'" /></button>
+        </template>
       </q-page>
     </q-page-container>
 
@@ -525,12 +567,22 @@ import { Notify } from 'quasar';
 import SiteAttribution from './SiteAttribution.vue';
 import { collectFenceBars, collectFixtureSymbols, collectOpeningBars, drawFixtureBars, drawFixtureSymbols, fixtureIconId, isGlassDoor } from './map-fixture-icons.js';
 import { matchesItemDefinition, spacecashDenomination, spacecashId } from './item-search.js';
+import { compileMapSearch, describeMapSearchCandidate, isMapCashSearch, mapSearchDisplayName, normalizeMapSearch } from './map-search.js';
 import { mergeHazardBoundaries } from './map-hazard-boundaries.js';
 import { aircraftAxes, aircraftLandingTiles, buildAircraftSurfaces } from './aircraft-landing.js';
 import { defaultStampIcons, drawPlanningStamp, isStampCharacter, stampBackgroundOptions, stampIcons, stampShapeOptions, validStampStyle } from './planning-stamps.js';
 import { calloutFontSizes, drawCalloutGuide, drawPlanningCallout, maxCalloutLength, planningCalloutHit } from './planning-callouts.js';
 
 const maps = shallowRef([]);
+const startMapId = ref('');
+const startFloor = ref(2);
+const startMap = computed(() => maps.value.find(({ id }) => id === startMapId.value));
+const mapIndexLoading = ref(true);
+const mapLoading = ref(false);
+let mapRequest;
+const loadedMapData = new Map();
+let viewUrlTimer;
+let sharedPlanPending = false;
 const selectedMap = shallowRef(null);
 const mapData = shallowRef(null);
 const placements = shallowRef(null);
@@ -543,10 +595,10 @@ const otherPropsByFloor = shallowRef([]);
 const atmLandmarks = shallowRef([]);
 let blockingPropsCache = null;
 let vegetationCache = null;
-const wallDetailCanvases = shallowRef([]);
+let wallDetailCache;
 const fixtureSymbols = shallowRef([]);
 const fixtureBars = shallowRef([]);
-const planningOverlayCanvases = shallowRef([]);
+const planningOverlaySources = shallowRef([]);
 let buildMapAircraftSurfaces = null;
 const aircraftSurfacesByMode = new Map();
 const aircraftOverlayCanvases = new Map();
@@ -561,8 +613,6 @@ const query = ref('');
 const appliedSearchKey = ref('');
 const searchColors = ['#ff4d5e', '#ff9749', '#ffda57'];
 const searchHistoryStorageKey = 'gruntz-mapper-search-history';
-const c4SearchKey = 'explosive.plastic';
-const riotChargeSearchKey = 'explosive.plastic.breachingcharge.rubber';
 const recentSearches = ref(readRecentSearches());
 const hoveredSearchCallout = shallowRef(null);
 const pinnedSearchCallout = shallowRef(null);
@@ -1142,9 +1192,11 @@ function doorSpan(entry) {
 }
 
 function buildReducedTerrainCanvases(map, defs, cells) {
+  const rgb = (color) => Number.parseInt(color.slice(1), 16);
+  const voidColor = rgb(terrainColors.void);
   const tiles = defs.map((entry) => {
     const kind = reducedTerrainKind(entry);
-    return { color: reducedTerrainColor(map, entry, kind), wall: kind === 'wall' };
+    return { color: rgb(reducedTerrainColor(map, entry, kind)), wall: kind === 'wall' };
   });
   const cellCount = map.width * map.height;
   return Array.from({ length: map.layers }, (_, floor) => {
@@ -1152,18 +1204,63 @@ function buildReducedTerrainCanvases(map, defs, cells) {
     const fixtures = createTileLayer(map);
     const groundContext = ground.getContext('2d');
     const fixtureContext = fixtures.getContext('2d');
+    const groundImage = groundContext.createImageData(map.width, map.height);
+    const fixtureImage = fixtureContext.createImageData(map.width, map.height);
     const floorOffset = floor * cellCount;
     for (let i = 0; i < cellCount; i++) {
       const tile = tiles[cells[floorOffset + i]];
-      const context = tile?.wall ? fixtureContext : groundContext;
-      context.fillStyle = tile?.color || terrainColors.void;
-      context.fillRect(i % map.width, Math.floor(i / map.width), 1, 1);
+      const pixels = tile?.wall ? fixtureImage.data : groundImage.data;
+      const color = tile?.color ?? voidColor;
+      const pixel = i * 4;
+      pixels[pixel] = color >> 16;
+      pixels[pixel + 1] = (color >> 8) & 255;
+      pixels[pixel + 2] = color & 255;
+      pixels[pixel + 3] = 255;
     }
+    groundContext.putImageData(groundImage, 0, 0);
+    fixtureContext.putImageData(fixtureImage, 0, 0);
     return { ground, fixtures };
   });
 }
 
-async function selectMap(map) {
+function defaultFloor(map) {
+  return Math.min(defaultOpenLayer, map?.layers || defaultOpenLayer);
+}
+
+function validMapFloor(map, value) {
+  return Number.isInteger(value) && value >= 1 && value <= map.layers;
+}
+
+async function fetchMap(map, signal) {
+  const cached = loadedMapData.get(map.id);
+  if (cached) {
+    loadedMapData.delete(map.id);
+    loadedMapData.set(map.id, cached);
+    return cached;
+  }
+  const url = `/api/maps/${map.id}`;
+  const [details, placed, cells] = await Promise.all([
+    [`${url}.json`, 'json'],
+    [`${url}.placements.bin`, 'arrayBuffer'],
+    [`${url}.terrain.bin`, 'arrayBuffer'],
+  ].map(async ([path, format]) => {
+    const response = await fetch(path, { signal });
+    if (!response.ok) throw new Error(`Could not load ${map.name} (${response.status}).`);
+    return response[format]();
+  }));
+  signal.throwIfAborted();
+  const data = { details, placed: new Uint16Array(placed), cells: new Uint16Array(cells) };
+  loadedMapData.set(map.id, data);
+  if (loadedMapData.size > 2) loadedMapData.delete(loadedMapData.keys().next().value);
+  return data;
+}
+
+async function selectMap(map, floor = defaultFloor(map)) {
+  mapRequest?.abort();
+  const request = new AbortController();
+  mapRequest = request;
+  mapLoading.value = true;
+  loadError.value = '';
   selectedMap.value = map;
   mapData.value = null;
   placements.value = null;
@@ -1176,48 +1273,67 @@ async function selectMap(map) {
   atmLandmarks.value = [];
   blockingPropsCache = null;
   vegetationCache = null;
-  wallDetailCanvases.value = [];
+  wallDetailCache = null;
   fixtureSymbols.value = [];
   fixtureBars.value = [];
-  planningOverlayCanvases.value = [];
+  planningOverlaySources.value = [];
   buildMapAircraftSurfaces = null;
   aircraftSurfacesByMode.clear();
   aircraftOverlayCanvases.clear();
   wallAboveCache = null;
-  selectedLayer.value = Math.min(defaultOpenLayer, map?.layers || defaultOpenLayer);
+  selectedLayer.value = validMapFloor(map, floor) ? floor : defaultFloor(map);
   query.value = '';
   appliedSearchKey.value = '';
   zoom.value = 1;
   pan.x = 0;
   pan.y = 0;
   try {
-    const [detailsResponse, placementResponse, terrainResponse] = await Promise.all([
-      fetch(`/api/maps/${map.id}.json`), fetch(`/api/maps/${map.id}.placements.bin`), fetch(`/api/maps/${map.id}.terrain.bin`),
-    ]);
-    if (!detailsResponse.ok || !placementResponse.ok || !terrainResponse.ok) throw new Error('Could not load map data');
-    mapData.value = await detailsResponse.json();
-    placements.value = new Uint16Array(await placementResponse.arrayBuffer());
-    terrain.value = new Uint16Array(await terrainResponse.arrayBuffer());
+    const { details, placed, cells } = await fetchMap(map, request.signal);
+    if (request.signal.aborted) return false;
+    mapData.value = details;
+    placements.value = placed;
+    terrain.value = cells;
     buildTerrainCanvas();
     paintMapPlacements();
     await nextTick(drawMap);
-  } catch (error) { loadError.value = error.message; }
+    return !request.signal.aborted;
+  } catch (error) {
+    if (!request.signal.aborted) {
+      loadError.value = error.message;
+      loadedMapData.delete(map.id);
+      mapData.value = null;
+      request.abort();
+    }
+    return false;
+  } finally {
+    if (mapRequest === request) mapLoading.value = false;
+  }
 }
 
 async function selectMapFromSidebar(map) {
-  await selectMap(map);
+  if (selectedMap.value?.id === map.id && mapData.value && !loadError.value) return;
+  const url = new URL(window.location.href);
+  url.searchParams.delete('item');
+  if (url.hash.startsWith('#plan=')) url.hash = '';
+  window.history.replaceState(window.history.state, '', url);
+  if (await selectMap(map)) syncMapViewUrl();
+}
+
+async function openSelectedMap() {
+  if (startMap.value && await selectMap(startMap.value, startFloor.value)) syncMapViewUrl();
+}
+
+async function retryMap() {
   const params = new URLSearchParams(window.location.search);
-  params.set('map', map.id);
-  params.set('floor', String(selectedLayer.value));
-  window.history.replaceState(window.history.state, '', `/map?${params.toString()}`);
+  if (sharedPlanPending && window.location.hash.startsWith('#plan=')) {
+    await loadSharedPlanFromUrl(params);
+  } else {
+    await openMapFromParams(params, selectedMap.value, selectedLayer.value);
+  }
 }
 
 function selectMapPageFloor(floor) {
   selectedLayer.value = floor;
-  const params = new URLSearchParams(window.location.search);
-  if (selectedMap.value) params.set('map', selectedMap.value.id);
-  params.set('floor', String(floor));
-  window.history.replaceState(window.history.state, '', `/map?${params.toString()}`);
 }
 
 function toggleMapPageRightSidebar() {
@@ -1378,44 +1494,27 @@ function mapSurfaceType(entry) {
   return ['water', 'lava'].includes(reducedTerrainKind(entry)) ? 'liquid' : 'floor';
 }
 
-function buildPlanningOverlayCanvases(map, terrainTypes, cells, wallLookups, surfaceOverrides) {
+function planningOverlayLayer(map, source, key) {
+  if (source.layers[key]) return source.layers[key];
   const { width, height } = map;
   const cellCount = width * height;
-  return wallLookups.map((wallAt, floor) => {
-    const openSpaceBelow = createTileLayer(map);
-    const openSpaceAbove = createTileLayer(map);
-    const floorAbove = createTileLayer(map);
-    const belowContext = openSpaceBelow.getContext('2d');
-    const skyContext = openSpaceAbove.getContext('2d');
-    const floorContext = floorAbove.getContext('2d');
-    const surfaces = surfaceOverrides[floor];
-    belowContext.fillStyle = 'rgba(255, 83, 104, 0.38)';
-    skyContext.fillStyle = 'rgba(138, 207, 255, 0.45)';
-    floorContext.fillStyle = 'rgba(163, 226, 153, 0.45)';
-    for (let i = 0; i < cellCount; i++) {
-      const terrainType = terrainTypes[cells[floor * cellCount + i]];
-      const x = i % width, y = Math.floor(i / width);
-      if (terrainType === 'floor' || terrainType === 'liquid') belowContext.fillRect(x, y, 1, 1);
-      if (wallAt(x, y)) continue;
-      const surface = surfaces.get(i) || terrainType;
-      if (surface === 'sky') skyContext.fillRect(x, y, 1, 1);
-      if (surface === 'floor') floorContext.fillRect(x, y, 1, 1);
+  const layer = createTileLayer(map);
+  const context = layer.getContext('2d');
+  const below = key === 'openSpaceBelow';
+  const sky = key === 'openSpaceAbove';
+  context.fillStyle = below ? 'rgba(255, 83, 104, 0.38)' : sky ? 'rgba(138, 207, 255, 0.45)' : 'rgba(163, 226, 153, 0.45)';
+  for (let i = 0; i < cellCount; i++) {
+    const terrainType = source.terrainTypes[source.cells[i]];
+    const x = i % width, y = Math.floor(i / width);
+    if (below) {
+      if (terrainType === 'floor' || terrainType === 'liquid') context.fillRect(x, y, 1, 1);
+    } else if (!source.wallAt(x, y)) {
+      const surface = source.surfaces.get(i) || terrainType;
+      if (surface === (sky ? 'sky' : 'floor')) context.fillRect(x, y, 1, 1);
     }
-    return { openSpaceBelow, openSpaceAbove, floorAbove, wallAt };
-  });
-}
-
-function normalizeSearchTerm(value) {
-  const key = value.toLowerCase().trim();
-  if (key === 'c4' || /^explosive\s*-\s*plastic$/.test(key)) return c4SearchKey;
-  if (key === 'riot charge' || key === 'x17 riot charge') return riotChargeSearchKey;
-  return key;
-}
-
-function searchKind(value) {
-  if (/cash|money|moneybag|spacecash|credit/i.test(value)) return 'cash';
-  if (/item|weapon|medical|gear|supply/i.test(value)) return 'items';
-  return 'name';
+  }
+  source.layers[key] = layer;
+  return layer;
 }
 
 function validItemDefinition(id) {
@@ -1423,7 +1522,7 @@ function validItemDefinition(id) {
 }
 
 function searchKey(term, itemDef) {
-  return itemDef ? `definition:${itemDef}` : normalizeSearchTerm(term);
+  return itemDef ? `definition:${itemDef}` : normalizeMapSearch(term);
 }
 
 function readRecentSearches() {
@@ -1499,8 +1598,11 @@ function paintMapPlacements() {
   const vegetationTiles = Array.from({ length: map.layers }, () => new Set());
   const otherPropTiles = Array.from({ length: map.layers }, () => new Set());
   const atms = new Map();
-  const terrainAt = (floor, x, y) => data.terrainPalette[cells[floor * floorSize + y * map.width + x]];
-  const isOpenSpace = (floor, x, y) => /^Turf\.OpenSpace(?:\.|$)/i.test(terrainAt(floor, x, y)?.def || '');
+  const terrainIndex = (floor, x, y) => cells[floor * floorSize + y * map.width + x];
+  const terrainAt = (floor, x, y) => data.terrainPalette[terrainIndex(floor, x, y)];
+  const terrainTypes = data.terrainPalette.map(mapSurfaceType);
+  const stairTerrains = data.terrainPalette.map((entry) => reducedTerrainKind(entry) === 'stairs');
+  const isOpenSpace = (floor, x, y) => terrainTypes[terrainIndex(floor, x, y)] === 'sky';
   const fixtureKinds = data.palette.map((entry) => {
     const kind = mapFixtureKind(entry);
     const vegetation = /^Obj\.Structure\.Flora\./i.test(entry.def);
@@ -1678,9 +1780,10 @@ function paintMapPlacements() {
   otherPropsByFloor.value = otherPropTiles;
   atmLandmarks.value = [...atms.values()];
   const wallLookups = buildWallLookups(map, data.terrainPalette, cells, wallOverrides);
-  wallDetailCanvases.value = wallLookups.map((wallAt) => buildWallCanvas(map, wallAt, terrainWallPalette));
-  const terrainTypes = data.terrainPalette.map(mapSurfaceType);
-  planningOverlayCanvases.value = buildPlanningOverlayCanvases(map, terrainTypes, cells, wallLookups, surfaceOverrides);
+  planningOverlaySources.value = wallLookups.map((wallAt, floor) => ({
+    wallAt, terrainTypes, cells: cells.subarray(floor * floorSize, (floor + 1) * floorSize),
+    surfaces: surfaceOverrides[floor], layers: {},
+  }));
   if (data.aircraft?.length) {
     buildMapAircraftSurfaces = (mode) => buildAircraftSurfaces(map,
       (floor, key) => surfaceOverrides[floor].get(key) || terrainTypes[cells[floor * floorSize + key]],
@@ -1692,7 +1795,7 @@ function paintMapPlacements() {
     );
   }
   const hasStairs = (floor, key, x, y) => iconTiles[floor]?.get(key)?.id === 'stairs'
-    || reducedTerrainKind(terrainAt(floor, x, y)) === 'stairs';
+    || stairTerrains[terrainIndex(floor, x, y)];
   fixtureSymbols.value = iconTiles.map((layer, floor) => {
     const symbols = collectFixtureSymbols(layer, map.width);
     for (const [key, directions] of windowTiles[floor]) {
@@ -1734,14 +1837,15 @@ function isItemPlacement(entry) {
 
 function searchItemName(candidate, denomination = null) {
   if (denomination !== null) return `$${denomination} spacecash`;
-  const name = candidate.name || candidate.def.split('.').at(-1).replace(/([a-z])([A-Z])/g, '$1 $2');
+  const name = mapSearchDisplayName(candidate) || candidate.def.split('.').at(-1).replace(/([a-z])([A-Z])/g, '$1 $2');
   return name.charAt(0).toUpperCase() + name.slice(1);
 }
 
 function collectSearchResults() {
   const results = recentSearches.value.map(({ key, itemDef }) => ({
     key, itemIds: itemDef?.split(','),
-    kind: itemDef ? (itemDef === spacecashId || spacecashDenomination(itemDef) !== null ? 'cash' : 'name') : searchKind(key),
+    kind: isMapCashSearch(key, itemDef) ? 'cash' : 'name',
+    matches: compileMapSearch(key),
     count: 0, tiles: new Map(),
   }));
   const values = placements.value;
@@ -1750,22 +1854,18 @@ function collectSearchResults() {
   if (!results.length || !values || !data || !map) return results;
   const paletteMatches = data.palette.map((entry) => {
     const searchable = [...(entry.startingContents || [])];
-    if (isItemPlacement(entry) || mapFixtureKind(entry) || results.some(({ itemIds }) => itemIds?.includes(entry.def))) {
+    if (isItemPlacement(entry) || entry.category === 'structures' || mapFixtureKind(entry)
+      || results.some(({ key, itemIds }) => itemIds?.includes(entry.def) || key === entry.def.toLowerCase())) {
       searchable.push({ ...entry, count: 1 });
     }
     if (!searchable.length) return null;
     const totals = new Map();
     for (const candidate of searchable) {
-      const def = candidate.def.toLowerCase();
-      const name = `${def} ${candidate.category}`;
-      const riotCharge = def === `obj.item.${riotChargeSearchKey}` || def.startsWith(`obj.item.${riotChargeSearchKey}.`);
-      const matches = results.filter(({ key, kind, itemIds }) => {
-        if (itemIds) return matchesItemDefinition(candidate.def, itemIds);
-        return (kind === 'cash' ? candidate.category === 'cash' : kind === 'items' ? isItemPlacement(candidate) : name.includes(key))
-          && !(key === c4SearchKey && riotCharge);
-      });
+      const descriptor = describeMapSearchCandidate(candidate);
+      const matches = results.filter(({ matches, itemIds }) =>
+        itemIds ? matchesItemDefinition(candidate.def, itemIds) : matches(descriptor));
       if (!matches.length) continue;
-      const denomination = candidate.spacecashValue ?? spacecashDenomination(candidate.def);
+      const { denomination } = descriptor;
       const itemName = searchItemName(candidate, denomination);
       for (const search of matches) {
         if (!totals.has(search)) totals.set(search, { count: 0, cashValue: 0, items: new Map() });
@@ -2316,8 +2416,13 @@ function renderMap(targetCanvas, renderScale, { minimumPlanningLabelPixels = 0 }
   }
   if (terrainLayers) {
     ctx.drawImage(terrainLayers.fixtures, left, top, map.width * tile, map.height * tile);
-    const wallDetails = wallDetailCanvases.value[floorIndex];
-    if (wallDetails) ctx.drawImage(wallDetails, left, top, map.width * tile, map.height * tile);
+    const source = planningOverlaySources.value[floorIndex];
+    if (source) {
+      if (wallDetailCache?.source !== source) {
+        wallDetailCache = { source, layer: buildWallCanvas(map, source.wallAt, terrainWallPalette) };
+      }
+      ctx.drawImage(wallDetailCache.layer, left, top, map.width * tile, map.height * tile);
+    }
   }
   if (overlays.props && overlays.otherProps) {
     const blocking = overlays.blockingProps ? blockingPropsByFloor.value[floorIndex] : null;
@@ -2490,20 +2595,20 @@ function getAircraftOverlayLayer(map, floor) {
 }
 
 function planningOverlaySource(option) {
-  return planningOverlayCanvases.value[selectedLayerIndex.value + option.offset];
+  return planningOverlaySources.value[selectedLayerIndex.value + option.offset];
 }
 
 function drawPlanningOverlays(ctx, map, left, top, tile) {
   if (!planningMode.value) return;
   for (const option of activePlanningOverlayOptions.value) {
     const source = planningOverlaySource(option);
-    let layer = source[option.key];
+    let layer;
     if (option === wallAboveOption) {
       if (wallAboveCache?.source !== source) {
         wallAboveCache = { source, layer: buildWallCanvas(map, source.wallAt, wallAbovePalette, true) };
       }
       layer = wallAboveCache.layer;
-    }
+    } else layer = planningOverlayLayer(map, source, option.key);
     ctx.save();
     ctx.globalAlpha = option === wallAboveOption ? 0.68 : 1;
     ctx.drawImage(layer, left, top, map.width * tile, map.height * tile);
@@ -2884,12 +2989,29 @@ function mapLayout(box) {
   return { tile, left, top };
 }
 
+const centerPosition = computed(() => {
+  if (!mapData.value || mapLoading.value) return '';
+  const camera = captureMapCamera(stageSize.value);
+  if (!camera) return '';
+  const x = Math.floor(camera.x);
+  const y = Math.floor(camera.y);
+  const map = selectedMap.value;
+  return x >= 0 && y >= 0 && x < map.width && y < map.height ? formatTileReadout(x, y) : '';
+});
+
+function formatTileReadout(x, y) {
+  return `X ${x}  /  Y ${y}  /  FLOOR ${selectedLayer.value}`;
+}
+
 function mapFitTile(box, map) {
   return Math.min(box.width / map.width, box.height / map.height);
 }
 
 function captureMapCameraAnchor() {
-  const box = stage.value?.getBoundingClientRect();
+  return captureMapCamera(stage.value?.getBoundingClientRect());
+}
+
+function captureMapCamera(box) {
   const layout = box && mapLayout(box);
   if (!box || !layout || !selectedMap.value || layout.tile <= 0) return null;
   return {
@@ -2897,6 +3019,35 @@ function captureMapCameraAnchor() {
     y: (box.height / 2 - layout.top) / layout.tile,
     tileSize: layout.tile,
   };
+}
+
+function syncMapViewUrl() {
+  clearTimeout(viewUrlTimer);
+  viewUrlTimer = undefined;
+  const map = selectedMap.value;
+  const camera = captureMapCameraAnchor();
+  if (!mapData.value || mapLoading.value || !map || !camera) return;
+  const url = new URL(window.location.href);
+  url.searchParams.set('map', map.id);
+  url.searchParams.set('floor', String(selectedLayer.value));
+  for (const [key, value] of [['x', camera.x], ['y', camera.y], ['zoom', zoom.value]]) {
+    url.searchParams.set(key, String(Number(value.toFixed(3))));
+  }
+  if (url.href !== window.location.href) window.history.replaceState(window.history.state, '', url);
+}
+
+function scheduleMapViewUrl() {
+  if (!viewUrlTimer) viewUrlTimer = setTimeout(syncMapViewUrl, 350);
+}
+
+function restoreMapViewFromParams(params) {
+  const map = selectedMap.value;
+  const box = stage.value?.getBoundingClientRect();
+  if (!map || !box || !['x', 'y', 'zoom'].every((key) => params.get(key)?.trim())) return;
+  const [x, y, scale] = ['x', 'y', 'zoom'].map((key) => Number(params.get(key)));
+  if (!Number.isFinite(scale) || !Number.isFinite(x) || !Number.isFinite(y)
+    || scale < 1 || Math.abs(x) > 1e6 || Math.abs(y) > 1e6) return;
+  restoreMapCameraAnchor({ x, y, tileSize: mapFitTile(box, map) * Math.min(scale, maxZoom) });
 }
 
 function restoreMapCameraAnchor(anchor) {
@@ -3317,8 +3468,10 @@ async function showPlanShareUrl(plan) {
       'This plan is too large to encode into a share link. Download the plan JSON to share it instead.',
     );
     const payload = bytesToBase64Url(compressed);
+    syncMapViewUrl();
     const url = new URL('/map', window.location.origin);
-    url.search = window.location.search;
+    if (selectedMap.value?.id === document.mapId) url.search = window.location.search;
+    else url.searchParams.set('map', document.mapId);
     url.hash = `plan=${payload}`;
     if (url.href.length > maxShareUrlLength) {
       throw new Error(`This plan would make a ${url.href.length.toLocaleString()}-character link, over the ${maxShareUrlLength.toLocaleString()}-character limit. Download the plan JSON to share it instead.`);
@@ -3366,7 +3519,8 @@ async function copyShareUrl() {
     Notify.create({ message: 'Copy was blocked. Focus the URL field, select its text, and copy it manually.', color: 'warning', position: 'bottom', timeout: 6000 });
   }
 }
-async function loadSharedPlanFromUrl() {
+async function loadSharedPlanFromUrl(params) {
+  sharedPlanPending = false;
   const hash = window.location.hash;
   if (!hash.startsWith('#plan=')) return;
   try {
@@ -3375,11 +3529,23 @@ async function loadSharedPlanFromUrl() {
     const compressed = base64UrlToBytes(hash.slice('#plan='.length));
     const jsonBytes = await readStreamBytes(new Blob([compressed]).stream().pipeThrough(new DecompressionStream('gzip')), 2 * 1024 * 1024, 'The shared plan expands beyond the safe 2 MB limit.');
     const document = validatePlanDocument(JSON.parse(new TextDecoder().decode(jsonBytes)));
-    await loadPlanDocument(document);
+    sharedPlanPending = true;
+    const sameMap = !params.has('map') || params.get('map') === document.mapId;
+    if (!sameMap) clearLinkedItemParameter();
+    await loadPlanDocument(document, sameMap ? Number(params.get('floor')) : undefined);
+    sharedPlanPending = false;
     planningMode.value = true;
+    if (sameMap) {
+      loadItemSearch(params.getAll('item').join(','), validMapFloor(selectedMap.value, Number(params.get('floor'))));
+      restoreMapViewFromParams(params);
+    }
+    syncMapViewUrl();
     Notify.create({ message: `Loaded shared plan “${document.name}”.`, color: 'positive', position: 'bottom', timeout: 5000 });
+    return true;
   } catch (error) {
-    Notify.create({ message: error.message || 'Could not load the plan from this link.', color: 'negative', position: 'bottom', timeout: 7000 });
+    if (!sharedPlanPending || !loadError.value) {
+      Notify.create({ message: error.message || 'Could not load the plan from this link.', color: 'negative', position: 'bottom', timeout: 7000 });
+    }
   }
 }
 function downloadPlanFolder(folder) {
@@ -3514,10 +3680,10 @@ function persistPlanDocument(document) {
   for (const [floor, annotations] of Object.entries(document.floors)) planDrawings[`${document.mapId}:${floor}`] = annotations;
   savePlanDrawings();
 }
-async function loadPlanDocument(value) {
+async function loadPlanDocument(value, floor) {
   const document = validatePlanDocument(value);
   const map = maps.value.find((entry) => entry.id === document.mapId);
-  if (selectedMap.value?.id !== map.id) await selectMap(map);
+  if (selectedMap.value?.id !== map.id || !mapData.value) await selectMap(map, floor);
   if (!mapData.value) throw new Error(loadError.value || 'Could not load the plan’s map.');
   persistPlanDocument(document);
   planLayerSettings[map.id] = {
@@ -3681,7 +3847,7 @@ function movePointer(event) {
 
 function updateTileReadout(tile) {
   cursorTile.value = tile && { x: tile.x, y: tile.y };
-  cursorPosition.value = tile ? `X ${tile.x}  /  Y ${tile.y}  /  FLOOR ${selectedLayer.value}` : '';
+  cursorPosition.value = tile ? formatTileReadout(tile.x, tile.y) : '';
 }
 
 let dismissTileContents;
@@ -3693,7 +3859,7 @@ function showTileContents(tile) {
   const values = placements.value || [];
   const palette = mapData.value?.palette || [];
   for (let i = 0; i < values.length; i += 4) if (values[i] === tile.x && values[i + 1] === tile.y && values[i + 2] === selectedLayerIndex.value) found.push(palette[values[i + 3]]?.def || 'Unknown');
-  const landmark = map.landmarks.find((item) => item.tiles.some((point) => point.x === tile.x && point.y === tile.y && point.layer === selectedLayer.value));
+  const landmark = mapData.value.landmarks.find((item) => item.tiles.some((point) => point.x === tile.x && point.y === tile.y && point.layer === selectedLayer.value));
   const cell = (selectedLayerIndex.value * map.height + tile.y) * map.width + tile.x;
   const turf = mapData.value.terrainPalette[terrain.value?.[cell]]?.def;
   const lines = [`${map.id} · tile ${tile.x}, ${tile.y}`];
@@ -3710,6 +3876,7 @@ function showTileContents(tile) {
 }
 
 function startPan(event) {
+  if (!mapData.value || mapLoading.value) return;
   hoveredSearchCallout.value = null;
   hoveredHazardBubble.value = null;
   if (event.pointerType === 'touch') {
@@ -4101,6 +4268,7 @@ function leaveMap(event) {
   if (planningMode.value && drawingTool.value === 'callout' && calloutAnchor.value) drawMap();
 }
 function wheelZoom(event) {
+  if (!mapData.value || mapLoading.value) return;
   const box = stage.value?.getBoundingClientRect();
   const map = selectedMap.value;
   const layout = box && mapLayout(box);
@@ -4380,29 +4548,46 @@ async function exportPng() {
     setTimeout(() => URL.revokeObjectURL(url), 0);
   }, 'image/png');
 }
+async function openMapFromParams(params, map, fallbackFloor) {
+  const sameMap = !params.has('map') || params.get('map') === map.id;
+  const floor = sameMap ? Number(params.get('floor')) : 0;
+  const hasFloor = validMapFloor(map, floor);
+  if (!await selectMap(map, hasFloor ? floor : fallbackFloor)) return;
+  if (sameMap) {
+    loadItemSearch(params.getAll('item').join(','), hasFloor);
+    restoreMapViewFromParams(params);
+  }
+  drawMap();
+  syncMapViewUrl();
+}
+
 async function loadData() {
+  mapIndexLoading.value = true;
+  loadError.value = '';
   try {
-    const response = await fetch('/api/maps.json');
-    const data = await response.json();
-    if (!response.ok) throw new Error(data.error || 'Could not load game maps');
-    maps.value = data;
+    const response = await fetch('/api/map-index.json');
+    if (!response.ok) throw new Error('Could not load the map list.');
+    maps.value = await response.json();
+    const defaultMap = maps.value.find(({ id }) => id === 'LV759') || maps.value[0];
+    if (!defaultMap) throw new Error('No maps are available.');
+    startMapId.value = defaultMap.id;
+    startFloor.value = defaultFloor(defaultMap);
     const params = new URLSearchParams(window.location.search);
-    const requestedMapId = params.get('map');
-    const initialMap = data.find((map) => map.id === requestedMapId) || data.find((map) => map.id === 'LV759') || data[0] || null;
-    if (initialMap) {
-      await selectMap(initialMap);
-      const requestedFloor = Number(params.get('floor'));
-      const keepFloor = Number.isInteger(requestedFloor) && requestedFloor >= 1 && requestedFloor <= (initialMap.layers || defaultOpenLayer);
-      if (keepFloor) selectedLayer.value = requestedFloor;
-      loadItemSearch(params.getAll('item').join(','), keepFloor);
-    }
-    await loadSharedPlanFromUrl();
+    if (await loadSharedPlanFromUrl(params)) return;
+    if (selectedMap.value && loadError.value) return;
+    const requested = maps.value.find(({ id }) => id === params.get('map'));
+    const itemLink = validItemDefinition(params.getAll('item').join(','));
+    if (requested || itemLink) await openMapFromParams(params, requested || defaultMap);
   } catch (error) {
-    loadError.value = `${error.message}. Set AHWOO_GAME_DIR if the install is elsewhere.`;
+    loadError.value = error.message;
+  } finally {
+    mapIndexLoading.value = false;
   }
 }
 
 watch([selectedLayer, visibleLandmarks, zoom, visibleSearchResults], drawMap);
+watch([() => pan.x, () => pan.y, zoom], scheduleMapViewUrl, { flush: 'post' });
+watch(selectedLayer, syncMapViewUrl, { flush: 'post' });
 watch(stampQuery, () => { stampIconLimit.value = stampIconPageSize; });
 watch(hasVisibleIconStamps, (visible) => {
   if (visible) loadStampIcons().catch(() => {});
@@ -4423,7 +4608,7 @@ watch(drawingTool, (tool) => {
 });
 watch([activeDrawingKey, selectedPlanDrawingLayer, planningMode], resetCallout);
 watch(query, (value) => {
-  if (String(value || '').trim()) return;
+  if (mapLoading.value || String(value || '').trim()) return;
   clearSearch();
 });
 watch(recentSearches, (searches) => {
@@ -4462,8 +4647,14 @@ onMounted(() => {
   window.addEventListener('keydown', handlePlanningHistoryKeydown);
   window.addEventListener('resize', updateMapSidebarViewportWidth);
   resizeObserver = new ResizeObserver(([entry]) => {
+    const anchor = captureMapCamera(stageSize.value);
     stageSize.value = { width: entry.contentRect.width, height: entry.contentRect.height };
+    if (anchor && selectedMap.value && !mapLoading.value) {
+      const tile = mapFitTile(stageSize.value, selectedMap.value) * zoom.value;
+      if (tile > 0) restoreMapCameraAnchor({ ...anchor, tileSize: tile });
+    }
     drawMap();
+    scheduleMapViewUrl();
   });
   if (stage.value) resizeObserver.observe(stage.value);
   loadData();
@@ -4471,6 +4662,8 @@ onMounted(() => {
 onBeforeUnmount(() => {
   dismissTileContents?.();
   clearTimeout(searchCalloutTimer);
+  clearTimeout(viewUrlTimer);
+  mapRequest?.abort();
   reducedMotion.removeEventListener('change', drawMap);
   cancelAnimationFrame(markerFrame);
   resizeObserver?.disconnect();
@@ -4485,6 +4678,27 @@ onBeforeUnmount(() => {
 .map-only-page { width:100vw; height:100dvh; min-height:100dvh; padding:0; overflow:hidden; background:var(--color-map-background); }
 .map-only-stage { position:fixed; z-index:1; inset:0; width:100vw; height:100dvh; min-height:0; touch-action:none; background:var(--color-map-background); }
 .map-only-stage canvas { touch-action:none; }
+.map-start { display:grid; place-items:center; height:100%; min-height:100dvh; padding:var(--space-4); overflow-y:auto; }
+.map-start-panel {
+  display:grid; gap:var(--space-2); width:min(100%,360px); padding:clamp(var(--space-4),4vw,24px);
+  border:1px solid var(--color-border-control); border-radius:var(--radius-panel); background:var(--color-surface-panel);
+}
+.map-start-panel h1 { margin:var(--space-2) 0; font-size:1.4rem; line-height:1.3; }
+.map-start-panel label { font-weight:600; }
+.map-start-panel select {
+  width:100%; min-width:0; margin-bottom:var(--space-2); padding:8px; font:inherit; color:inherit;
+  color-scheme:dark; background:var(--color-surface-control); border:1px solid var(--color-border-control); border-radius:var(--radius-control);
+}
+.map-start-panel select:focus-visible { outline:2px solid var(--color-positive-outline); outline-offset:2px; }
+.map-load-overlay { position:fixed; z-index:7; inset:0; display:grid; place-items:center; pointer-events:none; padding:var(--space-4); }
+.map-load-status { display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:var(--space-2); padding:var(--space-2); }
+.map-load-overlay .map-load-status {
+  background:var(--color-surface-floating); border:1px solid var(--color-border-control); border-radius:var(--radius-panel);
+}
+.map-load-overlay .q-btn { pointer-events:auto; }
+@media (prefers-reduced-motion: reduce) {
+  .map-load-status :deep(.q-spinner) { display:none; }
+}
 .map-page-top-stack { position:fixed; z-index:8; top:calc(env(safe-area-inset-top) + 12px); left:50%; display:flex; flex-direction:column; align-items:center; gap:var(--space-2); transform:translateX(-50%); pointer-events:none; }
 .map-page-top-stack.with-legend { width:calc(100vw - 16px); align-items:stretch; }
 .map-page-top-stack.with-legend .map-page-top-controls { width:100%; justify-content:center; }
@@ -4795,7 +5009,6 @@ onBeforeUnmount(() => {
 @media (prefers-reduced-motion: reduce) {
   .search-callout-leave-active { transition:none; }
 }
-.map-error { position:absolute; z-index:2; inset:80px var(--space-4) auto; color:#ff9d89; font-size:13px; text-align:center; pointer-events:none; }
 .overlay-toggle { min-height:33px; color:var(--color-text-soft); font-size:11px; }
 .overlay-subset { display:flex; flex-direction:column; margin-left:15px; padding-left:7px; border-left:1px solid var(--color-border-subtle); }
 .aircraft-landing-mode { margin-block:var(--space-2) var(--space-1); border:1px solid var(--color-border-control); border-radius:var(--radius-control); }

@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Search the map with shorthand like C4, HF2, and Dex+, or look for a specific cash amount. Broader searches such as “medical,” “weapon,” and “tool” find relevant supplies and equipment, including items in containers.
+
+- Choose a map and floor before loading the viewer. See an animation while the map loads.
+- Add padding inside the map and floor picker.
+- Load the map list separately and build detailed overlays as needed for faster startup.
+- Copy the map URL to share the current floor, center position, and zoom. The coordinate readout labels the cursor tile and camera center separately.
+
 - Browse and search the game’s reagent effects in Medical Training, including which reagents have each effect.
 
 - Open Fortifications from the homepage to compare bullet cover, blast damage, and fragments in interactive diagrams with connected trench sprites on grass.

@@ -11,6 +11,8 @@ npm run dev
 
 Open the local URL printed by Vite. The default install path is `~/Games/Ahwoo/Gruntz`. For another location, set `AHWOO_GAME_DIR` before starting the dev server.
 
+The Map Viewer asks for a map and floor before loading. Copy the address after panning or zooming to share the map, floor, center, and zoom.
+
 ## Build and deploy to Cloudflare
 
 The production site is a static bundle. `npm run build` reads the selected local Gruntz installation and exports map metadata, placements, terrain, and atlas images into the ignored `dist/` directory. The original game installation is not copied into the repository. Cloudflare's build environment does not have these local game files, so create the complete bundle locally and deploy it with `npm run deploy:cloudflare` after authenticating Wrangler. See [Cloudflare deployment setup](docs/deployment-cloudflare.md) for the custom domain steps.
