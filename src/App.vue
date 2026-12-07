@@ -85,7 +85,10 @@
           <div v-if="planningMode" class="map-page-plan-layer-indicator" role="group" aria-label="Plan layer visibility" aria-live="polite">
             <span v-for="planLayer in planDrawingLayers" :key="planLayer" role="img" class="map-page-plan-layer-status" :class="{ selected: selectedPlanDrawingLayer === planLayer, faded: !isPlanLayerVisible(planLayer) }" :aria-current="selectedPlanDrawingLayer === planLayer ? 'true' : undefined" :aria-label="`Plan layer ${planLayer}: ${selectedPlanDrawingLayer === planLayer ? 'selected' : isPlanLayerVisible(planLayer) ? 'visible' : 'hidden'}`" :title="`Plan layer ${planLayer}: ${selectedPlanDrawingLayer === planLayer ? 'selected' : isPlanLayerVisible(planLayer) ? 'visible' : 'hidden'}`">{{ planLayer }}</span>
           </div>
-          <div v-if="cursorPosition" class="coordinate-readout map-page-coordinate-readout">{{ cursorPosition }}</div>
+          <div v-if="cursorPosition || centerPosition" class="coordinate-readout map-page-coordinate-readout">
+            <div v-if="centerPosition">CENTER {{ centerPosition }}</div>
+            <div v-if="cursorPosition">CURSOR {{ cursorPosition }}</div>
+          </div>
         </div>
         <div
           v-if="(mapPageSidebarOpen || mapPageLeftSidebarOpen) && mapSidebarNeedsBackdrop"
@@ -2986,6 +2989,20 @@ function mapLayout(box) {
   return { tile, left, top };
 }
 
+const centerPosition = computed(() => {
+  if (!mapData.value || mapLoading.value) return '';
+  const camera = captureMapCamera(stageSize.value);
+  if (!camera) return '';
+  const x = Math.floor(camera.x);
+  const y = Math.floor(camera.y);
+  const map = selectedMap.value;
+  return x >= 0 && y >= 0 && x < map.width && y < map.height ? formatTileReadout(x, y) : '';
+});
+
+function formatTileReadout(x, y) {
+  return `X ${x}  /  Y ${y}  /  FLOOR ${selectedLayer.value}`;
+}
+
 function mapFitTile(box, map) {
   return Math.min(box.width / map.width, box.height / map.height);
 }
@@ -3830,7 +3847,7 @@ function movePointer(event) {
 
 function updateTileReadout(tile) {
   cursorTile.value = tile && { x: tile.x, y: tile.y };
-  cursorPosition.value = tile ? `X ${tile.x}  /  Y ${tile.y}  /  FLOOR ${selectedLayer.value}` : '';
+  cursorPosition.value = tile ? formatTileReadout(tile.x, tile.y) : '';
 }
 
 let dismissTileContents;
