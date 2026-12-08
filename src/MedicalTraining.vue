@@ -6,7 +6,7 @@
           <img class="brand-mark" src="/favicon.svg" alt="" width="29" height="29" />
           <span class="brand-word">gruntz<span>mapper</span></span>
         </a>
-        <h1 id="triage-training-title">{{ trialMode ? 'Triage Trials · Preview' : 'Triage Training' }}</h1>
+        <h1 id="triage-training-title">{{ trialMode ? 'Triage Trials' : 'Triage Training' }}</h1>
         <div v-if="practicePatient || (trialMode && simulationRules)" class="simulation-transport" role="group" aria-label="Simulation playback">
           <button type="button" aria-label="Quarter time" :disabled="trialFinished" :aria-pressed="simulationRunning && simulationSpeed === 0.25" @click="playSimulation(0.25)">¼×</button>
           <button type="button" aria-label="Half time" :disabled="trialFinished" :aria-pressed="simulationRunning && simulationSpeed === 0.5" @click="playSimulation(0.5)">½×</button>
@@ -20,6 +20,7 @@
             <option value="revival">Vega North · Revival</option>
             <option value="medicine">Ellis Ward · Mixed injuries</option>
           </select>
+          <button type="button" class="simulation-trials" @click="openTriageTrials">Triage Trials</button>
         </div>
         <p class="console-rotate"><q-icon name="screen_rotation" aria-hidden="true" /> Rotate your phone sideways for more room.</p>
       </header>
@@ -106,9 +107,7 @@
       </div>
       <div class="console-footer">
         <a class="console-exit" href="/medical">Back to Medical Reference</a>
-        <a v-if="showTrialPreviewLink" class="console-exit" :href="trialMode ? '/triage' : '/triage?preview=trials'">
-          {{ trialMode ? 'Back to free practice' : 'Triage Trials preview' }}
-        </a>
+        <a v-if="trialMode" class="console-exit" href="/triage">Back to free practice</a>
         <SiteAttribution compact />
       </div>
     </section>
@@ -263,8 +262,7 @@ const medicineOptions = medicineCases.filter(({ condition }) => condition);
 const props = defineProps({ fullScreen: Boolean });
 const query = new URLSearchParams(location.search);
 const exercise = query.get('exercise');
-const showTrialPreviewLink = (import.meta.env.DEV || import.meta.env.VITE_TRIAGE_TRIALS_PREVIEW === '1') && props.fullScreen;
-const trialMode = showTrialPreviewLink && query.get('preview') === 'trials';
+const trialMode = props.fullScreen && (query.get('mode') === 'trials' || query.get('preview') === 'trials');
 const freePractice = props.fullScreen && !trialMode && exercise !== 'medicine' && exercise !== 'targeting';
 const section = ref(props.fullScreen ? 'triage' : location.hash === '#advanced' ? 'advanced' : 'basic');
 const zoneId = ref('chest');
@@ -299,7 +297,7 @@ const talking = ref(false);
 const trialEmote = ref('');
 const trialFinished = computed(() => Boolean(trial.value && trial.value.tick >= trialDuration));
 const trialShareUrl = computed(() => '/triage?' + new URLSearchParams({
-  preview: 'trials', difficulty: trial.value?.difficulty || difficulty.value, seed: trial.value?.seed || trialSeed.value,
+  mode: 'trials', difficulty: trial.value?.difficulty || difficulty.value, seed: trial.value?.seed || trialSeed.value,
 }));
 const runActive = computed(() => simulation.value || trial.value);
 const selectedTrialPatient = computed(() => trial.value && currentTrialPatients(trial.value)
@@ -391,6 +389,7 @@ function setTargetingCase(index) {
 
 const startTargeting = () => location.assign('/triage?exercise=targeting');
 const startMedicine = () => location.assign('/triage?exercise=medicine');
+const openTriageTrials = () => location.assign('/triage?mode=trials');
 
 watch(section, (current) => {
   if (props.fullScreen) return;
@@ -403,7 +402,7 @@ watch(section, (current) => {
 
 onMounted(() => {
   if (props.fullScreen) {
-    document.title = trialMode ? 'Triage Trials Preview | Gruntz Mapper' : 'Triage Training | Gruntz Mapper';
+    document.title = trialMode ? 'Triage Trials | Gruntz Mapper' : 'Triage Training | Gruntz Mapper';
     window.addEventListener('keydown', handleTriageShortcut);
     document.addEventListener('visibilitychange', pauseHiddenSimulation);
     void startDrill(exercise === 'medicine' ? 'medicine' : 'targeting', freePractice || trialMode);

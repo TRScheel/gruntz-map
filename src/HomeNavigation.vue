@@ -35,7 +35,7 @@ const groups = [
   { label: 'Gear Reference', links: linksFor('/items', '/equipment', '/weapons') },
   { label: 'Supply Planning', links: linksFor('/loadout', '/atm-qm') },
   { label: 'Chemistry', links: linksFor('/chemistry', '/chemistry/recipes') },
-  { label: 'Medical', links: linksFor('/medical', '/triage') },
+  { label: 'Medical', links: linksFor('/medical', '/triage', '/triage?mode=trials') },
   { label: 'Guides', links: linksFor('/fortifications') },
 ];
 </script>

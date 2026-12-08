@@ -51,7 +51,8 @@
   pointer-events:auto;
 }
 .simulation-case {
-  display:flex;
+  display:grid;
+  grid-template-columns:auto minmax(0,1fr);
   align-items:center;
   gap:6px;
   grid-area:3 / 1;
@@ -60,12 +61,12 @@
   pointer-events:auto;
 }
 .simulation-case label { white-space:nowrap; }
-.simulation-case select { flex:1; }
-.simulation-transport button {
+.simulation-trials { grid-column:1 / -1; justify-self:start; }
+.simulation-transport button,.simulation-trials {
   border:1px solid var(--console-line); border-radius:4px; padding:3px 7px;
   background:var(--console-key); color:var(--console-ink); font:inherit;
 }
-.simulation-transport button:enabled { cursor:pointer; }
+.simulation-transport button:enabled,.simulation-trials { cursor:pointer; }
 .simulation-transport button:disabled { opacity:.5; }
 .simulation-transport button[aria-pressed='true'] {
   border-color:var(--console-accent); color:var(--console-accent);

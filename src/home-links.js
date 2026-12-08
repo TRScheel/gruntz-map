@@ -10,4 +10,5 @@ export const homeLinks = [
   { href: '/chemistry/recipes', icon: 'menu_book', label: 'Chemistry Recipes' },
   { href: '/medical', icon: 'medical_services', label: 'Medical Reference' },
   { href: '/triage', icon: 'monitor_heart', label: 'Triage Training' },
+  { href: '/triage?mode=trials', icon: 'timer', label: 'Triage Trials' },
 ];

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Open Triage Trials from the homepage’s Medical group or below the Live case selector in Triage Training.
+
 - Trauma kits treat field wounds in Triage Training and still repair organs at an eligible surgery site. Field treatment uses one kit charge. Surgical line and synth-graft can treat wounds while the patient is standing.
 - Open Triage Training directly from the homepage, below Medical Reference. Practice revival and mixed injuries, or read the triage, body zone, and surgery lessons in Medical Reference.
 

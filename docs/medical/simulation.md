@@ -26,9 +26,9 @@ In the revival case, take the scalpel from the surgery kit and use it on the aim
 
 The sources are the installed `HealthTuning.xml`, `Reagents.xml`, `CarrierReagents.xml`, `SurgeryOps.xml`, item definitions, and the installed engine's metabolism, health, oxygen, surgery, and revival methods. The simulator fixes each patient's starting state and aligns processing to its own simulation clock. The fixtures approximate circulation and recovery. Blood transfusions, dialysis, organ complications, anesthesia, limb replacement, and treatment interruptions are outside this simulator. See the [parity audit](game-parity-audit.md) for verified recommendations and limits.
 
-## Triage Trials preview
+## Triage Trials
 
-Open `/triage?preview=trials` in the development build or on the separate preview site. The same difficulty and seed reproduce the case order, injury values, and deadlines. Trials run for ten game minutes. New patients arrive even while treatment is in progress.
+Open Triage Trials from the homepage or use the Triage Trials button below Live case in Triage Training. The same difficulty and seed reproduce the case order, injury values, and deadlines. Trials run for ten game minutes. New patients arrive even while treatment is in progress.
 
 | Difficulty | Starting patients | Reinforcement interval | Opening injuries |
 | --- | ---: | --- | --- |
