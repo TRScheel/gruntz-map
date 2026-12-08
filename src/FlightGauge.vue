@@ -1,5 +1,5 @@
 <template>
-  <article ref="gaugeElement" class="flight-gauge" :class="`gauge-${size}`" :aria-label="`${label}: ${display} ${unit}`" tabindex="0"
+  <article ref="gaugeElement" class="flight-gauge" :class="[`gauge-${size}`, { 'is-unpowered': !powered }]" :aria-label="powered ? `${label}: ${display} ${unit}` : `${label}: no power`" tabindex="0"
     @mouseenter="showTooltip" @mouseleave="hideTooltip" @focus="showTooltip" @blur="hideTooltip">
     <div class="gauge-label">{{ label }}</div>
     <svg viewBox="0 0 180 180" role="img" :aria-label="`${label} gauge, ${display}`">
@@ -26,9 +26,10 @@
       <circle cx="90" cy="90" r="7" class="hub" />
       <text x="90" y="125" class="gauge-value" text-anchor="middle">{{ display }}</text>
       <text x="90" y="145" class="gauge-unit" text-anchor="middle">{{ unit }}</text>
+      <g v-if="!powered" class="power-off-mark"><rect x="20" y="20" width="140" height="140" rx="62" /><text x="90" y="94" text-anchor="middle">NO POWER</text></g>
     </svg>
     <div v-if="tooltipOpen" class="gauge-tooltip" role="tooltip" :style="tooltipPosition">
-      <strong>{{ label }} · {{ display }} {{ unit }}</strong>
+      <strong>{{ label }} · {{ powered ? `${display} ${unit}` : 'NO POWER' }}</strong>
       <p>{{ description }}</p>
       <p class="gauge-meaning">{{ meaning }}</p>
     </div>
@@ -49,6 +50,7 @@ const props = defineProps({
   labelDivisor: { type: Number, default: 1 },
   description: { type: String, default: '' },
   meaning: { type: String, default: '' },
+  powered: { type: Boolean, default: true },
 });
 
 const gaugeElement = ref(null);
@@ -58,7 +60,7 @@ const bounded = computed(() => Math.min(props.max, Math.max(props.min, props.val
 const gaugeBands = computed(() => props.bands.length
   ? props.bands
   : props.band ? [{ from: props.band[0], to: props.band[1], className: props.bandClass }] : []);
-const display = computed(() => bounded.value.toFixed(props.decimals));
+const display = computed(() => props.powered ? bounded.value.toFixed(props.decimals) : '--');
 function showTooltip() {
   const bounds = gaugeElement.value?.getBoundingClientRect();
   if (bounds) {
@@ -115,6 +117,8 @@ svg { width:100%; max-width:180px; overflow:visible; }
 .needle { fill:#f1f5f3; filter:drop-shadow(1px 2px 1px #000); }
 .hub { fill:#566368; stroke:#b9c5c5; stroke-width:1.5; }
 .gauge-value { fill:#f4f8f5; font:700 18px ui-monospace,monospace; }
+.power-off-mark rect { fill:#05090b; fill-opacity:.94; stroke:#59615e; stroke-width:2; }
+.power-off-mark text { fill:#b5c1bb; font:800 11px ui-monospace,monospace; letter-spacing:1px; }
 .gauge-unit { fill:#82968a; font:700 8px ui-monospace,monospace; letter-spacing:1.2px; }
 .gauge-tooltip { position:fixed; z-index:30; box-sizing:border-box; padding:12px 14px; border:2px solid #6fbd82; background:#07120c; color:#e4efe3; box-shadow:0 6px 20px #000c; font:500 12px/1.45 Inter,Arial,sans-serif; text-align:left; image-rendering:auto; pointer-events:none; }
 .gauge-tooltip strong { display:block; margin-bottom:5px; color:#a5f2b4; font:800 12px ui-monospace,monospace; letter-spacing:.04em; }

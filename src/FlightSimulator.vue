@@ -17,55 +17,55 @@
     </header>
 
     <section class="instrument-console" aria-label="Flight instruments">
-      <div class="large-gauges">
+      <div class="large-gauges" :class="{ unpowered: !state.battery }">
         <FlightGauge size="large" label="Airspeed" :value="airspeed" :max="200" unit="KNOTS" :major-step="20" band-class="band-red" :band="[165, 200]"
-          description="Horizontal flight speed, derived from the aircraft's movement rate. W/A/S/D direct movement while airborne."
-          :meaning="airspeedMeaning" />
+          description="Horizontal speed from map movement. Full speed follows the nose; side and reverse travel are reduced by this aircraft's game settings. Throttle and rotor power set the speed ceiling."
+          :powered="state.battery" :meaning="airspeedMeaning" />
         <FlightGauge size="large" label="Altimeter" :value="state.altitude" :max="100" unit="FEET" :major-step="10" :label-divisor="10" band-class="band-amber" :band="[0, 10]"
-          description="Height above the map floor. The Little Bird's vehicle definition sets a 96-foot cruise altitude."
-          :meaning="altitudeMeaning" />
+          description="Height above the map floor. The 96-foot cruise ceiling requires normal-flight rotor RPM; a 70% throttle setting cannot reach it."
+          :powered="state.battery" :meaning="altitudeMeaning" />
         <FlightGauge size="large" label="Heading" :value="state.heading" :max="360" unit="HDG" :major-step="60" face="compass"
-          description="Direction of the helicopter nose. Q/E turn left or right; W/A/S/D move along the map directions."
-          :meaning="headingMeaning" />
+          description="Direction of the helicopter nose. Each Q/E press turns instantly by 90 degrees, as in game."
+          :powered="state.battery" :meaning="headingMeaning" />
         <div class="switch-console">
-          <button v-callout="{ title: 'BATTERY', description: 'Supplies aircraft electrical power and enables the starter circuit.', meaning: state.battery ? 'ON · electrical bus is powered.' : 'OFF · switch on before starting.' }" type="button" :class="{ lit: state.battery }" @click="toggle('battery')">BAT</button>
+          <button v-callout="{ title: 'BATTERY', description: 'Supplies aircraft electrical power to the gauges and starter circuit. Cabin and navigation light switch states are retained while power is off.', meaning: state.battery ? 'ON · gauges and electrical bus are powered.' : 'OFF · gauges are unpowered; switch on before starting.' }" type="button" :class="{ lit: state.battery }" @click="toggle('battery')">BAT</button>
           <button v-callout="{ title: 'FUEL PUMP', description: 'Builds fuel pressure for engine start and operation.', meaning: state.pump ? `ON · pressure is ${Math.round(state.pressure)}%.` : 'OFF · pressure will fall; the engine cannot start.' }" type="button" :class="{ lit: state.pump }" @click="toggle('pump')">PUMP</button>
           <button v-callout="{ title: 'GENERATOR', description: 'Maintains the electrical bus after the engine starts.', meaning: state.generator ? 'ON · generator is maintaining the bus.' : state.engine ? 'OFF · the engine is running without generator support.' : 'OFF · turn on for normal operation.' }" type="button" :class="{ lit: state.generator }" @click="toggle('generator')">GEN</button>
-          <button v-callout="{ title: 'CABIN LIGHTS', description: 'Toggles interior lighting.', meaning: state.cabinLights ? 'ON.' : 'OFF.' }" type="button" :class="{ lit: state.cabinLights }" @click="toggle('cabinLights')">CABIN</button>
-          <button v-callout="{ title: 'NAV LIGHTS', description: 'Toggles navigation lighting.', meaning: state.navLights ? 'ON.' : 'OFF.' }" type="button" :class="{ lit: state.navLights }" @click="toggle('navLights')">NAV</button>
+          <button v-callout="{ title: 'CABIN LIGHTS', description: 'Cabin lights start switched on. Their switch setting is remembered when BAT is toggled.', meaning: `${state.cabinLights ? 'SWITCH ON' : 'SWITCH OFF'} · ${state.battery ? 'powered' : 'not powered while BAT is off'}.` }" type="button" :class="{ lit: state.cabinLights }" @click="toggle('cabinLights')">CABIN</button>
+          <button v-callout="{ title: 'NAV LIGHTS', description: 'Navigation lights start switched on. Their switch setting is remembered when BAT is toggled.', meaning: `${state.navLights ? 'SWITCH ON' : 'SWITCH OFF'} · ${state.battery ? 'powered' : 'not powered while BAT is off'}.` }" type="button" :class="{ lit: state.navLights }" @click="toggle('navLights')">NAV</button>
         </div>
         <div v-callout="{ title: 'AIRCRAFT WEIGHT', description: 'Estimated game load from one 100 kg pilot and the current fuel load. Cargo and passengers are not selectable in this lesson.', meaning: `${Math.round(weightKg)} kg · load reduces rotor margin and adds engine heat in flight.` }" class="counter-plate"><span>WEIGHT · KG</span><strong>{{ Math.round(weightKg) }}</strong></div>
       </div>
       <div class="small-gauges">
         <FlightGauge label="Gas producer" :value="state.n1" :max="110" unit="N1" :major-step="20"
           description="Engine gas-producer speed. It rises through startup and settles near the configured idle speed."
-          :meaning="n1Meaning" />
+          :powered="state.battery" :meaning="n1Meaning" />
         <FlightGauge label="Rotor RPM" :value="state.rotor * 3.24" :max="500" unit="ROTOR RPM" :major-step="100" :bands="[{ from: 0, to: frame.liftRpm * 3.24, className: 'band-red' }, { from: frame.flyRpm * 3.24, to: rotorGreenBandEndRpm, className: 'band-green' }]"
           description="Main rotor speed. The game's red band ends at the 90% lift threshold; green begins at normal flight RPM and extends slightly beyond the 100% engine target."
-          :meaning="rotorMeaning" />
+          :powered="state.battery" :meaning="rotorMeaning" />
         <FlightGauge label="EGT" :value="state.egt" :max="1000" unit="EGT · °C" :major-step="200" :label-divisor="100" band-class="band-red" :band="[640, 1000]"
           description="Exhaust gas temperature. Sustained readings above the red line build overheat load."
-          :meaning="egtMeaning" />
+          :powered="state.battery" :meaning="egtMeaning" />
         <FlightGauge label="Fuel pressure" :value="state.pressure * 0.3" :max="30" unit="FUEL PSI" :major-step="10" band-class="band-red" :band="[0, 24]"
           description="Fuel-line pressure. The game start check requires 80% pressure; the engine can stall below 25%."
-          :meaning="pressureMeaning" />
+          :powered="state.battery" :meaning="pressureMeaning" />
         <FlightGauge label="Fuel" :value="state.fuel * 13.6" :max="1400" unit="LB" :major-step="200" :label-divisor="100" band-class="band-amber" :band="[0, frame.reserve * 13.6]"
           description="Remaining fuel, converted using the game's 13.6-pound gauge multiplier. The reserve is not usable for takeoff."
-          :meaning="fuelMeaning" />
+          :powered="state.battery" :meaning="fuelMeaning" />
         <FlightGauge label="DC volts" :value="volts" :min="0" :max="30" unit="DC VOLTS" :major-step="5" band-class="band-red" :band="[0, 16]"
           description="Electrical bus voltage. BAT powers instruments and starter systems; GEN maintains the running bus."
-          :meaning="voltsMeaning" />
+          :powered="state.battery" :meaning="voltsMeaning" />
         <FlightGauge label="Vertical speed" :value="state.verticalSpeed * 6" :min="-200" :max="200" unit="10 FT/MIN" :major-step="100"
           description="Vertical climb or descent rate, shown in tens of feet per minute."
-          :meaning="verticalSpeedMeaning" />
+          :powered="state.battery" :meaning="verticalSpeedMeaning" />
         <FlightGauge label="Throttle" :value="state.throttle" :max="100" unit="THROTTLE %" :major-step="20" band-class="band-amber" :band="[95, 100]"
           description="Engine throttle position. Arrow Up/Down changes it; full travel takes six seconds in the game definition."
-          :meaning="throttleMeaning" />
+          :powered="state.battery" :meaning="throttleMeaning" />
       </div>
       <div class="warning-panel">
         <button v-callout="{ title: 'MASTER CAUTION', description: 'Summarizes active modeled aircraft warnings.', meaning: cautionActive ? activeCautions.join(' · ') : 'No modeled caution conditions are active.' }" class="master-lamp" :class="{ warning: cautionActive }" type="button">MASTER CAUTION</button>
         <div class="warning-grid">
-          <span v-for="light in cautionLights" :key="light.label" v-callout="{ title: light.label, description: light.description, meaning: light.active ? `ON · ${light.reason}` : `OFF · ${light.clear}` }" :class="{ danger: light.severity === 'danger' && light.active, warning: light.severity === 'warning' && light.active }">{{ light.label }}</span>
+          <span v-for="light in cautionLights" :key="light.label" v-callout="{ title: light.label, description: light.description, meaning: light.active ? `ON · ${light.reason}` : `OFF · ${light.clear}` }" :class="{ danger: light.severity === 'danger' && light.active, warning: light.severity === 'warning' && light.active, success: light.severity === 'success' && light.active }">{{ light.label }}</span>
         </div>
       </div>
       <div class="scenario-readout" :class="messageTone">{{ state.message }}</div>
@@ -75,18 +75,19 @@
       <div class="console-title">▼ FLIGHT CONSOLE</div>
       <div class="console-content">
         <div class="console-tabs"><button v-callout="{ title: 'MAIN TAB', description: 'Shows flight status, aircraft controls, and current system readings.', meaning: consoleTab === 'main' ? 'Selected.' : 'Click to view.' }" :class="{ selected: consoleTab === 'main' }" @click="consoleTab = 'main'">MAIN</button><button v-callout="{ title: 'CONTROLS TAB', description: 'Lists default aircraft key bindings.', meaning: consoleTab === 'controls' ? 'Selected.' : 'Click to view.' }" :class="{ selected: consoleTab === 'controls' }" @click="consoleTab = 'controls'">CONTROLS</button></div>
+        <div class="aircraft-picker-row"><label for="sim-aircraft">AIRCRAFT TYPE</label><select v-callout="{ title: 'AIRCRAFT TYPE', description: 'Select which vehicle definition drives the gauges, fuel, engine, and flight response.', meaning: `Current aircraft: ${frame.name}. Changing aircraft resets the lesson.` }" id="sim-aircraft" :value="state.aircraftId" @change="changeAircraft" @keydown.stop @keyup.stop><option v-for="(item, id) in aircraft" :key="id" :value="id">{{ item.name }}</option></select></div>
         <template v-if="consoleTab === 'main'"><section><h2>FLIGHT STATUS</h2><div class="console-row"><span>PHASE</span><b>{{ state.status }}</b><span>ALT {{ Math.round(state.altitude) }} FT</span></div><div class="console-row"><span>HEADING</span><b>{{ String(Math.round(state.heading)).padStart(3, '0') }}°</b><span>{{ airspeed.toFixed(0) }} KTS</span></div></section>
         <section><h2>FLIGHT CONTROLS</h2><div class="console-actions">
           <button v-callout="{ title: 'DESCEND · X', description: 'Lower the collective to descend while airborne.', meaning: state.airborne ? 'Press and hold to descend.' : 'Aircraft is on the ground; collective input will not move it vertically.' }" type="button" @pointerdown="setVertical('descend')" @pointerup="releaseVertical" @pointerleave="releaseVertical" @pointercancel="releaseVertical">DESCEND <kbd>X</kbd></button>
           <button v-callout="{ title: 'CLIMB · C', description: 'Raise the collective to climb after rotor RPM reaches lift capability.', meaning: state.altitudeLimit > 0 ? `Current power supports up to ${Math.floor(state.altitudeLimit)} feet.` : 'Increase throttle until rotor RPM can sustain a hover.' }" type="button" @pointerdown="setVertical('climb')" @pointerup="releaseVertical" @pointerleave="releaseVertical" @pointercancel="releaseVertical">CLIMB <kbd>C</kbd></button>
           <button v-callout="{ title: 'ENGINE START · HOLD I', description: 'Hold the starter through engine light-off.', meaning: canStart ? 'Start conditions are met.' : 'Requires BAT and PUMP on, 80% fuel pressure, fuel above reserve, and engine off.' }" type="button" :disabled="!canStart" @pointerdown="startHold" @pointerup="endHold" @pointerleave="endHold" @pointercancel="endHold">HOLD TO START <kbd>I</kbd></button>
-          <button v-callout="{ title: 'TURN LEFT · Q', description: 'Rotate the aircraft heading to the left.', meaning: state.airborne ? `Current heading ${Math.round(state.heading)}°.` : 'Lift off before turning.' }" type="button" @pointerdown="turn(-1)" @pointerup="stopTurn" @pointerleave="stopTurn" @pointercancel="stopTurn">TURN LEFT <kbd>Q</kbd></button>
-          <button v-callout="{ title: 'TURN RIGHT · E', description: 'Rotate the aircraft heading to the right.', meaning: state.airborne ? `Current heading ${Math.round(state.heading)}°.` : 'Lift off before turning.' }" type="button" @pointerdown="turn(1)" @pointerup="stopTurn" @pointerleave="stopTurn" @pointercancel="stopTurn">TURN RIGHT <kbd>E</kbd></button>
+          <button v-callout="{ title: 'TURN LEFT · Q', description: 'Each press snaps the aircraft one 90° turn to the left, as in game.', meaning: state.airborne ? `Current heading ${Math.round(state.heading)}°.` : 'Lift off before turning.' }" type="button" @click="snapTurn(-1)">TURN LEFT <kbd>Q</kbd></button>
+          <button v-callout="{ title: 'TURN RIGHT · E', description: 'Each press snaps the aircraft one 90° turn to the right, as in game.', meaning: state.airborne ? `Current heading ${Math.round(state.heading)}°.` : 'Lift off before turning.' }" type="button" @click="snapTurn(1)">TURN RIGHT <kbd>E</kbd></button>
         </div></section>
-        <section><h2>SIMULATION</h2><div class="console-row"><label for="sim-aircraft">AIRCRAFT</label><select v-callout="{ title: 'AIRCRAFT TYPE', description: 'Select which vehicle definition drives the gauges, fuel, engine, and flight response.', meaning: `Current aircraft: ${frame.name}. Changing aircraft resets the lesson.` }" id="sim-aircraft" :value="state.aircraftId" @change="changeAircraft"><option v-for="(item, id) in aircraft" :key="id" :value="id">{{ item.name }}</option></select></div><div class="console-row"><span>FUEL</span><b>{{ state.fuel.toFixed(1) }} / {{ frame.fuel }}</b><span>RESERVE {{ frame.reserve }}</span></div><div class="console-row"><span>OVERHEAT LOAD</span><b>{{ overheatPercent }}%</b></div></section>
+        <section><h2>SIMULATION</h2><div class="console-row"><span>FUEL</span><b>{{ state.fuel.toFixed(1) }} / {{ frame.fuel }}</b><span>RESERVE {{ frame.reserve }}</span></div><div class="console-row"><span>OVERHEAT LOAD</span><b>{{ overheatPercent }}%</b></div></section>
         </template>
         <section v-else><h2>DEFAULT FLIGHT BINDINGS</h2><div class="console-row"><span>VEHICLE TURN LEFT / RIGHT</span><b>Q / E</b></div><div class="console-row"><span>MOVE NORTH / WEST / SOUTH / EAST</span><b>W / A / S / D</b></div><div class="console-row"><span>CLIMB / DESCEND</span><b>C / X</b></div><div class="console-row"><span>THROTTLE UP / DOWN</span><b>↑ / ↓</b></div><div class="console-row"><span>VEHICLE IGNITION</span><b>HOLD I</b></div><p class="codex-note">Hold the control while the sim is playing. Switch BAT, PUMP, and GEN on in Main. Wait for fuel pressure, then hold ignition until the rotor spools. Increase throttle before climbing.</p></section>
-        <p v-if="showModelNotes" class="codex-note">Gauge scales, bands, fuel reserves, N1-gated rotor targets, throttle travel, EGT targets, overheat accumulation and deck fire duration follow the installed vehicle and gauge definitions. The rotor red band ends at 90% lift RPM; green starts at 98% and extends slightly beyond the engine's 100% maximum target. The Little Bird's load-adjusted 100% throttle target is about 99.3% at full fuel, so the needle should sit near the top of the green band. WASD movement starts only after lift-off, accelerates using the vehicle's per-tick value, and eases under its 8% per-tick idle drag; 16 px/tick maps to 5 tiles/second. Rotor RPM limits altitude and horizontal speed. Horizontal speed is also reduced at or below 20 feet. The airspeed face maps movement speed to its 0–200 display. Walls, barriers and pink hover obstacles on the active floor can cause a crash. The collision check uses a simple aircraft footprint.</p>
+        <p v-if="showModelNotes" class="codex-note">Gauge scales, bands, fuel reserves, N1-gated rotor targets, throttle travel, EGT targets, overheat accumulation and deck fire duration follow the installed vehicle and gauge definitions. Gauges go dark when BAT is off. Cabin and NAV light switch states start on and are retained while BAT power is toggled. Throttle starts at 84%; 70% cannot reach the 96-foot cruise ceiling, while increasing throttle raises rotor RPM and the available altitude and speed. Each Q/E press snaps the nose through 90 degrees, matching the game. WASD movement starts only after lift-off, accelerates using the vehicle's per-tick value, and eases under its 8% per-tick idle drag; 16 px/tick maps to 5 tiles/second. Forward movement follows the nose at full speed; each aircraft uses its defined lower side and reverse percentages. Horizontal speed is also reduced at or below 20 feet. The airspeed face maps movement speed to its 0–200 display. Walls, barriers and pink hover obstacles on the active floor can cause a crash. The collision check uses a simple aircraft footprint.</p>
       </div>
       <div class="console-foot">HF2 FLIGHT TRAINER // CODEX [F1] <span>MODEL: {{ state.aircraftId.toUpperCase() }}</span></div>
     </aside>
@@ -167,9 +168,9 @@ const cautionLights = computed(() => [
   { label: 'FUEL PRESS', severity: 'warning', active: state.value.pressure < 24, description: 'Indicates very low fuel pressure.', reason: `pressure is ${Math.round(state.value.pressure)}%`, clear: `pressure is ${Math.round(state.value.pressure)}%` },
   { label: 'LOW FUEL', severity: 'warning', active: state.value.fuel <= frame.value.reserve, description: 'Indicates fuel at or below the protected takeoff reserve.', reason: `${state.value.fuel.toFixed(1)} units remain`, clear: `${state.value.fuel.toFixed(1)} units remain, above ${frame.value.reserve}-unit reserve` },
   { label: 'BATTERY', severity: 'warning', active: !state.value.battery, description: 'Indicates the battery is switched off.', reason: 'battery is off', clear: 'battery is on' },
-  { label: 'STARTER', severity: 'warning', active: state.value.starterHeld, description: 'Indicates the starter is currently engaged.', reason: 'starter is being held', clear: 'starter is released' },
+  { label: 'STARTER', severity: state.value.engine && state.value.n1 >= 40 ? 'success' : 'warning', active: state.value.starterHeld || state.value.engine && state.value.n1 >= 40, description: 'Amber while cranking; green once the engine reaches self-sustaining speed.', reason: state.value.engine && state.value.n1 >= 40 ? 'engine is self-sustaining' : 'starter is being held', clear: 'starter is released and the engine is stopped' },
 ]);
-const activeCautions = computed(() => cautionLights.value.filter((light) => light.active).map((light) => `${light.label}: ${light.reason}`));
+const activeCautions = computed(() => cautionLights.value.filter((light) => light.active && light.severity !== 'success').map((light) => `${light.label}: ${light.reason}`));
 const mapControls = [
   { key: 'W', direction: 'NORTH', x: 0, y: -1 }, { key: 'A', direction: 'WEST', x: -1, y: 0 },
   { key: 'S', direction: 'SOUTH', x: 0, y: 1 }, { key: 'D', direction: 'EAST', x: 1, y: 0 },
@@ -256,8 +257,10 @@ function setVertical(command) { state.value = { ...state.value, verticalCommand:
 function releaseVertical() { state.value = { ...state.value, verticalCommand: '' }; }
 function startHold() { state.value = { ...state.value, starterHeld: true }; }
 function endHold() { state.value = { ...state.value, starterHeld: false }; }
-function turn(direction) { state.value = { ...state.value, headingCommand: direction }; }
-function stopTurn() { state.value = { ...state.value, headingCommand: 0 }; }
+function snapTurn(direction) {
+  if (!state.value.airborne) return;
+  state.value = { ...state.value, heading: (state.value.heading + direction * 90 + 360) % 360 };
+}
 function move(x, y) { state.value = { ...state.value, moveX: x, moveY: y }; }
 function stopMove() { state.value = { ...state.value, moveX: 0, moveY: 0 }; }
 function setKey(key, down) {
@@ -265,8 +268,8 @@ function setKey(key, down) {
   if (key === 'i') state.value = { ...stateNow, starterHeld: down };
   else if (key === 'arrowup') state.value = { ...stateNow, throttleCommand: down ? 1 : 0, throttleTarget: null };
   else if (key === 'arrowdown') state.value = { ...stateNow, throttleCommand: down ? -1 : 0, throttleTarget: null };
-  else if (key === 'q') state.value = { ...stateNow, headingCommand: down ? -1 : 0 };
-  else if (key === 'e') state.value = { ...stateNow, headingCommand: down ? 1 : 0 };
+  else if (key === 'q' && down) snapTurn(-1);
+  else if (key === 'e' && down) snapTurn(1);
   else if (key === 'w') state.value = { ...stateNow, moveY: down ? -1 : 0 };
   else if (key === 's') state.value = { ...stateNow, moveY: down ? 1 : 0 };
   else if (key === 'a') state.value = { ...stateNow, moveX: down ? -1 : 0 };
@@ -274,6 +277,7 @@ function setKey(key, down) {
 }
 function onKeyDown(event) {
   if (crash.value) return;
+  if (event.target instanceof HTMLElement && (event.target.matches('input, select, textarea') || event.target.isContentEditable)) return;
   const key = event.key.toLowerCase();
   if (key === 'c' || key === 'x') {
     event.preventDefault();
@@ -288,6 +292,7 @@ function onKeyDown(event) {
 }
 function onKeyUp(event) {
   if (crash.value) return;
+  if (event.target instanceof HTMLElement && (event.target.matches('input, select, textarea') || event.target.isContentEditable)) return;
   const key = event.key.toLowerCase();
   if (key === 'c' || key === 'x') {
     event.preventDefault();
@@ -298,7 +303,7 @@ function onKeyUp(event) {
   setKey(key, false);
 }
 function onBlur() {
-  state.value = { ...state.value, starterHeld: false, throttleCommand: 0, verticalCommand: '', headingCommand: 0, moveX: 0, moveY: 0 };
+  state.value = { ...state.value, starterHeld: false, throttleCommand: 0, verticalCommand: '', moveX: 0, moveY: 0 };
 }
 function onResize() { viewport.value = { width: window.innerWidth, height: window.innerHeight }; }
 onMounted(() => {
@@ -327,11 +332,13 @@ onUnmounted(() => {
 :global(html:has(.flight-sim)),:global(body:has(.flight-sim)),:global(body:has(.flight-sim) #q-app) { width:100%; height:100%; min-width:0; min-height:100%; margin:0; overflow:hidden; }
 .flight-sim { position:fixed; inset:0; overflow:hidden; background:#191d16; color:#d9e6d1; font:700 11px/1.3 ui-monospace,SFMono-Regular,Menlo,monospace; image-rendering:pixelated; }
 .map-world { position:absolute; inset:0; overflow:hidden; background:#101811; }
-.map-aircraft { position:absolute; z-index:1; filter:drop-shadow(3px 4px 1px #2229); transition:left .15s linear,top .15s linear; }.map-aircraft.airborne { filter:drop-shadow(8px 9px 3px #171a1b88); }
+.map-aircraft { position:absolute; z-index:1; filter:drop-shadow(3px 4px 1px #2229); transition:left .15s linear,top .15s linear; }.map-aircraft.airborne { filter:drop-shadow(8px 9px 3px #171a1b88); animation: hover-bob 1.7s ease-in-out infinite; }
+@keyframes hover-bob { 0%,100% { translate:0 0; } 50% { translate:0 -4px; } }
 .map-location { position:absolute; right:12px; top:60px; padding:5px 8px; border:1px solid #beb99d; background:#171b16b8; color:#f1ead3; font-size:11px; }
 .game-topbar { position:absolute; z-index:3; top:0; left:0; right:0; height:68px; min-height:68px; box-sizing:border-box; display:flex; align-items:center; gap:10px; padding:5px 10px; background:#111a13dc; border-bottom:2px solid #0b0f0c; box-shadow:0 3px 0 #91a7795c; }.game-logo { display:grid; place-items:center; width:33px; height:33px; }.game-logo img { width:28px; }.game-topbar h1 { flex:1; margin:0; color:#7cc28e; font-size:clamp(12px,1.5vw,19px); letter-spacing:.18em; text-shadow:1px 1px #162319; }.game-topbar h1 span { color:#c5d0b6; font-size:.75em; letter-spacing:.08em; }.mission-clock { position:absolute; left:50%; top:4px; transform:translateX(-50%); display:grid; justify-items:center; color:#d6c260; font-size:clamp(10px,1.35vw,20px); letter-spacing:.15em; white-space:nowrap; text-shadow:2px 2px #292217; }.mission-clock strong { font-size:clamp(22px,2.4vw,38px); line-height:1.05; }.sim-transport { display:flex; gap:4px; }.sim-transport button,.sim-map-controls button { min-height:34px; padding:4px 9px; border:2px solid #142018; outline:1px solid #719577; border-radius:0; background:#1b3825; color:#8fe0a2; font:800 10px ui-monospace,monospace; letter-spacing:.08em; }.sim-transport .play-button { background:#75d98c; color:#102115; }.sim-transport button:hover,.sim-map-controls button:hover { filter:brightness(1.25); }
 .instrument-console { position:absolute; z-index:2; top:84px; right:8vw; width:min(43vw,760px); padding:4px; }.large-gauges { display:grid; grid-template-columns:repeat(8,minmax(0,1fr)); align-items:center; gap:7px; }.large-gauges > :deep(.gauge-large) { grid-column:span 2; }.large-gauges .switch-console { grid-column:span 1; }.large-gauges .counter-plate { grid-column:span 1; align-self:start; }.switch-console { display:grid; grid-template-columns:1fr; gap:4px; padding:5px; border:3px solid #41494a; border-radius:8px; background:#11191c; box-shadow:inset 0 0 0 2px #222b2d,0 3px 6px #000a; }.switch-console button { min-height:32px; border:2px solid #283036; background:#268d4c; color:#082313; font:900 12px ui-monospace,monospace; text-shadow:0 1px #9fe6a4; box-shadow:inset 0 0 0 1px #51bb72; }.switch-console button:not(.lit) { filter:brightness(.56); }.counter-plate,.throttle-plate { display:grid; gap:2px; padding:5px; border:2px solid #252d30; background:#080c0e; text-align:center; }.counter-plate span,.throttle-plate span { color:#899497; font-size:8px; }.counter-plate strong,.throttle-plate strong { color:#f0f2eb; font-size:16px; letter-spacing:.2em; }.throttle-plate input { width:100%; accent-color:#edaa39; }.small-gauges { display:grid; grid-template-columns:repeat(8,minmax(0,1fr)); align-items:center; gap:6px; margin-top:8px; padding:3px 0; }.throttle-gauge { display:grid; align-items:center; gap:2px; }.throttle-gauge input { width:100%; accent-color:#edaa39; }.warning-panel { display:grid; grid-template-columns:125px 1fr minmax(120px,.7fr); align-items:stretch; gap:5px; margin:110px 0 0 25%; width:75%; padding:5px; border:4px solid #353e42; border-radius:9px; background:linear-gradient(135deg,#151e23,#080d10); box-shadow:0 5px 8px #0009,inset 0 0 0 2px #20292d; }.master-lamp { border:2px solid #283238; background:#11191d; color:#a2afb0; font:800 10px ui-monospace,monospace; }.master-lamp.warning { color:#ffd35c; box-shadow:inset 0 0 10px #d49d3133; }.warning-grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:3px; }.warning-grid span { min-height:27px; display:grid; place-items:center; border:2px solid #242d32; border-radius:4px; background:linear-gradient(#1a2227,#10171b); color:#778488; font-size:8px; text-align:center; }.warning-grid span.warning { color:#efb940; border-color:#4a3d20; }.warning-grid span.danger { color:#f05a54; border-color:#60302c; }.scenario-readout { align-self:center; margin:0; padding:6px 10px; border:1px solid #849b6d; background:#19251acc; color:#c7e49b; text-shadow:1px 1px #182017; }.scenario-readout.message-warning { color:#ffdc61; border-color:#b18b36; }.scenario-readout.message-danger { color:#ff625d; border-color:#aa3936; }
-.flight-console { position:absolute; z-index:3; right:12px; bottom:48px; width:min(29vw,410px); min-width:300px; max-height:min(72vh,650px); display:grid; grid-template-rows:auto 1fr auto; border:3px solid #28523b; background:#03120c; box-shadow:0 5px 14px #000b,inset 0 0 0 2px #102b1e; color:#8ed6a2; }.console-title { padding:7px 9px; border-bottom:1px solid #2b5940; background:#0a2518; font-size:13px; font-weight:900; letter-spacing:.18em; }.console-content { overflow:auto; padding:10px; background:repeating-linear-gradient(0deg,#07180f 0 2px,#06140c 2px 4px); text-shadow:0 0 4px #5aba7a55; }.console-tabs { display:flex; justify-content:flex-end; gap:4px; margin-bottom:12px; }.console-tabs button { padding:5px 10px; border:1px solid #24513a; background:transparent; color:#5eaa79; font:inherit; font-size:9px; }.console-tabs .selected { background:#7edb9b; color:#062315; }.console-content section { margin:9px 0 14px; }.console-content h2 { margin:0 0 6px; padding-bottom:4px; border-bottom:1px solid #28533d; color:#6cba87; font-size:10px; letter-spacing:.16em; }.console-row { min-height:29px; display:flex; align-items:center; justify-content:space-between; gap:6px; border-bottom:1px solid #153b28; color:#63a879; font-size:9px; }.console-row b { color:#d4f4d7; font-size:11px; }.console-row select { width:155px; border:1px solid #28533d; background:#061a10; color:#b7e7bf; font:9px ui-monospace,monospace; }.console-actions { display:grid; grid-template-columns:repeat(2,1fr); gap:5px; }.console-actions button { min-height:34px; padding:4px; border:1px solid #28543c; background:#0b2818; color:#8fe0a0; font:800 9px ui-monospace,monospace; }.console-actions button:disabled { opacity:.45; }.console-actions kbd { color:#c0dfc5; }.console-foot { display:flex; justify-content:space-between; gap:5px; padding:6px; border-top:1px solid #28533d; color:#4d9a6b; font-size:8px; }.codex-note { padding:8px; border:1px solid #39804d; color:#d1e3d3; font-size:10px; line-height:1.5; }
+.flight-console { position:absolute; z-index:3; right:12px; bottom:48px; width:min(29vw,410px); min-width:300px; max-height:min(72vh,650px); display:grid; grid-template-rows:auto 1fr auto; border:3px solid #28523b; background:#03120c; box-shadow:0 5px 14px #000b,inset 0 0 0 2px #102b1e; color:#8ed6a2; }.console-title { padding:7px 9px; border-bottom:1px solid #2b5940; background:#0a2518; font-size:13px; font-weight:900; letter-spacing:.18em; }.console-content { overflow:auto; padding:10px; background:repeating-linear-gradient(0deg,#07180f 0 2px,#06140c 2px 4px); text-shadow:0 0 4px #5aba7a55; }.console-tabs { display:flex; justify-content:flex-end; gap:4px; margin-bottom:12px; }.console-tabs button { padding:5px 10px; border:1px solid #24513a; background:transparent; color:#5eaa79; font:inherit; font-size:9px; }.console-tabs .selected { background:#7edb9b; color:#062315; }.console-content section { margin:9px 0 14px; }.console-content h2 { margin:0 0 6px; padding-bottom:4px; border-bottom:1px solid #28533d; color:#6cba87; font-size:10px; letter-spacing:.16em; }.console-row { min-height:29px; display:flex; align-items:center; justify-content:space-between; gap:6px; border-bottom:1px solid #153b28; color:#63a879; font-size:9px; }.console-row b { color:#d4f4d7; font-size:11px; }.console-row select { width:155px; border:1px solid #28533d; background:#061a10; color:#b7e7bf; font:9px ui-monospace,monospace; }.aircraft-picker-row { position:relative; z-index:4; display:grid; grid-template-columns:1fr; justify-items:stretch; gap:6px; padding:8px 0; }.aircraft-picker-row label { color:#a0e6b1; font-size:10px; font-weight:900; letter-spacing:.1em; }.aircraft-picker-row select { box-sizing:border-box; width:100%; min-width:0; height:40px; padding:0 10px; border:2px solid #4c9d67; border-radius:3px; background:#0b2417; color:#eff8ec; font:700 12px ui-monospace,monospace; cursor:pointer; pointer-events:auto; }.aircraft-picker-row select:focus-visible { outline:3px solid #b8f7c5; outline-offset:2px; }.aircraft-picker-row option { background:#0b2417; color:#eff8ec; }.console-actions { display:grid; grid-template-columns:repeat(2,1fr); gap:5px; }.console-actions button { min-height:34px; padding:4px; border:1px solid #28543c; background:#0b2818; color:#8fe0a0; font:800 9px ui-monospace,monospace; }.console-actions button:disabled { opacity:.45; }.console-actions kbd { color:#c0dfc5; }.console-foot { display:flex; justify-content:space-between; gap:5px; padding:6px; border-top:1px solid #28533d; color:#4d9a6b; font-size:8px; }.codex-note { padding:8px; border:1px solid #39804d; color:#d1e3d3; font-size:10px; line-height:1.5; }
+.warning-grid span.success { color:#5fea8c; border-color:#247541; background:linear-gradient(#173c26,#0d2517); box-shadow:inset 0 0 7px #42ce6c44; }
 .warning-grid span:focus-visible,.counter-plate:focus-visible { outline:2px solid #a5f2b4; outline-offset:3px; }
 .sim-map-controls { position:absolute; z-index:3; left:10px; bottom:28px; display:flex; align-items:center; gap:4px; padding:5px; border:2px solid #243b2c; background:#0b1710dc; }.sim-map-controls span { padding:0 5px; color:#83c994; font-size:8px; letter-spacing:.12em; }.sim-map-controls button { width:31px; min-height:29px; padding:3px; }.sim-help { position:absolute; z-index:2; left:10px; right:375px; bottom:6px; color:#f0e8bb; font-size:8px; letter-spacing:.12em; text-shadow:1px 1px #111; }.sim-help span { float:right; color:#b1d2a0; }
 .small-screen-warning { display:none; }

@@ -2,7 +2,11 @@
 
 ## Unreleased
 
+- Add a Classes guide under Supply Planning with game-defined class kits, nested equipment, traits, effects, and mode/map filters. Each class is listed once; choose a mode and map to see its matching kit. Explain the three ways to be heard by a deaf character.
+
 - Keep the helicopter from turning on the ground, reserve C and X for collective, and make available altitude and speed depend on rotor RPM and throttle.
+
+- Make flight controls easier to select and operate. The aircraft picker now has a larger, full-width click target, and its keyboard navigation is left to the browser. Match pilot feedback with 84% starting throttle, a BAT-powered cockpit, remembered cabin/nav light switches, instant in-air quarter turns, directional speed differences, visible hover bob, and a green starter light after engine start.
 
 - Give Flight Simulator its own Discord link preview and remove the green border around its home logo. Check page metadata automatically before deploying.
 
