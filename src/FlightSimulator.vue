@@ -37,7 +37,7 @@
         <FlightGauge label="Fuel" :value="state.fuel * 13.6" :max="1400" unit="LB" :major-step="200" :label-divisor="100" band-class="band-amber" :band="[0, frame.reserve * 13.6]" />
         <FlightGauge label="DC volts" :value="volts" :min="16" :max="30" unit="DC VOLTS" :major-step="2" band-class="band-red" :band="[16, 22]" />
         <FlightGauge label="Vertical speed" :value="state.verticalSpeed * 6" :min="-200" :max="200" unit="10 FT/MIN" :major-step="100" />
-        <div class="throttle-gauge"><FlightGauge label="Throttle" :value="state.throttle" :max="100" unit="THROTTLE %" :major-step="20" band-class="band-amber" :band="[95, 100]" /><input aria-label="Throttle" type="range" min="0" max="100" step="1" :value="state.throttle" @input="setThrottle($event.target.value)" /></div>
+        <FlightGauge label="Throttle" :value="state.throttle" :max="100" unit="THROTTLE %" :major-step="20" band-class="band-amber" :band="[95, 100]" />
       </div>
       <div class="warning-panel">
         <button class="master-lamp" :class="{ warning: cautionActive }" type="button">MASTER CAUTION</button>
@@ -127,7 +127,6 @@ function toggle(key) {
   const label = { battery: 'BAT', pump: 'PUMP', generator: 'GEN', cabinLights: 'CABIN', navLights: 'NAV' }[key];
   state.value = { ...state.value, [key]: !state.value[key], message: `${label} ${state.value[key] ? 'OFF' : 'ON'}` };
 }
-function setThrottle(value) { state.value = { ...state.value, throttleTarget: Number(value), throttleCommand: 0 }; }
 function setVertical(command) { state.value = { ...state.value, verticalCommand: command }; }
 function releaseVertical() { state.value = { ...state.value, verticalCommand: '' }; }
 function startHold() { state.value = { ...state.value, starterHeld: true }; }
