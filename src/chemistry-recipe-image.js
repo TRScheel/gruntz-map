@@ -1,5 +1,5 @@
 import { grinderSamples, units } from './chemistry-practice.js';
-import { describeMixture, recipeActions, recipeVesselName, summarizeRecipe } from './chemistry-recipes.js';
+import { describeMixture, describeRecipeVessel, recipeActions, recipeVesselName, summarizeRecipe } from './chemistry-recipes.js';
 
 const width = 960;
 const maxHeight = 4096;
@@ -53,8 +53,8 @@ function stepSections(step, result, number) {
   }
   if (step.note) sections.push({ text: step.note });
   sections.push(
-    { text: `Batch after step   ·  ${describeMixture(result.batch)}`, tone: 'result' },
-    { text: `Reserve after step ·  ${describeMixture(result.reserve)}`, tone: 'result' },
+    { text: `Batch after step   ·  ${describeRecipeVessel(result, 'batch')}`, tone: 'result' },
+    { text: `Reserve after step ·  ${describeRecipeVessel(result, 'reserve')}`, tone: 'result' },
   );
   if (result.packed) {
     sections.push({ text: `Packaged  ·  ${step.count} × ${units(result.dose)}  ·  ${describeMixture(result.packed)} total`, tone: 'result' });

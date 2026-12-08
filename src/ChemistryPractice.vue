@@ -71,7 +71,7 @@
           </div>
         </fieldset>
         <section class="chem-vessel" aria-labelledby="beaker-title">
-          <header><h3 id="beaker-title">Beaker contents</h3><span>{{ units(beakerVolume) }} / {{ units(beakerCapacity) }}</span></header>
+          <header><h3 id="beaker-title">Beaker contents</h3><span>{{ units(beakerVolume) }} / {{ units(beakerCapacity) }}<template v-if="beakerVolume"> · {{ beakerTemperature }} °C</template></span></header>
           <div class="chem-meter" aria-hidden="true">
             <span v-for="(quantity, name) in beaker" :key="name" :style="{ background: reagents[name] || 'var(--color-text-muted)', width: `${100 * quantity / beakerCapacity}%` }" />
           </div>
@@ -125,7 +125,7 @@
           <q-btn v-else outline no-caps label="Insert beaker" aria-label="Insert beaker in ChemMaster" :disable="!holdingBeaker" @click="insertBeaker('master')" />
         </div>
         <section class="chem-vessel" aria-labelledby="buffer-title">
-          <header><h3 id="buffer-title">Buffer</h3><span>{{ units(bufferVolume) }} / {{ units(bufferCapacity) }}</span></header>
+          <header><h3 id="buffer-title">Buffer</h3><span>{{ units(bufferVolume) }} / {{ units(bufferCapacity) }}<template v-if="bufferVolume"> · {{ bufferTemperature }} °C</template></span></header>
           <div class="chem-meter" aria-hidden="true">
             <span v-for="(quantity, name) in buffer" :key="name" :style="{ background: reagents[name] || 'var(--color-text-muted)', width: `${100 * quantity / bufferCapacity}%` }" />
           </div>
@@ -217,7 +217,7 @@
           <q-btn outline no-caps label="Hold" :disable="!heaterRunning" @click="heaterRunning = false" />
         </form>
         <div v-if="socket === 'heater'" class="chem-vessel">
-          <strong>Mixture · {{ beakerTemperature }} °C</strong>
+          <strong>Mixture · {{ beakerVolume ? beakerTemperature : roomTemperature }} °C</strong>
           <p>{{ describe(beaker) || 'Empty beaker' }}</p>
           <p>{{ heaterRunning ? (heaterTarget > beakerTemperature ? 'Heating' : 'Chilling') : 'Holding' }}</p>
         </div>
@@ -271,8 +271,8 @@
 <script setup>
 import { computed, ref, watch } from 'vue';
 import PracticeInventory from './PracticeInventory.vue';
-import { atmReagents, combine, dispenseAmounts, dispenserReagents, doseFor, exercises, grinderSamples, medicineSource, practiceReagents,
-  react, reagents, recipeFor, roomTemperature, startingExercise, stockedMedicines, thermalLimits, units, validTemperature, volume, withdraw } from './chemistry-practice.js';
+import { atmReagents, blendTemperature, combine, dispenseAmounts, dispenserReagents, doseFor, exercises, grinderSamples, medicineSource, practiceReagents,
+  react, reactDuringTemperatureChange, reagents, recipeFor, roomTemperature, startingExercise, stockedMedicines, thermalLimits, units, validTemperature, volume, withdraw } from './chemistry-practice.js';
 
 document.title = 'Chemistry Practice | Gruntz Mapper';
 const beakerCapacity = 12000;
@@ -294,6 +294,7 @@ const dose = computed(() => doseFor(exercise.value.name));
 const socket = ref(null);
 const machineNames = { dispenser: 'the dispenser', master: 'the ChemMaster', heater: 'the thermal exchange unit', grinder: 'the grinder' };
 const beakerTemperature = ref(roomTemperature);
+const bufferTemperature = ref(roomTemperature);
 const heaterTarget = ref(roomTemperature);
 const heaterRunning = ref(false);
 const defaultSample = Object.keys(grinderSamples)[0];
@@ -378,7 +379,7 @@ function filterMedicines(value, update) {
 }
 
 function socketText(machine) {
-  if (socket.value === machine) return `Large beaker · ${units(beakerVolume.value)} · ${beakerTemperature.value} °C`;
+  if (socket.value === machine) return `Large beaker · ${units(beakerVolume.value)} · ${beakerVolume.value ? beakerTemperature.value : roomTemperature} °C`;
   if (socket.value) return `Beaker in ${machineNames[socket.value]}`;
   const hand = hands.find((side) => held.value[side] === 'beaker');
   return hand ? `Beaker in ${handNames[hand].toLowerCase()}` : 'Beaker in inventory';
@@ -407,8 +408,15 @@ function ejectBeaker() {
 
 function dispense(name) {
   const quantity = Math.min(amount.value * 100, beakerCapacity - beakerVolume.value);
-  combine(beaker.value, { [name]: quantity });
+  addToBeaker({ [name]: quantity });
   reportReaction(`Dispensed ${units(quantity)} of ${name}.`);
+}
+
+function addToBeaker(mixture, temperature = roomTemperature) {
+  const added = volume(mixture);
+  if (!added) return;
+  beakerTemperature.value = blendTemperature(beakerVolume.value, beakerTemperature.value, added, temperature);
+  combine(beaker.value, mixture);
 }
 
 function emptyBeaker() {
@@ -435,13 +443,15 @@ function takeTransfer(mixture, capacity) {
 function transferToBuffer() {
   const moved = takeTransfer(beaker.value, bufferCapacity - bufferVolume.value);
   const quantity = volume(moved);
+  bufferTemperature.value = blendTemperature(bufferVolume.value, bufferTemperature.value, quantity, beakerTemperature.value);
   combine(buffer.value, moved);
+  react(buffer.value, bufferTemperature.value);
   feedback.value = `Transferred ${units(quantity)} to the buffer.`;
 }
 
 function transferToBeaker() {
   const moved = takeTransfer(buffer.value, beakerCapacity - beakerVolume.value);
-  combine(beaker.value, moved);
+  addToBeaker(moved, bufferTemperature.value);
   reportReaction(`Returned ${units(volume(moved))} to the beaker.`);
 }
 
@@ -450,8 +460,7 @@ function disposeBuffer() {
   feedback.value = `Sent ${units(volume(removed))} to disposal.`;
 }
 
-function reportReaction(message) {
-  const created = react(beaker.value, beakerTemperature.value);
+function reportReaction(message, created = react(beaker.value, beakerTemperature.value)) {
   const finished = Object.fromEntries(Object.entries(created).filter(([name]) => beaker.value[name]));
   feedback.value = volume(finished) ? `Reaction produced ${describe(finished)}.` : message;
 }
@@ -463,9 +472,10 @@ watch(heaterRunning, (running, _, onCleanup) => {
       heaterRunning.value = false;
       return;
     }
-    const difference = heaterTarget.value - beakerTemperature.value;
-    beakerTemperature.value += Math.sign(difference) * Math.min(5, Math.abs(difference));
-    reportReaction(`Mixture at ${beakerTemperature.value} °C.`);
+    const previous = beakerTemperature.value;
+    const difference = heaterTarget.value - previous;
+    beakerTemperature.value = Math.abs(difference) <= 5 ? heaterTarget.value : previous + Math.sign(difference) * 5;
+    reportReaction(`Mixture at ${beakerTemperature.value} °C.`, reactDuringTemperatureChange(beaker.value, previous, beakerTemperature.value));
     if (beakerTemperature.value === heaterTarget.value) heaterRunning.value = false;
   }, 100);
   onCleanup(() => clearInterval(timer));
@@ -502,7 +512,7 @@ function processGrinder(action) {
   const processed = {};
   hopper.value = hopper.value.filter((name) => {
     if (!sampleFits(name, action)) return true;
-    combine(beaker.value, grinderSamples[name].yields);
+    addToBeaker(grinderSamples[name].yields);
     combine(processed, grinderSamples[name].yields);
     count++;
     return false;
@@ -531,7 +541,7 @@ function emptyLiquidBottle() {
 function pourBottle() {
   const mixture = heldLiquid.value.mixture;
   const quantity = Math.min(volume(mixture), beakerCapacity - beakerVolume.value, Math.round(pourAmount.value * 100));
-  combine(beaker.value, withdraw(mixture, quantity));
+  addToBeaker(withdraw(mixture, quantity));
   reportReaction(`Poured ${units(quantity)} into the beaker.`);
 }
 
@@ -605,6 +615,7 @@ function reset() {
   socket.value = null;
   heaterRunning.value = false;
   beakerTemperature.value = roomTemperature;
+  bufferTemperature.value = roomTemperature;
   heaterTarget.value = roomTemperature;
   grinderSample.value = defaultSample;
   hopper.value = [];

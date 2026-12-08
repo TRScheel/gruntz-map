@@ -1,5 +1,5 @@
-import { atmReagents, combine, dispenserReagents, exercises, grinderSamples, practiceReagents, react, roomTemperature, units,
-  validTemperature, volume, withdraw } from './chemistry-practice.js';
+import { atmReagents, blendTemperature, combine, dispenserReagents, exercises, grinderSamples, practiceReagents, react, roomTemperature, units,
+  reactDuringTemperatureChange, validTemperature, volume, withdraw } from './chemistry-practice.js';
 import { downloadDocumentJson, makeDocumentLink, readDocumentLink } from './shared-document.js';
 
 const link = { path: '/chemistry/recipes', key: 'recipe', label: 'recipe' };
@@ -18,6 +18,8 @@ export const recipeActions = {
 
 export const recipeVesselName = (vessel) => vessel === 'batch' ? 'Batch' : 'Reserve';
 export const describeMixture = (composition) => Object.entries(composition).map(([name, amount]) => `${units(amount)} ${name}`).join(' · ') || 'Empty';
+export const describeRecipeVessel = (result, vessel) => volume(result[vessel])
+  ? `${result.temperatures[vessel]} °C · ${describeMixture(result[vessel])}` : 'Empty';
 
 const text = (value, limit) => typeof value === 'string' ? value.trim().slice(0, limit) : '';
 const validAmount = (amount) => Number.isFinite(amount) && amount >= 0.01 && amount <= 10000;
@@ -64,49 +66,50 @@ export function validateRecipe(document) {
 export function summarizeRecipe(steps) {
   const vessels = { batch: {}, reserve: {} };
   const temperatures = { batch: roomTemperature, reserve: roomTemperature };
+  function addMixture(vessel, incoming, temperature = roomTemperature) {
+    const current = vessels[vessel];
+    const added = volume(incoming);
+    if (!added) return;
+    temperatures[vessel] = blendTemperature(volume(current), temperatures[vessel], added, temperature);
+    combine(current, incoming);
+    react(current, temperatures[vessel]);
+  }
   return steps.map((step) => {
     const current = vessels[step.vessel];
     const otherVessel = step.vessel === 'batch' ? 'reserve' : 'batch';
-    const other = vessels[otherVessel];
     const output = { issue: '', packed: null, dose: 0 };
-    if (step.action === 'mix' || step.action === 'remove') {
+    if (step.action === 'mix') {
+      for (const { name, amount } of step.reagents) {
+        if (knownReagents.has(name) && validAmount(amount)) addMixture(step.vessel, { [name]: centi(amount) });
+      }
+    } else if (step.action === 'remove') {
       const change = {};
       for (const { name, amount } of step.reagents) {
         if (knownReagents.has(name) && validAmount(amount)) combine(change, { [name]: centi(amount) });
       }
-      if (step.action === 'mix') {
-        combine(current, change);
-        react(current, temperatures[step.vessel]);
-      } else {
-        const missing = Object.entries(change).find(([name, amount]) => (current[name] || 0) < amount);
-        if (missing) output.issue = `There isn’t enough ${missing[0]} in this mixture.`;
-        else for (const [name, amount] of Object.entries(change)) {
-          current[name] -= amount;
-          if (!current[name]) delete current[name];
-        }
+      const missing = Object.entries(change).find(([name, amount]) => (current[name] || 0) < amount);
+      if (missing) output.issue = `There isn’t enough ${missing[0]} in this mixture.`;
+      else for (const [name, amount] of Object.entries(change)) {
+        current[name] -= amount;
+        if (!current[name]) delete current[name];
       }
     } else if (step.action === 'thermal') {
       if (!validTemperature(step.temperature)) output.issue = 'Set a target from 0 to 500 °C.';
       else if (!volume(current)) output.issue = 'This mixture is empty.';
       else {
+        reactDuringTemperatureChange(current, temperatures[step.vessel], step.temperature);
         temperatures[step.vessel] = step.temperature;
-        react(current, step.temperature);
       }
     } else if (step.action === 'grind') {
       if (!validGrind(step)) output.issue = 'Choose a grinder sample and a count from 1 to 16.';
       else {
-        for (const [name, amount] of Object.entries(grinderSamples[step.sample].yields)) combine(current, { [name]: amount * step.count });
-        react(current, temperatures[step.vessel]);
+        const incoming = Object.fromEntries(Object.entries(grinderSamples[step.sample].yields).map(([name, amount]) => [name, amount * step.count]));
+        addMixture(step.vessel, incoming);
       }
     } else if (step.action === 'transfer') {
       if (!volume(current)) output.issue = 'This mixture is empty.';
       else {
-        const incoming = volume(current);
-        const existing = volume(other);
-        temperatures[otherVessel] = (temperatures[otherVessel] * existing + temperatures[step.vessel] * incoming) / (existing + incoming);
-        combine(other, withdraw(current, incoming));
-        temperatures[step.vessel] = roomTemperature;
-        react(other, temperatures[otherVessel]);
+        addMixture(otherVessel, withdraw(current, volume(current)), temperatures[step.vessel]);
       }
     } else if (step.action === 'pills' || step.action === 'bottles') {
       const available = volume(current);
@@ -118,7 +121,8 @@ export function summarizeRecipe(steps) {
         output.packed = withdraw(current, dose * step.count);
       }
     }
-    return { ...output, batch: { ...vessels.batch }, reserve: { ...vessels.reserve } };
+    if (!volume(current)) temperatures[step.vessel] = roomTemperature;
+    return { ...output, temperatures: { ...temperatures }, batch: { ...vessels.batch }, reserve: { ...vessels.reserve } };
   });
 }
 

@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+- Triage Training and Triage Trials show a screen-size notice at phone-sized resolutions and pause any active run until you return to a larger viewport.
+- Open Triage Trials from the homepage’s Medical group or below the Live case selector in Triage Training.
+
+- Trauma kits treat field wounds in Triage Training and still repair organs at an eligible surgery site. Field treatment uses one kit charge. Surgical line and synth-graft can treat wounds while the patient is standing.
+- Open Triage Training directly from the homepage, below Medical Reference. Practice revival and mixed injuries, or read the triage, body zone, and surgery lessons in Medical Reference.
+
+- Read Osteracil fracture durations in minutes and seconds on the Advanced tab. The dose calculator opens directly on its inputs.
+- Use the Advanced tab in Medical Reference to calculate game dose duration, healing, and overdose thresholds. Compare splinted and unsplinted fracture doses by location.
+- In Triage Training, click the patient with an empty hand for CPR. Ready and secure the defibrillator in hand, use the circular action indicator, and end the run from the top left. A revived patient stays down for treatment.
+- Follow fracture healing, eye and brain treatment, and Ketamine knockout timing in the live trainer. Chemistry batches now follow the game’s reaction order and catalyst checks. Medical Reference clarifies dose duration and common misconceptions.
+
+- See the mixture temperature after every recipe step. Adding or transferring reagents now adjusts the temperature before reactions are checked in Chemistry Recipes and Chemistry Practice.
+- Start a Triage Training case with any supported treatment. Use the scalpel and follow-up tools on the aimed zone, and see how much medicine clears and how much damage heals on each game cycle.
+- Choose a case at the top of Triage Training and see the revival countdown above the patient during the run.
 - See a brief fade when navigating between pages in supported browsers. Reduced-motion settings skip the fade.
 - Find homepage tools in grouped panels with larger icons. Fortifications is under Guides.
 

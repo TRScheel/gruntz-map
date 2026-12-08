@@ -70,7 +70,7 @@
         <li><strong>Oxygen and blood.</strong> If oxygen damage is rising, check for damaged lungs and ongoing blood loss. Treat bleeding and give compatible blood when needed.</li>
         <li><strong>Overdose and toxin damage.</strong> Hold the flagged reagent. Dialysis clears excess reagent at the cost of blood. Dylovene treats toxin damage. Follow both the OD flag and the TOXIN reading.</li>
         <li><strong>Organs and fractures.</strong> Confirm that the organ finding or fracture is improving. Continue monitoring even after the other readings improve.</li>
-        <li><strong>Repeated blackouts.</strong> Check thirst and drug effects on the HUD, then look for low blood, IB, rising oxygen damage, and lung or heart injury on the HF2. Players report brief blackouts when Ketamine and Oxycodone overlap.</li>
+        <li><strong>Repeated blackouts.</strong> Check thirst and drug effects on the HUD, then look for low blood, IB, rising oxygen damage, and lung or heart injury on the HF2. Ketamine checks its own bloodstream amount for knockout, starting at 10 U.</li>
       </ul>
     </section>
   </section>
@@ -88,9 +88,9 @@ const threshold = (amount) => amount ? units(amount) : 'None defined';
 
 const groups = [
   ['Breathing, bleeding, and circulation', [
-    ['Dexalin', 'Dex', 'Give early for damaged lungs and monitor blood and oxygen. Community medics often favor regular Dex during evacuation.'],
+    ['Dexalin', 'Dex', 'Give early for damaged lungs and monitor blood and oxygen. Regular Dex and Dex+ clear at the same rate per unit. The 15 U stock Dexalin pill lasts longer than a 1 U Dex+ shot because it contains more.'],
     ['Dexalin Plus', 'Dex+', 'Some community medics reserve it for acute oxygen damage and make 7.5 U pills. Watch the lower OD threshold.'],
-    ['Coagulex', 'Coag', 'Community recipes include 1.5 U pills. Check the container, since a stock injector gives a much larger dose.'],
+    ['Coagulex', 'Coag', 'A 1 U dose covers five live metabolism cycles and a 1.5 U dose covers eight in the checked build. Scan again to confirm the bleed closed. A stock injector delivers 15 U.'],
     ['Inaprovaline', 'Inap', 'Check pain and oxygen separately. A stronger painkiller takes precedence for pain reduction.'],
     ['Epinephrine', 'Epi', 'Use the labeled injection amount and check how much the patient already has. The OD threshold is low.'],
   ]],

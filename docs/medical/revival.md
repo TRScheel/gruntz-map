@@ -16,9 +16,9 @@ The installed game’s `SutureRules.Capacity` sets the total healing budget to h
 | Community report | What to teach |
 | --- | --- |
 | Old advice uses 180% and another guide reports 220% with Epi | Use the live HF2 verdict. The installed revive code can consume 1 U of Epinephrine to add 20 points of healing to each of the brute, burn, and toxin tracks before the final health check. A single combined damage cutoff does not capture that behavior. [Epinephrine Codex update](https://forums.ahwoo.com/forums/gruntz/news/changelog-summary-3a645057b.1669/) |
-| Repeated shocks harm the heart | Players report this. Favor kits and sutures during preparation and stabilize the casualty after the first successful revive. The quoted injury roll, failure chance, and effective blood-volume penalty remain unverified. |
+| Repeated shocks harm the heart | An eligible successful shock adds 3–5 heart damage. An eligible shock that reaches the health check and fails has a 25% chance to add 3–5. A broken heart blocks revival. |
 | A revive followed by another death resets the timer | Player report. Look at the current timer before starting another attempt. |
-| Changing hands leaves the defib running and charge is spent when the shock fires | Player reports. Use the action bar and charge indicator to confirm before relying on parallel actions. |
+| Defib readiness and charge | Click the held defib to ready it. Secure it again to store it. A charge is spent after an eligible shock fires. The trainer keeps the action running while you swap active hands. |
 | Weak vitals can mean high damage or that the player departed | Weak vitals alone cannot identify the cause. Check the HF2 and in-game messages. Official patch notes describe a case where a released ghost’s body was still revivable. [Extraction revival fixes](https://forums.ahwoo.com/forums/gruntz/news/changelog-summary-a3bd28861.1874/) |
 
 If the game reports **GONE FOREVER**, move on to another casualty. If the HF2 still shows a treatable blocker, address it while there is time.

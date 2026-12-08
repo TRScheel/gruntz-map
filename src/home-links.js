@@ -8,6 +8,7 @@ export const homeLinks = [
   { href: '/atm-qm', icon: 'shopping_cart', label: 'ATM / QM' },
   { href: '/chemistry', icon: 'science', label: 'Chemistry Practice' },
   { href: '/chemistry/recipes', icon: 'menu_book', label: 'Chemistry Recipes' },
-  { href: '/medical', icon: 'medical_services', label: 'Medical Training' },
-  ...(import.meta.env.DEV ? [{ href: '/triage', icon: 'monitor_heart', label: 'Triage' }] : []),
+  { href: '/medical', icon: 'medical_services', label: 'Medical Reference' },
+  { href: '/triage', icon: 'monitor_heart', label: 'Triage Training' },
+  { href: '/triage?mode=trials', icon: 'timer', label: 'Triage Trials' },
 ];

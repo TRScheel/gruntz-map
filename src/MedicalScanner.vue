@@ -67,15 +67,18 @@
               <span class="scanner-flags">
                 <span v-for="flag in limb.flags" :key="flag" class="scanner-flag"
                   :class="flag === 'Bandaged' ? 'scanner-flag-ok' : 'scanner-danger'">{{ flag }}</span>
+                <span v-if="limb.fracture" class="scanner-fracture">
+                  Fracture · {{ limb.fracture.additional.toFixed(2) }} U more · {{ formatSimulationTime(limb.fracture.seconds) }}
+                </span>
               </span>
             </li>
           </ul>
         </template>
-        <template v-else-if="panel === 'Surgery' && scenario.surgeryFinding">
-          <details class="scanner-surgery" open>
-            <summary>{{ scenario.surgeryFinding.zone }} <span class="scanner-flag">{{ scenario.surgeryFinding.state }}</span></summary>
+        <template v-else-if="panel === 'Surgery' && surgicalSites.length">
+          <details v-for="site in surgicalSites" :key="site.zone" class="scanner-surgery" open>
+            <summary>{{ site.zone }} <span class="scanner-flag">{{ site.state }}</span></summary>
             <div class="scanner-operations">
-              <details v-for="{ id, label, tools } in operationOptions" :key="id" class="scanner-operation">
+              <details v-for="{ id, label, tools } in operationOptions(site)" :key="id" class="scanner-operation">
                 <summary>{{ label }}</summary>
                 <ul v-if="tools.length" aria-label="Suitable tools from fastest to slowest">
                   <li v-for="tool in tools" :key="tool">{{ tool }}</li>
@@ -84,6 +87,15 @@
               </details>
             </div>
           </details>
+        </template>
+        <template v-else-if="panel === 'Organs' && scenario.organFindings">
+          <ul v-if="scenario.organFindings.length" class="scanner-reagents">
+            <li v-for="organ in scenario.organFindings" :key="organ.name">
+              <span>{{ organ.name }}</span><strong>{{ organ.damage }}</strong>
+              <span v-if="organ.status" class="scanner-danger">{{ organ.status }}</span>
+            </li>
+          </ul>
+          <p v-else class="scanner-muted">No organ damage.</p>
         </template>
         <template v-else-if="panel === 'Chemical Contents'">
           <ul v-if="scenario.reagents?.length" class="scanner-reagents">
@@ -116,11 +128,13 @@
         <ul v-else>
           <li v-for="medicine in medicineLog" :key="medicine.name">
             <strong>{{ medicine.name }}</strong>
-            <span>{{ medicine.given }} U given · {{ medicine.blood.toFixed(2) }} U in blood</span>
+            <span><template v-if="medicine.given">{{ medicine.given }} U given · </template>{{ medicine.blood.toFixed(2) }} U in blood</span>
             <span v-if="medicine.pending">{{ medicine.pending }} U awaiting absorption<span v-if="!simulationPaused && scenario.patientStatus !== 'Deceased'"> · {{ medicine.absorption }} s</span></span>
             <span v-if="medicine.clearsIn && scenario.patientStatus !== 'Deceased'">Estimated clearance in {{ medicine.clearsIn }} game seconds</span>
             <span v-else-if="medicine.blood && scenario.patientStatus === 'Deceased'">Metabolism stops while deceased</span>
-            <span v-if="medicine.healed">Damage healed · {{ medicine.healed }}</span>
+            <span v-if="medicine.blood && medicine.rate && scenario.patientStatus !== 'Deceased'">Metabolism · {{ medicine.rate.toFixed(2) }} U per {{ medicine.cycleSeconds }} game seconds</span>
+            <span v-if="medicine.lastSpent">Last cycle · {{ medicine.lastSpent.toFixed(2) }} U cleared<span v-if="medicine.lastHealed"> · {{ medicine.lastHealed }} healed</span></span>
+            <span v-if="medicine.spent">Total cleared · {{ medicine.spent.toFixed(2) }} U<span v-if="medicine.healed"> · {{ medicine.healed }} healed</span></span>
           </li>
         </ul>
       </details>
@@ -136,6 +150,7 @@
 
 <script setup>
 import { computed } from 'vue';
+import { formatSimulationTime } from './medical-simulation.js';
 
 const props = defineProps({
   scenario: { type: Object, required: true },
@@ -151,9 +166,10 @@ defineEmits(['close']);
 
 const damageTypes = ['Brute', 'Burn', 'Toxin', 'Oxygen'];
 const scanIndex = computed(() => props.stage === 'complete' ? 1 : 0);
+const surgicalSites = computed(() => props.scenario.surgeryFindings || (props.scenario.surgeryFinding ? [props.scenario.surgeryFinding] : []));
 const panels = computed(() => [
   'Vitals', 'Limbs',
-  ...(props.scenario.scanPanel === 'Surgery' || props.scenario.surgeryFinding ? ['Surgery'] : []),
+  ...(props.scenario.scanPanel === 'Surgery' || surgicalSites.value.length ? ['Surgery'] : []),
   'Organs', 'Chemical Contents', 'Medical Advice',
 ]);
 const health = computed(() => props.scenario.health?.[scanIndex.value]);
@@ -165,9 +181,9 @@ const vitals = computed(() => ({
 const limbs = computed(() => (props.scenario.limbFindings || []).map((limb) =>
   scanIndex.value && limb.treated ? { ...limb, ...limb.treated } : limb));
 const flag = computed(() => props.stage === 'complete' ? props.scenario.followUpFlag : props.scenario.scanFlag);
-const operationOptions = computed(() => (props.scenario.surgeryFinding?.operations || [])
-  .filter((id) => id !== props.scenario.surgeryFinding.completedOperation || props.stage !== 'complete')
-  .map((id) => ({ id, label: id.replace(/([a-z])([A-Z])/g, '$1 $2'), tools: [], ...props.surgeryOperations[id] })));
+const operationOptions = (site) => (site.operations || [])
+  .filter((id) => id !== site.completedOperation || props.stage !== 'complete')
+  .map((id) => ({ id, label: id.replace(/([a-z])([A-Z])/g, '$1 $2'), tools: [], ...props.surgeryOperations[id] }));
 const reagentTotal = computed(() => (props.scenario.reagents || []).reduce((sum, reagent) => sum + reagent.units, 0).toFixed(2));
 const chemicals = computed(() => {
   if (props.scenario.scanChemicals) return props.stage === 'complete' ? props.scenario.followUpChemicals : props.scenario.scanChemicals;
@@ -274,6 +290,7 @@ details[open] > summary::before { transform:rotate(90deg); }
   display:grid; grid-template-columns:auto minmax(0,1fr) 4ch; align-items:center; gap:2px; font-size:.65rem;
 }
 .scanner-flags { display:flex; flex-wrap:wrap; gap:3px; }
+.scanner-fracture { flex-basis:100%; }
 .scanner-limb-meter abbr { color:var(--scan-subtle); text-decoration:none; }
 .scanner-finding { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-top:5px; }
 .scanner-flag {
