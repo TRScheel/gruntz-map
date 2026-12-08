@@ -63,6 +63,11 @@
           </template>
         </PracticeInventory>
         <section class="console-action" :class="{ 'console-trial-action': trialMode }" aria-label="Patient controls">
+          <aside v-if="freePractice && !trialMode" class="transfusion-guidance" aria-label="Blood pack guidance">
+            <strong>Using a blood pack in game</strong>
+            <span>Select a full compatible pack. Use the controls above the hand slots to choose <b>Inject</b>, set the amount and interval, then click the patient.</span>
+            <small>This training simulation does not yet model blood pack transfers. Check the HF2 blood reading and bleeding after treatment in game.</small>
+          </aside>
           <TriageTrialBoard v-if="trialMode" v-model:difficulty="difficulty" v-model:seed="trialSeed"
             :trial="trial" :selected="trialSelection" :share-url="trialShareUrl" :talking="talking" :emote="trialEmote"
             @select="selectTrialPatient" @auxclick="giveTrialOrder" @talk="submitTrialSpeech" @close-talk="talking = false" />
@@ -890,6 +895,9 @@ const examples = [
 </script>
 
 <style scoped>
+.transfusion-guidance { display:grid; gap:4px; width:min(100%,260px); padding:8px; color:var(--console-ink); background:#20372d; border:1px solid #6cae83; border-radius:4px; font-size:.72rem; line-height:1.35; }
+.transfusion-guidance strong { color:#d5ffe0; font-size:.78rem; }
+.transfusion-guidance small { color:#e2cf9e; font-size:.68rem; }
 .medical-training { display:grid; grid-template-columns:minmax(0,1fr); gap:var(--space-4); max-width:940px; margin-inline:auto; }
 .medical-header { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:var(--space-3); }
 .medical-training h1,.medical-training h2,.medical-training p { margin:0; }

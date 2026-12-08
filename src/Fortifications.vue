@@ -97,7 +97,7 @@
 
     <section class="fortification-table" aria-labelledby="fortification-reference-title">
       <h2 id="fortification-reference-title">Protection by fortification</h2>
-      <p>Each pair shows standing then prone. Trench bullet cover is shown at full strength. For a palisade, the attack must cross the wall within {{ palisade.reach }} tiles of the target.</p>
+      <p>Each pair shows standing then prone. Trench bullet cover is shown at full strength. For a palisade, the attack must cross the wall within {{ palisade.reach }} tiles of the target. This table includes every fortification in the installed definitions with a person-cover rule.</p>
       <div class="fortification-table-scroll" tabindex="0" role="region" aria-label="Fortification comparison table">
         <table>
           <thead>
@@ -113,6 +113,7 @@
           </tbody>
         </table>
       </div>
+      <p><strong>Metal and wooden barricades are checked too.</strong> Their definitions do not include the person-cover percentages shown above. The same is true of portable composite barricades, folding plasteel barricades, and handrails. They may still intercept attacks or be destroyed; this comparison does not assign them unsupported damage-reduction percentages.</p>
       <p>Trench blast containment applies to people. Breakable objects use their own blast resistance and may benefit from separate wall cover.</p>
       <p class="fortification-source">Values from Gruntz {{ gameVersion }}. <a href="https://forums.ahwoo.com/forums/gruntz/news/changelog-summary-a679310ba.1700/">Gruntz notes on blast cover and knockback</a> · <a href="https://forums.ahwoo.com/forums/gruntz/news/changelog-summary-e09770393.1748/">Pillbox mechanics</a></p>
     </section>
@@ -124,7 +125,7 @@ import { computed, ref } from 'vue';
 import data from 'virtual:fortifications';
 import FortificationSprite from './FortificationSprite.vue';
 
-const { fortifications, pillbox, sprites, atlasScale, gameVersion } = data;
+const { fortifications, additionalCovers, pillbox, sprites, atlasScale, gameVersion } = data;
 const palisade = fortifications.find(({ id }) => id === 'palisade');
 const combinations = [
   { id: 'sandbag-combined', label: 'Sandbag barricade + sandbagged trench', wall: 'sandbag-wall', trench: 'sandbagged' },
@@ -167,6 +168,7 @@ const pillboxSituations = [
 const protectionRows = [...fortifications,
   { ...pillbox.slit, id: 'pillbox-slit', label: 'Pillbox firing slit' },
   { ...pillbox.solid, id: 'pillbox-solid', label: 'Solid pillbox wall', bulletLabel: 'Solid edge' },
+  ...additionalCovers,
 ];
 const selectedId = ref('dug');
 const attack = ref('bullet');

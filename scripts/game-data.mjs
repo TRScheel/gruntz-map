@@ -453,15 +453,16 @@ export async function getAtlasPagePng(page) {
 }
 
 export async function getFortificationData() {
-  const [trenchXml, wallXml, convertedXml, pillboxXml, gameVersion] = await Promise.all([
+  const [trenchXml, wallXml, convertedXml, pillboxXml, bunkerXml, gameVersion] = await Promise.all([
     readFile(path.join(defsRoot, 'Trench.xml'), 'utf8'),
     readFile(path.join(defsRoot, 'Palisade.xml'), 'utf8'),
     readFile(path.join(convertedDefsRoot, 'Converted.xml'), 'utf8'),
     readFile(path.join(defsRoot, 'Pillbox.xml'), 'utf8'),
+    readFile(path.join(defsRoot, 'Bunker.xml'), 'utf8'),
     getGameVersion(),
   ]);
   const trenchDefs = readDefinitionTree(trenchXml, parseAttributes).children;
-  const wallDefs = [wallXml, convertedXml].flatMap((xml) => readDefinitionTree(xml, parseAttributes).children);
+  const wallDefs = [wallXml, convertedXml, pillboxXml, bunkerXml].flatMap((xml) => readDefinitionTree(xml, parseAttributes).children);
   const component = (node, name) => node.children.find((child) => child.name === name);
   const pair = (attributes, suffix) => [Number(attributes['Standing' + suffix]), Number(attributes['Lying' + suffix])];
   const shelterValues = (shelter, cover = shelter.attributes) => ({
@@ -503,6 +504,18 @@ export async function getFortificationData() {
       fadeFrom: Number(cover.FadeFromTiles || 0), fullAt: Number(cover.FullAtTiles || 0),
     };
   }));
+  const additionalCoverPresets = [
+    ['sandbag-partial', 'Half-built sandbag barricade', 'Obj.Structure.Barricade.Sandbags.Partial'],
+    ['sandbag-low', 'Low sandbag barricade', 'Obj.Structure.Barricade.Sandbags.Low'],
+    ['pillbox-low-wall', 'Pillbox low wall', 'Obj.Structure.PillboxLowWall'],
+    ['bunker-low-wall', 'Bunker low wall', 'Obj.Structure.BunkerLowWall'],
+    ['bunker-wall', 'Bunker solid wall', 'Obj.Structure.BunkerWall'],
+  ];
+  const additionalCovers = additionalCoverPresets.map(([id, label, defId]) => {
+    const definition = wallDefs.find(({ attributes }) => attributes.Id === defId);
+    const shelter = component(definition, 'WallCover');
+    return { id, label, ...shelterValues(shelter), bulletLabel: Number(shelter.attributes.StandingPercent) === 0 ? 'Solid edge' : undefined };
+  });
   const [grenade, rifle, target, crate] = await Promise.all([
     { icon: 'icons/obj/items/weapons/grenade.dmi', state: 'grenade' },
     { icon: 'icons/obj/items/weapons/guns/guns_by_faction/USCM/assault_rifles.dmi', state: 'm41a' },
@@ -533,7 +546,7 @@ export async function getFortificationData() {
     slit: shelterValues(component(pillboxDef('Slit'), 'WallCover')),
     solid: shelterValues(component(pillboxDef('Wall'), 'WallCover')),
   };
-  return { fortifications, pillbox, sprites: { grenade: grenade.sprite, rifle: rifle.sprite, target: target.sprite, crate: crate.sprite, grass }, atlasScale, gameVersion };
+  return { fortifications, additionalCovers, pillbox, sprites: { grenade: grenade.sprite, rifle: rifle.sprite, target: target.sprite, crate: crate.sprite, grass }, atlasScale, gameVersion };
 }
 
 function parseMapHeader(xml) {

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Explain in-game blood pack setup in triage. The live trainer now states that it does not yet simulate transfusion, instead of implying its pack controls are present.
+- Clarify that V alternates active hardpoint sets, with an XM27/Hydra example.
+- Correct Flight School default aircraft controls: hold I to start, C to climb, Space to fire, B for weapon safety, and V to switch hardpoint weapons. Clarify reported 81% lift and 92% heat rules as approximate pilot guidance.
+- Expand Fortifications’ cover table to include partial and low sandbag walls, bunker walls, and pillbox low walls. Identify barricades whose game definitions have no person-cover percentages.
 - Open Flight School’s full cockpit dashboard and hover over or tap a gauge or caution light to see its explanation.
 - Open Flight School’s Cockpit Dashboard tab for larger views of each gauge and explanations of its readings and caution lights.
 - Find Flight School under Guides for helicopter startup, cockpit screenshots, landing, fuel planning, and game-verified heat and load rules.

@@ -27,19 +27,21 @@
             <ol class="flight-checklist">
               <li>Buckle into a front control seat. Agree on who is flying if both seats can send inputs.</li>
               <li>Switch on <strong>BAT</strong>, <strong>PUMP</strong>, and <strong>GEN</strong>. Watch fuel pressure rise. The start gate is 80% pressure, about 24 PSI on the gauge.</li>
-              <li>Hold <kbd>Space</kbd> to crank. The <strong>STARTER</strong> light goes amber, then green as the engine sustains itself. Let the rotor spool up.</li>
-              <li>Raise throttle toward <strong>85%</strong> as a starting point. Check rotor RPM, fuel, and clearance before using <kbd>Space</kbd> to climb.</li>
+              <li>Hold <kbd>I</kbd> to start the engine. The <strong>STARTER</strong> light goes amber, then green as the engine sustains itself. Let the rotor spool up.</li>
+              <li>Raise throttle toward <strong>85%</strong> as a starting point. Around <strong>81%</strong> is a pilot-reported minimum for lift in a lightly loaded helicopter. Check rotor RPM, fuel, and clearance, then press <kbd>C</kbd> to climb.</li>
             </ol>
           </div>
           <div class="flight-panel">
             <h3>Default controls</h3>
             <dl class="key-list">
-              <div><dt>Move</dt><dd><kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd></dd></div>
+              <div><dt>Move north / west / south / east</dt><dd><kbd>W</kbd> / <kbd>A</kbd> / <kbd>S</kbd> / <kbd>D</kbd></dd></div>
               <div><dt>Turn left / right</dt><dd><kbd>Q</kbd> / <kbd>E</kbd></dd></div>
-              <div><dt>Climb / descend</dt><dd><kbd>Space</kbd> / <kbd>X</kbd></dd></div>
+              <div><dt>Climb / descend</dt><dd><kbd>C</kbd> / <kbd>X</kbd></dd></div>
               <div><dt>Throttle up / down</dt><dd><kbd>↑</kbd> / <kbd>↓</kbd></dd></div>
+              <div><dt>Start engine</dt><dd>Hold <kbd>I</kbd></dd></div>
+              <div><dt>Fire / safety / weapon toggle</dt><dd><kbd>Space</kbd> / <kbd>B</kbd> / <kbd>V</kbd></dd></div>
             </dl>
-            <p>Check the Flight Console’s <strong>Controls</strong> tab for your bindings. Throttle sets rotor power. Climb and descend change the requested altitude.</p>
+            <p><kbd>Space</kbd> fires mounted hardpoints. <kbd>B</kbd> toggles weapon safety; <kbd>V</kbd> alternates which mounted hardpoints are active. For example, with an XM27 and Hydra mounted, switch off the Hydras in the console, then press <kbd>V</kbd> to swap between the two sets. Use the Flight Console for electrical power, hover settle, doors, lights, and individual hardpoint controls. Check its <strong>Controls</strong> tab if your bindings differ.</p>
           </div>
         </div>
       </section>
@@ -112,11 +114,11 @@
           <div class="flight-panel">
             <h3>When it won’t lift</h3>
             <p>Load reduces attainable rotor RPM in the Huey and Little Bird. The Cobra’s configured load-related RPM drop is zero, though load still affects its flight temperature. Heavy aircraft can top out below the RPM needed to lift or hold their requested altitude.</p>
-            <p>Give the rotor time to reach its target after moving the throttle. If it still can’t lift, check the fuel reserve and offload unnecessary cargo. More throttle increases lift and speed when RPM can rise, but it also increases heat.</p>
+            <p>Give the rotor time to reach its target after moving the throttle. If it still can’t lift, check the fuel reserve and offload unnecessary cargo. More throttle increases lift and speed when RPM can rise, but it also increases heat. Around <strong>92%</strong> and above, pilots report EGT beginning to run hot; brief bursts can help in combat, but watch the gauge and ease off when you can.</p>
           </div>
           <div class="flight-panel">
             <h3>When it runs hot</h3>
-            <p>All three airframe families use a <strong>640°C</strong> redline. Heat builds toward a deck fire while both actual EGT and the engine’s target EGT are above the redline. The farther above it you go, the faster heat builds. Airborne load, hull damage, and fire underneath can all raise target EGT.</p>
+            <p>All three airframe families use a <strong>640°C</strong> redline. The reported <strong>92%</strong> throttle point is a rule of thumb, not a fixed limit: load, airframe, flight phase, damage, and fire underneath affect EGT. Heat builds toward a deck fire while both actual EGT and the engine’s target EGT are above the redline. The farther above it you go, the faster heat builds.</p>
             <p>At a steady 700°C with a fresh heat budget, the idealized time to ignition is about <strong>{{ ignitionTime }} seconds</strong> for the selected airframe. Time already spent hot counts against that budget. Back off enough to cool the engine while keeping enough RPM to stay airborne.</p>
             <p>Keep an extinguisher where the crew can reach it. Once deck tiles are burning, the game can fail the engine after <strong>90 seconds</strong> of accumulated deck burn.</p>
           </div>
