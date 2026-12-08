@@ -385,6 +385,32 @@ async function attachSprite(entry) {
   };
 }
 
+export async function getFlightVehicleSprites() {
+  const states = await getAtlasStates();
+  const icon = 'gruntz/vehicles_mh6j';
+  const readState = (name) => {
+    const state = states.get(`${icon}:${name}`);
+    if (!state) return null;
+    return {
+      frameWidth: state.frameWidth,
+      frameHeight: state.frameHeight,
+      frames: state.frames.map((frame) => ({
+        page: frame.page, x: frame.x, y: frame.y, width: frame.w, height: frame.h,
+        offsetX: frame.ox || 0, offsetY: frame.oy || 0,
+      })),
+    };
+  };
+  return {
+    directions: 4,
+    atlasScale,
+    layers: {
+      rotor: readState('rotor'), rotorOn: readState('rotor_on'), hull: readState('hull'),
+      interior: readState('interior'), interiorWall: readState('interior_wall'),
+      top: readState('top'), stator: readState('stator_static'),
+    },
+  };
+}
+
 const crcTable = Uint32Array.from({ length: 256 }, (_, value) => {
   let crc = value;
   for (let bit = 0; bit < 8; bit++) crc = crc & 1 ? 0xedb88320 ^ (crc >>> 1) : crc >>> 1;

@@ -1,28 +1,9 @@
 <template>
   <main class="flight-sim" aria-labelledby="sim-title">
     <div class="map-world" aria-label="Top-down flight training area">
-      <div class="map-runway"><span>LZ 01</span><i></i><i></i><i></i><i></i></div>
-      <div class="map-building hangar"><b>HANGAR</b></div>
-      <div class="map-building tower"><b>CONTROL</b></div>
-      <div class="map-water"></div>
-      <div class="map-tree tree-a"></div><div class="map-tree tree-b"></div><div class="map-tree tree-c"></div>
-      <div class="map-landing-zone" :class="{ active: state.altitude < 10 }"><b>LZ</b><span>LANDING ZONE</span></div>
+      <FlightMap :x="state.x" :y="state.y" :altitude="state.altitude" />
       <div class="map-aircraft" :class="{ airborne: state.airborne }" :style="aircraftStyle" aria-label="Your helicopter">
-        <svg viewBox="0 0 96 148" role="img" aria-label="Top-down helicopter sprite">
-          <g shape-rendering="crispEdges" stroke="#121719" stroke-width="3" stroke-linejoin="round">
-            <path fill="#d7d3b0" d="M44 20h8v24h-8zM47 4h2v18h-2zM20 11h56v4H20z" />
-            <path fill="#77837c" d="M39 38h18l5 13v43l-8 16H42l-8-16V51z" />
-            <path fill="#bac2b4" d="M39 42h18l3 14H36z" />
-            <path fill="#334f55" d="M38 47h20l-2 10H40z" />
-            <path fill="#555e55" d="M38 65h20v14H38zM41 82h14v13H41z" />
-            <path fill="#a7a58a" d="M42 97h12v10h-3v27h-5v-27h-4z" />
-            <path fill="#c2c4b2" d="M45 137h6v5h-6zM45 128h6v3h-6z" />
-            <path fill="#252d2b" d="M30 54h7v30h-7zM59 54h7v30h-7z" />
-            <path fill="#d2cba6" d="M31 63h5v8h-5zM60 63h5v8h-5z" />
-          </g>
-        </svg>
-        <span class="rotor-blade"></span>
-        <span class="tail-rotor"></span>
+        <LittleBirdSprite :heading="state.heading" :rotor="state.rotor" />
       </div>
       <div class="map-location">TILE {{ Math.floor(state.x) }}, {{ Math.floor(state.y) }}</div>
     </div>
@@ -101,6 +82,8 @@
 <script setup>
 import { computed, onMounted, onUnmounted, ref } from 'vue';
 import FlightGauge from './FlightGauge.vue';
+import FlightMap from './FlightMap.vue';
+import LittleBirdSprite from './LittleBirdSprite.vue';
 import { aircraft, createFlightState, stepFlight } from './flight-simulation.js';
 
 const state = ref(createFlightState('littlebird'));
@@ -115,11 +98,11 @@ let previousTime = 0;
 const frame = computed(() => aircraft[state.value.aircraftId]);
 const airspeed = computed(() => Math.min(200, state.value.speed * 32));
 const aircraftStyle = computed(() => {
-  const width = frame.value.spriteWidth * 64;
-  const height = frame.value.spriteHeight * 64;
-  const left = Math.min(viewport.value.width - width / 2, Math.max(width / 2, viewport.value.width / 2 + (state.value.x - 250) * 64));
-  const top = Math.min(viewport.value.height - height / 2, Math.max(height / 2, viewport.value.height / 2 + (state.value.y - 55) * 64));
-  return { left: `${left}px`, top: `${top}px`, width: `${width}px`, height: `${height}px`, transform: `translate(-50%,-50%) rotate(${state.value.heading}deg)` };
+  const width = 288;
+  const height = 288;
+  const left = Math.min(viewport.value.width - width / 2, Math.max(width / 2, viewport.value.width / 2));
+  const top = Math.min(viewport.value.height - height / 2, Math.max(height / 2, viewport.value.height / 2));
+  return { left: `${left}px`, top: `${top}px`, width: `${width}px`, height: `${height}px`, transform: 'translate(-50%,-50%)' };
 });
 const volts = computed(() => state.value.battery ? 28 : 0);
 const weightKg = computed(() => Math.round(350 + frame.value.fuelMass * state.value.fuel / frame.value.fuel));
@@ -198,15 +181,8 @@ onUnmounted(() => {
 <style scoped>
 :global(html:has(.flight-sim)),:global(body:has(.flight-sim)),:global(body:has(.flight-sim) #q-app) { width:100%; height:100%; min-width:0; min-height:100%; margin:0; overflow:hidden; }
 .flight-sim { position:fixed; inset:0; overflow:hidden; background:#191d16; color:#d9e6d1; font:700 11px/1.3 ui-monospace,SFMono-Regular,Menlo,monospace; image-rendering:pixelated; }
-.map-world { position:absolute; inset:0; overflow:hidden; background-color:#6d7749; background-image:linear-gradient(90deg,#a2a477 1px,transparent 1px),linear-gradient(#a2a477 1px,transparent 1px),repeating-conic-gradient(#778052 0% 25%,#697446 0% 50%); background-size:64px 64px,64px 64px,16px 16px; background-position:calc(50% - 32px) calc(50% - 32px),calc(50% - 32px) calc(50% - 32px),0 0; }
-.map-world::before { content:""; position:absolute; inset:-10%; opacity:.45; background-image:linear-gradient(#596442 0 0),linear-gradient(#82764e 0 0),linear-gradient(#596442 0 0),linear-gradient(#83784e 0 0); background-position:18% 24%,28% 68%,76% 25%,67% 72%; background-size:18% 9%,16% 11%,22% 13%,19% 14%; background-repeat:no-repeat; }
-.map-world::after { content:""; position:absolute; inset:0; pointer-events:none; background:linear-gradient(#11140d33,#11140d66); }
-.map-runway { position:absolute; left:50%; top:50%; width:320px; height:320px; transform:translate(-50%,-50%); display:flex; flex-direction:column; justify-content:space-around; align-items:center; border:8px solid #777669; outline:3px solid #383a32; background:#9b9984; box-shadow:inset 0 0 0 3px #b4b09a; }
-.map-runway span { padding:4px 12px; border:2px solid #cbc8af; background:#484b43; color:#d5d5b5; letter-spacing:.15em; }.map-runway i { width:6px; height:10%; background:#ddd9bd; opacity:.75; }
-.map-building { position:absolute; display:grid; place-items:center; border:5px solid #353b34; background:repeating-linear-gradient(0deg,#85836c 0 8px,#777561 8px 16px); box-shadow:inset 0 0 0 5px #aaa58a,4px 5px 0 #2f352c; color:#e1d7ad; text-shadow:1px 2px #34382f; }.map-building b { padding:5px; background:#30382e; letter-spacing:.15em; }.hangar { left:8%; top:35%; width:22%; height:25%; }.tower { right:13%; top:18%; width:15%; height:16%; }.map-water { position:absolute; left:-10%; bottom:-28%; width:44%; height:56%; border:10px solid #767766; border-radius:50%; background:repeating-linear-gradient(0deg,#728d87 0 5px,#78958c 5px 9px); box-shadow:inset 0 0 0 5px #b4b196; }
-.map-tree { position:absolute; width:70px; height:56px; border:4px solid #394237; background:radial-gradient(circle at 32% 34%,#9c9661 0 14%,transparent 15%),radial-gradient(circle at 65% 62%,#4b6548 0 24%,transparent 25%),#66714c; clip-path:polygon(8% 30%,24% 10%,43% 18%,58% 4%,85% 20%,96% 50%,75% 89%,43% 100%,12% 78%); image-rendering:pixelated; }.tree-a { left:28%; top:23%; }.tree-b { right:32%; top:65%; transform:scale(1.3); }.tree-c { left:14%; bottom:17%; transform:scale(.85); }
-.map-landing-zone { position:absolute; left:71%; top:57%; display:grid; justify-items:center; gap:3px; width:88px; height:88px; place-content:center; border:3px dashed #d4c675; border-radius:50%; color:#eee0a0; opacity:.8; }.map-landing-zone b { font-size:28px; }.map-landing-zone span { font-size:7px; white-space:nowrap; }.map-landing-zone.active { border-color:#8fef7d; color:#a4ff9a; box-shadow:0 0 15px #8fef7d66; }
-.map-aircraft { position:absolute; z-index:1; filter:drop-shadow(3px 4px 1px #2229); transition:left .15s linear,top .15s linear; }.map-aircraft svg { width:100%; height:100%; image-rendering:pixelated; }.map-aircraft.airborne { filter:drop-shadow(8px 9px 3px #171a1b88); }.rotor-blade { position:absolute; left:50%; top:6%; width:165%; height:5px; margin-left:-82.5%; border:1px solid #252a26; background:#d6d0b5; transform:rotate(-8deg); opacity:.83; }.tail-rotor { position:absolute; left:50%; bottom:-4%; width:4px; height:12px; background:#d0c8a8; }
+.map-world { position:absolute; inset:0; overflow:hidden; background:#101811; }
+.map-aircraft { position:absolute; z-index:1; filter:drop-shadow(3px 4px 1px #2229); transition:left .15s linear,top .15s linear; }.map-aircraft.airborne { filter:drop-shadow(8px 9px 3px #171a1b88); }
 .map-location { position:absolute; right:12px; top:60px; padding:5px 8px; border:1px solid #beb99d; background:#171b16b8; color:#f1ead3; font-size:11px; }
 .game-topbar { position:absolute; z-index:3; top:0; left:0; right:0; height:68px; min-height:68px; box-sizing:border-box; display:flex; align-items:center; gap:10px; padding:5px 10px; background:#111a13dc; border-bottom:2px solid #0b0f0c; box-shadow:0 3px 0 #91a7795c; }.game-logo { display:grid; place-items:center; width:33px; height:33px; border:1px solid #7bbd81; background:#173020; }.game-logo img { width:28px; }.game-topbar h1 { flex:1; margin:0; color:#7cc28e; font-size:clamp(12px,1.5vw,19px); letter-spacing:.18em; text-shadow:1px 1px #162319; }.game-topbar h1 span { color:#c5d0b6; font-size:.75em; letter-spacing:.08em; }.mission-clock { position:absolute; left:50%; top:4px; transform:translateX(-50%); display:grid; justify-items:center; color:#d6c260; font-size:clamp(10px,1.35vw,20px); letter-spacing:.15em; white-space:nowrap; text-shadow:2px 2px #292217; }.mission-clock strong { font-size:clamp(22px,2.4vw,38px); line-height:1.05; }.sim-transport { display:flex; gap:4px; }.sim-transport button,.sim-map-controls button { min-height:34px; padding:4px 9px; border:2px solid #142018; outline:1px solid #719577; border-radius:0; background:#1b3825; color:#8fe0a2; font:800 10px ui-monospace,monospace; letter-spacing:.08em; }.sim-transport .play-button { background:#75d98c; color:#102115; }.sim-transport button:hover,.sim-map-controls button:hover { filter:brightness(1.25); }
 .instrument-console { position:absolute; z-index:2; top:84px; right:8vw; width:min(43vw,760px); padding:4px; background:#0b100d70; }.large-gauges { display:grid; grid-template-columns:repeat(8,minmax(0,1fr)); align-items:center; gap:7px; }.large-gauges > :deep(.gauge-large) { grid-column:span 2; }.large-gauges .switch-console { grid-column:span 1; }.large-gauges .counter-plate { grid-column:span 1; align-self:start; }.switch-console { display:grid; grid-template-columns:1fr; gap:4px; padding:5px; border:3px solid #41494a; border-radius:8px; background:#11191c; box-shadow:inset 0 0 0 2px #222b2d,0 3px 6px #000a; }.switch-console button { min-height:32px; border:2px solid #283036; background:#268d4c; color:#082313; font:900 12px ui-monospace,monospace; text-shadow:0 1px #9fe6a4; box-shadow:inset 0 0 0 1px #51bb72; }.switch-console button:not(.lit) { filter:brightness(.56); }.counter-plate,.throttle-plate { display:grid; gap:2px; padding:5px; border:2px solid #252d30; background:#080c0e; text-align:center; }.counter-plate span,.throttle-plate span { color:#899497; font-size:8px; }.counter-plate strong,.throttle-plate strong { color:#f0f2eb; font-size:16px; letter-spacing:.2em; }.throttle-plate input { width:100%; accent-color:#edaa39; }.small-gauges { display:grid; grid-template-columns:repeat(8,minmax(0,1fr)); align-items:center; gap:6px; margin-top:8px; padding:3px 0; }.throttle-gauge { display:grid; align-items:center; gap:2px; }.throttle-gauge input { width:100%; accent-color:#edaa39; }.warning-panel { display:grid; grid-template-columns:125px 1fr; gap:5px; margin:110px 0 0 25%; width:75%; padding:5px; border:4px solid #353e42; border-radius:9px; background:linear-gradient(135deg,#151e23,#080d10); box-shadow:0 5px 8px #0009,inset 0 0 0 2px #20292d; }.master-lamp { border:2px solid #283238; background:#11191d; color:#a2afb0; font:800 10px ui-monospace,monospace; }.master-lamp.warning { color:#ffd35c; box-shadow:inset 0 0 10px #d49d3133; }.warning-grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:3px; }.warning-grid span { min-height:27px; display:grid; place-items:center; border:2px solid #242d32; border-radius:4px; background:linear-gradient(#1a2227,#10171b); color:#778488; font-size:8px; text-align:center; }.warning-grid span.warning { color:#efb940; border-color:#4a3d20; }.warning-grid span.danger { color:#f05a54; border-color:#60302c; }.scenario-readout { display:inline-block; margin-top:6px; padding:6px 10px; border:1px solid #849b6d; background:#19251acc; color:#c7e49b; text-shadow:1px 1px #182017; }.scenario-readout.message-warning { color:#ffdc61; border-color:#b18b36; }.scenario-readout.message-danger { color:#ff625d; border-color:#aa3936; }

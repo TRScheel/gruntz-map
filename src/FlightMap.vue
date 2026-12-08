@@ -1,0 +1,233 @@
+<template>
+  <canvas ref="canvas" class="flight-map-canvas" aria-label="Hybrisa Prospera flight map, showing terrain and hover obstacles" />
+</template>
+
+<script setup>
+import { onMounted, onUnmounted, ref, watch } from 'vue';
+
+const props = defineProps({
+  x: { type: Number, required: true },
+  y: { type: Number, required: true },
+  altitude: { type: Number, required: true },
+});
+
+const mapId = 'LV759';
+const tileSize = 64;
+const canvas = ref(null);
+let map;
+let terrainFloors = [];
+let hoverObstacles = [];
+let observer;
+let abortController;
+let resizeFrame = 0;
+
+const terrainColors = {
+  void: '#101811', wall: '#758477', water: '#3979bd', creek: '#61a8cf', lava: '#bc4739',
+  dirt: '#92704c', rock: '#a38456', floor: '#465649', road: '#565a5a', jungle: '#4b673a',
+  jungleMud: '#596341', stairs: '#8c8a70', ladder: '#a98c63', manhole: '#8e997c',
+  platform: '#62696b', elevator: '#cbd1ca', door: '#d7a94f', openDoor: '#baa371',
+  window: '#5d9aaa', counter: '#978879',
+};
+
+function terrainKind(entry) {
+  const def = entry?.def || '';
+  if (!entry || /^(?:Turf\.OpenSpace|Turf\.Closed\.Cordon)(?:\.|$)/i.test(def)) return 'void';
+  if (/^Turf\.Closed\./i.test(def)) return 'wall';
+  if (/^Turf\.Open\..*(?:River|Water)/i.test(def)) return 'water';
+  if (/^Turf\.Open\..*HotLava/i.test(def)) return 'lava';
+  if (/\.(?:RampTop|RampBottom|Stairs)(?:\.|$)/i.test(def)) return 'stairs';
+  if (/\.(?:Street|Road|Asphalt)(?:\.|$)/i.test(def)) return 'road';
+  if (entry.digging === 'pickaxe') return 'rock';
+  if (entry.digging === 'trenchable' || /\.(?:Dirt|Mud|Sand\w*)(?:\.|$)/i.test(def)) return 'dirt';
+  return 'floor';
+}
+
+function terrainColor(entry) {
+  const def = entry?.def || '';
+  if (/^Turf\.Open\.(?:AutoTurf\.StrataGrass|VineFloor)(?:\.|$)/i.test(def)) {
+    return /\.Layer0Mud/i.test(def) ? terrainColors.jungleMud : terrainColors.jungle;
+  }
+  return terrainColors[terrainKind(entry)];
+}
+
+function makeFloorCanvas(floorIndex, cells, hoverEntries) {
+  const layer = document.createElement('canvas');
+  layer.width = map.width;
+  layer.height = map.height;
+  const context = layer.getContext('2d');
+  const image = context.createImageData(map.width, map.height);
+  const colors = map.terrainPalette.map((entry) => {
+    const value = Number.parseInt(terrainColor(entry).slice(1), 16);
+    return [value >> 16, (value >> 8) & 255, value & 255];
+  });
+  const floorOffset = floorIndex * map.width * map.height;
+  for (let index = 0; index < map.width * map.height; index++) {
+    const color = colors[cells[floorOffset + index]] || [16, 24, 17];
+    const offset = index * 4;
+    image.data[offset] = color[0];
+    image.data[offset + 1] = color[1];
+    image.data[offset + 2] = color[2];
+    image.data[offset + 3] = 255;
+  }
+  context.putImageData(image, 0, 0);
+
+  // Use the map viewer's same placement palette and hover-obstacle metadata.
+  const obstacles = [];
+  for (let index = 0; index < hoverEntries.length; index += 4) {
+    if (hoverEntries[index + 2] === floorIndex) obstacles.push(hoverEntries[index + 1] * map.width + hoverEntries[index]);
+  }
+  hoverObstacles[floorIndex] = obstacles;
+  return layer;
+}
+
+async function loadMap(signal) {
+  const base = `/api/maps/${mapId}`;
+  const [details, terrainBytes, placementBytes] = await Promise.all([
+    fetch(`${base}.json`, { signal }).then((response) => {
+      if (!response.ok) throw new Error(`Map data unavailable (${response.status}).`);
+      return response.json();
+    }),
+    fetch(`${base}.terrain.bin`, { signal }).then((response) => {
+      if (!response.ok) throw new Error(`Terrain unavailable (${response.status}).`);
+      return response.arrayBuffer();
+    }),
+    fetch(`${base}.placements.bin`, { signal }).then((response) => {
+      if (!response.ok) throw new Error(`Map props unavailable (${response.status}).`);
+      return response.arrayBuffer();
+    }),
+  ]);
+  map = details;
+  const cells = new Uint16Array(terrainBytes);
+  const placementData = new Uint16Array(placementBytes);
+  const hoverPalette = details.palette.map((entry) => Boolean(entry.hoverObstacle));
+  const hoverRecords = [];
+  for (let index = 0; index < placementData.length; index += 4) {
+    if (hoverPalette[placementData[index + 3]]) hoverRecords.push(...placementData.subarray(index, index + 4));
+  }
+  terrainFloors = Array.from({ length: details.layers }, (_, floor) => makeFloorCanvas(floor, cells, hoverRecords));
+  draw();
+}
+
+function activeFloor() {
+  return Math.min(3, 1 + Math.floor(Math.max(0, props.altitude) / 32));
+}
+
+function drawPad(context, centerX, centerY, tile) {
+  // Match the 6×6 square Helipad planning prop used by the map viewer.
+  const size = tile * 6;
+  const left = centerX - size / 2;
+  const top = centerY - size / 2;
+  context.strokeStyle = '#e7ca72';
+  context.lineWidth = Math.max(2, Math.min(4, tile * 0.2));
+  context.strokeRect(left + context.lineWidth / 2, top + context.lineWidth / 2, size - context.lineWidth, size - context.lineWidth);
+  context.beginPath();
+  context.ellipse(centerX, centerY, size * 0.34, size * 0.34, 0, 0, Math.PI * 2);
+  context.stroke();
+  const fontSize = Math.max(12, Math.min(48, size * 0.78));
+  context.font = `900 ${fontSize}px Inter, sans-serif`;
+  context.textAlign = 'center';
+  context.textBaseline = 'middle';
+  context.lineWidth = Math.max(2, Math.min(5, fontSize * 0.12));
+  context.strokeStyle = '#111812';
+  context.strokeText('H', centerX, centerY);
+  context.fillStyle = '#f8f5df';
+  context.fillText('H', centerX, centerY);
+}
+
+function draw() {
+  const element = canvas.value;
+  if (!element || !map || !terrainFloors.length) return;
+  const box = element.getBoundingClientRect();
+  if (box.width < 10 || box.height < 10) return;
+  const ratio = window.devicePixelRatio || 1;
+  element.width = Math.round(box.width * ratio);
+  element.height = Math.round(box.height * ratio);
+  const context = element.getContext('2d');
+  context.setTransform(ratio, 0, 0, ratio, 0, 0);
+  context.imageSmoothingEnabled = false;
+  context.fillStyle = '#101811';
+  context.fillRect(0, 0, box.width, box.height);
+
+  const floor = activeFloor();
+  const mapCenterX = (props.x + 0.5) * tileSize;
+  const mapCenterY = (props.y + 0.5) * tileSize;
+  const left = box.width / 2 - mapCenterX;
+  const top = box.height / 2 - mapCenterY;
+  const altitudeShift = Math.min(24, props.altitude * 0.25);
+  const underlayIndex = floor >= 2 ? floor - 1 : -1;
+  if (underlayIndex >= 0) {
+    context.save();
+    context.globalAlpha = 0.24;
+    context.drawImage(terrainFloors[underlayIndex], left - altitudeShift, top + altitudeShift * 0.55,
+      map.width * tileSize, map.height * tileSize);
+    context.restore();
+  }
+  context.drawImage(terrainFloors[floor], left, top, map.width * tileSize, map.height * tileSize);
+
+  const firstX = Math.max(0, Math.floor(-left / tileSize));
+  const lastX = Math.min(map.width, Math.ceil((box.width - left) / tileSize));
+  const firstY = Math.max(0, Math.floor(-top / tileSize));
+  const lastY = Math.min(map.height, Math.ceil((box.height - top) / tileSize));
+  context.fillStyle = '#ed85ac';
+  const radius = tileSize / 3;
+  context.beginPath();
+  for (const key of hoverObstacles[floor] || []) {
+    const x = key % map.width;
+    const y = Math.floor(key / map.width);
+    if (x < firstX || x >= lastX || y < firstY || y >= lastY) continue;
+    context.moveTo(left + (x + 0.5) * tileSize + radius, top + (y + 0.5) * tileSize);
+    context.arc(left + (x + 0.5) * tileSize, top + (y + 0.5) * tileSize, radius, 0, Math.PI * 2);
+  }
+  context.fill();
+
+  // The 6×6 Helipad planning prop is centered on the starting game coordinate.
+  if (floor === 1) drawPad(context, left + 285 * tileSize, top + 186 * tileSize, tileSize);
+
+  context.strokeStyle = '#e7e0b126';
+  context.lineWidth = 1;
+  context.beginPath();
+  for (let x = firstX; x <= lastX; x++) {
+    const px = Math.round(left + x * tileSize) + 0.5;
+    context.moveTo(px, 0);
+    context.lineTo(px, box.height);
+  }
+  for (let y = firstY; y <= lastY; y++) {
+    const py = Math.round(top + y * tileSize) + 0.5;
+    context.moveTo(0, py);
+    context.lineTo(box.width, py);
+  }
+  context.stroke();
+  context.fillStyle = '#d9e8d1';
+  context.font = '700 11px ui-monospace, monospace';
+  context.textAlign = 'right';
+  context.textBaseline = 'top';
+  context.fillText(`HYBRISA PROSPERA // FLOOR ${floor + 1}`, box.width - 14, 82);
+}
+
+function scheduleDraw() {
+  cancelAnimationFrame(resizeFrame);
+  resizeFrame = requestAnimationFrame(draw);
+}
+
+onMounted(() => {
+  abortController = new AbortController();
+  observer = new ResizeObserver(scheduleDraw);
+  observer.observe(canvas.value);
+  window.addEventListener('resize', scheduleDraw);
+  loadMap(abortController.signal).catch((error) => {
+    if (error.name !== 'AbortError') console.error('Could not load flight map:', error);
+  });
+});
+
+watch(() => [props.x, props.y, props.altitude], scheduleDraw);
+onUnmounted(() => {
+  abortController?.abort();
+  observer?.disconnect();
+  window.removeEventListener('resize', scheduleDraw);
+  cancelAnimationFrame(resizeFrame);
+});
+</script>
+
+<style scoped>
+.flight-map-canvas { position:absolute; inset:0; width:100%; height:100%; display:block; }
+</style>

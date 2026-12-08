@@ -1,7 +1,7 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { getAtlasPagePng, getGameVersion, getItemCatalog, getItemComparisons, getItemDefinitionBuckets, getLoadoutPresets, getLoadoutSources, getPurchaseCatalog, getMedicalInventory, getMapDetails, getMaps, getPlacements, getTerrain } from './game-data.mjs';
+import { getAtlasPagePng, getFlightVehicleSprites, getGameVersion, getItemCatalog, getItemComparisons, getItemDefinitionBuckets, getLoadoutPresets, getLoadoutSources, getPurchaseCatalog, getMedicalInventory, getMapDetails, getMaps, getPlacements, getTerrain } from './game-data.mjs';
 import { catalogPageMetadata, pageMetadata, withPageMetadata } from './page-metadata.mjs';
 
 const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -26,6 +26,7 @@ try {
   await writeFile(path.join(apiRoot, 'loadout-sources.json'), JSON.stringify(loadoutSources));
   await writeFile(path.join(apiRoot, 'medical-inventory.json'), JSON.stringify(medicalInventory));
   await writeFile(path.join(apiRoot, 'health.json'), JSON.stringify({ ok: true, sourceLabel: 'STATIC BUNDLE', gameVersion }));
+  await writeFile(path.join(apiRoot, 'flight-vehicle-sprites.json'), JSON.stringify(await getFlightVehicleSprites()));
   await Promise.all(Object.entries(comparisons).map(([kind, groups]) =>
     writeFile(path.join(apiRoot, `${kind}.json`), JSON.stringify(groups))));
   await Promise.all(itemDefinitions.map((bucket, index) =>
