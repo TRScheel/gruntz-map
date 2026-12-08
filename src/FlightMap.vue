@@ -19,7 +19,8 @@ let terrainFloors = [];
 let hoverObstacles = [];
 let observer;
 let abortController;
-let resizeFrame = 0;
+let viewportWidth = 0;
+let viewportHeight = 0;
 
 const terrainColors = {
   void: '#101811', wall: '#758477', water: '#3979bd', creek: '#61a8cf', lava: '#bc4739',
@@ -72,9 +73,9 @@ function makeFloorCanvas(floorIndex, cells, hoverEntries) {
   context.putImageData(image, 0, 0);
 
   // Use the map viewer's same placement palette and hover-obstacle metadata.
-  const obstacles = [];
+  const obstacles = new Set();
   for (let index = 0; index < hoverEntries.length; index += 4) {
-    if (hoverEntries[index + 2] === floorIndex) obstacles.push(hoverEntries[index + 1] * map.width + hoverEntries[index]);
+    if (hoverEntries[index + 2] === floorIndex) obstacles.add(hoverEntries[index + 1] * map.width + hoverEntries[index]);
   }
   hoverObstacles[floorIndex] = obstacles;
   return layer;
@@ -136,23 +137,35 @@ function drawPad(context, centerX, centerY, tile) {
 
 function draw() {
   const element = canvas.value;
-  if (!element || !map || !terrainFloors.length) return;
-  const box = element.getBoundingClientRect();
-  if (box.width < 10 || box.height < 10) return;
+  const width = viewportWidth;
+  const height = viewportHeight;
+  if (!element || !map || !terrainFloors.length || width < 10 || height < 10) return;
   const ratio = window.devicePixelRatio || 1;
-  element.width = Math.round(box.width * ratio);
-  element.height = Math.round(box.height * ratio);
+  const pixelWidth = Math.round(width * ratio);
+  const pixelHeight = Math.round(height * ratio);
+  if (element.width !== pixelWidth) element.width = pixelWidth;
+  if (element.height !== pixelHeight) element.height = pixelHeight;
   const context = element.getContext('2d');
-  context.setTransform(ratio, 0, 0, ratio, 0, 0);
+  context.setTransform(pixelWidth / width, 0, 0, pixelHeight / height, 0, 0);
   context.imageSmoothingEnabled = false;
   context.fillStyle = '#101811';
-  context.fillRect(0, 0, box.width, box.height);
+  context.fillRect(0, 0, width, height);
+
+  function drawTerrain(layer, left, top) {
+    const x = Math.max(0, Math.floor(-left / tileSize));
+    const y = Math.max(0, Math.floor(-top / tileSize));
+    const columns = Math.min(layer.width, Math.ceil((width - left) / tileSize)) - x;
+    const rows = Math.min(layer.height, Math.ceil((height - top) / tileSize)) - y;
+    if (columns < 1 || rows < 1) return;
+    context.drawImage(layer, x, y, columns, rows, left + x * tileSize, top + y * tileSize,
+      columns * tileSize, rows * tileSize);
+  }
 
   const floor = activeFloor();
   const mapCenterX = props.x * tileSize;
   const mapCenterY = props.y * tileSize;
-  const left = box.width / 2 - mapCenterX;
-  const top = box.height / 2 - mapCenterY;
+  const left = width / 2 - mapCenterX;
+  const top = height / 2 - mapCenterY;
   const altitudeShift = Math.min(120, props.altitude * 1.15);
   if (props.altitude > 0) {
     const underlayAlpha = Math.min(0.48, 0.18 + props.altitude * 0.003);
@@ -160,26 +173,29 @@ function draw() {
       const layerDistance = floor - underlayIndex;
       context.save();
       context.globalAlpha = underlayAlpha / Math.sqrt(layerDistance);
-      context.drawImage(terrainFloors[underlayIndex], left - altitudeShift * 0.4 * layerDistance,
-        top + altitudeShift * layerDistance, map.width * tileSize, map.height * tileSize);
+      drawTerrain(terrainFloors[underlayIndex], left - altitudeShift * 0.4 * layerDistance,
+        top + altitudeShift * layerDistance);
       context.restore();
     }
   }
-  context.drawImage(terrainFloors[floor], left, top, map.width * tileSize, map.height * tileSize);
+  drawTerrain(terrainFloors[floor], left, top);
 
   const firstX = Math.max(0, Math.floor(-left / tileSize));
-  const lastX = Math.min(map.width, Math.ceil((box.width - left) / tileSize));
+  const lastX = Math.min(map.width, Math.ceil((width - left) / tileSize));
   const firstY = Math.max(0, Math.floor(-top / tileSize));
-  const lastY = Math.min(map.height, Math.ceil((box.height - top) / tileSize));
+  const lastY = Math.min(map.height, Math.ceil((height - top) / tileSize));
   context.fillStyle = '#ed85ac';
   const radius = tileSize / 3;
   context.beginPath();
-  for (const key of hoverObstacles[floor] || []) {
-    const x = key % map.width;
-    const y = Math.floor(key / map.width);
-    if (x < firstX || x >= lastX || y < firstY || y >= lastY) continue;
-    context.moveTo(left + (x + 0.5) * tileSize + radius, top + (y + 0.5) * tileSize);
-    context.arc(left + (x + 0.5) * tileSize, top + (y + 0.5) * tileSize, radius, 0, Math.PI * 2);
+  const obstacles = hoverObstacles[floor];
+  for (let y = firstY; y < lastY; y++) {
+    for (let x = firstX; x < lastX; x++) {
+      if (!obstacles.has(y * map.width + x)) continue;
+      const cx = left + (x + 0.5) * tileSize;
+      const cy = top + (y + 0.5) * tileSize;
+      context.moveTo(cx + radius, cy);
+      context.arc(cx, cy, radius, 0, Math.PI * 2);
+    }
   }
   context.fill();
 
@@ -192,42 +208,41 @@ function draw() {
   for (let x = firstX; x <= lastX; x++) {
     const px = Math.round(left + x * tileSize) + 0.5;
     context.moveTo(px, 0);
-    context.lineTo(px, box.height);
+    context.lineTo(px, height);
   }
   for (let y = firstY; y <= lastY; y++) {
     const py = Math.round(top + y * tileSize) + 0.5;
     context.moveTo(0, py);
-    context.lineTo(box.width, py);
+    context.lineTo(width, py);
   }
   context.stroke();
   context.fillStyle = '#d9e8d1';
   context.font = '700 11px ui-monospace, monospace';
   context.textAlign = 'right';
   context.textBaseline = 'top';
-  context.fillText(`HYBRISA PROSPERA // FLOOR ${floor + 1}`, box.width - 14, 82);
-}
-
-function scheduleDraw() {
-  cancelAnimationFrame(resizeFrame);
-  resizeFrame = requestAnimationFrame(draw);
+  context.fillText(`HYBRISA PROSPERA // FLOOR ${floor + 1}`, width - 14, 82);
 }
 
 onMounted(() => {
   abortController = new AbortController();
-  observer = new ResizeObserver(scheduleDraw);
+  observer = new ResizeObserver(([entry]) => {
+    viewportWidth = entry.contentRect.width;
+    viewportHeight = entry.contentRect.height;
+    draw();
+  });
   observer.observe(canvas.value);
-  window.addEventListener('resize', scheduleDraw);
+  window.addEventListener('resize', draw);
   loadMap(abortController.signal).catch((error) => {
     if (error.name !== 'AbortError') console.error('Could not load flight map:', error);
   });
 });
 
-watch(() => [props.x, props.y, props.altitude], scheduleDraw);
+// Use the same paint as the aircraft position and cockpit updates.
+watch(() => [props.x, props.y, props.altitude], draw, { flush: 'post' });
 onUnmounted(() => {
   abortController?.abort();
   observer?.disconnect();
-  window.removeEventListener('resize', scheduleDraw);
-  cancelAnimationFrame(resizeFrame);
+  window.removeEventListener('resize', draw);
 });
 </script>
 
