@@ -1,4 +1,4 @@
-import { getAtlasPagePng, getGameVersion, getHealth, getItemCatalog, getItemComparisons, getItemDefinitionBuckets, getLoadoutPresets, getLoadoutSources, getPurchaseCatalog, getMedicalInventory, getMapDetails, getMapIndex, getMaps, getPlacements, getTerrain } from './game-data.mjs';
+import { getAtlasPagePng, getFlightVehicleSprites, getGameVersion, getHealth, getItemCatalog, getItemComparisons, getItemDefinitionBuckets, getLoadoutPresets, getLoadoutSources, getPurchaseCatalog, getMedicalInventory, getMapDetails, getMapIndex, getMaps, getPlacements, getTerrain } from './game-data.mjs';
 
 export async function handleDevApi(request, response, next) {
   const pathname = request.url.split('?', 1)[0];
@@ -7,6 +7,12 @@ export async function handleDevApi(request, response, next) {
     if (pathname === '/api/health' || pathname === '/api/health.json') {
       response.setHeader('Content-Type', 'application/json; charset=utf-8');
       response.end(JSON.stringify({ ...getHealth(), gameVersion: await getGameVersion() }));
+      return;
+    }
+    if (pathname === '/api/flight-vehicle-sprites.json') {
+      response.setHeader('Content-Type', 'application/json; charset=utf-8');
+      response.setHeader('Cache-Control', 'public, max-age=3600');
+      response.end(JSON.stringify(await getFlightVehicleSprites()));
       return;
     }
     const atlasMatch = pathname.match(/^\/api\/atlas\/(\d+)\.png$/);

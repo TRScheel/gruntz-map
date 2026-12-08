@@ -1,7 +1,7 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { getAtlasPagePng, getGameVersion, getItemCatalog, getItemComparisons, getItemDefinitionBuckets, getLoadoutPresets, getLoadoutSources, getPurchaseCatalog, getMedicalInventory, getMapDetails, getMaps, getPlacements, getTerrain } from './game-data.mjs';
+import { getAtlasPagePng, getFlightVehicleSprites, getGameVersion, getItemCatalog, getItemComparisons, getItemDefinitionBuckets, getLoadoutPresets, getLoadoutSources, getPurchaseCatalog, getMedicalInventory, getMapDetails, getMaps, getPlacements, getTerrain } from './game-data.mjs';
 import { catalogPageMetadata, pageMetadata, withPageMetadata } from './page-metadata.mjs';
 
 const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -26,6 +26,7 @@ try {
   await writeFile(path.join(apiRoot, 'loadout-sources.json'), JSON.stringify(loadoutSources));
   await writeFile(path.join(apiRoot, 'medical-inventory.json'), JSON.stringify(medicalInventory));
   await writeFile(path.join(apiRoot, 'health.json'), JSON.stringify({ ok: true, sourceLabel: 'STATIC BUNDLE', gameVersion }));
+  await writeFile(path.join(apiRoot, 'flight-vehicle-sprites.json'), JSON.stringify(await getFlightVehicleSprites()));
   await Promise.all(Object.entries(comparisons).map(([kind, groups]) =>
     writeFile(path.join(apiRoot, `${kind}.json`), JSON.stringify(groups))));
   await Promise.all(itemDefinitions.map((bucket, index) =>
@@ -33,7 +34,8 @@ try {
 
   const html = await readFile(path.join(distRoot, 'index.html'), 'utf8');
   const routes = [...pageMetadata, ...catalogPageMetadata(itemDefinitions, catalog.maps)];
-  for (const pathSegment of ['chemistry', 'item']) await mkdir(path.join(distRoot, pathSegment), { recursive: true });
+  const routeDirectories = new Set(routes.map(([pathname]) => path.dirname(pathname.slice(1))));
+  await Promise.all([...routeDirectories].map((directory) => mkdir(path.join(distRoot, directory), { recursive: true })));
   for (let start = 0; start < routes.length; start += 128) {
     await Promise.all(routes.slice(start, start + 128).map(([pathname, metadata]) => {
       const file = pathname === '/' ? 'index.html' : `${pathname.slice(1)}.html`;

@@ -63,7 +63,8 @@ export const treatments = {
     title: 'Blood loss and transfusion', cue: 'Very low or critical blood on the HF2', tools: ['scanner'],
     steps: [
       'Check the blood level and type on the HF2. Compare the level with the previous scan and check the limb rows for external bleeding and IB.',
-      'Control any bleeding and start a transfusion with compatible blood when the patient is very low or critical. Use a filled blood pack in give mode.',
+      'In game, control bleeding first, then select a full compatible blood pack. The pack controls above the hand slots let you choose Inject or Draw, set the transfer amount, and set the interval. Choose Inject, set the amount and interval, then click the patient to start the transfer.',
+      'Check the pack and the live HF2 scan as the transfusion runs. If the blood level is still falling, look for untreated external bleeding or internal bleeding and address that too.',
       'Before defib, check the live scan to see that the blood level has recovered enough to support the revive. A patient can go down again quickly if their blood is still critically low.',
       'Keep checking blood, oxygen damage, and bleeding after the revive, especially if the blood level was still falling on the earlier scans.',
     ], source: transfusionNotes,

@@ -16,8 +16,14 @@ if (pathname === '/' && hash.startsWith('#plan=')) {
 
 const isMapper = pathname === '/map';
 const isTriage = pathname === '/triage';
-const { default: Page } = await (isMapper ? import('./App.vue') : isTriage ? import('./MedicalTraining.vue') : import('./SitePage.vue'));
-const props = isMapper ? {} : isTriage ? { fullScreen: true } : {
+const isCockpit = pathname === '/flight-school/cockpit';
+const isFlightSimulator = pathname === '/flight-simulator';
+const { default: Page } = await (isMapper ? import('./App.vue')
+  : isTriage ? import('./MedicalTraining.vue')
+  : isCockpit ? import('./FlightCockpitDashboard.vue')
+  : isFlightSimulator ? import('./FlightSimulator.vue')
+  : import('./SitePage.vue'));
+const props = isMapper ? {} : isTriage || isCockpit || isFlightSimulator ? { fullScreen: true } : {
   mapSearchPage: pathname === '/advanced-search',
   itemsPage: pathname === '/items',
   itemSlug: pathname.match(/^\/item\/([^/]+)$/)?.[1],
@@ -28,5 +34,6 @@ const props = isMapper ? {} : isTriage ? { fullScreen: true } : {
   recipePage: pathname === '/chemistry/recipes',
   medicalPage: pathname === '/medical',
   fortificationsPage: pathname === '/fortifications',
+  flightSchoolPage: pathname === '/flight-school',
 };
 createApp(Page, props).use(Quasar, { plugins: { Notify } }).mount('#q-app');

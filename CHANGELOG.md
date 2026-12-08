@@ -2,6 +2,30 @@
 
 ## Unreleased
 
+- Stop Flight Simulator when the helicopter hits a wall, barrier, or pink hover obstacle on its current floor. The crash dialog shows the hitbox and the extra square behind the tail rotor. Reset to try again.
+
+- Start Flight Simulator on page load and make the Little Bird turn smoothly to match the compass.
+
+- Make the flight map scroll more smoothly by drawing only the visible terrain and updating it in sync with the helicopter.
+
+- Smooth flight movement using the aircraft's acceleration and 8% per-tick idle drag, with the Little Bird reaching the game's 5 tiles/second top speed. Match rotor RPM to the runtime's N1 gate and load droop, use pilot-plus-fuel weight, and show the 90% lift red band separately from the 98% normal-flight green band.
+- Make flight map travel match the aircraft's 20-tick speed conversion, reveal lower floors through transparent void tiles, and correct the EGT redline boundary. Remove the extra rotor sweep ellipse.
+- Fix blank flight simulator hover callouts, keep them in the viewport, and improve their contrast.
+- Use the real Hybrisa Prospera floor data in Flight Simulator, with a grid-aligned helipad centered under the aircraft at tile 287,186. Switch the map from floor 2 to floors 3 and 4 as altitude increases, with the preceding floor shown beneath it in parallax. The Little Bird rotor, compass heading, and caution-panel readout now match their in-game placement and direction.
+- Remove the extra throttle slider below the cockpit gauge; throttle remains controlled by the up and down keys.
+- Make rotor motion visible, prevent ground movement, link airspeed to map movement, show altitude parallax, and add hover callouts for gauges, cockpit controls, and master caution lights with the active warning causes.
+- Reserve a dedicated top band for the flight status header so it no longer overlaps the cockpit displays.
+- Scale the flight simulator map to 64-pixel tiles, size helicopter art separately from its collision footprint, and match the in-game gauge and caution-panel placement.
+- Explain in-game blood pack setup in triage. The live trainer now states that it does not yet simulate transfusion, instead of implying its pack controls are present.
+- Clarify that V alternates active hardpoint sets, with an XM27/Hydra example.
+- Correct Flight School default aircraft controls: hold I to start, C to climb, Space to fire, B for weapon safety, and V to switch hardpoint weapons. Clarify reported 81% lift and 92% heat rules as approximate pilot guidance.
+- Expand Fortifications’ cover table to include partial and low sandbag walls, bunker walls, and pillbox low walls. Identify barricades whose game definitions have no person-cover percentages.
+- Show the generic cover ratings and durability of wooden, metal, and upgraded metal barricades, separately from person-cover and blast-shelter values.
+- Group Ground School and Flight Simulator under Flight Training on the home page.
+- Add a full-viewport helicopter flight simulator with hand-built instruments, real-time controls, and game-data-based aircraft profiles.
+- Open Flight School’s full cockpit dashboard and hover over or tap a gauge or caution light to see its explanation.
+- Open Flight School’s Cockpit Dashboard tab for larger views of each gauge and explanations of its readings and caution lights.
+- Find Flight School under Guides for helicopter startup, cockpit screenshots, landing, fuel planning, and game-verified heat and load rules.
 - Triage Training and Triage Trials show a screen-size notice at phone-sized resolutions and pause any active run until you return to a larger viewport.
 - Open Triage Trials from the homepage’s Medical group or below the Live case selector in Triage Training.
 
