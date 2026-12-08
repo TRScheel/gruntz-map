@@ -26,9 +26,9 @@
       <div v-if="!triageFits" class="console-viewport-notice" role="status">
         <h2>This browser window is too small</h2>
         <p>Triage Training and Triage Trials use a desktop layout that mimics the in-game interface. Mobile play is unsupported.</p>
-        <p>Use a desktop browser window at least <strong>{{ triageMinWidth }} × {{ triageMinHeight }}</strong> CSS pixels.</p>
+        <p>Open either simulator in a larger desktop browser window.</p>
       </div>
-      <div v-else class="console-grid">
+      <div v-else class="console-grid" :class="{ 'console-scanned': scannerOpen }">
         <MedicalScanner v-if="scannerOpen" class="console-scanner" :scenario="scannerCase" :stage="practicePatient || trialMode ? 'treat' : stage"
           :patient-name="patientName" :pain-managed="painManaged" :status="scanStatus"
           :surgery-operations="surgeryOperations" :medicine-log="medicineLog" :simulation-paused="Boolean((practicePatient || trialMode) && !simulationRunning)"
@@ -264,12 +264,10 @@ const drills = {
 };
 const medicineOptions = medicineCases.filter(({ condition }) => condition);
 const props = defineProps({ fullScreen: Boolean });
-const triageMinWidth = 1200;
-const triageMinHeight = 650;
 const triageViewport = props.fullScreen
-  ? window.matchMedia(`(min-width: ${triageMinWidth}px) and (min-height: ${triageMinHeight}px)`)
+  ? window.matchMedia('(orientation: portrait) and (max-width: 600px), (orientation: landscape) and (max-width: 1024px) and (max-height: 500px)')
   : null;
-const triageFits = ref(triageViewport?.matches ?? true);
+const triageFits = ref(!triageViewport?.matches);
 let drillStarted = false;
 const query = new URLSearchParams(location.search);
 const exercise = query.get('exercise');
@@ -412,8 +410,8 @@ watch(section, (current) => {
 });
 
 function updateTriageViewport({ matches }) {
-  triageFits.value = matches;
-  if (!matches) {
+  triageFits.value = !matches;
+  if (matches) {
     pauseSimulation();
   } else if (!drillStarted) {
     drillStarted = true;

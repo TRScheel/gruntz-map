@@ -1,6 +1,6 @@
 # Live triage simulation
 
-Triage Training and Triage Trials mimic the in-game desktop interface and require a browser viewport of at least **1200 × 650 CSS pixels**. If the viewport becomes too small during a run, the simulation pauses until you enlarge the window and resume it.
+Triage Training and Triage Trials mimic the in-game desktop interface. The simulator shows a notice in portrait viewports up to 600 CSS pixels wide and landscape viewports up to 1024 × 500 CSS pixels. If the notice appears during a run, enlarge the window and resume the simulation.
 
 Open Triage Training from the homepage, use the Triage tab in Medical Reference, or go directly to `/triage`. Choose the revival or mixed-injury case at the top. The patient is ready to examine and the first valid treatment starts the simulation. A scan is optional. Use Play for normal speed or the ½× and ¼× buttons under the Gruntz Mapper logo to start or resume the clock manually. Pause freezes CPR, active treatments, and medicine processing. End run at the top left resets the patient and inventory so the case can be repeated.
 
