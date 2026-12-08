@@ -24,6 +24,7 @@ async function loadSprites() {
 }
 
 function draw(timestamp = 0) {
+  animationFrame = 0;
   const element = canvas.value;
   if (!element || !spriteData || !atlasImage?.complete) return;
   const bounds = element.getBoundingClientRect();
@@ -42,7 +43,8 @@ function draw(timestamp = 0) {
   // so the rendered nose and compass agree at every cardinal direction.
   const direction = ((Math.round(props.heading / 90) + 2) % 4 + 4) % 4;
   const layers = spriteData.layers;
-  const rotorFrames = props.rotor > 0.5 ? layers.rotorOn.frames : layers.rotor.frames;
+  const rotorFrames = props.rotor <= 0.5 ? layers.rotor.frames
+    : props.rotor < 80 ? layers.rotorOnAlt.frames : layers.rotorOn.frames;
   const rotorFrame = props.rotor > 0.5 ? Math.floor(timestamp / 100) % rotorFrames.length : 0;
   const orderedLayers = [
     { frames: layers.hull.frames, index: direction },
@@ -60,11 +62,31 @@ function draw(timestamp = 0) {
       frame.width / spriteData.atlasScale, frame.height / spriteData.atlasScale,
       frame.offsetX, frame.offsetY, frame.width, frame.height);
   }
+  if (props.rotor > 0.5) {
+    // The installed atlas animation is subtle at training-display scale. Add
+    // a faint rotor sweep and moving blade at the MH-6J's defined rotor hub.
+    const rpm = props.rotor * 3.24;
+    const angle = timestamp * (rpm * Math.PI * 2 / 60000);
+    context.save();
+    context.globalAlpha = Math.min(0.3, props.rotor / 330);
+    context.fillStyle = '#d9ded0';
+    context.beginPath();
+    context.ellipse(144, 109, 76, 20, 0, 0, Math.PI * 2);
+    context.fill();
+    context.translate(144, 109);
+    context.rotate(angle);
+    context.globalAlpha = Math.min(0.8, 0.35 + props.rotor / 220);
+    context.fillRect(-82, -2, 164, 4);
+    context.fillStyle = '#272e2a';
+    context.fillRect(-82, -3, 12, 6);
+    context.fillRect(70, -3, 12, 6);
+    context.restore();
+  }
   if (props.rotor > 0.5) animationFrame = requestAnimationFrame(draw);
 }
 
 function scheduleDraw() {
-  cancelAnimationFrame(animationFrame);
+  if (animationFrame) return;
   animationFrame = requestAnimationFrame(draw);
 }
 

@@ -404,7 +404,7 @@ export async function getFlightVehicleSprites() {
     directions: 4,
     atlasScale,
     layers: {
-      rotor: readState('rotor'), rotorOn: readState('rotor_on'), hull: readState('hull'),
+      rotor: readState('rotor'), rotorOnAlt: readState('rotor_on_alt'), rotorOn: readState('rotor_on'), hull: readState('hull'),
       interior: readState('interior'), interiorWall: readState('interior_wall'),
       top: readState('top'), stator: readState('stator_static'),
     },

@@ -153,12 +153,12 @@ function draw() {
   const mapCenterY = props.y * tileSize;
   const left = box.width / 2 - mapCenterX;
   const top = box.height / 2 - mapCenterY;
-  const altitudeShift = Math.min(24, props.altitude * 0.25);
-  const underlayIndex = floor >= 2 ? floor - 1 : -1;
-  if (underlayIndex >= 0) {
+  const altitudeShift = Math.min(120, props.altitude * 1.15);
+  const underlayIndex = floor >= 2 ? floor - 1 : floor === 1 ? 0 : -1;
+  if (underlayIndex >= 0 && props.altitude > 0) {
     context.save();
-    context.globalAlpha = 0.24;
-    context.drawImage(terrainFloors[underlayIndex], left - altitudeShift, top + altitudeShift * 0.55,
+    context.globalAlpha = Math.min(0.38, 0.1 + props.altitude * 0.003);
+    context.drawImage(terrainFloors[underlayIndex], left - altitudeShift * 0.4, top + altitudeShift,
       map.width * tileSize, map.height * tileSize);
     context.restore();
   }

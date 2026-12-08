@@ -4,6 +4,7 @@
 
 - Use the real Hybrisa Prospera floor data in Flight Simulator, with a grid-aligned helipad centered under the aircraft at tile 287,186. Switch the map from floor 2 to floors 3 and 4 as altitude increases, with the preceding floor shown beneath it in parallax. The Little Bird rotor, compass heading, and caution-panel readout now match their in-game placement and direction.
 - Remove the extra throttle slider below the cockpit gauge; throttle remains controlled by the up and down keys.
+- Make rotor motion visible, prevent ground movement, link airspeed to map movement, show altitude parallax, and add hover callouts for gauges, cockpit controls, and master caution lights with the active warning causes.
 - Reserve a dedicated top band for the flight status header so it no longer overlaps the cockpit displays.
 - Scale the flight simulator map to 64-pixel tiles, size helicopter art separately from its collision footprint, and match the in-game gauge and caution-panel placement.
 - Explain in-game blood pack setup in triage. The live trainer now states that it does not yet simulate transfusion, instead of implying its pack controls are present.

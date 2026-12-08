@@ -16,7 +16,7 @@ export function createFlightState(aircraftId = 'huey') {
     aircraftId, seconds: 0, battery: false, pump: false, generator: false, cabinLights: false, navLights: false,
     starterHeld: false, starterSeconds: 0, engine: false, n1: 0, throttle: 0, throttleCommand: 0, throttleTarget: null,
     rotor: 0, egt: 20, pressure: 0, fuel: frame.fuel, altitude: 0,
-    verticalSpeed: 0, speed: 0, heading: 180, x: 287, y: 186, airborne: false,
+    verticalSpeed: 0, speed: 0, velocityX: 0, velocityY: 0, heading: 180, x: 287, y: 186, airborne: false,
     overheatAccum: 0, deckFire: false, message: 'Preflight · switch on BAT, PUMP, and GEN',
     status: 'PARKED',
   };
@@ -97,12 +97,23 @@ export function stepFlight(state, dt) {
   }
 
   if (state.headingCommand) next.heading = (state.heading + state.headingCommand * dt * (360 / (frame.turnTicks * 0.6)) + 360) % 360;
-  if (state.moveX || state.moveY) {
-    const movement = next.engine ? Math.min(frame.maxSpeed, state.speed + frame.acceleration * 10 * dt) : 0;
-    next.speed = movement;
-    next.x += (state.moveX || 0) * movement * 10 * dt / 64;
-    next.y += (state.moveY || 0) * movement * 10 * dt / 64;
-  } else next.speed = approach(state.speed, 0, frame.acceleration * 10 * dt);
+  if (next.airborne) {
+    const inputLength = Math.hypot(state.moveX || 0, state.moveY || 0);
+    const inputScale = inputLength > 1 ? 1 / inputLength : 1;
+    const desiredX = (state.moveX || 0) * inputScale * frame.maxSpeed;
+    const desiredY = (state.moveY || 0) * inputScale * frame.maxSpeed;
+    const acceleration = frame.acceleration * 10 * dt;
+    next.velocityX = approach(state.velocityX || 0, desiredX, acceleration);
+    next.velocityY = approach(state.velocityY || 0, desiredY, acceleration);
+    next.speed = Math.hypot(next.velocityX, next.velocityY);
+    // Vehicle defs express flight speed in game pixels per tick; maps are 32px per tile.
+    next.x += next.velocityX * 10 * dt / 32;
+    next.y += next.velocityY * 10 * dt / 32;
+  } else {
+    next.velocityX = 0;
+    next.velocityY = 0;
+    next.speed = 0;
+  }
 
   if (next.engine && state.fuel > 0) next.fuel = Math.max(0, state.fuel - (frame.idleBurn + (frame.flightBurn - frame.idleBurn) * next.throttle / 100) * dt / 60);
   const excess = Math.floor(next.egt - 640);
