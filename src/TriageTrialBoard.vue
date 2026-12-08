@@ -52,7 +52,7 @@
       <section>
         <h3>Send a patient to the frontline</h3>
         <ol>
-          <li>Press <kbd>T</kbd>, type <kbd>good to go</kbd>, and press <kbd>Enter</kbd>.</li>
+          <li>Press <kbd>T</kbd>, type <kbd>good to go</kbd> or <kbd>ok</kbd>, and press <kbd>Enter</kbd>.</li>
           <li>Hold <kbd>Shift</kbd> and <strong>middle-click a conscious patient</strong> in the roster. Finish any treatment in progress on that patient first.</li>
         </ol>
         <p>The patient leaves the treatment area and stops any CPR they were doing. They earn one gun-minute per game minute on the frontline.</p>

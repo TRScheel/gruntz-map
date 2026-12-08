@@ -773,14 +773,15 @@ function patientForTreatment() {
 
 function submitTrialSpeech(phrase) {
   const words = phrase.trim().toLowerCase().replace(/\s+/g, ' ');
+  const emote = words === 'ok' ? 'good to go' : words;
   talking.value = false;
-  if (words !== 'cpr' && words !== 'good to go') {
+  if (emote !== 'cpr' && emote !== 'good to go') {
     trialEmote.value = '';
-    report('Use “cpr” or “good to go” for a trial order.');
+    report('Use “cpr”, “good to go”, or “ok” for a trial order.');
     return;
   }
-  trialEmote.value = words;
-  report(words === 'cpr' ? 'Shift+middle-click the patient who needs CPR.' : 'Shift+middle-click a conscious patient to send them to the frontline.');
+  trialEmote.value = emote;
+  report(emote === 'cpr' ? 'Shift+middle-click the patient who needs CPR.' : 'Shift+middle-click a conscious patient to send them to the frontline.');
 }
 
 function advanceBeforeTrialOrder() {
