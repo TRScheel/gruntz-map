@@ -1,8 +1,9 @@
 <template>
   <main class="flight-school">
     <header class="flight-hero">
-      <h1>Flight School</h1>
+      <h1>Ground School</h1>
       <p>Start, fly, and land a helicopter in Gruntz. Learn which gauges matter when you’re heavy, running hot, or short on fuel.</p>
+      <a class="simulator-link" href="/flight-simulator">Open Flight Simulator</a>
       <nav v-if="activeTab === 'guide'" class="flight-jumps" aria-label="On this page">
         <a href="#first-flight">First flight</a>
         <a href="#instruments">Instruments</a>
@@ -13,8 +14,8 @@
     </header>
 
     <q-tabs id="flight-tabs" :model-value="activeTab" align="left" no-caps active-color="positive" indicator-color="positive"
-      aria-label="Flight School sections" class="flight-tabs" @update:model-value="selectTab">
-      <q-tab id="flight-guide-tab" name="guide" label="Flight Guide" aria-controls="flight-guide" />
+      aria-label="Ground School sections" class="flight-tabs" @update:model-value="selectTab">
+      <q-tab id="flight-guide-tab" name="guide" label="Ground Guide" aria-controls="flight-guide" />
       <q-tab id="flight-dashboard-tab" name="dashboard" label="Cockpit Dashboard" aria-controls="cockpit-dashboard" />
     </q-tabs>
 
@@ -219,6 +220,8 @@ const warnings = [
 }
 .flight-hero h1 { font-size:clamp(2.25rem,7vw,3.6rem); font-weight:750; letter-spacing:-.04em; line-height:1.06; }
 .flight-hero p { max-width:60ch; }
+.simulator-link { width:max-content; display:inline-flex; min-height:40px; align-items:center; padding:0 15px; border:1px solid var(--color-border-divider); border-radius:var(--radius-control); background:#234331; color:var(--color-text-primary); font-weight:700; text-decoration:none; }
+.simulator-link:hover { background:#2b523c; }
 .flight-jumps { display:flex; flex-wrap:wrap; gap:6px 16px; }
 .flight-jumps a { display:inline-flex; min-height:38px; align-items:center; }
 .flight-section { display:grid; gap:12px; scroll-margin-top:68px; }

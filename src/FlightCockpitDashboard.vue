@@ -1,7 +1,7 @@
 <template>
   <main v-if="fullScreen" class="cockpit-explorer">
     <header class="cockpit-explorer-header">
-      <a href="/flight-school#cockpit-dashboard">Back to Flight School</a>
+      <a href="/flight-school#cockpit-dashboard">Back to Ground School</a>
       <h1>Cockpit Dashboard</h1>
     </header>
     <div class="cockpit-scene" role="group" aria-label="Huey instruments and caution lights">

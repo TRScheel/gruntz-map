@@ -17,11 +17,13 @@ if (pathname === '/' && hash.startsWith('#plan=')) {
 const isMapper = pathname === '/map';
 const isTriage = pathname === '/triage';
 const isCockpit = pathname === '/flight-school/cockpit';
+const isFlightSimulator = pathname === '/flight-simulator';
 const { default: Page } = await (isMapper ? import('./App.vue')
   : isTriage ? import('./MedicalTraining.vue')
   : isCockpit ? import('./FlightCockpitDashboard.vue')
+  : isFlightSimulator ? import('./FlightSimulator.vue')
   : import('./SitePage.vue'));
-const props = isMapper ? {} : isTriage || isCockpit ? { fullScreen: true } : {
+const props = isMapper ? {} : isTriage || isCockpit || isFlightSimulator ? { fullScreen: true } : {
   mapSearchPage: pathname === '/advanced-search',
   itemsPage: pathname === '/items',
   itemSlug: pathname.match(/^\/item\/([^/]+)$/)?.[1],

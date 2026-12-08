@@ -7,6 +7,8 @@
 - Correct Flight School default aircraft controls: hold I to start, C to climb, Space to fire, B for weapon safety, and V to switch hardpoint weapons. Clarify reported 81% lift and 92% heat rules as approximate pilot guidance.
 - Expand Fortifications’ cover table to include partial and low sandbag walls, bunker walls, and pillbox low walls. Identify barricades whose game definitions have no person-cover percentages.
 - Show the generic cover ratings and durability of wooden, metal, and upgraded metal barricades, separately from person-cover and blast-shelter values.
+- Group Ground School and Flight Simulator under Flight Training on the home page.
+- Add a full-viewport helicopter flight simulator with hand-built instruments, real-time controls, and game-data-based aircraft profiles.
 - Open Flight School’s full cockpit dashboard and hover over or tap a gauge or caution light to see its explanation.
 - Open Flight School’s Cockpit Dashboard tab for larger views of each gauge and explanations of its readings and caution lights.
 - Find Flight School under Guides for helicopter startup, cockpit screenshots, landing, fuel planning, and game-verified heat and load rules.
