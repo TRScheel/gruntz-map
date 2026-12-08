@@ -1,20 +1,20 @@
 <template>
   <main v-if="fullScreen" class="triage-page" aria-labelledby="triage-training-title">
-    <section v-if="targetingCase" class="triage-console" aria-label="Triage medical controls">
+    <section v-if="targetingCase || !triageFits" class="triage-console" aria-labelledby="triage-training-title">
       <header class="console-header">
         <a class="console-home" href="/" aria-label="Gruntz Mapper home">
           <img class="brand-mark" src="/favicon.svg" alt="" width="29" height="29" />
           <span class="brand-word">gruntz<span>mapper</span></span>
         </a>
         <h1 id="triage-training-title">{{ trialMode ? 'Triage Trials' : 'Triage Training' }}</h1>
-        <div v-if="practicePatient || (trialMode && simulationRules)" class="simulation-transport" role="group" aria-label="Simulation playback">
+        <div v-if="triageFits && (practicePatient || (trialMode && simulationRules))" class="simulation-transport" role="group" aria-label="Simulation playback">
           <button type="button" aria-label="Quarter time" :disabled="trialFinished" :aria-pressed="simulationRunning && simulationSpeed === 0.25" @click="playSimulation(0.25)">¼×</button>
           <button type="button" aria-label="Half time" :disabled="trialFinished" :aria-pressed="simulationRunning && simulationSpeed === 0.5" @click="playSimulation(0.5)">½×</button>
           <button type="button" :disabled="trialFinished" :aria-pressed="simulationRunning && simulationSpeed === 1" @click="playSimulation(1)">Play</button>
           <button type="button" :disabled="!simulationRunning" @click="pauseSimulation">Pause</button>
           <button v-if="runActive" type="button" class="simulation-end" @click="stopSimulation">{{ trialFinished ? 'New run' : 'End run' }}</button>
         </div>
-        <div v-if="practicePatient" class="simulation-case">
+        <div v-if="triageFits && practicePatient" class="simulation-case">
           <label for="simulation-case">Live case</label>
           <select id="simulation-case" v-model="simulationCase" :disabled="Boolean(simulation)">
             <option value="revival">Vega North · Revival</option>
@@ -22,9 +22,13 @@
           </select>
           <button type="button" class="simulation-trials" @click="openTriageTrials">Triage Trials</button>
         </div>
-        <p class="console-rotate"><q-icon name="screen_rotation" aria-hidden="true" /> Rotate your phone sideways for more room.</p>
       </header>
-      <div class="console-grid" :class="{ 'console-scanned': scannerOpen }">
+      <div v-if="!triageFits" class="console-viewport-notice" role="status">
+        <h2>This browser window is too small</h2>
+        <p>Triage Training and Triage Trials use a desktop layout that mimics the in-game interface. Mobile play is unsupported.</p>
+        <p>Use a desktop browser window at least <strong>{{ triageMinWidth }} × {{ triageMinHeight }}</strong> CSS pixels.</p>
+      </div>
+      <div v-else class="console-grid">
         <MedicalScanner v-if="scannerOpen" class="console-scanner" :scenario="scannerCase" :stage="practicePatient || trialMode ? 'treat' : stage"
           :patient-name="patientName" :pain-managed="painManaged" :status="scanStatus"
           :surgery-operations="surgeryOperations" :medicine-log="medicineLog" :simulation-paused="Boolean((practicePatient || trialMode) && !simulationRunning)"
@@ -107,7 +111,7 @@
       </div>
       <div class="console-footer">
         <a class="console-exit" href="/medical">Back to Medical Reference</a>
-        <a v-if="trialMode" class="console-exit" href="/triage">Back to free practice</a>
+        <a v-if="trialMode && triageFits" class="console-exit" href="/triage">Back to free practice</a>
         <SiteAttribution compact />
       </div>
     </section>
@@ -260,6 +264,13 @@ const drills = {
 };
 const medicineOptions = medicineCases.filter(({ condition }) => condition);
 const props = defineProps({ fullScreen: Boolean });
+const triageMinWidth = 1200;
+const triageMinHeight = 650;
+const triageViewport = props.fullScreen
+  ? window.matchMedia(`(min-width: ${triageMinWidth}px) and (min-height: ${triageMinHeight}px)`)
+  : null;
+const triageFits = ref(triageViewport?.matches ?? true);
+let drillStarted = false;
 const query = new URLSearchParams(location.search);
 const exercise = query.get('exercise');
 const trialMode = props.fullScreen && (query.get('mode') === 'trials' || query.get('preview') === 'trials');
@@ -400,17 +411,29 @@ watch(section, (current) => {
   }
 });
 
+function updateTriageViewport({ matches }) {
+  triageFits.value = matches;
+  if (!matches) {
+    pauseSimulation();
+  } else if (!drillStarted) {
+    drillStarted = true;
+    void startDrill(exercise === 'medicine' ? 'medicine' : 'targeting', freePractice || trialMode);
+  }
+}
+
 onMounted(() => {
   if (props.fullScreen) {
     document.title = trialMode ? 'Triage Trials | Gruntz Mapper' : 'Triage Training | Gruntz Mapper';
     window.addEventListener('keydown', handleTriageShortcut);
     document.addEventListener('visibilitychange', pauseHiddenSimulation);
-    void startDrill(exercise === 'medicine' ? 'medicine' : 'targeting', freePractice || trialMode);
+    triageViewport.addEventListener('change', updateTriageViewport);
+    updateTriageViewport(triageViewport);
   }
 });
 
 onUnmounted(() => {
   if (props.fullScreen) {
+    triageViewport.removeEventListener('change', updateTriageViewport);
     window.removeEventListener('keydown', handleTriageShortcut);
     document.removeEventListener('visibilitychange', pauseHiddenSimulation);
     pauseSimulation();
@@ -621,7 +644,7 @@ function swapInventory(group, index, event) {
 }
 
 function handleTriageShortcut(event) {
-  if (event.defaultPrevented || event.repeat
+  if (!triageFits.value || event.defaultPrevented || event.repeat
     || event.ctrlKey || event.altKey || event.metaKey
     || event.target.closest?.('input, textarea, select, [contenteditable]')) return;
   const targets = numpadTargets[event.code];

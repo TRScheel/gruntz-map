@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Triage Training and Triage Trials now show a screen-size notice below 1200 × 650 CSS pixels. Shrinking the browser window below that size pauses an active run.
 - Open Triage Trials from the homepage’s Medical group or below the Live case selector in Triage Training.
 
 - Trauma kits treat field wounds in Triage Training and still repair organs at an eligible surgery site. Field treatment uses one kit charge. Surgical line and synth-graft can treat wounds while the patient is standing.

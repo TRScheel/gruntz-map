@@ -23,14 +23,23 @@
   font-family:ui-monospace,monospace;
   font-size:.875rem;
 }
-.triage-console .console-rotate {
-  display:none;
-  grid-column:1 / -1;
-  margin:0;
-  color:var(--console-highlight);
-  font-size:.8125rem;
+.console-viewport-notice {
+  place-self:center;
+  max-width:56ch;
+  padding:var(--space-3);
+  text-align:center;
+  color:var(--console-muted);
 }
+.console-viewport-notice h2 {
+  margin:0;
+  color:var(--console-ink);
+  font-size:1.25rem;
+}
+.console-viewport-notice p { margin:var(--space-2) 0 0; }
 .console-header {
+  grid-area:1 / 1;
+  align-self:start;
+  z-index:1;
   display:grid;
   grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);
   align-items:center;
@@ -73,6 +82,7 @@
 }
 .simulation-transport .simulation-end { margin-inline-start:8px; }
 .console-footer {
+  grid-area:3 / 1;
   display:flex;
   align-items:center;
   justify-content:space-between;
@@ -88,7 +98,7 @@
   padding:0;
 }
 .console-grid {
-  grid-row:2;
+  grid-area:1 / 1 / 3 / 2;
   display:grid;
   gap:clamp(5px,1vw,16px);
   align-items:start;
@@ -97,7 +107,8 @@
   grid-template-areas:'kit action scan aim' 'hands hands hands hands';
 }
 .console-grid .console-tools { display:contents; }
-.console-tools :deep(.hud-inventory) { grid-area:kit; align-self:end; }
+.console-tools :deep(.hud-inventory) { grid-area:1 / 1 / 3 / 2; align-self:end; }
+.console-tools :deep(.hud-containers) { padding-block-end:clamp(38px,7vw,94px); }
 .console-tools :deep(.practice-carry-hands) {
   grid-area:hands; justify-self:center; align-self:end;
   --dock-slot:clamp(30px,4vw,52px);
@@ -108,7 +119,7 @@
 .console-action { grid-area:action; align-self:center; justify-self:center; width:min(100%,260px); }
 .console-trial-action { width:min(100%,360px); max-height:72dvh; overflow:auto; }
 .console-scanner { grid-area:scan; }
-.console-aim { grid-area:aim; align-self:end; justify-self:end; min-width:0; }
+.console-aim { grid-area:1 / 4 / 3 / 5; align-self:end; justify-self:end; min-width:0; }
 .console-grid .console-scanner {
   display:grid;
   align-self:stretch;
@@ -190,42 +201,6 @@
   outline-offset:2px;
 }
 
-@media (max-width:600px) {
-  .simulation-transport { grid-area:2 / 1 / auto / -1; }
-  .simulation-case { grid-area:3 / 1 / auto / -1; justify-self:start; }
-}
-
-@media (orientation:landscape), (min-width:721px) {
-  .console-header { grid-area:1 / 1; align-self:start; z-index:1; }
-  .console-grid { grid-area:1 / 1 / 3 / 2; }
-  .console-footer { grid-area:3 / 1; }
-  .console-tools :deep(.hud-inventory) { grid-area:1 / 1 / 3 / 2; }
-  .console-tools :deep(.hud-containers) { padding-block-end:clamp(38px,7vw,94px); }
-  .console-grid .console-aim { grid-area:1 / 4 / 3 / 5; }
-}
-
-@media (orientation:portrait) and (max-width:720px) {
-  .console-trial-action { max-height:none; }
-  .triage-console .console-rotate { display:block; }
-  .console-grid {
-    grid-template-rows:auto;
-    grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);
-    grid-template-areas:'kit aim' 'hands hands' 'action action';
-  }
-  .console-grid.console-scanned { grid-template-areas:'scan scan' 'kit aim' 'hands hands' 'action action'; }
-  .console-grid .console-scanner { block-size:calc(100dvh - 5rem); }
-  .console-aim { align-self:start; }
-}
 @media (max-width:420px) {
   .console-home .brand-word { display:none; }
-}
-@media (orientation:landscape) and (max-height:520px) {
-  .triage-console { gap:5px; padding:6px; font-size:.8125rem; }
-  .console-grid {
-    grid-template-columns:minmax(0,1.4fr) minmax(96px,.65fr) minmax(0,1.3fr) minmax(74px,.4fr);
-    grid-template-rows:minmax(100px,1fr) auto;
-  }
-  .console-aim { --aim-height:142px; }
-  .console-patient { height:54px; }
-  .console-patient-cutout { transform:scale(.86); }
 }
