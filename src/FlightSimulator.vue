@@ -106,7 +106,7 @@ import { vCallout } from './flight-callout.js';
 import { aircraft, createFlightState, stepFlight } from './flight-simulation.js';
 
 const state = ref(createFlightState('littlebird'));
-const playing = ref(false);
+const playing = ref(true);
 const showModelNotes = ref(false);
 const consoleTab = ref('main');
 const consoleOpen = ref(false);

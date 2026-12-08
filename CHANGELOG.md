@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Start Flight Simulator on page load and make the Little Bird turn smoothly to match the compass.
+
 - Make the flight map scroll more smoothly by drawing only the visible terrain and updating it in sync with the helicopter.
 
 - Smooth flight movement using the aircraft's acceleration and 8% per-tick idle drag, with the Little Bird reaching the game's 5 tiles/second top speed. Match rotor RPM to the runtime's N1 gate and load droop, use pilot-plus-fuel weight, and show the 90% lift red band separately from the 98% normal-flight green band.
