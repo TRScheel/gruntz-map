@@ -2,10 +2,12 @@
 // definitions and selected runtime rules excerpted in the ignored
 // .worklog/game-flight/ scratchpad. Interactions outside this flying model
 // remain simplified and are identified in the simulator's Codex panel.
+// Footprint dimensions are the map collision bounds; sprite dimensions model
+// the larger rendered helicopter shown over several tile squares in-game.
 export const aircraft = {
-  huey: { name: 'UH-1H Huey', fuel: 100, reserve: 10, idleBurn: 2, flightBurn: 8, fuelMass: 620, droop: 1, liftRpm: 90, flyRpm: 98, idleEgt: 420, liftEgt: 540, maxEgt: 660, egtPerTonne: 20, heatBudget: 44, fireFailSeconds: 90, climbRate: 24, descendRate: 32, sinkRate: 6, turnTicks: 8, maxSpeed: 8, acceleration: 0.35, throttleTravel: 6 },
-  littlebird: { name: 'MH-6J Little Bird', fuel: 40, reserve: 10, idleBurn: 1, flightBurn: 6, fuelMass: 240, droop: 2, liftRpm: 90, flyRpm: 98, idleEgt: 420, liftEgt: 540, maxEgt: 660, egtPerTonne: 20, heatBudget: 44, fireFailSeconds: 90, climbRate: 24, descendRate: 32, sinkRate: 6, turnTicks: 6, maxSpeed: 16, acceleration: 0.7, throttleTravel: 6 },
-  cobra: { name: 'AH-1G Cobra', fuel: 200, reserve: 30, idleBurn: 8, flightBurn: 32, fuelMass: 800, droop: 0, liftRpm: 90, flyRpm: 98, idleEgt: 420, liftEgt: 490, maxEgt: 648, egtPerTonne: 10, heatBudget: 20, fireFailSeconds: 90, climbRate: 24, descendRate: 32, sinkRate: 6, turnTicks: 7, maxSpeed: 12, acceleration: 0.45, throttleTravel: 6 },
+  huey: { name: 'UH-1H Huey', fuel: 100, reserve: 10, idleBurn: 2, flightBurn: 8, fuelMass: 620, footprintWidth: 2, footprintHeight: 5, spriteWidth: 3, spriteHeight: 6, droop: 1, liftRpm: 90, flyRpm: 98, idleEgt: 420, liftEgt: 540, maxEgt: 660, egtPerTonne: 20, heatBudget: 44, fireFailSeconds: 90, climbRate: 24, descendRate: 32, sinkRate: 6, turnTicks: 8, maxSpeed: 8, acceleration: 0.35, throttleTravel: 6 },
+  littlebird: { name: 'MH-6J Little Bird', fuel: 40, reserve: 10, idleBurn: 1, flightBurn: 6, fuelMass: 240, footprintWidth: 2, footprintHeight: 3, spriteWidth: 3, spriteHeight: 5, droop: 2, liftRpm: 90, flyRpm: 98, idleEgt: 420, liftEgt: 540, maxEgt: 660, egtPerTonne: 20, heatBudget: 44, fireFailSeconds: 90, climbRate: 24, descendRate: 32, sinkRate: 6, turnTicks: 6, maxSpeed: 16, acceleration: 0.7, throttleTravel: 6 },
+  cobra: { name: 'AH-1G Cobra', fuel: 200, reserve: 30, idleBurn: 8, flightBurn: 32, fuelMass: 800, footprintWidth: 1, footprintHeight: 4, spriteWidth: 2, spriteHeight: 5, droop: 0, liftRpm: 90, flyRpm: 98, idleEgt: 420, liftEgt: 490, maxEgt: 648, egtPerTonne: 10, heatBudget: 20, fireFailSeconds: 90, climbRate: 24, descendRate: 32, sinkRate: 6, turnTicks: 7, maxSpeed: 12, acceleration: 0.45, throttleTravel: 6 },
 };
 
 export function createFlightState(aircraftId = 'huey') {
@@ -96,11 +98,11 @@ export function stepFlight(state, dt) {
 
   if (state.headingCommand) next.heading = (state.heading + state.headingCommand * dt * (360 / (frame.turnTicks * 0.6)) + 360) % 360;
   if (state.moveX || state.moveY) {
-    const movement = next.engine ? Math.min(frame.maxSpeed * 20, state.speed + frame.acceleration * 20 * dt) : 0;
+    const movement = next.engine ? Math.min(frame.maxSpeed, state.speed + frame.acceleration * 10 * dt) : 0;
     next.speed = movement;
-    next.x += (state.moveX || 0) * movement * dt / 8;
-    next.y += (state.moveY || 0) * movement * dt / 8;
-  } else next.speed = approach(state.speed, 0, frame.maxSpeed * 20 * dt * 0.08);
+    next.x += (state.moveX || 0) * movement * 10 * dt / 64;
+    next.y += (state.moveY || 0) * movement * 10 * dt / 64;
+  } else next.speed = approach(state.speed, 0, frame.acceleration * 10 * dt);
 
   if (next.engine && state.fuel > 0) next.fuel = Math.max(0, state.fuel - (frame.idleBurn + (frame.flightBurn - frame.idleBurn) * next.throttle / 100) * dt / 60);
   const excess = Math.floor(next.egt - 640);
