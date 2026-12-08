@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Reserve a dedicated top band for the flight status header so it no longer overlaps the cockpit displays.
 - Scale the flight simulator map to 64-pixel tiles, size helicopter art separately from its collision footprint, and match the in-game gauge and caution-panel placement.
 - Explain in-game blood pack setup in triage. The live trainer now states that it does not yet simulate transfusion, instead of implying its pack controls are present.
 - Clarify that V alternates active hardpoint sets, with an XM27/Hydra example.
