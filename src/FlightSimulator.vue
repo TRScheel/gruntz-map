@@ -78,15 +78,15 @@
         <template v-if="consoleTab === 'main'"><section><h2>FLIGHT STATUS</h2><div class="console-row"><span>PHASE</span><b>{{ state.status }}</b><span>ALT {{ Math.round(state.altitude) }} FT</span></div><div class="console-row"><span>HEADING</span><b>{{ String(Math.round(state.heading)).padStart(3, '0') }}°</b><span>{{ airspeed.toFixed(0) }} KTS</span></div></section>
         <section><h2>FLIGHT CONTROLS</h2><div class="console-actions">
           <button v-callout="{ title: 'DESCEND · X', description: 'Lower the collective to descend while airborne.', meaning: state.airborne ? 'Press and hold to descend.' : 'Aircraft is on the ground; collective input will not move it vertically.' }" type="button" @pointerdown="setVertical('descend')" @pointerup="releaseVertical" @pointerleave="releaseVertical" @pointercancel="releaseVertical">DESCEND <kbd>X</kbd></button>
-          <button v-callout="{ title: 'CLIMB · C', description: 'Raise the collective to climb after rotor RPM reaches lift capability.', meaning: state.rotor >= frame.liftRpm ? 'Rotor RPM is lift-capable.' : 'Waiting for rotor RPM to reach 90%.' }" type="button" @pointerdown="setVertical('climb')" @pointerup="releaseVertical" @pointerleave="releaseVertical" @pointercancel="releaseVertical">CLIMB <kbd>C</kbd></button>
+          <button v-callout="{ title: 'CLIMB · C', description: 'Raise the collective to climb after rotor RPM reaches lift capability.', meaning: state.altitudeLimit > 0 ? `Current power supports up to ${Math.floor(state.altitudeLimit)} feet.` : 'Increase throttle until rotor RPM can sustain a hover.' }" type="button" @pointerdown="setVertical('climb')" @pointerup="releaseVertical" @pointerleave="releaseVertical" @pointercancel="releaseVertical">CLIMB <kbd>C</kbd></button>
           <button v-callout="{ title: 'ENGINE START · HOLD I', description: 'Hold the starter through engine light-off.', meaning: canStart ? 'Start conditions are met.' : 'Requires BAT and PUMP on, 80% fuel pressure, fuel above reserve, and engine off.' }" type="button" :disabled="!canStart" @pointerdown="startHold" @pointerup="endHold" @pointerleave="endHold" @pointercancel="endHold">HOLD TO START <kbd>I</kbd></button>
-          <button v-callout="{ title: 'TURN LEFT · Q', description: 'Rotate the aircraft heading to the left.', meaning: `Current heading ${Math.round(state.heading)}°.` }" type="button" @pointerdown="turn(-1)" @pointerup="stopTurn" @pointerleave="stopTurn" @pointercancel="stopTurn">TURN LEFT <kbd>Q</kbd></button>
-          <button v-callout="{ title: 'TURN RIGHT · E', description: 'Rotate the aircraft heading to the right.', meaning: `Current heading ${Math.round(state.heading)}°.` }" type="button" @pointerdown="turn(1)" @pointerup="stopTurn" @pointerleave="stopTurn" @pointercancel="stopTurn">TURN RIGHT <kbd>E</kbd></button>
+          <button v-callout="{ title: 'TURN LEFT · Q', description: 'Rotate the aircraft heading to the left.', meaning: state.airborne ? `Current heading ${Math.round(state.heading)}°.` : 'Lift off before turning.' }" type="button" @pointerdown="turn(-1)" @pointerup="stopTurn" @pointerleave="stopTurn" @pointercancel="stopTurn">TURN LEFT <kbd>Q</kbd></button>
+          <button v-callout="{ title: 'TURN RIGHT · E', description: 'Rotate the aircraft heading to the right.', meaning: state.airborne ? `Current heading ${Math.round(state.heading)}°.` : 'Lift off before turning.' }" type="button" @pointerdown="turn(1)" @pointerup="stopTurn" @pointerleave="stopTurn" @pointercancel="stopTurn">TURN RIGHT <kbd>E</kbd></button>
         </div></section>
         <section><h2>SIMULATION</h2><div class="console-row"><label for="sim-aircraft">AIRCRAFT</label><select v-callout="{ title: 'AIRCRAFT TYPE', description: 'Select which vehicle definition drives the gauges, fuel, engine, and flight response.', meaning: `Current aircraft: ${frame.name}. Changing aircraft resets the lesson.` }" id="sim-aircraft" :value="state.aircraftId" @change="changeAircraft"><option v-for="(item, id) in aircraft" :key="id" :value="id">{{ item.name }}</option></select></div><div class="console-row"><span>FUEL</span><b>{{ state.fuel.toFixed(1) }} / {{ frame.fuel }}</b><span>RESERVE {{ frame.reserve }}</span></div><div class="console-row"><span>OVERHEAT LOAD</span><b>{{ overheatPercent }}%</b></div></section>
         </template>
         <section v-else><h2>DEFAULT FLIGHT BINDINGS</h2><div class="console-row"><span>VEHICLE TURN LEFT / RIGHT</span><b>Q / E</b></div><div class="console-row"><span>MOVE NORTH / WEST / SOUTH / EAST</span><b>W / A / S / D</b></div><div class="console-row"><span>CLIMB / DESCEND</span><b>C / X</b></div><div class="console-row"><span>THROTTLE UP / DOWN</span><b>↑ / ↓</b></div><div class="console-row"><span>VEHICLE IGNITION</span><b>HOLD I</b></div><p class="codex-note">Hold the control while the sim is playing. Switch BAT, PUMP, and GEN on in Main. Wait for fuel pressure, then hold ignition until the rotor spools. Increase throttle before climbing.</p></section>
-        <p v-if="showModelNotes" class="codex-note">Gauge scales, bands, fuel reserves, N1-gated rotor targets, throttle travel, EGT targets, overheat accumulation and deck fire duration follow the installed vehicle and gauge definitions. The rotor red band ends at 90% lift RPM; green starts at 98% and extends slightly beyond the engine's 100% maximum target. The Little Bird's load-adjusted 100% throttle target is about 99.3% at full fuel, so the needle should sit near the top of the green band. WASD movement starts only after lift-off, accelerates using the vehicle's per-tick value, and eases under its 8% per-tick idle drag; 16 px/tick maps to 5 tiles/second. The airspeed face maps that movement range to its 0–200 display. Walls, barriers and pink hover obstacles on the active floor can cause a crash. The collision check uses a simple aircraft footprint.</p>
+        <p v-if="showModelNotes" class="codex-note">Gauge scales, bands, fuel reserves, N1-gated rotor targets, throttle travel, EGT targets, overheat accumulation and deck fire duration follow the installed vehicle and gauge definitions. The rotor red band ends at 90% lift RPM; green starts at 98% and extends slightly beyond the engine's 100% maximum target. The Little Bird's load-adjusted 100% throttle target is about 99.3% at full fuel, so the needle should sit near the top of the green band. WASD movement starts only after lift-off, accelerates using the vehicle's per-tick value, and eases under its 8% per-tick idle drag; 16 px/tick maps to 5 tiles/second. Rotor RPM limits altitude and horizontal speed. Horizontal speed is also reduced at or below 20 feet. The airspeed face maps movement speed to its 0–200 display. Walls, barriers and pink hover obstacles on the active floor can cause a crash. The collision check uses a simple aircraft footprint.</p>
       </div>
       <div class="console-foot">HF2 FLIGHT TRAINER // CODEX [F1] <span>MODEL: {{ state.aircraftId.toUpperCase() }}</span></div>
     </aside>
@@ -181,9 +181,10 @@ const airspeedMeaning = computed(() => !state.value.airborne
     : airspeed.value >= 165 ? 'At the gauge red band. The map should now be scrolling quickly beneath the aircraft.'
       : 'Horizontal motion is active; the map scrolls with the aircraft.');
 const altitudeMeaning = computed(() => state.value.altitude <= 0
-  ? 'At ground level. Hold C after rotor RPM reaches the lift threshold to take off.'
-  : state.value.altitude >= 96 ? 'At the Little Bird’s 96-foot cruise altitude.'
-    : `Airborne and ${Math.round(state.value.altitude)} feet above the map; the ground parallax and shadow separation increase with altitude.`);
+  ? 'At ground level. Hold C once rotor RPM can sustain a hover.'
+  : state.value.altitudeLimit > 0
+    ? `Current rotor RPM supports up to ${Math.floor(state.value.altitudeLimit)} feet. Add throttle to raise that limit.`
+    : 'Rotor RPM is too low to sustain a hover. The helicopter is losing altitude.');
 const headingMeaning = computed(() => {
   const points = ['north', 'east', 'south', 'west'];
   const direction = points[Math.round(state.value.heading / 90) % 4];
@@ -264,8 +265,6 @@ function setKey(key, down) {
   if (key === 'i') state.value = { ...stateNow, starterHeld: down };
   else if (key === 'arrowup') state.value = { ...stateNow, throttleCommand: down ? 1 : 0, throttleTarget: null };
   else if (key === 'arrowdown') state.value = { ...stateNow, throttleCommand: down ? -1 : 0, throttleTarget: null };
-  else if (key === 'c') state.value = { ...stateNow, verticalCommand: down ? 'climb' : '' };
-  else if (key === 'x') state.value = { ...stateNow, verticalCommand: down ? 'descend' : '' };
   else if (key === 'q') state.value = { ...stateNow, headingCommand: down ? -1 : 0 };
   else if (key === 'e') state.value = { ...stateNow, headingCommand: down ? 1 : 0 };
   else if (key === 'w') state.value = { ...stateNow, moveY: down ? -1 : 0 };
@@ -276,27 +275,43 @@ function setKey(key, down) {
 function onKeyDown(event) {
   if (crash.value) return;
   const key = event.key.toLowerCase();
+  if (key === 'c' || key === 'x') {
+    event.preventDefault();
+    event.stopPropagation();
+    if (!event.repeat) setVertical(key === 'c' ? 'climb' : 'descend');
+    return;
+  }
   if (key === 'f1') { event.preventDefault(); showModelNotes.value = !showModelNotes.value; return; }
-  if (['i', 'c', 'x', 'q', 'e', 'w', 'a', 's', 'd', 'arrowup', 'arrowdown'].includes(key)) event.preventDefault();
+  if (['i', 'q', 'e', 'w', 'a', 's', 'd', 'arrowup', 'arrowdown'].includes(key)) event.preventDefault();
   if (event.repeat && key !== 'arrowup' && key !== 'arrowdown') return;
   setKey(key, true);
 }
-function onKeyUp(event) { if (!crash.value) setKey(event.key.toLowerCase(), false); }
+function onKeyUp(event) {
+  if (crash.value) return;
+  const key = event.key.toLowerCase();
+  if (key === 'c' || key === 'x') {
+    event.preventDefault();
+    event.stopPropagation();
+    if (state.value.verticalCommand === (key === 'c' ? 'climb' : 'descend')) releaseVertical();
+    return;
+  }
+  setKey(key, false);
+}
 function onBlur() {
   state.value = { ...state.value, starterHeld: false, throttleCommand: 0, verticalCommand: '', headingCommand: 0, moveX: 0, moveY: 0 };
 }
 function onResize() { viewport.value = { width: window.innerWidth, height: window.innerHeight }; }
 onMounted(() => {
-  window.addEventListener('keydown', onKeyDown);
-  window.addEventListener('keyup', onKeyUp);
+  window.addEventListener('keydown', onKeyDown, true);
+  window.addEventListener('keyup', onKeyUp, true);
   window.addEventListener('blur', onBlur);
   window.addEventListener('resize', onResize);
   raf = requestAnimationFrame(tick);
 });
 onUnmounted(() => {
   cancelAnimationFrame(raf);
-  window.removeEventListener('keydown', onKeyDown);
-  window.removeEventListener('keyup', onKeyUp);
+  window.removeEventListener('keydown', onKeyDown, true);
+  window.removeEventListener('keyup', onKeyUp, true);
   window.removeEventListener('blur', onBlur);
   window.removeEventListener('resize', onResize);
 });

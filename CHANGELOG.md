@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Keep the helicopter from turning on the ground, reserve C and X for collective, and make available altitude and speed depend on rotor RPM and throttle.
+
 - Give Flight Simulator its own Discord link preview and remove the green border around its home logo. Check page metadata automatically before deploying.
 
 - Stop Flight Simulator when the helicopter hits a wall, barrier, or pink hover obstacle on its current floor. The crash dialog shows the hitbox and the extra square behind the tail rotor. Reset to try again.

@@ -13,13 +13,18 @@ export const aircraft = {
 const gameTicksPerSecond = 20;
 const gamePixelsPerTile = 64;
 const pilotMassKg = 100;
+const cruiseAltitude = 96;
+const hoverFloor = 10;
+const lowAltitudeBand = 20;
+const lowAltitudeSpeedFactor = 0.67;
+const minimumSpeedFactor = 0.4;
 
 export function createFlightState(aircraftId = 'huey') {
   const frame = aircraft[aircraftId];
   return {
     aircraftId, seconds: 0, battery: false, pump: false, generator: false, cabinLights: false, navLights: false,
     starterHeld: false, starterSeconds: 0, engine: false, n1: 0, throttle: 0, throttleCommand: 0, throttleTarget: null,
-    rotor: 0, egt: 20, pressure: 0, fuel: frame.fuel, altitude: 0,
+    rotor: 0, egt: 20, pressure: 0, fuel: frame.fuel, altitude: 0, altitudeLimit: 0,
     verticalSpeed: 0, speed: 0, velocityX: 0, velocityY: 0, heading: 180, x: 287, y: 186, airborne: false,
     overheatAccum: 0, deckFire: false, message: 'Preflight · switch on BAT, PUMP, and GEN',
     status: 'PARKED',
@@ -27,6 +32,7 @@ export function createFlightState(aircraftId = 'huey') {
 }
 
 const approach = (value, target, amount) => value < target ? Math.min(target, value + amount) : Math.max(target, value - amount);
+const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 
 export function stepFlight(state, dt) {
   const frame = aircraft[state.aircraftId];
@@ -37,7 +43,8 @@ export function stepFlight(state, dt) {
   const engineWasRunning = state.engine;
   const throttleTarget = state.throttleCommand > 0 ? 100 : state.throttleCommand < 0 ? 0 : state.throttleTarget ?? state.throttle;
   next.throttle = approach(state.throttle, throttleTarget, dt * 100 / frame.throttleTravel);
-  next.pressure = approach(state.pressure, state.pump && state.fuel > 0 ? 100 : 0, dt * (state.pump ? 20 : 100 / 6));
+  const pumpPowered = state.pump && state.fuel > 0 && (state.battery || (state.engine && state.generator));
+  next.pressure = approach(state.pressure, pumpPowered ? 100 : 0, dt * (pumpPowered ? 20 : 100 / 6));
 
   if (state.starterHeld && !state.engine) {
     if (!state.battery || !state.pump || state.pressure < 80 || state.fuel <= frame.reserve) {
@@ -61,7 +68,7 @@ export function stepFlight(state, dt) {
 
   if (state.engine || next.engine) {
     next.n1 = approach(state.n1, state.generator && state.fuel > 0 ? 70 : 0, dt * (state.generator ? 10 : 12));
-    if (state.fuel <= 0 || (!state.pump && state.pressure <= 25)) {
+    if (state.fuel <= 0 || (!pumpPowered && state.pressure <= 25)) {
       next.engine = false;
       next.message = 'ENGINE OUT · establish a safe landing';
     }
@@ -80,21 +87,35 @@ export function stepFlight(state, dt) {
     : 20;
   next.egt = approach(state.egt, targetEgt, dt * (targetEgt > state.egt ? (660 - 420) / 20 : (660 - 420) / 8));
 
-  const rpmPercent = next.rotor;
+  const powerFraction = clamp((next.rotor - frame.liftRpm) / (frame.maxRpm - frame.liftRpm), 0, 1);
+  const altitudeLimit = next.engine ? cruiseAltitude * powerFraction : 0;
+  next.altitudeLimit = altitudeLimit > hoverFloor ? altitudeLimit : 0;
   if (state.airborne) {
-    if (state.verticalCommand === 'climb' && rpmPercent >= frame.liftRpm && next.engine) next.verticalSpeed = Math.min(frame.climbRate, state.verticalSpeed + dt * 24);
-    else if (state.verticalCommand === 'descend') next.verticalSpeed = Math.max(-frame.descendRate, state.verticalSpeed - dt * 32);
-    else if (rpmPercent < frame.liftRpm || !next.engine) next.verticalSpeed = Math.max(-frame.sinkRate, state.verticalSpeed - dt * 24);
-    else next.verticalSpeed = approach(state.verticalSpeed, 0, dt * 18);
-    next.altitude = Math.max(0, Math.min(96, state.altitude + next.verticalSpeed * dt));
-    if (next.altitude === 0) {
+    const descending = state.verticalCommand === 'descend';
+    const altitudeError = next.altitudeLimit - state.altitude;
+    const lifting = state.verticalCommand === 'climb' && altitudeError > 0;
+    let targetVerticalSpeed = 0;
+    if (descending) targetVerticalSpeed = -frame.descendRate;
+    else if (altitudeError < 0) targetVerticalSpeed = frame.sinkRate * clamp(altitudeError / 4, -1, 0);
+    else if (lifting) targetVerticalSpeed = frame.climbRate * clamp(altitudeError / 12, 0, 1);
+
+    next.verticalSpeed += (targetVerticalSpeed - state.verticalSpeed) * (1 - Math.exp(-dt / 0.25));
+    next.altitude = clamp(state.altitude + next.verticalSpeed * dt, 0, cruiseAltitude);
+    if (!descending && next.altitudeLimit > 0
+      && (lifting || altitudeError < 0)
+      && (next.altitudeLimit - next.altitude) * altitudeError <= 0) {
+      next.altitude = next.altitudeLimit;
+      next.verticalSpeed = 0;
+    }
+    if (next.altitude === 0 || (next.altitudeLimit === 0 && next.altitude < 0.1 && next.verticalSpeed < 0)) {
       next.airborne = false;
+      next.altitude = 0;
       next.verticalSpeed = 0;
       next.message = 'Landed · reduce throttle before shutdown';
     }
   } else {
     next.verticalSpeed = 0;
-    if (state.verticalCommand === 'climb' && next.engine && rpmPercent >= frame.liftRpm && state.fuel > frame.reserve) {
+    if (state.verticalCommand === 'climb' && next.altitudeLimit > 0 && state.fuel > frame.reserve) {
       next.airborne = true;
       next.altitude = 0.5;
       next.verticalSpeed = 2;
@@ -102,12 +123,15 @@ export function stepFlight(state, dt) {
     }
   }
 
-  if (state.headingCommand) next.heading = (state.heading + state.headingCommand * dt * (360 / (frame.turnTicks * 0.6)) + 360) % 360;
   if (next.airborne) {
+    if (state.headingCommand) next.heading = (state.heading + state.headingCommand * dt * (360 / (frame.turnTicks * 0.6)) + 360) % 360;
+    const rotorSpeedFactor = minimumSpeedFactor + (1 - minimumSpeedFactor) * powerFraction;
+    const altitudeSpeedFactor = next.altitude <= lowAltitudeBand ? lowAltitudeSpeedFactor : 1;
+    const speedLimit = frame.maxSpeed * rotorSpeedFactor * altitudeSpeedFactor;
     const inputLength = Math.hypot(state.moveX || 0, state.moveY || 0);
     const inputScale = inputLength > 1 ? 1 / inputLength : 1;
-    const desiredX = (state.moveX || 0) * inputScale * frame.maxSpeed;
-    const desiredY = (state.moveY || 0) * inputScale * frame.maxSpeed;
+    const desiredX = (state.moveX || 0) * inputScale * speedLimit;
+    const desiredY = (state.moveY || 0) * inputScale * speedLimit;
     const velocityX = state.velocityX || 0;
     const velocityY = state.velocityY || 0;
     if (inputLength > 0) {
