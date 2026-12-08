@@ -1,14 +1,37 @@
 const tooltipStyle = [
-  'position:fixed', 'z-index:9999', 'box-sizing:border-box', 'max-width:min(320px,calc(100vw - 24px))',
-  'padding:12px 14px', 'border:2px solid #6fbd82', 'background:#07120c', 'color:#e4efe3',
-  'box-shadow:0 6px 20px #000c', 'font:500 12px/1.45 Inter,Arial,sans-serif', 'text-align:left',
+  'position:fixed', 'z-index:2147483647', 'box-sizing:border-box', 'max-width:min(340px,calc(100vw - 24px))',
+  'max-height:calc(100vh - 24px)', 'overflow:auto', 'padding:12px 14px', 'border:2px solid #8ee6a2',
+  'background:#06130c', 'color:#f1f8f1', 'box-shadow:0 8px 24px #000e',
+  'font:600 13px/1.5 Inter,Arial,sans-serif', 'text-align:left',
   'pointer-events:none',
 ].join(';');
+
+function positionTooltip(el) {
+  const tooltip = el._flightTooltip;
+  if (!tooltip || tooltip.hidden) return;
+
+  const bounds = el.getBoundingClientRect();
+  const tooltipBounds = tooltip.getBoundingClientRect();
+  const margin = 12;
+  const gap = 8;
+  const below = window.innerHeight - bounds.bottom - gap - margin;
+  const above = bounds.top - gap - margin;
+  const top = below >= tooltipBounds.height || below >= above
+    ? Math.min(bounds.bottom + gap, window.innerHeight - tooltipBounds.height - margin)
+    : Math.max(margin, bounds.top - tooltipBounds.height - gap);
+  const left = Math.max(margin, Math.min(
+    window.innerWidth - tooltipBounds.width - margin,
+    bounds.left + bounds.width / 2 - tooltipBounds.width / 2,
+  ));
+
+  tooltip.style.left = `${left}px`;
+  tooltip.style.top = `${top}px`;
+}
 
 function setTooltip(el, value) {
   const tooltip = el._flightTooltip;
   const content = [value.title || 'FLIGHT CONTROL', value.description || '', value.meaning || ''];
-  if (el._flightTooltipContent?.some((part, index) => part !== content[index])) {
+  if (!el._flightTooltipContent || content.some((part, index) => part !== content[index])) {
     tooltip.replaceChildren();
     const title = document.createElement('strong');
     title.textContent = content[0];
@@ -23,17 +46,14 @@ function setTooltip(el, value) {
     }
     el._flightTooltipContent = content;
   }
-  const bounds = el.getBoundingClientRect();
-  const width = Math.min(320, window.innerWidth - 24);
-  tooltip.style.width = `${width}px`;
-  tooltip.style.left = `${Math.max(12, Math.min(window.innerWidth - width - 12, bounds.left + bounds.width / 2 - width / 2))}px`;
-  tooltip.style.top = `${bounds.bottom + 168 < window.innerHeight ? bounds.bottom + 8 : Math.max(12, bounds.top - 168)}px`;
+  tooltip.style.width = `${Math.min(340, window.innerWidth - 24)}px`;
 }
 
 function show(el) {
   if (el._flightCallout) return;
   setTooltip(el, el._flightCalloutValue || {});
   el._flightTooltip.hidden = false;
+  positionTooltip(el);
 }
 function hide(el) { if (el._flightTooltip) el._flightTooltip.hidden = true; }
 
@@ -51,10 +71,13 @@ export const vCallout = {
     if (!el.matches('button,a,input,select,[tabindex]')) el.tabIndex = 0;
     el._flightShow = () => show(el);
     el._flightHide = () => hide(el);
+    el._flightReposition = () => positionTooltip(el);
     el.addEventListener('mouseenter', el._flightShow);
     el.addEventListener('mouseleave', el._flightHide);
     el.addEventListener('focus', el._flightShow);
     el.addEventListener('blur', el._flightHide);
+    window.addEventListener('resize', el._flightReposition);
+    window.addEventListener('scroll', el._flightReposition, true);
   },
   updated(el, binding) {
     el._flightCalloutValue = binding.value;
@@ -65,6 +88,8 @@ export const vCallout = {
     el.removeEventListener('mouseleave', el._flightHide);
     el.removeEventListener('focus', el._flightShow);
     el.removeEventListener('blur', el._flightHide);
+    window.removeEventListener('resize', el._flightReposition);
+    window.removeEventListener('scroll', el._flightReposition, true);
     el._flightTooltip?.remove();
   },
 };
