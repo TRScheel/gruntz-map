@@ -1,10 +1,10 @@
 <template>
   <main class="flight-sim" aria-labelledby="sim-title">
     <div class="map-world" aria-label="Top-down flight training area">
-      <FlightMap :x="state.x" :y="state.y" :altitude="state.altitude" />
+      <FlightMap ref="flightMap" :x="state.x" :y="state.y" :altitude="state.altitude" />
       <div class="aircraft-ground-shadow" :style="shadowStyle" aria-hidden="true"></div>
       <div class="map-aircraft" :class="{ airborne: state.airborne }" :style="aircraftStyle" aria-label="Your helicopter">
-        <LittleBirdSprite :heading="state.heading" :rotor="state.rotor" />
+        <LittleBirdSprite :heading="state.heading" :rotor="state.rotor" :animate="!crash" :show-hitbox="Boolean(crash)" />
       </div>
       <div class="map-location">TILE {{ Math.floor(state.x) }}, {{ Math.floor(state.y) }}</div>
     </div>
@@ -86,7 +86,7 @@
         <section><h2>SIMULATION</h2><div class="console-row"><label for="sim-aircraft">AIRCRAFT</label><select v-callout="{ title: 'AIRCRAFT TYPE', description: 'Select which vehicle definition drives the gauges, fuel, engine, and flight response.', meaning: `Current aircraft: ${frame.name}. Changing aircraft resets the lesson.` }" id="sim-aircraft" :value="state.aircraftId" @change="changeAircraft"><option v-for="(item, id) in aircraft" :key="id" :value="id">{{ item.name }}</option></select></div><div class="console-row"><span>FUEL</span><b>{{ state.fuel.toFixed(1) }} / {{ frame.fuel }}</b><span>RESERVE {{ frame.reserve }}</span></div><div class="console-row"><span>OVERHEAT LOAD</span><b>{{ overheatPercent }}%</b></div></section>
         </template>
         <section v-else><h2>DEFAULT FLIGHT BINDINGS</h2><div class="console-row"><span>VEHICLE TURN LEFT / RIGHT</span><b>Q / E</b></div><div class="console-row"><span>MOVE NORTH / WEST / SOUTH / EAST</span><b>W / A / S / D</b></div><div class="console-row"><span>CLIMB / DESCEND</span><b>C / X</b></div><div class="console-row"><span>THROTTLE UP / DOWN</span><b>↑ / ↓</b></div><div class="console-row"><span>VEHICLE IGNITION</span><b>HOLD I</b></div><p class="codex-note">Hold the control while the sim is playing. Switch BAT, PUMP, and GEN on in Main. Wait for fuel pressure, then hold ignition until the rotor spools. Increase throttle before climbing.</p></section>
-        <p v-if="showModelNotes" class="codex-note">Gauge scales, bands, fuel reserves, N1-gated rotor targets, throttle travel, EGT targets, overheat accumulation and deck fire duration follow the installed vehicle and gauge definitions. The rotor red band ends at 90% lift RPM; green starts at 98% and extends slightly beyond the engine's 100% maximum target. The Little Bird's load-adjusted 100% throttle target is about 99.3% at full fuel, so the needle should sit near the top of the green band. WASD movement starts only after lift-off, accelerates using the vehicle's per-tick value, and eases under its 8% per-tick idle drag; 16 px/tick maps to 5 tiles/second. The airspeed face maps that movement range to its 0–200 display. This scene omits cargo selection, collision, aircraft damage, wind and weapon simulation.</p>
+        <p v-if="showModelNotes" class="codex-note">Gauge scales, bands, fuel reserves, N1-gated rotor targets, throttle travel, EGT targets, overheat accumulation and deck fire duration follow the installed vehicle and gauge definitions. The rotor red band ends at 90% lift RPM; green starts at 98% and extends slightly beyond the engine's 100% maximum target. The Little Bird's load-adjusted 100% throttle target is about 99.3% at full fuel, so the needle should sit near the top of the green band. WASD movement starts only after lift-off, accelerates using the vehicle's per-tick value, and eases under its 8% per-tick idle drag; 16 px/tick maps to 5 tiles/second. The airspeed face maps that movement range to its 0–200 display. Walls, barriers and pink hover obstacles on the active floor can cause a crash. The collision check uses a simple aircraft footprint.</p>
       </div>
       <div class="console-foot">HF2 FLIGHT TRAINER // CODEX [F1] <span>MODEL: {{ state.aircraftId.toUpperCase() }}</span></div>
     </aside>
@@ -94,6 +94,14 @@
     <div class="sim-map-controls"><span>MOVE AIRCRAFT</span><button v-for="control in mapControls" :key="control.key" v-callout="{ title: `MOVE ${control.direction} · ${control.key}`, description: 'Move the helicopter across the map while airborne.', meaning: state.airborne ? `${airspeed.toFixed(0)} knots indicated.` : 'Ground movement is disabled; lift off first.' }" type="button" @pointerdown="move(control.x, control.y)" @pointerup="stopMove" @pointerleave="stopMove" @pointercancel="stopMove">{{ control.key }}</button></div>
     <footer class="sim-help">GRUNTZ FLIGHT TRAINING // ↑ ↓ THROTTLE · HOLD I ENGINE · C/X COLLECTIVE · Q/E TURN · WASD MOVE <span>F1 CODEX</span></footer>
     <div class="small-screen-warning"><section><strong>FLIGHT DISPLAY TOO SMALL</strong><p>The recreated cockpit is designed for a screen at least 900 × 600 pixels wide. Open the Flight Simulator on a larger display to read the gauges and console.</p><a href="/flight-school">RETURN TO GROUND SCHOOL</a></section></div>
+    <dialog ref="crashDialog" class="crash-dialog" aria-labelledby="crash-title" aria-describedby="crash-description" @cancel.prevent>
+      <h2 id="crash-title">Helicopter crashed</h2>
+      <div id="crash-description">
+        <p>You hit {{ crash?.kind }} on floor {{ crash?.floor }}.</p>
+        <p>The outline shows the helicopter’s hitbox. The dashed section extends one square behind the visible tail rotor. Leave room for that extra square when turning near obstacles.</p>
+      </div>
+      <button type="button" autofocus @click="resetAfterCrash">Reset simulation</button>
+    </dialog>
   </main>
 </template>
 
@@ -102,11 +110,15 @@ import { computed, onMounted, onUnmounted, ref } from 'vue';
 import FlightGauge from './FlightGauge.vue';
 import FlightMap from './FlightMap.vue';
 import LittleBirdSprite from './LittleBirdSprite.vue';
+import { spriteFrameSize } from './flight-hitbox.js';
 import { vCallout } from './flight-callout.js';
 import { aircraft, createFlightState, stepFlight } from './flight-simulation.js';
 
 const state = ref(createFlightState('littlebird'));
 const playing = ref(true);
+const flightMap = ref(null);
+const crashDialog = ref(null);
+const crash = ref(null);
 const showModelNotes = ref(false);
 const consoleTab = ref('main');
 const consoleOpen = ref(false);
@@ -121,8 +133,8 @@ const airspeed = computed(() => state.value.airborne
   ? Math.min(200, state.value.speed / frame.value.maxSpeed * 200)
   : 0);
 const aircraftStyle = computed(() => {
-  const width = 288;
-  const height = 288;
+  const width = spriteFrameSize;
+  const height = spriteFrameSize;
   const left = Math.min(viewport.value.width - width / 2, Math.max(width / 2, viewport.value.width / 2));
   const top = Math.min(viewport.value.height - height / 2, Math.max(height / 2, viewport.value.height / 2 - state.value.altitude * 1.15));
   return { left: `${left}px`, top: `${top}px`, width: `${width}px`, height: `${height}px`, transform: 'translate(-50%,-50%)' };
@@ -211,13 +223,29 @@ const throttleMeaning = computed(() => state.value.throttle < 80
 function tick(now) {
   if (playing.value) {
     const dt = previousTime ? Math.min(0.1, Math.max(0, (now - previousTime) / 1000)) : 0;
-    if (dt > 0) state.value = stepFlight(state.value, dt);
+    if (dt > 0) {
+      const next = stepFlight(state.value, dt);
+      const hit = (state.value.airborne || next.airborne) && flightMap.value?.collisionAt(next);
+      state.value = next;
+      if (hit) {
+        crash.value = hit;
+        playing.value = false;
+        crashDialog.value.showModal();
+      }
+    }
     previousTime = now;
   } else previousTime = 0;
   raf = requestAnimationFrame(tick);
 }
-function togglePlayback() { playing.value = !playing.value; }
+function togglePlayback() { if (!crash.value) playing.value = !playing.value; }
 function reset() { playing.value = false; state.value = createFlightState(state.value.aircraftId); }
+function resetAfterCrash() {
+  reset();
+  crash.value = null;
+  previousTime = 0;
+  crashDialog.value.close();
+  playing.value = true;
+}
 function changeAircraft(event) { state.value = createFlightState(event.target.value); }
 function toggle(key) {
   const label = { battery: 'BAT', pump: 'PUMP', generator: 'GEN', cabinLights: 'CABIN', navLights: 'NAV' }[key];
@@ -246,13 +274,14 @@ function setKey(key, down) {
   else if (key === 'd') state.value = { ...stateNow, moveX: down ? 1 : 0 };
 }
 function onKeyDown(event) {
+  if (crash.value) return;
   const key = event.key.toLowerCase();
   if (key === 'f1') { event.preventDefault(); showModelNotes.value = !showModelNotes.value; return; }
   if (['i', 'c', 'x', 'q', 'e', 'w', 'a', 's', 'd', 'arrowup', 'arrowdown'].includes(key)) event.preventDefault();
   if (event.repeat && key !== 'arrowup' && key !== 'arrowdown') return;
   setKey(key, true);
 }
-function onKeyUp(event) { setKey(event.key.toLowerCase(), false); }
+function onKeyUp(event) { if (!crash.value) setKey(event.key.toLowerCase(), false); }
 function onBlur() {
   state.value = { ...state.value, starterHeld: false, throttleCommand: 0, verticalCommand: '', headingCommand: 0, moveX: 0, moveY: 0 };
 }
@@ -274,6 +303,12 @@ onUnmounted(() => {
 </script>
 
 <style scoped>
+.crash-dialog { inset:auto 0 24px; width:min(420px, calc(100% - 32px)); margin:0 auto; padding:24px; border:1px solid #e68a77; border-radius:8px; background:#17221a; color:#f4f8f2; }
+.crash-dialog::backdrop { background:#080d0a66; }
+.crash-dialog h2 { margin:0 0 10px; font:700 24px/1.2 system-ui,sans-serif; }
+.crash-dialog p { margin:0 0 20px; }
+.crash-dialog button { padding:8px 14px; border:1px solid #bae6b5; border-radius:4px; background:#bae6b5; color:#112017; cursor:pointer; }
+.crash-dialog button:focus-visible { outline:2px solid #fff; outline-offset:3px; }
 :global(html:has(.flight-sim)),:global(body:has(.flight-sim)),:global(body:has(.flight-sim) #q-app) { width:100%; height:100%; min-width:0; min-height:100%; margin:0; overflow:hidden; }
 .flight-sim { position:fixed; inset:0; overflow:hidden; background:#191d16; color:#d9e6d1; font:700 11px/1.3 ui-monospace,SFMono-Regular,Menlo,monospace; image-rendering:pixelated; }
 .map-world { position:absolute; inset:0; overflow:hidden; background:#101811; }

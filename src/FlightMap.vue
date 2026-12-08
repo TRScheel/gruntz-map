@@ -4,6 +4,7 @@
 
 <script setup>
 import { onMounted, onUnmounted, ref, watch } from 'vue';
+import { flightHitbox, flightTileSize as tileSize, rotorHub, spriteFrameSize } from './flight-hitbox.js';
 
 const props = defineProps({
   x: { type: Number, required: true },
@@ -12,11 +13,13 @@ const props = defineProps({
 });
 
 const mapId = 'LV759';
-const tileSize = 64;
 const canvas = ref(null);
 let map;
 let terrainFloors = [];
 let hoverObstacles = [];
+let collisionTiles = [];
+let terrainCells;
+let wallPalette;
 let observer;
 let abortController;
 let viewportWidth = 0;
@@ -99,19 +102,77 @@ async function loadMap(signal) {
   ]);
   map = details;
   const cells = new Uint16Array(terrainBytes);
+  terrainCells = cells;
+  wallPalette = details.terrainPalette.map((entry) => terrainKind(entry) === 'wall');
   const placementData = new Uint16Array(placementBytes);
-  const hoverPalette = details.palette.map((entry) => Boolean(entry.hoverObstacle));
+  const wallLike = /^(?:Obj\.Structure\.).*?\b(?:Wall|Fence|Palisade|Barricade|Window|Door)(?:\.|$)/i;
+  const placementBlockers = details.palette.map((entry) => wallLike.test(entry.def));
+  collisionTiles = Array.from({ length: details.layers }, () => new Set());
   const hoverRecords = [];
   for (let index = 0; index < placementData.length; index += 4) {
-    if (hoverPalette[placementData[index + 3]]) hoverRecords.push(...placementData.subarray(index, index + 4));
+    const [x, y, floor, paletteIndex] = placementData.subarray(index, index + 4);
+    const entry = details.palette[paletteIndex];
+    if (entry.hoverObstacle) hoverRecords.push(x, y, floor, paletteIndex);
+    if (!placementBlockers[paletteIndex]) continue;
+    const footprint = entry.blockingPropFootprint;
+    const width = footprint?.width ?? entry.doorWidth ?? 1;
+    const height = footprint?.height ?? 1;
+    for (let row = y; row < Math.min(details.height, y + height); row++) {
+      for (let col = x; col < Math.min(details.width, x + width); col++) {
+        collisionTiles[floor].add(row * details.width + col);
+      }
+    }
   }
   terrainFloors = Array.from({ length: details.layers }, (_, floor) => makeFloorCanvas(floor, cells, hoverRecords));
   draw();
 }
 
-function activeFloor() {
-  return Math.min(3, 1 + Math.floor(Math.max(0, props.altitude) / 32));
+function activeFloor(altitude) {
+  return Math.min(terrainFloors.length - 1, 3, 1 + Math.floor(Math.max(0, altitude) / 32));
 }
+
+function collisionAt(pose) {
+  if (!terrainFloors.length) return null;
+  const floor = activeFloor(pose.altitude);
+  const heading = (pose.heading - 180) * Math.PI / 180;
+  const cos = Math.cos(heading);
+  const sin = Math.sin(heading);
+  const tileProjection = (Math.abs(cos) + Math.abs(sin)) / 2;
+  const hubX = pose.x + (rotorHub.x - spriteFrameSize / 2) / tileSize;
+  const hubY = pose.y + (rotorHub.y - spriteFrameSize / 2) / tileSize;
+  const floorOffset = floor * map.width * map.height;
+  for (const box of flightHitbox) {
+    const halfWidth = box.width / (2 * tileSize);
+    const halfLength = box.height / (2 * tileSize);
+    const localX = (box.x + box.width / 2 - rotorHub.x) / tileSize;
+    const localY = (box.y + box.height / 2 - rotorHub.y) / tileSize;
+    const centerX = hubX + localX * cos - localY * sin;
+    const centerY = hubY + localX * sin + localY * cos;
+    const extentX = Math.abs(cos) * halfWidth + Math.abs(sin) * halfLength;
+    const extentY = Math.abs(sin) * halfWidth + Math.abs(cos) * halfLength;
+    const firstX = Math.max(0, Math.floor(centerX - extentX));
+    const lastX = Math.min(map.width, Math.ceil(centerX + extentX));
+    const firstY = Math.max(0, Math.floor(centerY - extentY));
+    const lastY = Math.min(map.height, Math.ceil(centerY + extentY));
+    for (let y = firstY; y < lastY; y++) {
+      for (let x = firstX; x < lastX; x++) {
+        const tile = y * map.width + x;
+        const pink = hoverObstacles[floor].has(tile);
+        if (!pink && !wallPalette[terrainCells[floorOffset + tile]] && !collisionTiles[floor].has(tile)) continue;
+        const dx = x + 0.5 - centerX;
+        const dy = y + 0.5 - centerY;
+        // The tile must overlap on both map axes and both aircraft axes.
+        if (Math.abs(dx) >= extentX + 0.5 || Math.abs(dy) >= extentY + 0.5
+          || Math.abs(dx * cos + dy * sin) >= halfWidth + tileProjection
+          || Math.abs(-dx * sin + dy * cos) >= halfLength + tileProjection) continue;
+        return { floor: floor + 1, kind: pink ? 'a hover obstacle' : 'a wall or barrier' };
+      }
+    }
+  }
+  return null;
+}
+
+defineExpose({ collisionAt });
 
 function drawPad(context, centerX, centerY, tile) {
   // Match the 6×6 square Helipad planning prop used by the map viewer.
@@ -161,7 +222,7 @@ function draw() {
       columns * tileSize, rows * tileSize);
   }
 
-  const floor = activeFloor();
+  const floor = activeFloor(props.altitude);
   const mapCenterX = props.x * tileSize;
   const mapCenterY = props.y * tileSize;
   const left = width / 2 - mapCenterX;

@@ -1,14 +1,22 @@
 <template>
   <canvas ref="canvas" class="littlebird-sprite" :style="spriteStyle" role="img" aria-label="MH-6J Little Bird" />
+  <div v-if="showHitbox" class="flight-hitbox" :style="spriteStyle" aria-hidden="true">
+    <div v-for="box in flightHitbox" :key="box.y" class="hitbox-section" :class="{ 'tail-clearance': box.tailClearance }"
+      :style="{ left: `${box.x}px`, top: `${box.y}px`, width: `${box.width}px`, height: `${box.height}px` }"></div>
+  </div>
 </template>
 
 <script setup>
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
+import { flightHitbox, rotorHub, spriteFrameSize as frameSize } from './flight-hitbox.js';
 
-const props = defineProps({ heading: { type: Number, default: 0 }, rotor: { type: Number, default: 0 } });
+const props = defineProps({
+  heading: { type: Number, default: 0 },
+  rotor: { type: Number, default: 0 },
+  animate: { type: Boolean, default: true },
+  showHitbox: { type: Boolean, default: false },
+});
 const canvas = ref(null);
-const frameSize = 288;
-const rotorHub = { x: 144, y: 109 };
 // The first body frame faces south (180°). Rotate the assembled sprite around
 // its rotor hub so the same artwork can follow any compass heading.
 const southFrame = 0;
@@ -81,7 +89,7 @@ function draw(timestamp = 0) {
     context.fillRect(70, -3, 12, 6);
     context.restore();
   }
-  if (props.rotor > 0.5) animationFrame = requestAnimationFrame(draw);
+  if (props.animate && props.rotor > 0.5) animationFrame = requestAnimationFrame(draw);
 }
 
 function scheduleDraw() {
@@ -103,4 +111,7 @@ onUnmounted(() => {
 
 <style scoped>
 .littlebird-sprite { position:absolute; inset:0; width:100%; height:100%; display:block; image-rendering:pixelated; }
+.flight-hitbox { position:absolute; inset:0; pointer-events:none; }
+.hitbox-section { position:absolute; box-sizing:border-box; border:2px solid #ffb8a8; background:#dd493130; }
+.tail-clearance { border:2px dashed #ffdc83; background:#ffbf4745; }
 </style>
