@@ -3,7 +3,7 @@
     <header class="flight-hero">
       <h1>Flight School</h1>
       <p>Start, fly, and land a helicopter in Gruntz. Learn which gauges matter when you’re heavy, running hot, or short on fuel.</p>
-      <nav class="flight-jumps" aria-label="On this page">
+      <nav v-if="activeTab === 'guide'" class="flight-jumps" aria-label="On this page">
         <a href="#first-flight">First flight</a>
         <a href="#instruments">Instruments</a>
         <a href="#land-and-refuel">Land &amp; refuel</a>
@@ -12,117 +12,130 @@
       </nav>
     </header>
 
-    <section id="first-flight" class="flight-section" aria-labelledby="first-flight-title">
-      <h2 id="first-flight-title">First flight</h2>
-      <div class="flight-columns">
-        <div class="flight-panel">
-          <h3>Startup checklist</h3>
-          <ol class="flight-checklist">
-            <li>Buckle into a front control seat. Agree on who is flying if both seats can send inputs.</li>
-            <li>Switch on <strong>BAT</strong>, <strong>PUMP</strong>, and <strong>GEN</strong>. Watch fuel pressure rise. The start gate is 80% pressure, about 24 PSI on the gauge.</li>
-            <li>Hold <kbd>Space</kbd> to crank. The <strong>STARTER</strong> light goes amber, then green as the engine sustains itself. Let the rotor spool up.</li>
-            <li>Raise throttle toward <strong>85%</strong> as a starting point. Check rotor RPM, fuel, and clearance before using <kbd>Space</kbd> to climb.</li>
-          </ol>
+    <q-tabs id="flight-tabs" :model-value="activeTab" align="left" no-caps active-color="positive" indicator-color="positive"
+      aria-label="Flight School sections" class="flight-tabs" @update:model-value="selectTab">
+      <q-tab id="flight-guide-tab" name="guide" label="Flight Guide" aria-controls="flight-guide" />
+      <q-tab id="flight-dashboard-tab" name="dashboard" label="Cockpit Dashboard" aria-controls="cockpit-dashboard" />
+    </q-tabs>
+
+    <div v-show="activeTab === 'guide'" id="flight-guide" class="flight-guide" role="tabpanel" aria-labelledby="flight-guide-tab">
+      <section id="first-flight" class="flight-section" aria-labelledby="first-flight-title">
+        <h2 id="first-flight-title">First flight</h2>
+        <div class="flight-columns">
+          <div class="flight-panel">
+            <h3>Startup checklist</h3>
+            <ol class="flight-checklist">
+              <li>Buckle into a front control seat. Agree on who is flying if both seats can send inputs.</li>
+              <li>Switch on <strong>BAT</strong>, <strong>PUMP</strong>, and <strong>GEN</strong>. Watch fuel pressure rise. The start gate is 80% pressure, about 24 PSI on the gauge.</li>
+              <li>Hold <kbd>Space</kbd> to crank. The <strong>STARTER</strong> light goes amber, then green as the engine sustains itself. Let the rotor spool up.</li>
+              <li>Raise throttle toward <strong>85%</strong> as a starting point. Check rotor RPM, fuel, and clearance before using <kbd>Space</kbd> to climb.</li>
+            </ol>
+          </div>
+          <div class="flight-panel">
+            <h3>Default controls</h3>
+            <dl class="key-list">
+              <div><dt>Move</dt><dd><kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd></dd></div>
+              <div><dt>Turn left / right</dt><dd><kbd>Q</kbd> / <kbd>E</kbd></dd></div>
+              <div><dt>Climb / descend</dt><dd><kbd>Space</kbd> / <kbd>X</kbd></dd></div>
+              <div><dt>Throttle up / down</dt><dd><kbd>↑</kbd> / <kbd>↓</kbd></dd></div>
+            </dl>
+            <p>Check the Flight Console’s <strong>Controls</strong> tab for your bindings. Throttle sets rotor power. Climb and descend change the requested altitude.</p>
+          </div>
         </div>
-        <div class="flight-panel">
-          <h3>Default controls</h3>
-          <dl class="key-list">
-            <div><dt>Move</dt><dd><kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd></dd></div>
-            <div><dt>Turn left / right</dt><dd><kbd>Q</kbd> / <kbd>E</kbd></dd></div>
-            <div><dt>Climb / descend</dt><dd><kbd>Space</kbd> / <kbd>X</kbd></dd></div>
-            <div><dt>Throttle up / down</dt><dd><kbd>↑</kbd> / <kbd>↓</kbd></dd></div>
+      </section>
+
+      <section id="instruments" class="flight-section" aria-labelledby="instruments-title">
+        <div class="flight-instruments-header">
+          <h2 id="instruments-title">Read the cockpit</h2>
+          <q-btn flat no-caps color="positive" label="See each gauge" @click="openDashboard" />
+        </div>
+        <div class="flight-columns flight-photos">
+          <figure class="flight-panel">
+            <a href="/guides/flight-school/instruments.jpg" aria-label="Open the full-size instrument and caution panels screenshot">
+              <img src="/guides/flight-school/instruments.jpg" width="1280" height="786" loading="lazy" alt="Gruntz cockpit with large airspeed, altitude, and heading dials, smaller engine gauges, and the caution panel below." />
+            </a>
+            <figcaption><strong>Instrument and caution panels.</strong> Airspeed, altitude, and heading with map coordinates are on top. Check rotor RPM, exhaust gas temperature (EGT), fuel pressure, fuel quantity, and vertical speed below. The weight and throttle readouts are at the right.</figcaption>
+          </figure>
+          <figure class="flight-panel">
+            <a href="/guides/flight-school/flight-console.jpg" aria-label="Open the full-size Flight Console screenshot">
+              <img src="/guides/flight-school/flight-console.jpg" width="1146" height="1280" loading="lazy" alt="Huey M60 Flight Console open to Main, showing the aircraft at zero feet in Idle with 83 percent throttle and hover settle on." />
+            </a>
+            <figcaption><strong>Flight Console.</strong> The Main tab shows flight status, power switches, climb and descend controls, throttle, hover settle, and door and light controls. Tap either screenshot to open it at full size.</figcaption>
+          </figure>
+        </div>
+      </section>
+
+      <section id="land-and-refuel" class="flight-section" aria-labelledby="landing-title">
+        <h2 id="landing-title">Hover, land, and refuel</h2>
+        <div class="flight-columns">
+          <div class="flight-panel">
+            <h3>Keep the tail clear</h3>
+            <p>Slow down before the approach and make room behind the tail and to both sides before turning. The game checks heading-specific clearance tiles and separate collision boxes for the tail. Leave an extra tile as a practical buffer and give approaching helicopters room.</p>
+            <p>Use <kbd>X</kbd> to descend over a clear footprint. If <strong>LZ OBST</strong> appears, reposition before trying again. If you lose the tail, get away from obstacles and try to land in open space before another collision.</p>
+          </div>
+          <div class="flight-panel">
+            <h3>Boarding and medevac</h3>
+            <p>Hold a steady hover around 10–20 ft and confirm altitude before calling passengers over. The game’s airborne door exit band ends at 20 ft. Keep the doorway clear, call turns before making them, and confirm that everyone is aboard before climbing. Dust alone is a poor way to judge height.</p>
+            <p>For a medevac, use a crew tracker to locate casualties and tell the medic what’s coming. Bring a defibrillator and trauma supplies. The standard revival window starts at five minutes, so time spent finding and loading a casualty leaves less time to treat them.</p>
+          </div>
+          <div class="flight-panel">
+            <h3>Fuel planning</h3>
+            <p>Check quantity before takeoff and leave enough for the pickup, any wait in a hover, and the return. The community’s 50% refill point is a planning rule of thumb. The game also refuses takeoff below the aircraft’s fuel reserve.</p>
+            <p>Throttle changes normal fuel burn. The console’s <strong>Loiter</strong> mode uses one-third of the configured full-flight burn, with entry checks for altitude, damage to the tail, and whether you’re turning or losing lift.</p>
+          </div>
+          <div class="flight-panel">
+            <h3>Refuel on the ground</h3>
+            <p>Land and use a fuel can on the helicopter. An eligible transfer takes two seconds and moves up to 20 fuel units. Bring spare cans and plan shorter legs if the aircraft is leaking fuel.</p>
+            <p>If the engine quits airborne, look for a clear forced-landing area. The game can put a powerless helicopter into autorotation, with terrain and clearance determining whether it lands or crashes. Hull repair requires Vehicle Repair skill, welding, and plasteel.</p>
+          </div>
+        </div>
+      </section>
+
+      <section id="heat-and-weight" class="flight-section" aria-labelledby="heat-title">
+        <h2 id="heat-title">Heat and weight</h2>
+        <div class="flight-readout flight-panel">
+          <div>
+            <label for="flight-airframe">Compare airframes</label>
+            <select id="flight-airframe" v-model="airframeId">
+              <option v-for="frame in airframes" :key="frame.id" :value="frame.id">{{ frame.name }}</option>
+            </select>
+          </div>
+          <dl class="flight-stats">
+            <div><dt>Fuel capacity</dt><dd>{{ airframe.fuel }} <small>units</small></dd></div>
+            <div><dt>Takeoff reserve</dt><dd>{{ airframe.reserve }} <small>units</small></dd></div>
+            <div><dt>Full tank weight</dt><dd>{{ airframe.tankKg }} <small>kg</small></dd></div>
+            <div><dt>Rotor RPM drop per tonne</dt><dd>{{ airframe.droop }} <small>percentage points</small></dd></div>
           </dl>
-          <p>Check the Flight Console’s <strong>Controls</strong> tab for your bindings. Throttle sets rotor power. Climb and descend change the requested altitude.</p>
+          <p>The Huey figures also apply to the M60 variant. Both Little Bird variants share these values. Fuel, passengers, and loose gear contribute to the <strong>WEIGHT</strong> readout. The default weights are 100 kg for a mob, 10 kg for an item, and 150 kg for a qualifying dense prop. Game-defined weights override those defaults.</p>
         </div>
-      </div>
-    </section>
+        <div class="flight-columns">
+          <div class="flight-panel">
+            <h3>When it won’t lift</h3>
+            <p>Load reduces attainable rotor RPM in the Huey and Little Bird. The Cobra’s configured load-related RPM drop is zero, though load still affects its flight temperature. Heavy aircraft can top out below the RPM needed to lift or hold their requested altitude.</p>
+            <p>Give the rotor time to reach its target after moving the throttle. If it still can’t lift, check the fuel reserve and offload unnecessary cargo. More throttle increases lift and speed when RPM can rise, but it also increases heat.</p>
+          </div>
+          <div class="flight-panel">
+            <h3>When it runs hot</h3>
+            <p>All three airframe families use a <strong>640°C</strong> redline. Heat builds toward a deck fire while both actual EGT and the engine’s target EGT are above the redline. The farther above it you go, the faster heat builds. Airborne load, hull damage, and fire underneath can all raise target EGT.</p>
+            <p>At a steady 700°C with a fresh heat budget, the idealized time to ignition is about <strong>{{ ignitionTime }} seconds</strong> for the selected airframe. Time already spent hot counts against that budget. Back off enough to cool the engine while keeping enough RPM to stay airborne.</p>
+            <p>Keep an extinguisher where the crew can reach it. Once deck tiles are burning, the game can fail the engine after <strong>90 seconds</strong> of accumulated deck burn.</p>
+          </div>
+        </div>
+      </section>
 
-    <section id="instruments" class="flight-section" aria-labelledby="instruments-title">
-      <h2 id="instruments-title">Read the cockpit</h2>
-      <div class="flight-columns flight-photos">
-        <figure class="flight-panel">
-          <a href="/guides/flight-school/instruments.jpg" aria-label="Open the full-size instrument and caution panels screenshot">
-            <img src="/guides/flight-school/instruments.jpg" width="1280" height="786" loading="lazy" alt="Gruntz cockpit with large airspeed, altitude, and heading dials, smaller engine gauges, and the caution panel below." />
-          </a>
-          <figcaption><strong>Instrument and caution panels.</strong> Airspeed, altitude, and heading with map coordinates are on top. Check rotor RPM, exhaust gas temperature (EGT), fuel pressure, fuel quantity, and vertical speed below. The weight and throttle readouts are at the right.</figcaption>
-        </figure>
-        <figure class="flight-panel">
-          <a href="/guides/flight-school/flight-console.jpg" aria-label="Open the full-size Flight Console screenshot">
-            <img src="/guides/flight-school/flight-console.jpg" width="1146" height="1280" loading="lazy" alt="Huey M60 Flight Console open to Main, showing the aircraft at zero feet in Idle with 83 percent throttle and hover settle on." />
-          </a>
-          <figcaption><strong>Flight Console.</strong> The Main tab shows flight status, power switches, climb and descend controls, throttle, hover settle, and door and light controls. Tap either screenshot to open it at full size.</figcaption>
-        </figure>
-      </div>
-    </section>
-
-    <section id="land-and-refuel" class="flight-section" aria-labelledby="landing-title">
-      <h2 id="landing-title">Hover, land, and refuel</h2>
-      <div class="flight-columns">
-        <div class="flight-panel">
-          <h3>Keep the tail clear</h3>
-          <p>Slow down before the approach and make room behind the tail and to both sides before turning. The game checks heading-specific clearance tiles and separate collision boxes for the tail. Leave an extra tile as a practical buffer and give approaching helicopters room.</p>
-          <p>Use <kbd>X</kbd> to descend over a clear footprint. If <strong>LZ OBST</strong> appears, reposition before trying again. If you lose the tail, get away from obstacles and try to land in open space before another collision.</p>
-        </div>
-        <div class="flight-panel">
-          <h3>Boarding and medevac</h3>
-          <p>Hold a steady hover around 10–20 ft and confirm altitude before calling passengers over. The game’s airborne door exit band ends at 20 ft. Keep the doorway clear, call turns before making them, and confirm that everyone is aboard before climbing. Dust alone is a poor way to judge height.</p>
-          <p>For a medevac, use a crew tracker to locate casualties and tell the medic what’s coming. Bring a defibrillator and trauma supplies. The standard revival window starts at five minutes, so time spent finding and loading a casualty leaves less time to treat them.</p>
-        </div>
-        <div class="flight-panel">
-          <h3>Fuel planning</h3>
-          <p>Check quantity before takeoff and leave enough for the pickup, any wait in a hover, and the return. The community’s 50% refill point is a planning rule of thumb. The game also refuses takeoff below the aircraft’s fuel reserve.</p>
-          <p>Throttle changes normal fuel burn. The console’s <strong>Loiter</strong> mode uses one-third of the configured full-flight burn, with entry checks for altitude, damage to the tail, and whether you’re turning or losing lift.</p>
-        </div>
-        <div class="flight-panel">
-          <h3>Refuel on the ground</h3>
-          <p>Land and use a fuel can on the helicopter. An eligible transfer takes two seconds and moves up to 20 fuel units. Bring spare cans and plan shorter legs if the aircraft is leaking fuel.</p>
-          <p>If the engine quits airborne, look for a clear forced-landing area. The game can put a powerless helicopter into autorotation, with terrain and clearance determining whether it lands or crashes. Hull repair requires Vehicle Repair skill, welding, and plasteel.</p>
-        </div>
-      </div>
-    </section>
-
-    <section id="heat-and-weight" class="flight-section" aria-labelledby="heat-title">
-      <h2 id="heat-title">Heat and weight</h2>
-      <div class="flight-readout flight-panel">
-        <div>
-          <label for="flight-airframe">Compare airframes</label>
-          <select id="flight-airframe" v-model="airframeId">
-            <option v-for="frame in airframes" :key="frame.id" :value="frame.id">{{ frame.name }}</option>
-          </select>
-        </div>
-        <dl class="flight-stats">
-          <div><dt>Fuel capacity</dt><dd>{{ airframe.fuel }} <small>units</small></dd></div>
-          <div><dt>Takeoff reserve</dt><dd>{{ airframe.reserve }} <small>units</small></dd></div>
-          <div><dt>Full tank weight</dt><dd>{{ airframe.tankKg }} <small>kg</small></dd></div>
-          <div><dt>Rotor RPM drop per tonne</dt><dd>{{ airframe.droop }} <small>percentage points</small></dd></div>
+      <section id="warnings" class="flight-section" aria-labelledby="warnings-title">
+        <h2 id="warnings-title">When a caution lights up</h2>
+        <dl class="flight-warnings flight-panel">
+          <div v-for="[lamp, response] in warnings" :key="lamp">
+            <dt>{{ lamp }}</dt>
+            <dd>{{ response }}</dd>
+          </div>
         </dl>
-        <p>The Huey figures also apply to the M60 variant. Both Little Bird variants share these values. Fuel, passengers, and loose gear contribute to the <strong>WEIGHT</strong> readout. The default weights are 100 kg for a mob, 10 kg for an item, and 150 kg for a qualifying dense prop. Game-defined weights override those defaults.</p>
-      </div>
-      <div class="flight-columns">
-        <div class="flight-panel">
-          <h3>When it won’t lift</h3>
-          <p>Load reduces attainable rotor RPM in the Huey and Little Bird. The Cobra’s configured load-related RPM drop is zero, though load still affects its flight temperature. Heavy aircraft can top out below the RPM needed to lift or hold their requested altitude.</p>
-          <p>Give the rotor time to reach its target after moving the throttle. If it still can’t lift, check the fuel reserve and offload unnecessary cargo. More throttle increases lift and speed when RPM can rise, but it also increases heat.</p>
-        </div>
-        <div class="flight-panel">
-          <h3>When it runs hot</h3>
-          <p>All three airframe families use a <strong>640°C</strong> redline. Heat builds toward a deck fire while both actual EGT and the engine’s target EGT are above the redline. The farther above it you go, the faster heat builds. Airborne load, hull damage, and fire underneath can all raise target EGT.</p>
-          <p>At a steady 700°C with a fresh heat budget, the idealized time to ignition is about <strong>{{ ignitionTime }} seconds</strong> for the selected airframe. Time already spent hot counts against that budget. Back off enough to cool the engine while keeping enough RPM to stay airborne.</p>
-          <p>Keep an extinguisher where the crew can reach it. Once deck tiles are burning, the game can fail the engine after <strong>90 seconds</strong> of accumulated deck burn.</p>
-        </div>
-      </div>
-    </section>
+      </section>
+    </div>
 
-    <section id="warnings" class="flight-section" aria-labelledby="warnings-title">
-      <h2 id="warnings-title">When a caution lights up</h2>
-      <dl class="flight-warnings flight-panel">
-        <div v-for="[lamp, response] in warnings" :key="lamp">
-          <dt>{{ lamp }}</dt>
-          <dd>{{ response }}</dd>
-        </div>
-      </dl>
-    </section>
-
+    <FlightCockpitDashboard v-if="activeTab === 'dashboard'" id="cockpit-dashboard"
+      role="tabpanel" aria-labelledby="flight-dashboard-tab" />
     <footer class="flight-sources">
       <p>Startup and crew callouts draw on player-submitted tips and the Ahwoo forum guide. <a href="https://forums.ahwoo.com/forums/gruntz/guides-and-help/saturn-tiberians-introductory-pilot-guide.1498/">Saturn Tiberian’s Introductory Pilot Guide</a></p>
       <p>Aircraft-specific numbers were checked against the installed Gruntz vehicle and gauge definitions and flight runtime. The examples describe the game’s flight model.</p>
@@ -131,7 +144,31 @@
 </template>
 
 <script setup>
-import { computed, ref } from 'vue';
+import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue';
+import FlightCockpitDashboard from './FlightCockpitDashboard.vue';
+
+const dashboardHash = '#cockpit-dashboard';
+const activeTab = ref(location.hash === dashboardHash ? 'dashboard' : 'guide');
+
+function selectTab(tab) {
+  activeTab.value = tab;
+  const hash = tab === 'dashboard' ? dashboardHash : '';
+  history.replaceState(history.state, '', location.pathname + location.search + hash);
+}
+
+function syncTabFromHash() {
+  activeTab.value = location.hash === dashboardHash ? 'dashboard' : 'guide';
+}
+
+async function openDashboard() {
+  selectTab('dashboard');
+  await nextTick();
+  document.getElementById('flight-dashboard-tab')?.focus({ preventScroll: true });
+  document.getElementById('flight-tabs')?.scrollIntoView({ block: 'center' });
+}
+
+onMounted(() => window.addEventListener('hashchange', syncTabFromHash));
+onUnmounted(() => window.removeEventListener('hashchange', syncTabFromHash));
 
 const airframes = [
   { id: 'huey', name: 'UH-1H Huey', fuel: 100, reserve: 10, tankKg: 620, droop: 1, heatBudgetExcess: 44 },
@@ -163,6 +200,11 @@ const warnings = [
   display:grid;
   gap:clamp(24px,5vw,42px);
 }
+.flight-guide { display:grid; gap:clamp(24px,5vw,42px); min-width:0; }
+.flight-tabs { border-bottom:1px solid var(--color-border-divider); margin-top:calc(-1 * var(--space-3)); }
+.flight-tabs :deep(.q-tab) { padding-inline:clamp(7px,2vw,16px); }
+.flight-tabs :deep(.q-tab__label) { white-space:nowrap; }
+.flight-instruments-header { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:4px 12px; }
 .flight-school :is(h1,h2,h3,p,figure,dl,dd) { margin:0; }
 .flight-school p,.flight-school li,.flight-school dd,.flight-school figcaption { color:var(--color-text-soft); line-height:1.55; }
 .flight-hero {
