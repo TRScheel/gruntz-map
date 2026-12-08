@@ -5,7 +5,7 @@
     <svg viewBox="0 0 180 180" role="img" :aria-label="`${label} gauge, ${display}`">
       <circle cx="90" cy="90" r="84" class="bezel" />
       <circle cx="90" cy="90" r="73" class="face" />
-      <path v-if="band" :d="arcPath(70, band[0], band[1])" class="band" :class="bandClass" />
+      <path v-for="range in gaugeBands" :key="`${range.from}-${range.to}`" :d="arcPath(70, range.from, range.to)" class="band" :class="range.className" />
       <g v-if="face === 'compass'">
         <g v-for="tick in compassTicks" :key="tick">
           <line x1="90" :y1="tick % 3 === 0 ? 15 : 20" x2="90" y2="tick % 3 === 0 ? 29 : 25" :class="tick % 3 === 0 ? 'tick-major' : 'tick-minor'" :transform="`rotate(${tick * 10} 90 90)`" />
@@ -44,6 +44,7 @@ const props = defineProps({
   unit: { type: String, default: '' }, majorStep: { type: Number, default: 20 },
   decimals: { type: Number, default: 0 }, band: { type: Array, default: null },
   bandClass: { type: String, default: '' }, size: { type: String, default: 'small' },
+  bands: { type: Array, default: () => [] },
   face: { type: String, default: 'arc' },
   labelDivisor: { type: Number, default: 1 },
   description: { type: String, default: '' },
@@ -54,6 +55,9 @@ const gaugeElement = ref(null);
 const tooltipOpen = ref(false);
 const tooltipPosition = ref({});
 const bounded = computed(() => Math.min(props.max, Math.max(props.min, props.value)));
+const gaugeBands = computed(() => props.bands.length
+  ? props.bands
+  : props.band ? [{ from: props.band[0], to: props.band[1], className: props.bandClass }] : []);
 const display = computed(() => bounded.value.toFixed(props.decimals));
 function showTooltip() {
   const bounds = gaugeElement.value?.getBoundingClientRect();
@@ -117,7 +121,7 @@ svg { width:100%; max-width:180px; overflow:visible; }
 .gauge-tooltip p { margin:4px 0 0; }
 .gauge-tooltip .gauge-meaning { color:#f4dfa0; }
 .band { fill:none; stroke:#4ecb7b; stroke-width:5; stroke-linecap:butt; opacity:.9; }
-.band-red { stroke:#e24a47; }.band-amber { stroke:#f0ae3d; }
+.band-green { stroke:#4ecb7b; }.band-red { stroke:#e24a47; }.band-amber { stroke:#f0ae3d; }
 .gauge-large { padding:6px; border-width:3px; }
 .gauge-large svg { max-width:270px; }
 .gauge-large .gauge-label { display:none; }

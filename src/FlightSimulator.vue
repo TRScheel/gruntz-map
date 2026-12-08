@@ -34,14 +34,14 @@
           <button v-callout="{ title: 'CABIN LIGHTS', description: 'Toggles interior lighting.', meaning: state.cabinLights ? 'ON.' : 'OFF.' }" type="button" :class="{ lit: state.cabinLights }" @click="toggle('cabinLights')">CABIN</button>
           <button v-callout="{ title: 'NAV LIGHTS', description: 'Toggles navigation lighting.', meaning: state.navLights ? 'ON.' : 'OFF.' }" type="button" :class="{ lit: state.navLights }" @click="toggle('navLights')">NAV</button>
         </div>
-        <div v-callout="{ title: 'AIRCRAFT WEIGHT', description: 'Estimated total load from fuel and the simulator’s representative cabin payload.', meaning: `${Math.round(weightKg)} kg · load reduces rotor margin and adds engine heat in flight.` }" class="counter-plate"><span>WEIGHT · KG</span><strong>{{ Math.round(weightKg) }}</strong></div>
+        <div v-callout="{ title: 'AIRCRAFT WEIGHT', description: 'Estimated game load from one 100 kg pilot and the current fuel load. Cargo and passengers are not selectable in this lesson.', meaning: `${Math.round(weightKg)} kg · load reduces rotor margin and adds engine heat in flight.` }" class="counter-plate"><span>WEIGHT · KG</span><strong>{{ Math.round(weightKg) }}</strong></div>
       </div>
       <div class="small-gauges">
         <FlightGauge label="Gas producer" :value="state.n1" :max="110" unit="N1" :major-step="20"
           description="Engine gas-producer speed. It rises through startup and settles near the configured idle speed."
           :meaning="n1Meaning" />
-        <FlightGauge label="Rotor RPM" :value="state.rotor * 3.24" :max="500" unit="ROTOR RPM" :major-step="100" band-class="band-red" :band="[0, frame.liftRpm * 3.24]"
-          description="Main rotor speed. The game gauge converts rotor percent at 3.24 RPM per percentage point."
+        <FlightGauge label="Rotor RPM" :value="state.rotor * 3.24" :max="500" unit="ROTOR RPM" :major-step="100" :bands="[{ from: 0, to: frame.liftRpm * 3.24, className: 'band-red' }, { from: frame.flyRpm * 3.24, to: rotorGreenBandEndRpm, className: 'band-green' }]"
+          description="Main rotor speed. The game's red band ends at the 90% lift threshold; green begins at normal flight RPM and extends slightly beyond the 100% engine target."
           :meaning="rotorMeaning" />
         <FlightGauge label="EGT" :value="state.egt" :max="1000" unit="EGT · °C" :major-step="200" :label-divisor="100" band-class="band-red" :band="[640, 1000]"
           description="Exhaust gas temperature. Sustained readings above the red line build overheat load."
@@ -86,7 +86,7 @@
         <section><h2>SIMULATION</h2><div class="console-row"><label for="sim-aircraft">AIRCRAFT</label><select v-callout="{ title: 'AIRCRAFT TYPE', description: 'Select which vehicle definition drives the gauges, fuel, engine, and flight response.', meaning: `Current aircraft: ${frame.name}. Changing aircraft resets the lesson.` }" id="sim-aircraft" :value="state.aircraftId" @change="changeAircraft"><option v-for="(item, id) in aircraft" :key="id" :value="id">{{ item.name }}</option></select></div><div class="console-row"><span>FUEL</span><b>{{ state.fuel.toFixed(1) }} / {{ frame.fuel }}</b><span>RESERVE {{ frame.reserve }}</span></div><div class="console-row"><span>OVERHEAT LOAD</span><b>{{ overheatPercent }}%</b></div></section>
         </template>
         <section v-else><h2>DEFAULT FLIGHT BINDINGS</h2><div class="console-row"><span>VEHICLE TURN LEFT / RIGHT</span><b>Q / E</b></div><div class="console-row"><span>MOVE NORTH / WEST / SOUTH / EAST</span><b>W / A / S / D</b></div><div class="console-row"><span>CLIMB / DESCEND</span><b>C / X</b></div><div class="console-row"><span>THROTTLE UP / DOWN</span><b>↑ / ↓</b></div><div class="console-row"><span>VEHICLE IGNITION</span><b>HOLD I</b></div><p class="codex-note">Hold the control while the sim is playing. Switch BAT, PUMP, and GEN on in Main. Wait for fuel pressure, then hold ignition until the rotor spools. Increase throttle before climbing.</p></section>
-        <p v-if="showModelNotes" class="codex-note">Gauge scales, bands, fuel reserves, RPM targets, throttle travel, EGT targets, overheat accumulation and deck fire duration follow the installed vehicle and gauge definitions. WASD flight movement starts only after lift-off and scrolls the map with airspeed; this scene still omits cargo selection, collision, aircraft damage, wind and weapon simulation, and uses a representative 350 kg cabin load.</p>
+        <p v-if="showModelNotes" class="codex-note">Gauge scales, bands, fuel reserves, N1-gated rotor targets, throttle travel, EGT targets, overheat accumulation and deck fire duration follow the installed vehicle and gauge definitions. The rotor red band ends at 90% lift RPM; green starts at 98% and extends slightly beyond the engine's 100% maximum target. The Little Bird's load-adjusted 100% throttle target is about 99.3% at full fuel, so the needle should sit near the top of the green band. WASD movement starts only after lift-off, accelerates using the vehicle's per-tick value, and eases under its 8% per-tick idle drag; 16 px/tick maps to 5 tiles/second. The airspeed face maps that movement range to its 0–200 display. This scene omits cargo selection, collision, aircraft damage, wind and weapon simulation.</p>
       </div>
       <div class="console-foot">HF2 FLIGHT TRAINER // CODEX [F1] <span>MODEL: {{ state.aircraftId.toUpperCase() }}</span></div>
     </aside>
@@ -115,6 +115,8 @@ let raf = 0;
 let lastFrame = 0;
 let previousTime = 0;
 const frame = computed(() => aircraft[state.value.aircraftId]);
+// GaugeCluster.UH1H defines its rotor green band as 317.52–339 RPM.
+const rotorGreenBandEndRpm = 339;
 const airspeed = computed(() => state.value.airborne
   ? Math.min(200, state.value.speed / frame.value.maxSpeed * 200)
   : 0);
@@ -134,7 +136,7 @@ const shadowStyle = computed(() => {
   };
 });
 const volts = computed(() => state.value.battery ? 28 : 0);
-const weightKg = computed(() => Math.round(350 + frame.value.fuelMass * state.value.fuel / frame.value.fuel));
+const weightKg = computed(() => Math.round(100 + frame.value.fuelMass * state.value.fuel / frame.value.fuel));
 const overheatPercent = computed(() => Math.min(100, Math.round(state.value.overheatAccum / (frame.value.heatBudget ** 2 * 120) * 100)));
 const canStart = computed(() => state.value.battery && state.value.pump && state.value.pressure >= 80 && state.value.fuel > frame.value.reserve && !state.value.engine);
 const clock = computed(() => `${String(Math.floor(state.value.seconds / 60)).padStart(2, '0')}:${String(Math.floor(state.value.seconds % 60)).padStart(2, '0')}`);
@@ -180,8 +182,9 @@ const n1Meaning = computed(() => !state.value.engine
   : state.value.n1 < 70 ? 'Engine is still spooling toward idle.' : 'Engine is at or near its 70% idle target.');
 const rotorMeaning = computed(() => state.value.rotor < frame.value.liftRpm
   ? `Below lift capability (${(frame.value.liftRpm * 3.24).toFixed(0)} RPM / 90%). Increase throttle and wait for rotor response.`
-  : state.value.rotor < 98 ? 'Lift-capable, but below the 98% flight-RPM target.'
-    : 'At normal flight rotor speed; monitor EGT and load while climbing.');
+  : state.value.rotor < frame.value.flyRpm ? `Lift-capable, but below the ${frame.value.flyRpm}% normal-flight band.`
+    : state.value.rotor >= frame.value.maxRpm - 0.1 ? `At the ${frame.value.maxRpm}% maximum target. The red band is the 90% lift threshold, not an overspeed redline; the green band starts at 98% and extends slightly above the target. Load keeps this setup near ${state.value.rotor.toFixed(1)}%.`
+      : `In the normal-flight band (${frame.value.flyRpm}–${frame.value.maxRpm}%). The game caps target RPM at ${frame.value.maxRpm}%, with load-dependent droop.`);
 const egtMeaning = computed(() => state.value.egt > 640
   ? 'Above the 640°C redline. Continued excess adds heat toward a deck fire.'
   : state.value.egt >= 624 ? 'In the high-temperature caution band; watch how long it stays here.'

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Smooth flight movement using the aircraft's acceleration and 8% per-tick idle drag, with the Little Bird reaching the game's 5 tiles/second top speed. Match rotor RPM to the runtime's N1 gate and load droop, use pilot-plus-fuel weight, and show the 90% lift red band separately from the 98% normal-flight green band.
 - Make flight map travel match the aircraft's 20-tick speed conversion, reveal lower floors through transparent void tiles, and correct the EGT redline boundary. Remove the extra rotor sweep ellipse.
 - Fix blank flight simulator hover callouts, keep them in the viewport, and improve their contrast.
 - Use the real Hybrisa Prospera floor data in Flight Simulator, with a grid-aligned helipad centered under the aircraft at tile 287,186. Switch the map from floor 2 to floors 3 and 4 as altitude increases, with the preceding floor shown beneath it in parallax. The Little Bird rotor, compass heading, and caution-panel readout now match their in-game placement and direction.

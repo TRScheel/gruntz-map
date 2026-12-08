@@ -5,10 +5,14 @@
 // Footprint dimensions are the map collision bounds; sprite dimensions model
 // the larger rendered helicopter shown over several tile squares in-game.
 export const aircraft = {
-  huey: { name: 'UH-1H Huey', fuel: 100, reserve: 10, idleBurn: 2, flightBurn: 8, fuelMass: 620, footprintWidth: 2, footprintHeight: 5, spriteWidth: 3, spriteHeight: 6, droop: 1, liftRpm: 90, flyRpm: 98, idleEgt: 420, liftEgt: 540, maxEgt: 660, egtPerTonne: 20, heatBudget: 44, fireFailSeconds: 90, climbRate: 24, descendRate: 32, sinkRate: 6, turnTicks: 8, maxSpeed: 8, acceleration: 0.35, throttleTravel: 6 },
-  littlebird: { name: 'MH-6J Little Bird', fuel: 40, reserve: 10, idleBurn: 1, flightBurn: 6, fuelMass: 240, footprintWidth: 2, footprintHeight: 3, spriteWidth: 3, spriteHeight: 5, droop: 2, liftRpm: 90, flyRpm: 98, idleEgt: 420, liftEgt: 540, maxEgt: 660, egtPerTonne: 20, heatBudget: 44, fireFailSeconds: 90, climbRate: 24, descendRate: 32, sinkRate: 6, turnTicks: 6, maxSpeed: 16, acceleration: 0.7, throttleTravel: 6 },
-  cobra: { name: 'AH-1G Cobra', fuel: 200, reserve: 30, idleBurn: 8, flightBurn: 32, fuelMass: 800, footprintWidth: 1, footprintHeight: 4, spriteWidth: 2, spriteHeight: 5, droop: 0, liftRpm: 90, flyRpm: 98, idleEgt: 420, liftEgt: 490, maxEgt: 648, egtPerTonne: 10, heatBudget: 20, fireFailSeconds: 90, climbRate: 24, descendRate: 32, sinkRate: 6, turnTicks: 7, maxSpeed: 12, acceleration: 0.45, throttleTravel: 6 },
+  huey: { name: 'UH-1H Huey', fuel: 100, reserve: 10, idleBurn: 2, flightBurn: 8, fuelMass: 620, footprintWidth: 2, footprintHeight: 5, spriteWidth: 3, spriteHeight: 6, droop: 1, idleRpm: 70, liftRpm: 90, flyRpm: 98, maxRpm: 100, idleEgt: 420, liftEgt: 540, maxEgt: 660, egtPerTonne: 20, heatBudget: 44, fireFailSeconds: 90, climbRate: 24, descendRate: 32, sinkRate: 6, turnTicks: 8, maxSpeed: 8, acceleration: 0.35, idleDragPercent: 8, throttleTravel: 6 },
+  littlebird: { name: 'MH-6J Little Bird', fuel: 40, reserve: 10, idleBurn: 1, flightBurn: 6, fuelMass: 240, footprintWidth: 2, footprintHeight: 3, spriteWidth: 3, spriteHeight: 5, droop: 2, idleRpm: 70, liftRpm: 90, flyRpm: 98, maxRpm: 100, idleEgt: 420, liftEgt: 540, maxEgt: 660, egtPerTonne: 20, heatBudget: 44, fireFailSeconds: 90, climbRate: 24, descendRate: 32, sinkRate: 6, turnTicks: 6, maxSpeed: 16, acceleration: 0.7, idleDragPercent: 8, throttleTravel: 6 },
+  cobra: { name: 'AH-1G Cobra', fuel: 200, reserve: 30, idleBurn: 8, flightBurn: 32, fuelMass: 800, footprintWidth: 1, footprintHeight: 4, spriteWidth: 2, spriteHeight: 5, droop: 0, idleRpm: 70, liftRpm: 90, flyRpm: 98, maxRpm: 100, idleEgt: 420, liftEgt: 490, maxEgt: 648, egtPerTonne: 10, heatBudget: 20, fireFailSeconds: 90, climbRate: 24, descendRate: 32, sinkRate: 6, turnTicks: 7, maxSpeed: 12, acceleration: 0.45, idleDragPercent: 8, throttleTravel: 6 },
 };
+
+const gameTicksPerSecond = 20;
+const gamePixelsPerTile = 64;
+const pilotMassKg = 100;
 
 export function createFlightState(aircraftId = 'huey') {
   const frame = aircraft[aircraftId];
@@ -26,9 +30,9 @@ const approach = (value, target, amount) => value < target ? Math.min(target, va
 
 export function stepFlight(state, dt) {
   const frame = aircraft[state.aircraftId];
-  // A representative 350 kg cabin load is used because the training page has
-  // no passenger/cargo manifest. Fuel mass itself follows the vehicle def.
-  const loadKg = 350 + frame.fuelMass * state.fuel / frame.fuel;
+  // Count the pilot plus fuel. Cargo and passengers are not selectable in
+  // this lesson, so do not invent an additional cabin payload.
+  const loadKg = pilotMassKg + frame.fuelMass * state.fuel / frame.fuel;
   const next = { ...state, seconds: state.seconds + dt };
   const engineWasRunning = state.engine;
   const throttleTarget = state.throttleCommand > 0 ? 100 : state.throttleCommand < 0 ? 0 : state.throttleTarget ?? state.throttle;
@@ -64,7 +68,9 @@ export function stepFlight(state, dt) {
   }
 
   const targetRpm = next.engine
-    ? Math.max(0, Math.min(100, 70 + next.throttle * 0.3 - (loadKg / 1000) * frame.droop))
+    ? next.n1 < frame.idleRpm
+      ? frame.idleRpm * next.n1 / frame.idleRpm
+      : Math.max(0, Math.min(frame.maxRpm, frame.idleRpm + (frame.maxRpm - frame.idleRpm) * next.throttle / 100 - (loadKg / 1000) * frame.droop))
     : Math.max(0, state.rotor - dt * (100 / (state.airborne ? 8 : 3)));
   next.rotor = approach(state.rotor, targetRpm, dt * (100 / 6));
   const targetEgt = next.engine
@@ -102,14 +108,41 @@ export function stepFlight(state, dt) {
     const inputScale = inputLength > 1 ? 1 / inputLength : 1;
     const desiredX = (state.moveX || 0) * inputScale * frame.maxSpeed;
     const desiredY = (state.moveY || 0) * inputScale * frame.maxSpeed;
-    const acceleration = frame.acceleration * 10 * dt;
-    next.velocityX = approach(state.velocityX || 0, desiredX, acceleration);
-    next.velocityY = approach(state.velocityY || 0, desiredY, acceleration);
+    const velocityX = state.velocityX || 0;
+    const velocityY = state.velocityY || 0;
+    if (inputLength > 0) {
+      // AccelPxPerTick is applied once per game tick. Velocity is kept in
+      // px/tick, matching the vehicle definition rather than tiles/second.
+      const drag = (1 - frame.idleDragPercent / 100) ** (gameTicksPerSecond * dt);
+      const baseX = state.moveX ? velocityX : velocityX * drag;
+      const baseY = state.moveY ? velocityY : velocityY * drag;
+      const deltaX = state.moveX ? desiredX - baseX : 0;
+      const deltaY = state.moveY ? desiredY - baseY : 0;
+      const deltaLength = Math.hypot(deltaX, deltaY);
+      const acceleration = frame.acceleration * gameTicksPerSecond * dt;
+      const fraction = deltaLength > acceleration ? acceleration / deltaLength : 1;
+      next.velocityX = baseX + deltaX * fraction;
+      next.velocityY = baseY + deltaY * fraction;
+      const speed = Math.hypot(next.velocityX, next.velocityY);
+      if (speed > frame.maxSpeed) {
+        next.velocityX *= frame.maxSpeed / speed;
+        next.velocityY *= frame.maxSpeed / speed;
+      }
+    } else {
+      // IdleDragPercent damps each axis each game tick, so releasing a key
+      // eases the aircraft to rest instead of applying abrupt linear braking.
+      const drag = (1 - frame.idleDragPercent / 100) ** (gameTicksPerSecond * dt);
+      next.velocityX = velocityX * drag;
+      next.velocityY = velocityY * drag;
+      if (Math.hypot(next.velocityX, next.velocityY) < 0.02) {
+        next.velocityX = 0;
+        next.velocityY = 0;
+      }
+    }
     next.speed = Math.hypot(next.velocityX, next.velocityY);
-    // Vehicle defs express flight speed in game pixels per tick. The server
-    // runs at 20 ticks/second and map tiles are 32 game pixels wide.
-    next.x += next.velocityX * 20 * dt / 32;
-    next.y += next.velocityY * 20 * dt / 32;
+    // The game runs at 20 ticks/second; map tiles are 64 game pixels wide.
+    next.x += next.velocityX * gameTicksPerSecond * dt / gamePixelsPerTile;
+    next.y += next.velocityY * gameTicksPerSecond * dt / gamePixelsPerTile;
   } else {
     next.velocityX = 0;
     next.velocityY = 0;
