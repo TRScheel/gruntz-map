@@ -38,17 +38,19 @@ function draw(timestamp = 0) {
   context.setTransform(ratio * bounds.width / frameSize, 0, 0, ratio * bounds.height / frameSize, 0, 0);
   context.clearRect(0, 0, frameSize, frameSize);
   context.imageSmoothingEnabled = false;
-  const direction = ((Math.round(props.heading / 90) % 4) + 4) % 4;
+  // The MH-6J atlas's first direction faces south; rotate the heading index
+  // so the rendered nose and compass agree at every cardinal direction.
+  const direction = ((Math.round(props.heading / 90) + 2) % 4 + 4) % 4;
   const layers = spriteData.layers;
   const rotorFrames = props.rotor > 0.5 ? layers.rotorOn.frames : layers.rotor.frames;
   const rotorFrame = props.rotor > 0.5 ? Math.floor(timestamp / 100) % rotorFrames.length : 0;
   const orderedLayers = [
-    { frames: rotorFrames, index: rotorFrame },
     { frames: layers.hull.frames, index: direction },
     { frames: layers.interior.frames, index: direction },
     { frames: layers.interiorWall.frames, index: direction },
     { frames: layers.top.frames, index: direction },
     { frames: layers.stator.frames, index: direction },
+    { frames: rotorFrames, index: rotorFrame },
   ];
   for (const layer of orderedLayers) {
     const frame = layer.frames[layer.index];

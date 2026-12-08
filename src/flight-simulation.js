@@ -16,7 +16,7 @@ export function createFlightState(aircraftId = 'huey') {
     aircraftId, seconds: 0, battery: false, pump: false, generator: false, cabinLights: false, navLights: false,
     starterHeld: false, starterSeconds: 0, engine: false, n1: 0, throttle: 0, throttleCommand: 0, throttleTarget: null,
     rotor: 0, egt: 20, pressure: 0, fuel: frame.fuel, altitude: 0,
-    verticalSpeed: 0, speed: 0, heading: 0, x: 287, y: 186, airborne: false,
+    verticalSpeed: 0, speed: 0, heading: 180, x: 287, y: 186, airborne: false,
     overheatAccum: 0, deckFire: false, message: 'Preflight · switch on BAT, PUMP, and GEN',
     status: 'PARKED',
   };

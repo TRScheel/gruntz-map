@@ -149,8 +149,8 @@ function draw() {
   context.fillRect(0, 0, box.width, box.height);
 
   const floor = activeFloor();
-  const mapCenterX = (props.x + 0.5) * tileSize;
-  const mapCenterY = (props.y + 0.5) * tileSize;
+  const mapCenterX = props.x * tileSize;
+  const mapCenterY = props.y * tileSize;
   const left = box.width / 2 - mapCenterX;
   const top = box.height / 2 - mapCenterY;
   const altitudeShift = Math.min(24, props.altitude * 0.25);
@@ -181,7 +181,7 @@ function draw() {
   context.fill();
 
   // The 6×6 Helipad planning prop is centered on the starting game coordinate.
-  if (floor === 1) drawPad(context, left + 285 * tileSize, top + 186 * tileSize, tileSize);
+  if (floor === 1) drawPad(context, left + 287 * tileSize, top + 186 * tileSize, tileSize);
 
   context.strokeStyle = '#e7e0b126';
   context.lineWidth = 1;
