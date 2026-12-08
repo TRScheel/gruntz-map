@@ -28,5 +28,6 @@ const props = isMapper ? {} : isTriage ? { fullScreen: true } : {
   recipePage: pathname === '/chemistry/recipes',
   medicalPage: pathname === '/medical',
   fortificationsPage: pathname === '/fortifications',
+  flightSchoolPage: pathname === '/flight-school',
 };
 createApp(Page, props).use(Quasar, { plugins: { Notify } }).mount('#q-app');

@@ -4,6 +4,7 @@ export const homeLinks = [
   { href: '/equipment', icon: 'checkroom', label: 'Equipment' },
   { href: '/weapons', icon: 'gps_fixed', label: 'Weapons' },
   { href: '/fortifications', icon: 'shield', label: 'Fortifications' },
+  { href: '/flight-school', icon: 'flight', label: 'Flight School' },
   { href: '/loadout', icon: 'assignment', label: 'Loadout Builder' },
   { href: '/atm-qm', icon: 'shopping_cart', label: 'ATM / QM' },
   { href: '/chemistry', icon: 'science', label: 'Chemistry Practice' },

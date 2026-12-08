@@ -31,6 +31,10 @@ export const pageMetadata = new Map([
     title: 'Fortifications',
     description: 'Compare bullet cover, blast damage, and fragmentation for trenches and concrete palisades in Gruntz.',
   }],
+  ['/flight-school', {
+    title: 'Flight School',
+    description: 'Learn Gruntz helicopter startup, instruments, landing, fuel, payload, and engine warnings.',
+  }],
   ['/loadout', {
     title: 'Loadout Builder',
     description: 'Plan a Gruntz loadout from role presets, swap equipment, and review protection, carry limits, and weapon stats.',
