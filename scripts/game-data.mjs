@@ -453,16 +453,17 @@ export async function getAtlasPagePng(page) {
 }
 
 export async function getFortificationData() {
-  const [trenchXml, wallXml, convertedXml, pillboxXml, bunkerXml, gameVersion] = await Promise.all([
+  const [trenchXml, wallXml, convertedXml, pillboxXml, bunkerXml, fortificationXml, gameVersion] = await Promise.all([
     readFile(path.join(defsRoot, 'Trench.xml'), 'utf8'),
     readFile(path.join(defsRoot, 'Palisade.xml'), 'utf8'),
     readFile(path.join(convertedDefsRoot, 'Converted.xml'), 'utf8'),
     readFile(path.join(defsRoot, 'Pillbox.xml'), 'utf8'),
     readFile(path.join(defsRoot, 'Bunker.xml'), 'utf8'),
+    readFile(path.join(defsRoot, 'Fortifications.xml'), 'utf8'),
     getGameVersion(),
   ]);
   const trenchDefs = readDefinitionTree(trenchXml, parseAttributes).children;
-  const wallDefs = [wallXml, convertedXml, pillboxXml, bunkerXml].flatMap((xml) => readDefinitionTree(xml, parseAttributes).children);
+  const wallDefs = [wallXml, convertedXml, pillboxXml, bunkerXml, fortificationXml].flatMap((xml) => readDefinitionTree(xml, parseAttributes).children);
   const component = (node, name) => node.children.find((child) => child.name === name);
   const pair = (attributes, suffix) => [Number(attributes['Standing' + suffix]), Number(attributes['Lying' + suffix])];
   const shelterValues = (shelter, cover = shelter.attributes) => ({
@@ -516,6 +517,26 @@ export async function getFortificationData() {
     const shelter = component(definition, 'WallCover');
     return { id, label, ...shelterValues(shelter), bulletLabel: Number(shelter.attributes.StandingPercent) === 0 ? 'Solid edge' : undefined };
   });
+  const barricadeCoverPresets = [
+    ['wooden', 'Wooden barricade', 'Obj.Structure.Barricade.Wooden'],
+    ['metal', 'Metal barricade', 'Obj.Structure.Barricade.Metal'],
+    ['metal-burn', 'Metal barricade · burn upgrade', 'Obj.Structure.Barricade.Metal.BurnUpgrade'],
+    ['metal-brute', 'Metal barricade · brute upgrade', 'Obj.Structure.Barricade.Metal.BruteUpgrade'],
+    ['metal-explosive', 'Metal barricade · composite upgrade', 'Obj.Structure.Barricade.Metal.ExplosiveUpgrade'],
+  ];
+  const barricadeProfiles = barricadeCoverPresets.map(([id, label, defId]) => {
+    const definition = wallDefs.find(({ attributes }) => attributes.Id === defId);
+    const cover = component(definition, 'Cover')?.attributes;
+    const structure = component(definition, 'Break')?.attributes;
+    return {
+      id, label, cover: Number(cover?.Coverage), health: Number(structure?.HealthCenti) / 100,
+      material: structure?.Material || 'unspecified',
+      damageTaken: Object.fromEntries(['BulletPercent', 'BlastPercent', 'MeleePercent', 'FirePercent']
+        .filter((field) => structure?.[field] != null)
+        .map((field) => [field.replace('Percent', '').toLowerCase(), Number(structure[field])])),
+      fireFuel: structure?.FireFuel == null ? null : Number(structure.FireFuel),
+    };
+  });
   const [grenade, rifle, target, crate] = await Promise.all([
     { icon: 'icons/obj/items/weapons/grenade.dmi', state: 'grenade' },
     { icon: 'icons/obj/items/weapons/guns/guns_by_faction/USCM/assault_rifles.dmi', state: 'm41a' },
@@ -546,7 +567,7 @@ export async function getFortificationData() {
     slit: shelterValues(component(pillboxDef('Slit'), 'WallCover')),
     solid: shelterValues(component(pillboxDef('Wall'), 'WallCover')),
   };
-  return { fortifications, additionalCovers, pillbox, sprites: { grenade: grenade.sprite, rifle: rifle.sprite, target: target.sprite, crate: crate.sprite, grass }, atlasScale, gameVersion };
+  return { fortifications, additionalCovers, barricadeProfiles, pillbox, sprites: { grenade: grenade.sprite, rifle: rifle.sprite, target: target.sprite, crate: crate.sprite, grass }, atlasScale, gameVersion };
 }
 
 function parseMapHeader(xml) {

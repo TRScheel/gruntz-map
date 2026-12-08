@@ -113,9 +113,32 @@
           </tbody>
         </table>
       </div>
-      <p><strong>Metal and wooden barricades are checked too.</strong> Their definitions do not include the person-cover percentages shown above. The same is true of portable composite barricades, folding plasteel barricades, and handrails. They may still intercept attacks or be destroyed; this comparison does not assign them unsupported damage-reduction percentages.</p>
+      <p>These are the stance-specific person-cover and blast-shelter values. The game also gives some structures a generic cover rating, shown separately below; that rating is not a damage multiplier.</p>
       <p>Trench blast containment applies to people. Breakable objects use their own blast resistance and may benefit from separate wall cover.</p>
       <p class="fortification-source">Values from Gruntz {{ gameVersion }}. <a href="https://forums.ahwoo.com/forums/gruntz/news/changelog-summary-a679310ba.1700/">Gruntz notes on blast cover and knockback</a> · <a href="https://forums.ahwoo.com/forums/gruntz/news/changelog-summary-e09770393.1748/">Pillbox mechanics</a></p>
+    </section>
+
+    <section class="fortification-table" aria-labelledby="barricade-cover-title">
+      <h2 id="barricade-cover-title">Barricade cover and durability</h2>
+      <p>The wooden and metal barricade definitions both give them <strong>85 Cover</strong>. The developer describes a lower-rated cover object as catching some incoming rounds without stopping every shot. Read this as a cover rating, not 85% less damage to a person; the definition does not split this value by standing or prone posture.</p>
+      <div class="fortification-table-scroll" tabindex="0" role="region" aria-label="Barricade cover and durability comparison">
+        <table>
+          <thead>
+            <tr><th scope="col">Barricade</th><th scope="col">Cover rating</th><th scope="col">Health</th><th scope="col">Declared damage modifiers to the barricade</th></tr>
+          </thead>
+          <tbody>
+            <tr v-for="entry in barricadeProfiles" :key="entry.id">
+              <th scope="row">{{ entry.label }}</th>
+              <td>{{ entry.cover }}</td>
+              <td>{{ entry.health }} HP</td>
+              <td>{{ damageModifierSummary(entry) }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <p>Damage modifiers in this table describe damage received by the barricade itself. For example, the composite metal upgrade takes 50% of listed bullet and blast damage. A missing modifier is left unreported here because the installed definitions don’t state an explicit value for that damage type. The wooden and metal barricades use border placement, so cover depends on the shot crossing their edge; the installed data does not specify a generic cover range.</p>
+      <p>Portable composite barricades, deployed folding barricades, sandbag walls, and the concrete palisade also define generic cover ratings. Their person-specific protection remains in the first table. Handrails have neither a generic Cover component nor a WallCover rule.</p>
+      <p class="fortification-source">Definition values from Gruntz {{ gameVersion }}. <a href="https://forums.ahwoo.com/forums/gruntz/news/changelog-summary-07ad8b5c4.1550/">Developer note describing how the Cover rating catches rounds</a></p>
     </section>
   </main>
 </template>
@@ -125,7 +148,7 @@ import { computed, ref } from 'vue';
 import data from 'virtual:fortifications';
 import FortificationSprite from './FortificationSprite.vue';
 
-const { fortifications, additionalCovers, pillbox, sprites, atlasScale, gameVersion } = data;
+const { fortifications, additionalCovers, barricadeProfiles, pillbox, sprites, atlasScale, gameVersion } = data;
 const palisade = fortifications.find(({ id }) => id === 'palisade');
 const combinations = [
   { id: 'sandbag-combined', label: 'Sandbag barricade + sandbagged trench', wall: 'sandbag-wall', trench: 'sandbagged' },
@@ -242,6 +265,12 @@ const tiles = computed(() => Array.from({ length: rows.value * columns }, (_, id
   return { id, trench, rim, grass: sprites.grass[(x * 7 + y * 3 + x * y) % sprites.grass.length] };
 }));
 const formatPair = ([standing, lying]) => `${standing}% / ${lying}%`;
+const damageModifierSummary = ({ damageTaken }) => {
+  const labels = { bullet: 'bullet', blast: 'blast', melee: 'melee', fire: 'fire' };
+  const entries = Object.entries(labels).filter(([key]) => damageTaken[key] != null)
+    .map(([key, label]) => `${label} ${damageTaken[key]}%`);
+  return entries.length ? entries.join(' · ') : 'No explicit modifiers';
+};
 function trenchBulletCover(fort, distance, posture) {
   const fraction = Math.max(0, Math.min(1, (distance - fort.fadeFrom) / (fort.fullAt - fort.fadeFrom)));
   return Math.floor(fort.bullet[posture] * fraction);
