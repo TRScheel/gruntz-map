@@ -1036,14 +1036,15 @@ export function getItemComparisons() {
 
 export function getLoadoutPresets() {
   loadoutPresetsPromise ??= (async () => {
-    const [manifest, loadoutXml, catalog] = await Promise.all([
+    const [manifest, loadoutXml, traitsXml, catalog] = await Promise.all([
       readFile(path.join(gameRoot, 'Content/Core/mod.toml'), 'utf8'),
       readFile(path.join(defsRoot, 'Loadouts.xml'), 'utf8'),
+      readFile(path.join(defsRoot, 'Traits.xml'), 'utf8'),
       getItemCatalog(),
     ]);
     const modeFiles = [...manifest.matchAll(/"Defs\/(GameModes(?:\.[\w-]+)?\.xml)"/g)].map(([, file]) => file);
     const modeXml = await Promise.all(modeFiles.map((file) => readFile(path.join(defsRoot, file), 'utf8')));
-    return createLoadoutPresets(loadoutXml, modeXml, catalog, parseAttributes);
+    return createLoadoutPresets(loadoutXml, modeXml, catalog, parseAttributes, traitsXml);
   })();
   return loadoutPresetsPromise;
 }

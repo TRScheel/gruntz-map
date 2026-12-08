@@ -12,10 +12,12 @@ export const pageRoutes = new Map([
   ['/equipment', sitePage({ comparisonPage: 'equipment' })],
   ['/weapons', sitePage({ comparisonPage: 'weapons' })],
   ['/loadout', sitePage({ loadoutPage: true })],
+  ['/classes', sitePage({ classesPage: true })],
   ['/atm-qm', sitePage({ purchasePage: true })],
   ['/chemistry', sitePage({ chemistryPage: true })],
   ['/chemistry/recipes', sitePage({ recipePage: true })],
   ['/medical', sitePage({ medicalPage: true })],
   ['/fortifications', sitePage({ fortificationsPage: true })],
+  ['/traits', sitePage({ traitsPage: true })],
   ['/flight-school', sitePage({ flightSchoolPage: true })],
 ]);

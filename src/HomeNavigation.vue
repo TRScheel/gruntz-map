@@ -33,10 +33,10 @@ const linksFor = (...paths) => homeLinks.filter(({ href }) => paths.includes(hre
 const [map] = linksFor('/map');
 const groups = [
   { label: 'Gear Reference', links: linksFor('/items', '/equipment', '/weapons') },
-  { label: 'Supply Planning', links: linksFor('/loadout', '/atm-qm') },
+  { label: 'Supply Planning', links: linksFor('/loadout', '/classes', '/atm-qm') },
   { label: 'Chemistry', links: linksFor('/chemistry', '/chemistry/recipes') },
   { label: 'Medical', links: linksFor('/medical', '/triage', '/triage?mode=trials') },
-  { label: 'Guides', links: linksFor('/fortifications') },
+  { label: 'Guides', links: linksFor('/fortifications', '/traits') },
   { label: 'Flight Training', links: linksFor('/flight-school', '/flight-simulator') },
 ];
 </script>

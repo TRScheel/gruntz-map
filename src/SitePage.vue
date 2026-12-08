@@ -15,11 +15,13 @@
           <ItemsCatalog v-else-if="itemsPage" />
           <ItemDetails v-else-if="itemSlug" :slug="itemSlug" />
           <LoadoutBuilder v-else-if="loadoutPage" />
+          <ClassesGuide v-else-if="classesPage" />
           <PurchasePlanner v-else-if="purchasePage" />
           <ChemistryPractice v-else-if="chemistryPage" />
           <ChemistryRecipeBuilder v-else-if="recipePage" />
           <MedicalTraining v-else-if="medicalPage" />
           <Fortifications v-else-if="fortificationsPage" />
+          <TraitsGuide v-else-if="traitsPage" />
           <FlightSchool v-else-if="flightSchoolPage" />
           <ItemComparison v-else :kind="comparisonPage" />
         </div>
@@ -46,8 +48,10 @@ const MapSearchGuide = defineAsyncComponent(() => import('./MapSearchGuide.vue')
 const Fortifications = defineAsyncComponent(() => import('./Fortifications.vue'));
 const FlightSchool = defineAsyncComponent(() => import('./FlightSchool.vue'));
 const PurchasePlanner = defineAsyncComponent(() => import('./PurchasePlanner.vue'));
-const props = defineProps({ mapSearchPage: Boolean, itemsPage: Boolean, itemSlug: String, comparisonPage: String, loadoutPage: Boolean, purchasePage: Boolean, chemistryPage: Boolean, recipePage: Boolean, medicalPage: Boolean, fortificationsPage: Boolean, flightSchoolPage: Boolean });
-const showTopbar = computed(() => props.mapSearchPage || props.itemsPage || props.itemSlug || props.comparisonPage || props.loadoutPage || props.purchasePage || props.chemistryPage || props.recipePage || props.medicalPage || props.fortificationsPage || props.flightSchoolPage);
+const ClassesGuide = defineAsyncComponent(() => import('./ClassesGuide.vue'));
+const TraitsGuide = defineAsyncComponent(() => import('./TraitsGuide.vue'));
+const props = defineProps({ mapSearchPage: Boolean, itemsPage: Boolean, itemSlug: String, comparisonPage: String, loadoutPage: Boolean, classesPage: Boolean, purchasePage: Boolean, chemistryPage: Boolean, recipePage: Boolean, medicalPage: Boolean, fortificationsPage: Boolean, traitsPage: Boolean, flightSchoolPage: Boolean });
+const showTopbar = computed(() => props.mapSearchPage || props.itemsPage || props.itemSlug || props.comparisonPage || props.loadoutPage || props.classesPage || props.purchasePage || props.chemistryPage || props.recipePage || props.medicalPage || props.fortificationsPage || props.traitsPage || props.flightSchoolPage);
 </script>
 
 <style scoped>

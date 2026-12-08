@@ -31,6 +31,10 @@ export const pageMetadata = new Map([
     title: 'Fortifications',
     description: 'Compare bullet cover, blast damage, and fragmentation for trenches and concrete palisades in Gruntz.',
   }],
+  ['/traits', {
+    title: 'Trait Reference',
+    description: 'Explore Gruntz character traits, their in-game modifiers, and which classes can have each trait.',
+  }],
   ['/flight-school', {
     title: 'Ground School',
     description: 'Learn Gruntz helicopter startup, instruments, landing, fuel, payload, and engine warnings.',
@@ -46,6 +50,10 @@ export const pageMetadata = new Map([
   ['/loadout', {
     title: 'Loadout Builder',
     description: 'Plan a Gruntz loadout from role presets, swap equipment, and review protection, carry limits, and weapon stats.',
+  }],
+  ['/classes', {
+    title: 'Classes',
+    description: 'Explore Gruntz class starting gear, packed items, weapon attachments, traits, and trait effects by branch, game mode, and map.',
   }],
   ['/atm-qm', {
     title: 'ATM / QM',

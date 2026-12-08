@@ -667,11 +667,17 @@ onMounted(async () => {
       .map((url) => fetch(url)));
     if (responses.some((response) => !response.ok)) throw new Error('Loadout gear is unavailable');
     [catalog.value, startingGear.value, sourcing.value] = await Promise.all(responses.map((response) => response.json()));
+    const query = new URLSearchParams(window.location.search);
+    const requestedMode = query.get('mode') || '';
+    const requestedMap = query.get('map') || '';
+    const requestedClass = query.get('class') || '';
     try {
       const saved = JSON.parse(localStorage.getItem(storageKey));
-      selectedMode.value = saved?.mode || '';
-      selectedMap.value = saved?.map || '';
-      selectedClass.value = saved?.role || '';
+      selectedMode.value = startingGear.value.modes.some(({ id }) => id === requestedMode)
+        ? requestedMode : saved?.mode || '';
+      selectedMap.value = startingGear.value.maps.some(({ id }) => id === requestedMap)
+        ? requestedMap : saved?.map || '';
+      selectedClass.value = requestedClass || saved?.role || '';
       activePreset.value = saved?.preset || '';
       loadoutName.value = saved?.name || '';
       const original = !saved?.sourceVersion && startingGear.value.presets.find(({ id }) => id === activePreset.value)?.equipment;
@@ -694,6 +700,7 @@ onMounted(async () => {
     } catch {
       // An empty draft is available when saved data cannot be read.
     }
+    if (requestedClass && selectedMode.value && chosenPreset.value?.id === requestedClass) applyPreset();
     await loadSharedDocument();
     lastSnapshot = JSON.stringify(readDraftState());
     ready.value = Array.isArray(catalog.value);

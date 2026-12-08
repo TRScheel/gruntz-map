@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add a Trait Reference under Guides with the traits used by each class, their game-defined effects, and a dedicated note for communicating with deaf characters.
+
 - Add a Classes guide under Supply Planning with game-defined class kits, nested equipment, traits, effects, and mode/map filters. Each class is listed once; choose a mode and map to see its matching kit. Explain the three ways to be heard by a deaf character.
 
 - Keep the helicopter from turning on the ground, reserve C and X for collective, and make available altitude and speed depend on rotor RPM and throttle.
