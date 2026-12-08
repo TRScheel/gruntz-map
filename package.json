@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "vite build && node scripts/export-static.mjs",
+    "build": "vite build && node scripts/export-static.mjs && npm run check:metadata",
+    "check:metadata": "node scripts/check-page-metadata.mjs",
     "preview": "vite preview --host 127.0.0.1",
     "deploy:cloudflare": "npm run build && wrangler deploy",
     "deploy:cloudflare:dev": "npm run build && wrangler deploy --config wrangler.dev.jsonc"

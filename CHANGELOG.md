@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Give Flight Simulator its own Discord link preview and remove the green border around its home logo. Check page metadata automatically before deploying.
+
 - Stop Flight Simulator when the helicopter hits a wall, barrier, or pink hover obstacle on its current floor. The crash dialog shows the hitbox and the extra square behind the tail rotor. Reset to try again.
 
 - Start Flight Simulator on page load and make the Little Bird turn smoothly to match the compass.

@@ -32,12 +32,16 @@ export const pageMetadata = new Map([
     description: 'Compare bullet cover, blast damage, and fragmentation for trenches and concrete palisades in Gruntz.',
   }],
   ['/flight-school', {
-    title: 'Flight School',
+    title: 'Ground School',
     description: 'Learn Gruntz helicopter startup, instruments, landing, fuel, payload, and engine warnings.',
   }],
   ['/flight-school/cockpit', {
     title: 'Cockpit Dashboard',
     description: 'Explore the Huey cockpit in Gruntz. Select any gauge or caution light to look up its reading.',
+  }],
+  ['/flight-simulator', {
+    title: 'Flight Simulator',
+    description: 'Fly a Gruntz helicopter in your browser. Practice startup, takeoff, and maneuvering over Hybrisa Prospera with interactive cockpit instruments.',
   }],
   ['/loadout', {
     title: 'Loadout Builder',
