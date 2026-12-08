@@ -33,7 +33,8 @@ try {
 
   const html = await readFile(path.join(distRoot, 'index.html'), 'utf8');
   const routes = [...pageMetadata, ...catalogPageMetadata(itemDefinitions, catalog.maps)];
-  for (const pathSegment of ['chemistry', 'item']) await mkdir(path.join(distRoot, pathSegment), { recursive: true });
+  const routeDirectories = new Set(routes.map(([pathname]) => path.dirname(pathname.slice(1))));
+  await Promise.all([...routeDirectories].map((directory) => mkdir(path.join(distRoot, directory), { recursive: true })));
   for (let start = 0; start < routes.length; start += 128) {
     await Promise.all(routes.slice(start, start + 128).map(([pathname, metadata]) => {
       const file = pathname === '/' ? 'index.html' : `${pathname.slice(1)}.html`;

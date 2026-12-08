@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Open Flight School’s full cockpit dashboard and hover over or tap a gauge or caution light to see its explanation.
 - Open Flight School’s Cockpit Dashboard tab for larger views of each gauge and explanations of its readings and caution lights.
 - Find Flight School under Guides for helicopter startup, cockpit screenshots, landing, fuel planning, and game-verified heat and load rules.
 - Triage Training and Triage Trials show a screen-size notice at phone-sized resolutions and pause any active run until you return to a larger viewport.

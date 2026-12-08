@@ -35,6 +35,10 @@ export const pageMetadata = new Map([
     title: 'Flight School',
     description: 'Learn Gruntz helicopter startup, instruments, landing, fuel, payload, and engine warnings.',
   }],
+  ['/flight-school/cockpit', {
+    title: 'Cockpit Dashboard',
+    description: 'Explore the Huey cockpit in Gruntz. Select any gauge or caution light to look up its reading.',
+  }],
   ['/loadout', {
     title: 'Loadout Builder',
     description: 'Plan a Gruntz loadout from role presets, swap equipment, and review protection, carry limits, and weapon stats.',

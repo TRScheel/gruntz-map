@@ -1,8 +1,41 @@
 <template>
-  <section class="cockpit-dashboard">
+  <main v-if="fullScreen" class="cockpit-explorer">
+    <header class="cockpit-explorer-header">
+      <a href="/flight-school#cockpit-dashboard">Back to Flight School</a>
+      <h1>Cockpit Dashboard</h1>
+    </header>
+    <div class="cockpit-scene" role="group" aria-label="Huey instruments and caution lights">
+      <img :src="screenshot" alt="Huey cockpit with flight instruments above a bank of caution lights." width="1280" height="786" />
+      <button v-for="instrument in instruments" :key="instrument.name" type="button"
+        class="cockpit-hotspot" :class="{ 'cockpit-hotspot-active': activeInstrument === instrument }"
+        :style="hotspotStyle(instrument.crop)" :aria-label="instrument.name"
+        :aria-pressed="selected === instrument.name" aria-controls="cockpit-callout"
+        @mouseenter="hovered = instrument.name" @mouseleave="hovered = ''"
+        @focus="focusInstrument(instrument.name)" @blur="focused = ''" @click="selected = instrument.name" />
+    </div>
+    <div class="cockpit-callout">
+      <div id="cockpit-callout" role="status">
+        <template v-if="activeInstrument">
+          <h2>{{ activeInstrument.name }}</h2>
+          <p>{{ activeInstrument.reading }}</p>
+        </template>
+        <p v-else>Hover over a gauge to read it. Click or tap to keep its explanation open.</p>
+      </div>
+      <div class="cockpit-picker">
+        <label for="cockpit-instrument">Find an instrument</label>
+        <select id="cockpit-instrument" v-model="selected" @change="clearInstrumentPreview">
+          <option value="">Choose a gauge or light</option>
+          <optgroup v-for="group in instrumentGroups" :key="group.title" :label="group.title">
+            <option v-for="instrument in group.gauges" :key="instrument.name" :value="instrument.name">{{ instrument.name }}</option>
+          </optgroup>
+        </select>
+      </div>
+    </div>
+  </main>
+  <section v-else class="cockpit-dashboard">
     <header>
       <h2>Cockpit Dashboard</h2>
-      <p>Read the Huey’s gauges one at a time. The close-ups come from the same in-game screenshot. <a :href="screenshot">Open the full dashboard</a></p>
+      <p>Read the Huey’s gauges one at a time. The close-ups come from the same in-game screenshot. <a href="/flight-school/cockpit">Open the full dashboard</a></p>
     </header>
 
     <section v-for="group in gaugeGroups" :key="group.title" class="cockpit-group" :aria-label="group.title">
@@ -38,8 +71,21 @@
 </template>
 
 <script setup>
+import { computed, ref } from 'vue';
+
+defineProps({ fullScreen: Boolean });
 const screenshot = '/guides/flight-school/instruments.jpg';
 const screenshotWidth = 1280;
+const screenshotHeight = 786;
+
+function hotspotStyle([left, top, width, height]) {
+  return {
+    left: `${left / screenshotWidth * 100}%`,
+    top: `${top / screenshotHeight * 100}%`,
+    width: `${width / screenshotWidth * 100}%`,
+    height: `${height / screenshotHeight * 100}%`,
+  };
+}
 
 function cropStyle([left, top, width, height]) {
   return {
@@ -93,9 +139,100 @@ const cautions = [
   ['BATTERY', 'Check DC voltage and the generator.'],
   ['STARTER', 'Amber means the starter is turning. Green means the engine can sustain itself.'],
 ];
+
+const cautionColumns = [659, 798, 936, 1074];
+const cautionRows = [551, 592, 633, 675];
+const cautionLights = cautions.map(([name, reading], index) => ({
+  name,
+  reading,
+  crop: index === 0 ? [519, 551, 137, 163] : [cautionColumns[(index - 1) % 4], cautionRows[Math.floor((index - 1) / 4)], 136, 38],
+}));
+const instrumentGroups = [...gaugeGroups, { title: 'Caution lights', gauges: cautionLights }];
+const instruments = instrumentGroups.flatMap(({ gauges }) => gauges);
+const selected = ref('');
+const hovered = ref('');
+const focused = ref('');
+const activeInstrument = computed(() => instruments.find(({ name }) => name === (hovered.value || focused.value || selected.value)));
+
+function focusInstrument(name) {
+  hovered.value = '';
+  focused.value = name;
+}
+
+function clearInstrumentPreview() {
+  hovered.value = '';
+  focused.value = '';
+}
 </script>
 
 <style scoped>
+:global(body:has(.cockpit-explorer)) { min-width:0; }
+.cockpit-explorer {
+  min-height:100dvh;
+  display:grid;
+  justify-items:center;
+  align-content:start;
+  gap:12px;
+  padding:clamp(8px,2vw,20px);
+  background:var(--color-app-background);
+  color:var(--color-text-primary);
+}
+.cockpit-explorer-header,.cockpit-callout { width:min(100%,88rem); }
+.cockpit-explorer-header { display:flex; flex-wrap:wrap; align-items:center; gap:4px 18px; }
+.cockpit-explorer-header a { display:inline-flex; align-items:center; min-height:36px; }
+.cockpit-explorer-header h1 { margin:0; font-size:clamp(1.2rem,3vw,1.6rem); line-height:1.2; }
+.cockpit-scene {
+  position:relative;
+  width:min(100%,calc((100dvh - 185px) * 1280 / 786));
+  isolation:isolate;
+  box-shadow:0 0 0 1px var(--color-border-divider);
+}
+.cockpit-scene img { display:block; width:100%; height:auto; }
+.cockpit-hotspot {
+  position:absolute;
+  border:1px solid rgb(185 235 189 / 68%);
+  background:rgb(185 235 189 / 5%);
+  border-radius:4px;
+  cursor:pointer;
+  padding:0;
+}
+.cockpit-hotspot-active,.cockpit-hotspot:focus-visible {
+  z-index:1;
+  border-color:var(--color-positive-outline);
+  outline:2px solid var(--color-positive-outline);
+  outline-offset:-2px;
+  background:rgb(185 235 189 / 18%);
+  box-shadow:inset 0 0 14px rgb(185 235 189 / 44%);
+}
+.cockpit-callout {
+  display:grid;
+  grid-template-columns:minmax(0,1fr) minmax(12rem,25%);
+  align-items:start;
+  gap:8px 20px;
+  min-height:96px;
+  padding:12px clamp(10px,2vw,18px);
+  border:1px solid var(--color-border-divider);
+  border-radius:var(--radius-control);
+  background:var(--color-surface-panel);
+}
+.cockpit-callout h2 { margin:0 0 4px; font-size:1.1rem; font-weight:700; line-height:1.25; }
+.cockpit-callout p { margin:0; color:var(--color-text-soft); overflow-wrap:anywhere; }
+.cockpit-picker { display:grid; gap:4px; min-width:0; }
+.cockpit-picker label { font-weight:700; }
+.cockpit-picker select {
+  min-width:0;
+  min-height:40px;
+  padding:4px 8px;
+  border:1px solid var(--color-border-control);
+  border-radius:var(--radius-control);
+  background:var(--color-surface-control);
+  color:var(--color-text-primary);
+  font:inherit;
+}
+@media (max-width:640px) {
+  .cockpit-callout { grid-template-columns:minmax(0,1fr); }
+}
+@media (max-height:520px) { .cockpit-scene { width:min(100%,1280px); } }
 .cockpit-dashboard,.cockpit-group { display:grid; gap:12px; min-width:0; }
 .cockpit-dashboard > header p { margin-top:4px; }
 .cockpit-dashboard h2 { font-size:clamp(1.4rem,4vw,1.8rem); font-weight:700; line-height:1.2; }
