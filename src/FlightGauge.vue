@@ -5,14 +5,17 @@
       <circle cx="90" cy="90" r="84" class="bezel" />
       <circle cx="90" cy="90" r="73" class="face" />
       <path v-if="band" :d="arcPath(70, band[0], band[1])" class="band" :class="bandClass" />
-      <g v-if="face === 'compass'" :transform="`rotate(${-value} 90 90)`">
+      <g v-if="face === 'compass'">
         <g v-for="tick in compassTicks" :key="tick">
           <line x1="90" :y1="tick % 3 === 0 ? 15 : 20" x2="90" y2="tick % 3 === 0 ? 29 : 25" :class="tick % 3 === 0 ? 'tick-major' : 'tick-minor'" :transform="`rotate(${tick * 10} 90 90)`" />
         </g>
         <text v-for="point in compassPoints" :key="point.label" :x="point.x" :y="point.y" class="compass-label" text-anchor="middle">{{ point.label }}</text>
       </g>
-      <path v-if="face === 'compass'" d="M90 20 L84 34 L96 34 Z" class="compass-index" />
-      <g v-else v-for="tick in ticks" :key="tick.value" :transform="`rotate(${angle(tick.value)} 90 90)`">
+      <g v-if="face === 'compass'" :transform="`rotate(${value} 90 90)`">
+        <path d="M90 30 L81 90 L90 82 L99 90 Z" class="compass-needle compass-needle-north" />
+        <path d="M81 90 L90 108 L99 90 L90 97 Z" class="compass-needle compass-needle-south" />
+      </g>
+      <g v-if="face !== 'compass'" v-for="tick in ticks" :key="tick.value" :transform="`rotate(${angle(tick.value)} 90 90)`">
         <line x1="90" :y1="tick.major ? 17 : 21" x2="90" :y2="tick.major ? 31 : 27" :class="tick.major ? 'tick-major' : 'tick-minor'" />
         <text v-if="tick.major" x="90" y="45" class="tick-label" text-anchor="middle" :transform="`rotate(${-angle(tick.value)} 90 45)`">{{ tick.value / labelDivisor }}</text>
       </g>
@@ -77,7 +80,9 @@ svg { width:100%; max-width:180px; overflow:visible; }
 .tick-minor { stroke:#849193; stroke-width:1.3; }
 .tick-label { fill:#cad3d3; font-size:8px; font-weight:700; }
 .compass-label { fill:#e1e8e6; font:800 12px ui-monospace,monospace; }
-.compass-index { fill:#f1f5f3; stroke:#11171b; stroke-width:2; }
+.compass-needle { stroke:#11171b; stroke-width:1.5; stroke-linejoin:round; }
+.compass-needle-north { fill:#f1f5f3; }
+.compass-needle-south { fill:#e15d4d; }
 .needle { fill:#f1f5f3; filter:drop-shadow(1px 2px 1px #000); }
 .hub { fill:#566368; stroke:#b9c5c5; stroke-width:1.5; }
 .gauge-value { fill:#f4f8f5; font:700 18px ui-monospace,monospace; }
