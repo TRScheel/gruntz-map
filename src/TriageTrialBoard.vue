@@ -21,7 +21,6 @@
         <span>{{ score.saved }} saved · {{ score.lost }} lost</span>
         <span>{{ score.guns }} on the frontline · {{ stopwatch(score.gunTicks, false) }} gun-minutes</span>
       </div>
-      <p v-if="!finished" class="trial-instructions">Select a patient to work on. Press T to talk locally. Send <kbd>cpr</kbd>, then Shift+middle-click the recipient to assign a conscious helper. Send <kbd>good to go</kbd>, then Shift+click a conscious patient to send them to the frontline.</p>
       <form v-if="talking && !finished" class="trial-talk" @submit.prevent="$emit('talk', phrase)">
         <label>Talk locally <input ref="talkBox" v-model="phrase" autocomplete="off" @keydown.esc.stop="$emit('close-talk')" /></label>
         <button type="submit">Say</button>
@@ -30,7 +29,7 @@
       <ul class="trial-patients">
         <li v-for="entry in patients" :key="entry.id">
           <button type="button" :disabled="entry.sentAt !== null || finished"
-            :aria-pressed="entry.id === selected" @click="$emit('select', entry, $event)"
+            :aria-pressed="entry.id === selected" @click="$emit('select', entry)"
             @auxclick.middle.prevent="$emit('auxclick', entry, $event)"
             @pointerdown.middle.prevent>
             <strong>{{ entry.patient.name }}</strong>
@@ -39,6 +38,26 @@
         </li>
       </ul>
     </template>
+    <details v-if="!finished" class="trial-orders" :open="!trial">
+      <summary>How to assign CPR or send someone to the frontline</summary>
+      <section>
+        <h3>Assign a patient to CPR</h3>
+        <ol>
+          <li>Click a conscious patient in the roster to choose them as the helper. If they’re unavailable, the trial picks another available conscious patient.</li>
+          <li>Press <kbd>T</kbd> to talk locally, type <kbd>cpr</kbd>, and press <kbd>Enter</kbd>.</li>
+          <li>Hold <kbd>Shift</kbd> and <strong>middle-click the patient who needs CPR</strong> in the roster.</li>
+        </ol>
+        <p>The helper repeats CPR while the patient needs it. On a deceased patient, CPR extends the revive window. Finish treatment and use the defibrillator to revive them.</p>
+      </section>
+      <section>
+        <h3>Send a patient to the frontline</h3>
+        <ol>
+          <li>Press <kbd>T</kbd>, type <kbd>good to go</kbd>, and press <kbd>Enter</kbd>.</li>
+          <li>Hold <kbd>Shift</kbd> and <strong>middle-click a conscious patient</strong> in the roster. Finish any treatment in progress on that patient first.</li>
+        </ol>
+        <p>The patient leaves the treatment area and stops any CPR they were doing. They earn one gun-minute per game minute on the frontline.</p>
+      </section>
+    </details>
     <div v-if="!trial || finished" class="trial-share">
       <a :href="shareUrl">Share this trial seed</a>
       <button type="button" @click="copySeedLink">Copy link</button>
@@ -101,6 +120,12 @@ async function copySeedLink() {
 .trial-talk { display:flex; align-items:end; gap:6px; }
 .trial-patients { margin:0; padding:0; list-style:none; }
 .trial-patients button { display:grid; text-align:start; }
-.trial-patients button span,.trial-instructions { color:var(--console-muted); }
+.trial-patients button span,.trial-orders section { color:var(--console-muted); }
+.trial-orders { padding:6px 0; border-block-start:1px solid var(--console-line); }
+.trial-orders summary { color:var(--console-accent); cursor:pointer; }
+.trial-orders section { margin-block-start:10px; }
+.trial-orders h3 { margin:0; color:var(--console-ink); font-size:.875rem; line-height:1.3; }
+.trial-orders ol { margin:4px 0; padding-inline-start:1.5em; }
+.trial-orders li + li { margin-block-start:3px; }
 .trial-board a { color:var(--console-accent); }
 </style>

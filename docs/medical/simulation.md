@@ -45,4 +45,4 @@ For Impossible, even treating all four original deadlines as 41 seconds and allo
 
 Press **T** and send **cpr**, then **Shift+middle-click** the patient who needs CPR. The selected conscious patient helps if available, otherwise another available conscious patient takes the assignment. A helper follows the same CPR action time and cooldown as a medic and stops once the recipient is up, expires, or the helper cannot continue.
 
-Press **T** and send **good to go**, then **Shift+click** a conscious patient who is free to leave. Patients sent to the frontline leave the treatment area. The score shows patients who needed revival and are alive, patients lost, and total time contributed by patients on the frontline. Two patients on the frontline for one game minute contribute two gun-minutes.
+Press **T** and send **good to go**, then **Shift+middle-click** a conscious patient who is free to leave. Patients sent to the frontline leave the treatment area. The score shows patients who needed revival and are alive, patients lost, and total time contributed by patients on the frontline. Two patients on the frontline for one game minute contribute two gun-minutes.

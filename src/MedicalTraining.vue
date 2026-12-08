@@ -60,7 +60,7 @@
         <section class="console-action" :class="{ 'console-trial-action': trialMode }" aria-label="Patient controls">
           <TriageTrialBoard v-if="trialMode" v-model:difficulty="difficulty" v-model:seed="trialSeed"
             :trial="trial" :selected="trialSelection" :share-url="trialShareUrl" :talking="talking" :emote="trialEmote"
-            @select="selectTrialPatient" @auxclick="giveTrialCprOrder" @talk="submitTrialSpeech" @close-talk="talking = false" />
+            @select="selectTrialPatient" @auxclick="giveTrialOrder" @talk="submitTrialSpeech" @close-talk="talking = false" />
           <div v-if="!trialMode || (selectedTrialPatient && !trialFinished)" class="console-patient-position">
             <span v-if="reviveTimeRemaining" class="console-revive-timer" role="timer" aria-label="Revival time remaining">
               {{ formatSimulationTime(reviveTimeRemaining) }}
@@ -780,7 +780,7 @@ function submitTrialSpeech(phrase) {
     return;
   }
   trialEmote.value = words;
-  report(words === 'cpr' ? 'Shift+middle-click the patient who needs CPR.' : 'Shift+click a conscious patient to dismiss them.');
+  report(words === 'cpr' ? 'Shift+middle-click the patient who needs CPR.' : 'Shift+middle-click a conscious patient to send them to the frontline.');
 }
 
 function advanceBeforeTrialOrder() {
@@ -792,25 +792,24 @@ function advanceBeforeTrialOrder() {
   return !trialFinished.value;
 }
 
-function selectTrialPatient(entry, event) {
-  if (event.shiftKey && trialEmote.value === 'good to go') {
-    if (!advanceBeforeTrialOrder()) return;
-    report(sendTrialPatient(trial.value, entry).message);
-    if (entry.sentAt !== null && trialSelection.value === entry.id) {
-      const next = currentTrialPatients(trial.value).find(({ sentAt }) => sentAt === null);
-      trialSelection.value = next?.id;
-      if (!next) scannerOpen.value = false;
-    }
-    return;
-  }
+function selectTrialPatient(entry) {
   trialSelection.value = entry.id;
   scannerOpen.value = true;
   feedback.value = null;
 }
 
-function giveTrialCprOrder(entry, event) {
-  if (!event.shiftKey || trialEmote.value !== 'cpr' || !advanceBeforeTrialOrder()) return;
-  report(assignTrialCpr(trial.value, entry, selectedTrialPatient.value).message);
+function giveTrialOrder(entry, event) {
+  if (!event.shiftKey || !trialEmote.value || !advanceBeforeTrialOrder()) return;
+  if (trialEmote.value === 'cpr') {
+    report(assignTrialCpr(trial.value, entry, selectedTrialPatient.value).message);
+    return;
+  }
+  report(sendTrialPatient(trial.value, entry).message);
+  if (entry.sentAt !== null && trialSelection.value === entry.id) {
+    const next = currentTrialPatients(trial.value).find(({ sentAt }) => sentAt === null);
+    trialSelection.value = next?.id;
+    if (!next) scannerOpen.value = false;
+  }
 }
 
 function nextTargetingCase() {
