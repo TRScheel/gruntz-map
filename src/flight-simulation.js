@@ -106,9 +106,10 @@ export function stepFlight(state, dt) {
     next.velocityX = approach(state.velocityX || 0, desiredX, acceleration);
     next.velocityY = approach(state.velocityY || 0, desiredY, acceleration);
     next.speed = Math.hypot(next.velocityX, next.velocityY);
-    // Vehicle defs express flight speed in game pixels per tick; maps are 32px per tile.
-    next.x += next.velocityX * 10 * dt / 32;
-    next.y += next.velocityY * 10 * dt / 32;
+    // Vehicle defs express flight speed in game pixels per tick. The server
+    // runs at 20 ticks/second and map tiles are 32 game pixels wide.
+    next.x += next.velocityX * 20 * dt / 32;
+    next.y += next.velocityY * 20 * dt / 32;
   } else {
     next.velocityX = 0;
     next.velocityY = 0;

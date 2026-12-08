@@ -68,11 +68,6 @@ function draw(timestamp = 0) {
     const rpm = props.rotor * 3.24;
     const angle = timestamp * (rpm * Math.PI * 2 / 60000);
     context.save();
-    context.globalAlpha = Math.min(0.3, props.rotor / 330);
-    context.fillStyle = '#d9ded0';
-    context.beginPath();
-    context.ellipse(144, 109, 76, 20, 0, 0, Math.PI * 2);
-    context.fill();
     context.translate(144, 109);
     context.rotate(angle);
     context.globalAlpha = Math.min(0.8, 0.35 + props.rotor / 220);

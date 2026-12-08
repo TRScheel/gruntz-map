@@ -142,7 +142,7 @@ const cautionActive = computed(() => (!state.value.engine && state.value.seconds
 const cautionLights = computed(() => [
   { label: 'ENGINE OUT', severity: 'danger', active: !state.value.engine && state.value.seconds > 0, description: 'Indicates the engine is not running after the simulation has started.', reason: 'engine is not running', clear: state.value.engine ? 'engine is running' : 'not active before starting the sim' },
   { label: 'DECK FIRE', severity: 'danger', active: state.value.deckFire, description: 'Indicates an engine-deck fire after sustained overheat.', reason: 'overheat has triggered fire', clear: 'no deck fire' },
-  { label: 'EGT OVER', severity: 'danger', active: state.value.egt >= 640, description: 'Indicates exhaust temperature at or above the 640°C redline.', reason: `EGT is ${Math.round(state.value.egt)}°C`, clear: `EGT is ${Math.round(state.value.egt)}°C, below 640°C` },
+  { label: 'EGT OVER', severity: 'danger', active: state.value.egt > 640, description: 'Indicates exhaust temperature above the 640°C redline.', reason: `EGT is ${Math.round(state.value.egt)}°C`, clear: `EGT is ${Math.round(state.value.egt)}°C, at or below 640°C` },
   { label: 'LZ OBST', severity: 'danger', active: false, description: 'Landing-zone obstacle warning.', reason: 'obstacle detected', clear: 'obstacle detection is not modeled here' },
   { label: 'STALL', severity: 'danger', active: state.value.airborne && state.value.rotor < frame.value.liftRpm, description: 'Indicates rotor RPM below the lift-capable threshold while airborne.', reason: `rotor is ${Math.round(state.value.rotor)}%, below ${frame.value.liftRpm}%`, clear: state.value.airborne ? 'rotor RPM is lift-capable' : 'aircraft is on the ground' },
   { label: 'TERRAIN', severity: 'danger', active: false, description: 'Terrain proximity warning.', reason: 'terrain hazard detected', clear: 'terrain warning is not modeled here' },
@@ -182,7 +182,7 @@ const rotorMeaning = computed(() => state.value.rotor < frame.value.liftRpm
   ? `Below lift capability (${(frame.value.liftRpm * 3.24).toFixed(0)} RPM / 90%). Increase throttle and wait for rotor response.`
   : state.value.rotor < 98 ? 'Lift-capable, but below the 98% flight-RPM target.'
     : 'At normal flight rotor speed; monitor EGT and load while climbing.');
-const egtMeaning = computed(() => state.value.egt >= 640
+const egtMeaning = computed(() => state.value.egt > 640
   ? 'Above the 640°C redline. Continued excess adds heat toward a deck fire.'
   : state.value.egt >= 624 ? 'In the high-temperature caution band; watch how long it stays here.'
     : 'Below the 624°C high-temperature band. Sustained heat matters more than a brief peak.');

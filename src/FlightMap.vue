@@ -58,16 +58,16 @@ function makeFloorCanvas(floorIndex, cells, hoverEntries) {
   const image = context.createImageData(map.width, map.height);
   const colors = map.terrainPalette.map((entry) => {
     const value = Number.parseInt(terrainColor(entry).slice(1), 16);
-    return [value >> 16, (value >> 8) & 255, value & 255];
+    return [value >> 16, (value >> 8) & 255, value & 255, terrainKind(entry) === 'void' ? 0 : 255];
   });
   const floorOffset = floorIndex * map.width * map.height;
   for (let index = 0; index < map.width * map.height; index++) {
-    const color = colors[cells[floorOffset + index]] || [16, 24, 17];
+    const color = colors[cells[floorOffset + index]] || [16, 24, 17, 255];
     const offset = index * 4;
     image.data[offset] = color[0];
     image.data[offset + 1] = color[1];
     image.data[offset + 2] = color[2];
-    image.data[offset + 3] = 255;
+    image.data[offset + 3] = color[3];
   }
   context.putImageData(image, 0, 0);
 
@@ -154,13 +154,16 @@ function draw() {
   const left = box.width / 2 - mapCenterX;
   const top = box.height / 2 - mapCenterY;
   const altitudeShift = Math.min(120, props.altitude * 1.15);
-  const underlayIndex = floor >= 2 ? floor - 1 : floor === 1 ? 0 : -1;
-  if (underlayIndex >= 0 && props.altitude > 0) {
-    context.save();
-    context.globalAlpha = Math.min(0.38, 0.1 + props.altitude * 0.003);
-    context.drawImage(terrainFloors[underlayIndex], left - altitudeShift * 0.4, top + altitudeShift,
-      map.width * tileSize, map.height * tileSize);
-    context.restore();
+  if (props.altitude > 0) {
+    const underlayAlpha = Math.min(0.48, 0.18 + props.altitude * 0.003);
+    for (let underlayIndex = 0; underlayIndex < floor; underlayIndex++) {
+      const layerDistance = floor - underlayIndex;
+      context.save();
+      context.globalAlpha = underlayAlpha / Math.sqrt(layerDistance);
+      context.drawImage(terrainFloors[underlayIndex], left - altitudeShift * 0.4 * layerDistance,
+        top + altitudeShift * layerDistance, map.width * tileSize, map.height * tileSize);
+      context.restore();
+    }
   }
   context.drawImage(terrainFloors[floor], left, top, map.width * tileSize, map.height * tileSize);
 
