@@ -114,20 +114,20 @@
         </table>
       </div>
       <p>These are the stance-specific person-cover and blast-shelter values. The game also gives some structures a generic cover rating, shown separately below; that rating is not a damage multiplier.</p>
-      <p>Trench blast containment applies to people. Breakable objects use their own blast resistance and may benefit from separate wall cover.</p>
+      <p>Trench blast containment applies to people. Breakable objects use their own blast resistance and may benefit from separate wall cover. The “Same trench” blast example is an uninterrupted straight run: a detonation-to-target trace that stays in the trench does not invoke trench blast shelter. A turn can make that trace leave the trench and let the target’s shelter apply.</p>
       <p class="fortification-source">Values from Gruntz {{ gameVersion }}. <a href="https://forums.ahwoo.com/forums/gruntz/news/changelog-summary-a679310ba.1700/">Gruntz notes on blast cover and knockback</a> · <a href="https://forums.ahwoo.com/forums/gruntz/news/changelog-summary-e09770393.1748/">Pillbox mechanics</a></p>
     </section>
 
     <section class="fortification-table" aria-labelledby="barricade-cover-title">
-      <h2 id="barricade-cover-title">Barricade cover and durability</h2>
-      <p>The wooden and metal barricade definitions both give them <strong>85 Cover</strong>. The developer describes a lower-rated cover object as catching some incoming rounds without stopping every shot. Read this as a cover rating, not 85% less damage to a person; the definition does not split this value by standing or prone posture.</p>
+      <h2 id="barricade-cover-title">Generic cover objects and durability</h2>
+      <p>The wooden and metal barricades have <strong>85 Cover</strong>; a hedgehog has <strong>35 Cover</strong>. This is a randomized per-shot interception ceiling, not a damage reduction. The code caps the interception chance at the rating, then can lower it using adjusted projectile distance, effective accuracy, and scope. The hedgehog’s 35 means an eligible shot can be stopped on that cover check no more than 35% of the time; it does not mean 35% less damage after a hit. The wall-mounted barricades also depend on the shot crossing the edge and its direction.</p>
       <div class="fortification-table-scroll" tabindex="0" role="region" aria-label="Barricade cover and durability comparison">
         <table>
           <thead>
-            <tr><th scope="col">Barricade</th><th scope="col">Cover rating</th><th scope="col">Health</th><th scope="col">Declared damage modifiers to the barricade</th></tr>
+            <tr><th scope="col">Cover object</th><th scope="col">Cover rating</th><th scope="col">Health</th><th scope="col">Declared damage modifiers to the object</th></tr>
           </thead>
           <tbody>
-            <tr v-for="entry in barricadeProfiles" :key="entry.id">
+            <tr v-for="entry in coverObjectProfiles" :key="entry.id">
               <th scope="row">{{ entry.label }}</th>
               <td>{{ entry.cover }}</td>
               <td>{{ entry.health }} HP</td>
@@ -136,9 +136,30 @@
           </tbody>
         </table>
       </div>
-      <p>Damage modifiers in this table describe damage received by the barricade itself. For example, the composite metal upgrade takes 50% of listed bullet and blast damage. A missing modifier is left unreported here because the installed definitions don’t state an explicit value for that damage type. The wooden and metal barricades use border placement, so cover depends on the shot crossing their edge; the installed data does not specify a generic cover range.</p>
+      <p>Damage modifiers in this table describe damage received by the object itself. For example, the composite metal upgrade takes 50% of listed bullet and blast damage. A missing modifier is left unreported here because the installed definitions don’t state an explicit value for that damage type. A generic Cover value is not stance-specific person cover and does not apply as a damage multiplier.</p>
       <p>Portable composite barricades, deployed folding barricades, sandbag walls, and the concrete palisade also define generic cover ratings. Their person-specific protection remains in the first table. Handrails have neither a generic Cover component nor a WallCover rule.</p>
       <p class="fortification-source">Definition values from Gruntz {{ gameVersion }}. <a href="https://forums.ahwoo.com/forums/gruntz/news/changelog-summary-07ad8b5c4.1550/">Developer note describing how the Cover rating catches rounds</a></p>
+    </section>
+
+    <section class="fortification-table" aria-labelledby="wire-mine-title">
+      <h2 id="wire-mine-title">Wire and mines</h2>
+      <p>Wire applies its hazard when a person crosses its tile. Damage and extra crossing time change with walking, running, or going prone.</p>
+      <div class="fortification-table-scroll" tabindex="0" role="region" aria-label="Wire damage and movement effects">
+        <table>
+          <thead><tr><th scope="col">Wire</th><th scope="col">Damage per tile<br>walk / run / prone</th><th scope="col">Extra crossing time<br>walk / run / prone</th><th scope="col">Other effects per crossing</th><th scope="col">Health</th></tr></thead>
+          <tbody>
+            <tr v-for="wire in wireProfiles" :key="wire.id">
+              <th scope="row">{{ wire.label }}</th>
+              <td>{{ formatAmount(wire.damage.walk) }} / {{ formatAmount(wire.damage.run) }} / {{ formatAmount(wire.damage.prone) }}</td>
+              <td>+{{ wire.extraStepTime.walk }}% / +{{ wire.extraStepTime.run }}% / +{{ wire.extraStepTime.prone }}%</td>
+              <td>{{ wire.woundChance ? `${wire.woundChance}% bleed roll` : '—' }}{{ wire.embedChance ? ` · ${wire.embedChance}% shrapnel embed roll` : '' }}</td>
+              <td>{{ formatAmount(wire.health) }} HP</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <p v-if="mineProfile" class="mechanic-note"><strong>Landmine:</strong> {{ mineProfile.trigger }}. It takes {{ mineProfile.damageTaken.bullet }}% bullet, {{ mineProfile.damageTaken.blast }}% blast, and {{ mineProfile.damageTaken.fire }}% fire damage; blast damage cannot trigger it. The preparation version has no trip, break, or explosion components. Mines have no tile-hazard path cost, so routing does not treat them like wire. The inspected code does not establish whether enemy AI can detect or deliberately avoid mines.</p>
+      <p class="fortification-source">Wire and mine values come from installed definitions and their movement, hazard, and projectile code in Gruntz {{ gameVersion }}. PAVN wire-clearing behavior is described in the <a href="https://forums.ahwoo.com/forums/gruntz/news/changelog-summary-333772d15.1722/">wire-clearing changelog</a>.</p>
     </section>
   </main>
 </template>
@@ -148,7 +169,7 @@ import { computed, ref } from 'vue';
 import data from 'virtual:fortifications';
 import FortificationSprite from './FortificationSprite.vue';
 
-const { fortifications, additionalCovers, barricadeProfiles, pillbox, sprites, atlasScale, gameVersion } = data;
+const { fortifications, additionalCovers, coverObjectProfiles, wireProfiles, mineProfile, pillbox, sprites, atlasScale, gameVersion } = data;
 const palisade = fortifications.find(({ id }) => id === 'palisade');
 const combinations = [
   { id: 'sandbag-combined', label: 'Sandbag barricade + sandbagged trench', wall: 'sandbag-wall', trench: 'sandbagged' },
@@ -265,6 +286,7 @@ const tiles = computed(() => Array.from({ length: rows.value * columns }, (_, id
   return { id, trench, rim, grass: sprites.grass[(x * 7 + y * 3 + x * y) % sprites.grass.length] };
 }));
 const formatPair = ([standing, lying]) => `${standing}% / ${lying}%`;
+const formatAmount = (value) => Number.isInteger(value) ? value : value.toFixed(1);
 const damageModifierSummary = ({ damageTaken }) => {
   const labels = { bullet: 'bullet', blast: 'blast', melee: 'melee', fire: 'fire' };
   const entries = Object.entries(labels).filter(([key]) => damageTaken[key] != null)
