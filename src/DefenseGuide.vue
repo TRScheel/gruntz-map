@@ -23,7 +23,7 @@
         <article><h3>Shape movement</h3><p>PAVN engineers can bridge holes, breach defenses, widen crossings, and use openings. Make obstacles slow them in places your defenders can cover.</p></article>
         <article><h3>Plan for the next attack</h3><p>Leave room to move, rearm, and repair. Avoid layouts where one breach, blocked passage, or grenade disables every position at once.</p></article>
       </div>
-      <aside class="evidence-callout"><strong>Why checkerboard pits are risky against PAVN</strong><p>PAVN squads can cross checkerboard pits and use trenches as cover. In Incursion, engineers can also fill isolated pits up to two tiles wide. Don’t rely on checkerboard trenches to stop an advance.</p></aside>
+      <aside class="evidence-callout"><strong>Why checkerboard pits are risky against PAVN</strong><p>PAVN squads can cross checkerboard pits and use trenches as cover. In Incursion, engineers can also fill isolated pits up to two tiles wide. Don’t rely on checkerboard trenches to stop an advance.</p><a href="https://forums.ahwoo.com/forums/gruntz/news/changelog-summary-2c9eaf206.1774/" target="_blank" rel="noreferrer">PAVN trench pathing and cover</a><a href="https://forums.ahwoo.com/forums/gruntz/news/changelog-summary-5f515b6be.2014/" target="_blank" rel="noreferrer">PAVN engineers filling isolated pits</a></aside>
     </section>
 
     <section id="trenches" class="guide-section">
