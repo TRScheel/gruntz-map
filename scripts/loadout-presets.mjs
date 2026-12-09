@@ -3,8 +3,16 @@ import { spacecashDenomination, spacecashId } from '../src/item-search.js';
 
 const gearKinds = new Set(['With', 'Attach', 'Load', 'Cell']);
 
-export function createLoadoutPresets(loadoutXml, modeXml, catalog, parseAttributes) {
+export function createLoadoutPresets(loadoutXml, modeXml, catalog, parseAttributes, traitsXml = '') {
   const children = (xml) => readDefinitionTree(xml, parseAttributes)?.children || [];
+  const traits = new Map(children(traitsXml).filter(({ name, attributes }) => name === 'Trait' && attributes.Id)
+    .map(({ attributes, children: entries }) => [attributes.Id, {
+      id: attributes.Id,
+      name: entries.find(({ name }) => name === 'Name')?.attributes.Text || attributes.Id,
+      flavor: entries.find(({ name }) => name === 'Flavor')?.attributes.Text || '',
+      polarity: attributes.Polarity || 'Neutral',
+      effects: entries.filter(({ name }) => name === 'Effect').map(({ attributes: effect }) => ({ ...effect })),
+    }]));
   const modes = modeXml.flatMap(children)
     .filter(({ name, attributes }) => name === 'Mode' && attributes.Id)
     .map(({ attributes }) => ({
@@ -45,6 +53,8 @@ export function createLoadoutPresets(loadoutXml, modeXml, catalog, parseAttribut
       branch: attributes.Branch || 'Other',
       modes: availableModes,
       maps: availableMaps,
+      traits: entries.filter(({ name, attributes }) => name === 'Trait' && attributes.Id)
+        .map(({ attributes }) => traits.get(attributes.Id) || { id: attributes.Id, name: attributes.Id, flavor: '', polarity: 'Neutral', effects: [] }),
       equipment,
     });
   }

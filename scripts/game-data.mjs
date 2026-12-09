@@ -534,8 +534,8 @@ export async function getFortificationData() {
   const additionalCoverPresets = [
     ['sandbag-partial', 'Half-built sandbag barricade', 'Obj.Structure.Barricade.Sandbags.Partial'],
     ['sandbag-low', 'Low sandbag barricade', 'Obj.Structure.Barricade.Sandbags.Low'],
-    ['pillbox-low-wall', 'Pillbox low wall', 'Obj.Structure.PillboxLowWall'],
-    ['bunker-low-wall', 'Bunker low wall', 'Obj.Structure.BunkerLowWall'],
+    ['pillbox-low-wall', 'Pillbox low barrier', 'Obj.Structure.PillboxLowWall'],
+    ['bunker-low-wall', 'Bunker low barrier', 'Obj.Structure.BunkerLowWall'],
     ['bunker-wall', 'Bunker solid wall', 'Obj.Structure.BunkerWall'],
   ];
   const additionalCovers = additionalCoverPresets.map(([id, label, defId]) => {
@@ -543,14 +543,15 @@ export async function getFortificationData() {
     const shelter = component(definition, 'WallCover');
     return { id, label, ...shelterValues(shelter), bulletLabel: Number(shelter.attributes.StandingPercent) === 0 ? 'Solid edge' : undefined };
   });
-  const barricadeCoverPresets = [
+  const coverObjectPresets = [
     ['wooden', 'Wooden barricade', 'Obj.Structure.Barricade.Wooden'],
     ['metal', 'Metal barricade', 'Obj.Structure.Barricade.Metal'],
     ['metal-burn', 'Metal barricade · burn upgrade', 'Obj.Structure.Barricade.Metal.BurnUpgrade'],
     ['metal-brute', 'Metal barricade · brute upgrade', 'Obj.Structure.Barricade.Metal.BruteUpgrade'],
     ['metal-explosive', 'Metal barricade · composite upgrade', 'Obj.Structure.Barricade.Metal.ExplosiveUpgrade'],
+    ['hedgehog', 'Hedgehog', 'Obj.Structure.Hedgehog'],
   ];
-  const barricadeProfiles = barricadeCoverPresets.map(([id, label, defId]) => {
+  const coverObjectProfiles = coverObjectPresets.map(([id, label, defId]) => {
     const definition = wallDefs.find(({ attributes }) => attributes.Id === defId);
     const cover = component(definition, 'Cover')?.attributes;
     const structure = component(definition, 'Break')?.attributes;
@@ -563,6 +564,41 @@ export async function getFortificationData() {
       fireFuel: structure?.FireFuel == null ? null : Number(structure.FireFuel),
     };
   });
+  const wireProfiles = ['Obj.Structure.Wire.Barbed', 'Obj.Structure.Wire.Razor'].map((id) => {
+    const definition = wallDefs.find(({ attributes }) => attributes.Id === id);
+    const hazard = component(definition, 'TileHazard');
+    const attrs = hazard.attributes;
+    const walkPercent = Number(attrs.WalkPercent ?? 100);
+    const runPercent = 100;
+    const pronePercent = Number(attrs.CrawlPercent ?? 100);
+    const scaledDamage = (percent) => Math.floor(Number(attrs.DamageCenti) * percent / 100) / 100;
+    const addedStepTime = (percent) => Math.floor(Number(attrs.SlowdownPercent) * percent / 100);
+    const breaker = component(definition, 'Break').attributes;
+    return {
+      id,
+      label: id.endsWith('.Barbed') ? 'Barbed wire' : 'Razor wire',
+      damage: { walk: scaledDamage(walkPercent), run: scaledDamage(runPercent), prone: scaledDamage(pronePercent) },
+      extraStepTime: { walk: addedStepTime(walkPercent), run: addedStepTime(runPercent), prone: addedStepTime(pronePercent) },
+      woundChance: Number(component(hazard, 'Wound')?.attributes.Percent || 0),
+      embedChance: Number(component(hazard, 'Embed')?.attributes.Percent || 0),
+      health: Number(breaker.HealthCenti) / 100,
+      structureDamage: Object.fromEntries(['BulletPercent', 'FirePercent']
+        .filter((key) => breaker[key] != null)
+        .map((key) => [key.replace('Percent', '').toLowerCase(), Number(breaker[key])])),
+    };
+  });
+  const mineDefinition = wallDefs.find(({ attributes }) => attributes.Id === 'Obj.Structure.Landmine');
+  const mineBreak = component(mineDefinition, 'Break').attributes;
+  const unarmedMine = wallDefs.find(({ attributes }) => attributes.Id === 'Obj.Structure.Landmine.Deployed');
+  const mineProfile = {
+    trigger: component(mineDefinition, 'Trip') ? 'Living mob enters its tile' : 'No tile-entry trigger',
+    damageTaken: Object.fromEntries(['BulletPercent', 'BlastPercent', 'FirePercent']
+      .filter((key) => mineBreak[key] != null)
+      .map((key) => [key.replace('Percent', '').toLowerCase(), Number(mineBreak[key])])),
+    prepVariantHasTrip: Boolean(component(unarmedMine, 'Trip')),
+    prepVariantHasBreak: Boolean(component(unarmedMine, 'Break')),
+    prepVariantHasExplode: Boolean(component(unarmedMine, 'Explode')),
+  };
   const [grenade, rifle, target, crate] = await Promise.all([
     { icon: 'icons/obj/items/weapons/grenade.dmi', state: 'grenade' },
     { icon: 'icons/obj/items/weapons/guns/guns_by_faction/USCM/assault_rifles.dmi', state: 'm41a' },
@@ -593,7 +629,7 @@ export async function getFortificationData() {
     slit: shelterValues(component(pillboxDef('Slit'), 'WallCover')),
     solid: shelterValues(component(pillboxDef('Wall'), 'WallCover')),
   };
-  return { fortifications, additionalCovers, barricadeProfiles, pillbox, sprites: { grenade: grenade.sprite, rifle: rifle.sprite, target: target.sprite, crate: crate.sprite, grass }, atlasScale, gameVersion };
+  return { fortifications, additionalCovers, coverObjectProfiles, wireProfiles, mineProfile, pillbox, sprites: { grenade: grenade.sprite, rifle: rifle.sprite, target: target.sprite, crate: crate.sprite, grass }, atlasScale, gameVersion };
 }
 
 function parseMapHeader(xml) {
@@ -1036,14 +1072,15 @@ export function getItemComparisons() {
 
 export function getLoadoutPresets() {
   loadoutPresetsPromise ??= (async () => {
-    const [manifest, loadoutXml, catalog] = await Promise.all([
+    const [manifest, loadoutXml, traitsXml, catalog] = await Promise.all([
       readFile(path.join(gameRoot, 'Content/Core/mod.toml'), 'utf8'),
       readFile(path.join(defsRoot, 'Loadouts.xml'), 'utf8'),
+      readFile(path.join(defsRoot, 'Traits.xml'), 'utf8'),
       getItemCatalog(),
     ]);
     const modeFiles = [...manifest.matchAll(/"Defs\/(GameModes(?:\.[\w-]+)?\.xml)"/g)].map(([, file]) => file);
     const modeXml = await Promise.all(modeFiles.map((file) => readFile(path.join(defsRoot, file), 'utf8')));
-    return createLoadoutPresets(loadoutXml, modeXml, catalog, parseAttributes);
+    return createLoadoutPresets(loadoutXml, modeXml, catalog, parseAttributes, traitsXml);
   })();
   return loadoutPresetsPromise;
 }

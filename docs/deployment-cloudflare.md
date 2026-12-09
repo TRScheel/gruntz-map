@@ -13,6 +13,8 @@ npm run build
 
 To inspect the generated static site locally, run `npm run preview` and open the URL Vite prints.
 
+Every build checks the raw HTML metadata for all public page routes and generated item pages. Both deploy commands stop if a page is missing metadata or would show a generic homepage preview. Add the route to `src/page-routes.js` and its title and description to `scripts/page-metadata.mjs` when adding a page. Run `npm run check:metadata` to recheck an existing build.
+
 If the game is outside `~/Games/Ahwoo/Gruntz`, set the path for the build:
 
 ```sh
@@ -34,6 +36,8 @@ The first deployment creates a Worker named `gruntzmapper`. Wrangler serves the 
 ## Publish a development preview
 
 Run `npm run deploy:cloudflare:dev` to build the current checkout and publish it to the `gruntzmapper-dev` Worker's `workers.dev` URL. Wrangler prints the preview URL. This deployment uses its own config and has no custom domain routes.
+
+Before promoting changes that affect link previews or routing, run `npm run check:metadata -- https://YOUR-PREVIEW-URL` against the deployed preview. This checks the HTML served for each public page route without running JavaScript.
 
 ## Connect `gruntzmapper.com`
 

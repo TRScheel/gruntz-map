@@ -5,21 +5,24 @@
 // Footprint dimensions are the map collision bounds; sprite dimensions model
 // the larger rendered helicopter shown over several tile squares in-game.
 export const aircraft = {
-  huey: { name: 'UH-1H Huey', fuel: 100, reserve: 10, idleBurn: 2, flightBurn: 8, fuelMass: 620, footprintWidth: 2, footprintHeight: 5, spriteWidth: 3, spriteHeight: 6, droop: 1, idleRpm: 70, liftRpm: 90, flyRpm: 98, maxRpm: 100, idleEgt: 420, liftEgt: 540, maxEgt: 660, egtPerTonne: 20, heatBudget: 44, fireFailSeconds: 90, climbRate: 24, descendRate: 32, sinkRate: 6, turnTicks: 8, maxSpeed: 8, acceleration: 0.35, idleDragPercent: 8, throttleTravel: 6 },
-  littlebird: { name: 'MH-6J Little Bird', fuel: 40, reserve: 10, idleBurn: 1, flightBurn: 6, fuelMass: 240, footprintWidth: 2, footprintHeight: 3, spriteWidth: 3, spriteHeight: 5, droop: 2, idleRpm: 70, liftRpm: 90, flyRpm: 98, maxRpm: 100, idleEgt: 420, liftEgt: 540, maxEgt: 660, egtPerTonne: 20, heatBudget: 44, fireFailSeconds: 90, climbRate: 24, descendRate: 32, sinkRate: 6, turnTicks: 6, maxSpeed: 16, acceleration: 0.7, idleDragPercent: 8, throttleTravel: 6 },
-  cobra: { name: 'AH-1G Cobra', fuel: 200, reserve: 30, idleBurn: 8, flightBurn: 32, fuelMass: 800, footprintWidth: 1, footprintHeight: 4, spriteWidth: 2, spriteHeight: 5, droop: 0, idleRpm: 70, liftRpm: 90, flyRpm: 98, maxRpm: 100, idleEgt: 420, liftEgt: 490, maxEgt: 648, egtPerTonne: 10, heatBudget: 20, fireFailSeconds: 90, climbRate: 24, descendRate: 32, sinkRate: 6, turnTicks: 7, maxSpeed: 12, acceleration: 0.45, idleDragPercent: 8, throttleTravel: 6 },
+  huey: { name: 'UH-1H Huey', fuel: 100, reserve: 10, idleBurn: 2, flightBurn: 8, fuelMass: 620, footprintWidth: 2, footprintHeight: 5, spriteWidth: 3, spriteHeight: 6, droop: 1, idleRpm: 70, liftRpm: 90, flyRpm: 98, maxRpm: 100, idleEgt: 420, liftEgt: 540, maxEgt: 660, egtPerTonne: 20, heatBudget: 44, fireFailSeconds: 90, climbRate: 24, descendRate: 32, sinkRate: 6, turnTicks: 8, maxSpeed: 8, backwardSpeedPercent: 50, sidewaysSpeedPercent: 65, minSpeedPercent: 40, acceleration: 0.35, idleDragPercent: 8, throttleTravel: 6 },
+  littlebird: { name: 'MH-6J Little Bird', fuel: 40, reserve: 10, idleBurn: 1, flightBurn: 6, fuelMass: 240, footprintWidth: 2, footprintHeight: 3, spriteWidth: 3, spriteHeight: 5, droop: 2, idleRpm: 70, liftRpm: 90, flyRpm: 98, maxRpm: 100, idleEgt: 420, liftEgt: 540, maxEgt: 660, egtPerTonne: 20, heatBudget: 44, fireFailSeconds: 90, climbRate: 24, descendRate: 32, sinkRate: 6, turnTicks: 6, maxSpeed: 16, backwardSpeedPercent: 38, sidewaysSpeedPercent: 49, minSpeedPercent: 40, acceleration: 0.7, idleDragPercent: 8, throttleTravel: 6 },
+  cobra: { name: 'AH-1G Cobra', fuel: 200, reserve: 30, idleBurn: 8, flightBurn: 32, fuelMass: 800, footprintWidth: 1, footprintHeight: 4, spriteWidth: 2, spriteHeight: 5, droop: 0, idleRpm: 70, liftRpm: 90, flyRpm: 98, maxRpm: 100, idleEgt: 420, liftEgt: 490, maxEgt: 648, egtPerTonne: 10, heatBudget: 20, fireFailSeconds: 90, climbRate: 24, descendRate: 32, sinkRate: 6, turnTicks: 7, maxSpeed: 12, backwardSpeedPercent: 45, sidewaysSpeedPercent: 55, minSpeedPercent: 40, acceleration: 0.45, idleDragPercent: 8, throttleTravel: 6 },
 };
 
 const gameTicksPerSecond = 20;
 const gamePixelsPerTile = 64;
 const pilotMassKg = 100;
-
+const cruiseAltitude = 96;
+const hoverFloor = 10;
+const lowAltitudeBand = 20;
+const lowAltitudeSpeedFactor = 0.67;
 export function createFlightState(aircraftId = 'huey') {
   const frame = aircraft[aircraftId];
   return {
-    aircraftId, seconds: 0, battery: false, pump: false, generator: false, cabinLights: false, navLights: false,
-    starterHeld: false, starterSeconds: 0, engine: false, n1: 0, throttle: 0, throttleCommand: 0, throttleTarget: null,
-    rotor: 0, egt: 20, pressure: 0, fuel: frame.fuel, altitude: 0,
+    aircraftId, seconds: 0, battery: false, pump: false, generator: false, cabinLights: true, navLights: true,
+    starterHeld: false, starterSeconds: 0, engine: false, n1: 0, throttle: 84, throttleCommand: 0, throttleTarget: null,
+    rotor: 0, egt: 20, pressure: 0, fuel: frame.fuel, altitude: 0, altitudeLimit: 0,
     verticalSpeed: 0, speed: 0, velocityX: 0, velocityY: 0, heading: 180, x: 287, y: 186, airborne: false,
     overheatAccum: 0, deckFire: false, message: 'Preflight · switch on BAT, PUMP, and GEN',
     status: 'PARKED',
@@ -27,6 +30,7 @@ export function createFlightState(aircraftId = 'huey') {
 }
 
 const approach = (value, target, amount) => value < target ? Math.min(target, value + amount) : Math.max(target, value - amount);
+const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 
 export function stepFlight(state, dt) {
   const frame = aircraft[state.aircraftId];
@@ -37,7 +41,8 @@ export function stepFlight(state, dt) {
   const engineWasRunning = state.engine;
   const throttleTarget = state.throttleCommand > 0 ? 100 : state.throttleCommand < 0 ? 0 : state.throttleTarget ?? state.throttle;
   next.throttle = approach(state.throttle, throttleTarget, dt * 100 / frame.throttleTravel);
-  next.pressure = approach(state.pressure, state.pump && state.fuel > 0 ? 100 : 0, dt * (state.pump ? 20 : 100 / 6));
+  const pumpPowered = state.pump && state.fuel > 0 && (state.battery || (state.engine && state.generator));
+  next.pressure = approach(state.pressure, pumpPowered ? 100 : 0, dt * (pumpPowered ? 20 : 100 / 6));
 
   if (state.starterHeld && !state.engine) {
     if (!state.battery || !state.pump || state.pressure < 80 || state.fuel <= frame.reserve) {
@@ -61,7 +66,7 @@ export function stepFlight(state, dt) {
 
   if (state.engine || next.engine) {
     next.n1 = approach(state.n1, state.generator && state.fuel > 0 ? 70 : 0, dt * (state.generator ? 10 : 12));
-    if (state.fuel <= 0 || (!state.pump && state.pressure <= 25)) {
+    if (state.fuel <= 0 || (!pumpPowered && state.pressure <= 25)) {
       next.engine = false;
       next.message = 'ENGINE OUT · establish a safe landing';
     }
@@ -80,21 +85,37 @@ export function stepFlight(state, dt) {
     : 20;
   next.egt = approach(state.egt, targetEgt, dt * (targetEgt > state.egt ? (660 - 420) / 20 : (660 - 420) / 8));
 
-  const rpmPercent = next.rotor;
+  // Normal-flight RPM is the point at which this lesson allows the defined
+  // 96 ft cruise ceiling. Lift RPM permits takeoff, but not full altitude.
+  const powerFraction = clamp((next.rotor - frame.liftRpm) / (frame.flyRpm - frame.liftRpm), 0, 1);
+  const altitudeLimit = next.engine ? cruiseAltitude * powerFraction : 0;
+  next.altitudeLimit = altitudeLimit > hoverFloor ? altitudeLimit : 0;
   if (state.airborne) {
-    if (state.verticalCommand === 'climb' && rpmPercent >= frame.liftRpm && next.engine) next.verticalSpeed = Math.min(frame.climbRate, state.verticalSpeed + dt * 24);
-    else if (state.verticalCommand === 'descend') next.verticalSpeed = Math.max(-frame.descendRate, state.verticalSpeed - dt * 32);
-    else if (rpmPercent < frame.liftRpm || !next.engine) next.verticalSpeed = Math.max(-frame.sinkRate, state.verticalSpeed - dt * 24);
-    else next.verticalSpeed = approach(state.verticalSpeed, 0, dt * 18);
-    next.altitude = Math.max(0, Math.min(96, state.altitude + next.verticalSpeed * dt));
-    if (next.altitude === 0) {
+    const descending = state.verticalCommand === 'descend';
+    const altitudeError = next.altitudeLimit - state.altitude;
+    const lifting = state.verticalCommand === 'climb' && altitudeError > 0;
+    let targetVerticalSpeed = 0;
+    if (descending) targetVerticalSpeed = -frame.descendRate;
+    else if (altitudeError < 0) targetVerticalSpeed = frame.sinkRate * clamp(altitudeError / 4, -1, 0);
+    else if (lifting) targetVerticalSpeed = frame.climbRate * clamp(altitudeError / 12, 0, 1);
+
+    next.verticalSpeed += (targetVerticalSpeed - state.verticalSpeed) * (1 - Math.exp(-dt / 0.25));
+    next.altitude = clamp(state.altitude + next.verticalSpeed * dt, 0, cruiseAltitude);
+    if (!descending && next.altitudeLimit > 0
+      && (lifting || altitudeError < 0)
+      && (next.altitudeLimit - next.altitude) * altitudeError <= 0) {
+      next.altitude = next.altitudeLimit;
+      next.verticalSpeed = 0;
+    }
+    if (next.altitude === 0 || (next.altitudeLimit === 0 && next.altitude < 0.1 && next.verticalSpeed < 0)) {
       next.airborne = false;
+      next.altitude = 0;
       next.verticalSpeed = 0;
       next.message = 'Landed · reduce throttle before shutdown';
     }
   } else {
     next.verticalSpeed = 0;
-    if (state.verticalCommand === 'climb' && next.engine && rpmPercent >= frame.liftRpm && state.fuel > frame.reserve) {
+    if (state.verticalCommand === 'climb' && next.altitudeLimit > 0 && state.fuel > frame.reserve) {
       next.airborne = true;
       next.altitude = 0.5;
       next.verticalSpeed = 2;
@@ -102,12 +123,23 @@ export function stepFlight(state, dt) {
     }
   }
 
-  if (state.headingCommand) next.heading = (state.heading + state.headingCommand * dt * (360 / (frame.turnTicks * 0.6)) + 360) % 360;
   if (next.airborne) {
+    const rotorSpeedFactor = frame.minSpeedPercent / 100 + (1 - frame.minSpeedPercent / 100) * powerFraction;
+    const altitudeSpeedFactor = next.altitude <= lowAltitudeBand ? lowAltitudeSpeedFactor : 1;
+    const speedLimit = frame.maxSpeed * rotorSpeedFactor * altitudeSpeedFactor;
     const inputLength = Math.hypot(state.moveX || 0, state.moveY || 0);
     const inputScale = inputLength > 1 ? 1 / inputLength : 1;
-    const desiredX = (state.moveX || 0) * inputScale * frame.maxSpeed;
-    const desiredY = (state.moveY || 0) * inputScale * frame.maxSpeed;
+    // Vehicle input is relative to the nose: forward is full speed, while
+    // sideways and reverse movement use the aircraft's defined reductions.
+    const headingRadians = state.heading * Math.PI / 180;
+    const noseX = Math.sin(headingRadians), noseY = -Math.cos(headingRadians);
+    const rightX = Math.cos(headingRadians), rightY = Math.sin(headingRadians);
+    const inputX = (state.moveX || 0) * inputScale, inputY = (state.moveY || 0) * inputScale;
+    const forwardInput = inputX * noseX + inputY * noseY;
+    const sidewaysInput = inputX * rightX + inputY * rightY;
+    const forwardSpeed = forwardInput >= 0 ? 1 : frame.backwardSpeedPercent / 100;
+    const desiredX = (noseX * forwardInput * forwardSpeed + rightX * sidewaysInput * frame.sidewaysSpeedPercent / 100) * speedLimit;
+    const desiredY = (noseY * forwardInput * forwardSpeed + rightY * sidewaysInput * frame.sidewaysSpeedPercent / 100) * speedLimit;
     const velocityX = state.velocityX || 0;
     const velocityY = state.velocityY || 0;
     if (inputLength > 0) {
@@ -174,7 +206,6 @@ export function stepFlight(state, dt) {
     else if (next.fuel <= frame.reserve) next.message = 'LOW FUEL · reserve reached';
   } else if (!next.engine && !next.deckFire) next.status = 'PARKED';
   next.verticalCommand = state.verticalCommand;
-  next.headingCommand = state.headingCommand;
   next.moveX = state.moveX;
   next.moveY = state.moveY;
   next.battery = state.battery;

@@ -31,17 +31,33 @@ export const pageMetadata = new Map([
     title: 'Fortifications',
     description: 'Compare bullet cover, blast damage, and fragmentation for trenches and concrete palisades in Gruntz.',
   }],
+  ['/traits', {
+    title: 'Trait Reference',
+    description: 'Explore Gruntz character traits, their in-game modifiers, and which classes can have each trait.',
+  }],
+  ['/defense-guide', {
+    title: 'Defense Guide',
+    description: 'Plan Gruntz defenses with trenches, obstacles, mines, wire, and overlapping fields of fire.',
+  }],
   ['/flight-school', {
-    title: 'Flight School',
+    title: 'Ground School',
     description: 'Learn Gruntz helicopter startup, instruments, landing, fuel, payload, and engine warnings.',
   }],
   ['/flight-school/cockpit', {
     title: 'Cockpit Dashboard',
     description: 'Explore the Huey cockpit in Gruntz. Select any gauge or caution light to look up its reading.',
   }],
+  ['/flight-simulator', {
+    title: 'Flight Simulator',
+    description: 'Fly a Gruntz helicopter in your browser. Practice startup, takeoff, and maneuvering over Hybrisa Prospera with interactive cockpit instruments.',
+  }],
   ['/loadout', {
     title: 'Loadout Builder',
     description: 'Plan a Gruntz loadout from role presets, swap equipment, and review protection, carry limits, and weapon stats.',
+  }],
+  ['/classes', {
+    title: 'Classes',
+    description: 'Explore Gruntz class starting gear, packed items, weapon attachments, traits, and trait effects by branch, game mode, and map.',
   }],
   ['/atm-qm', {
     title: 'ATM / QM',
