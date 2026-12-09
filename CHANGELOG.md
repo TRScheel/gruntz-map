@@ -4,6 +4,7 @@
 
 - Add a Defense Guide under Guides. It checks trench, wall, hedgehog, wire, mine, and PAVN advice against installed game definitions and changelogs, and labels unverified tactical assumptions.
 - Explain what Cover 35 means in the defense guides, show how trench turns can interrupt an internal blast path, and document movement-mode effects for wire and the tile-entry landmine trigger.
+- Add enemy pathing guidance to the Defense Guide, including Incursion engineers, zombie wall climbing, and fast-climbing Xenos and anomalies.
 
 - Add a Trait Reference under Guides with the traits used by each class, their game-defined effects, and a dedicated note for communicating with deaf characters.
 

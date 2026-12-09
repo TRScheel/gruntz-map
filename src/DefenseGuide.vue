@@ -24,6 +24,14 @@
         <article><h3>Plan for the next attack</h3><p>Leave room to move, rearm, and repair. Avoid layouts where one breach, blocked passage, or grenade disables every position at once.</p></article>
       </div>
       <aside class="evidence-callout"><strong>Why checkerboard pits are risky against PAVN</strong><p>PAVN squads can cross checkerboard pits and use trenches as cover. In Incursion, engineers can also fill isolated pits up to two tiles wide. Don’t rely on checkerboard trenches to stop an advance.</p><a href="https://forums.ahwoo.com/forums/gruntz/news/changelog-summary-2c9eaf206.1774/" target="_blank" rel="noreferrer">PAVN trench pathing and cover</a><a href="https://forums.ahwoo.com/forums/gruntz/news/changelog-summary-5f515b6be.2014/" target="_blank" rel="noreferrer">PAVN engineers filling isolated pits</a></aside>
+      <div class="pathing-notes">
+        <div class="pathing-heading"><h3>How enemies deal with obstacles</h3><p>Different enemies climb, breach, or clear their way through defenses.</p></div>
+        <div class="principle-grid">
+          <article><h3>PAVN</h3><p>Squads use trenches as cover. In Incursion, engineers can fill qualifying pits up to two tiles wide, cut up to 12 razor-wire tiles, blast eligible blockers, and bridge route gaps up to six tiles. They can also breach walls and send nearby squads through. Cover the work sites and keep a fallback route.</p><a href="https://forums.ahwoo.com/forums/gruntz/news/changelog-summary-7151b060d.1791/" target="_blank" rel="noreferrer">PAVN engineering updates</a></article>
+          <article><h3>Zombies</h3><p>Zombies chase prey, open doors, and climb walls in two seconds. A hit knocks them off. They attack breakable objects that block a chase, and chew through built walls when they cannot find a better route. Watch walls and doors as well as ground approaches.</p></article>
+          <article><h3>Xenos and anomalies</h3><p>Climbing is common: facehuggers and larvae climb instantly; drones and royal guards climb in one second, queens in two. Some types use vents or tunnels, open doors, or smash blockers. Protect layer transitions as carefully as ground entrances.</p></article>
+        </div>
+      </div>
     </section>
 
     <section id="trenches" class="guide-section">
@@ -115,6 +123,10 @@ a { color: #b9e4a9; text-underline-offset: 3px; }
 .evidence-callout { display: grid; gap: 6px; margin-top: 12px; padding: 14px; border: 1px solid #8a783f; border-radius: var(--radius-control); background: #292719; }
 .evidence-callout p { margin: 0; color: var(--color-text-secondary); line-height: 1.5; }
 .evidence-callout a { width: fit-content; }
+.pathing-notes { margin-top: 18px; }
+.pathing-heading { margin-bottom: 10px; }
+.pathing-heading h3 { margin: 0 0 4px; font-size: 1.1rem; }
+.pathing-heading p { margin: 0; color: var(--color-text-secondary); line-height: 1.45; }
 .table-wrap { overflow-x: auto; }
 table { width: 100%; border-collapse: collapse; text-align: left; }
 th, td { padding: 9px 10px; border-bottom: 1px solid var(--color-border-divider); vertical-align: top; }
