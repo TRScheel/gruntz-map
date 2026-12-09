@@ -112,14 +112,15 @@
     </section>
 
     <section id="layout" class="guide-section">
-      <div class="section-heading"><span>06</span><div><h2>A practical layout checklist</h2><p>Start from the approach and work backward toward the people you need to protect.</p></div></div>
+      <div class="section-heading"><span>06</span><div><h2>Defense readiness</h2><p>Complete these six objectives before the next attack.</p></div></div>
+      <div class="checklist-progress"><strong>{{ completedObjectives }} / {{ defenseObjectives.length }} objectives complete</strong><progress :value="completedObjectives" :max="defenseObjectives.length" aria-label="Defense objectives completed"></progress></div>
       <ol class="checklist">
-        <li><strong>Find the approaches.</strong> Check bridges, ramps, open ground, and places engineers can breach or bridge.</li>
-        <li><strong>Set overlapping fire.</strong> Cover the approaches and obstacle work sites without crossing friendly routes.</li>
-        <li><strong>Use trench cover for people.</strong> Give them access to the trench and a covered way out. Don’t substitute a hedgehog or crate for a trench tile.</li>
-        <li><strong>Layer obstacles with a purpose.</strong> Combine barriers, wire, mines, and trenches only when the layer slows or exposes an attacker to covered fire.</li>
-        <li><strong>Test the weak points.</strong> Try prone attackers, wire cutters, filled pits, bridged gaps, and a breached wall section.</li>
-        <li><strong>Keep a fallback.</strong> A defense that can be bypassed or breached should still leave defenders a route to regroup.</li>
+        <li v-for="(objective, index) in defenseObjectives" :key="objective.title">
+          <label>
+            <input v-model="objectiveChecks[index]" type="checkbox" />
+            <span><strong>{{ objective.title }}</strong><span>{{ objective.detail }}</span></span>
+          </label>
+        </li>
       </ol>
     </section>
 
@@ -140,10 +141,20 @@
 </template>
 
 <script setup>
-import { ref } from 'vue';
+import { computed, ref } from 'vue';
 
 const planImageOpen = ref(false);
 const selectedPlanImage = ref(null);
+const defenseObjectives = [
+  { title: 'Assign every gun a watcher.', detail: 'Give each weapon someone responsible for covering its lane and using it.' },
+  { title: 'Keep medic routes safe.', detail: 'Zigzag the trenches to break up straight blast paths and give medics a covered route between positions.' },
+  { title: 'Funnel the enemy; don’t seal the front.', detail: 'Leave a route into overlapping fire. Blocking every path invites breaches where you may not be watching.' },
+  { title: 'Build a distant fallback line.', detail: 'Put it more than one screen-width beyond the first line, outside the first line’s firing range.' },
+  { title: 'Face barriers toward the enemy.', detail: 'Build sandbags and other barriers on the enemy-facing side of your position, not behind it toward your base.' },
+  { title: 'Deny the enemy nearby cover.', detail: 'Keep useful enemy positions more than one screen-width away. Checkerboard trenches can hand them cover close to your line.' },
+];
+const objectiveChecks = ref(defenseObjectives.map(() => false));
+const completedObjectives = computed(() => objectiveChecks.value.filter(Boolean).length);
 
 function showPlanImage(src, alt) {
   selectedPlanImage.value = { src, alt };
@@ -205,9 +216,15 @@ td { font-variant-numeric: tabular-nums; }
 .layout-figure { margin: 14px 0 0; }
 .blast-diagram { display: block; width: 100%; height: auto; border: 1px solid #657365; border-radius: var(--radius-control); }
 figcaption { margin-top: 6px; color: var(--color-text-secondary); font-size: .82rem; line-height: 1.4; }
-.checklist { display: grid; gap: 9px; margin: 0; padding-left: 1.35rem; }
-.checklist li { padding-left: 4px; color: var(--color-text-secondary); line-height: 1.5; }
+.checklist-progress { display: grid; gap: 7px; margin-bottom: 12px; color: var(--color-positive-outline); }
+.checklist-progress progress { width: 100%; height: 10px; accent-color: var(--color-positive-outline); }
+.checklist { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.checklist li { padding: 0; border: 1px solid var(--color-border-divider); border-radius: var(--radius-control); background: color-mix(in srgb, var(--color-surface-panel), #1e3427 30%); }
+.checklist label { display: flex; align-items: flex-start; gap: 11px; padding: 12px; color: var(--color-text-secondary); line-height: 1.45; cursor: pointer; }
+.checklist input { flex: 0 0 auto; width: 20px; height: 20px; margin: 1px 0 0; accent-color: var(--color-positive-outline); }
+.checklist label > span { display: grid; gap: 3px; }
 .checklist strong { color: var(--color-text-primary); }
+.checklist input:checked + span { opacity: .72; }
 .guide-footer { padding: 14px 2px 28px; color: var(--color-text-secondary); font-size: .86rem; line-height: 1.5; }
 .guide-footer strong { color: var(--color-text-primary); }
 .guide-footer p { margin: 5px 0 0; }
