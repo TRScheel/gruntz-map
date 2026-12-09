@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Compare all listed weapon or equipment stats side by side. Missing stats show as dashes, damage ranks by DPS then raw damage, and missing multipliers compare as neutral 1×.
+- Add a Button Controls overlay nested under Map Terrain. Hover a button or linked tile to trace what it controls, and group controls that share a tile.
+- Document where each guide’s game rules come from and how to review them as the game changes.
+- Correct cross-floor stair arrows by using actual stair-join markers instead of decorative stair sprites.
+
 - Add a Defense Guide under Guides. It checks trench, wall, hedgehog, wire, mine, and PAVN advice against installed game definitions and changelogs, and labels unverified tactical assumptions.
 - Explain what Cover 35 means in the defense guides, show how trench turns can interrupt an internal blast path, and document movement-mode effects for wire and the tile-entry landmine trigger.
 - Add enemy pathing guidance to the Defense Guide, including Incursion engineers, zombie wall climbing, and fast-climbing Xenos and anomalies.

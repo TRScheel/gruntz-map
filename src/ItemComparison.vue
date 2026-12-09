@@ -13,7 +13,11 @@
       </div>
       <div ref="comparisonToolbar" class="comparison-toolbar">
         <h2 id="comparison-table-title">{{ group.label }}</h2>
-        <q-btn v-if="activeFilters.length || peerItem" label="Clear filters" flat dense no-caps @click="clearFilters" />
+        <div class="comparison-toolbar-actions">
+          <q-btn v-if="selectedRows.length" :label="`Compare selected (${selectedRows.length})`" color="positive" dense no-caps unelevated
+            @click="showComparison" />
+          <q-btn v-if="activeFilters.length || peerItem" label="Clear filters" flat dense no-caps @click="clearFilters" />
+        </div>
       </div>
       <div v-if="mobile" class="comparison-mobile-controls">
         <q-expansion-item v-model="filtersOpen" label="Filters" icon="filter_list" :caption="activeFilters.length ? `${activeFilters.length} active` : undefined"
@@ -36,8 +40,8 @@
             @click="pagination.descending = !pagination.descending; pagination.page = 1" />
         </div>
       </div>
-      <q-table v-model:pagination="pagination" :columns="columns" :rows="rows" :rows-per-page-options="[25, 50, 100]"
-        :grid="mobile" :sort-method="sortComparison" row-key="slug" dark flat bordered binary-state-sort
+      <q-table v-model:pagination="pagination" v-model:selected="selectedRows" :columns="columns" :rows="rows" :rows-per-page-options="[25, 50, 100]"
+        selection="multiple" :grid="mobile" :sort-method="sortComparison" row-key="slug" dark flat bordered binary-state-sort
         aria-labelledby="comparison-table-title" class="comparison-table"
         no-data-label="No items match this filter.">
         <template #header="header">
@@ -63,6 +67,8 @@
         <template #item="{ row }">
           <div class="col-12 col-sm-6 q-pa-xs">
             <article class="comparison-card">
+              <q-checkbox :model-value="isSelected(row)" :aria-label="`Select ${row.name} to compare`" color="positive"
+                @update:model-value="toggleSelected(row, $event)" />
               <div class="comparison-name">
                 <h3><a :href="`/item/${row.slug}`" @click="saveView">{{ row.name }}</a></h3>
                 <small v-if="!peerItem && peerCount(row)">
@@ -80,6 +86,42 @@
           </div>
         </template>
       </q-table>
+      <section v-if="selectedRows.length" ref="comparisonResults" class="comparison-results" aria-labelledby="comparison-results-title">
+        <div class="comparison-results-heading">
+          <div>
+            <h2 id="comparison-results-title">Side-by-side comparison</h2>
+            <p>Every listed stat is shown for each item; a dash marks a stat the item does not have. Green and red mark the best and worst comparable values. Missing multipliers are treated as neutral 1× for comparison.</p>
+          </div>
+          <div class="comparison-legend" aria-label="Comparison colors">
+            <span class="comparison-best">Better</span>
+            <span class="comparison-worst">Worse</span>
+          </div>
+        </div>
+        <div class="comparison-results-scroll" role="region" aria-label="Selected item comparison" tabindex="0">
+          <table class="comparison-results-table">
+            <thead>
+              <tr>
+                <th scope="col">Stat</th>
+                <th v-for="item in selectedRows" :key="item.slug" scope="col">
+                  <div class="comparison-item-heading">
+                    <a :href="`/item/${item.slug}`" @click="saveView">{{ item.name }}</a>
+                    <button type="button" class="comparison-remove" :aria-label="`Remove ${item.name} from comparison`"
+                      @click="toggleSelected(item, false)">Remove</button>
+                  </div>
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="column in comparisonColumns" :key="column.name">
+                <th scope="row">{{ column.label }}</th>
+                <td v-for="item in selectedRows" :key="item.slug">
+                  <span :class="statComparisonClass(item, column)">{{ hasValue(item[column.name]) ? column.format(item[column.name], item) : '—' }}</span>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
       <p class="comparison-note">
         <template v-if="!mobile">A dash marks a value that the definition does not specify.</template>
         <template v-if="equipment">Storage space and storage slots are separate limits.</template>
@@ -110,6 +152,8 @@ const columnFilters = ref({});
 const filtersOpen = ref(savedView?.filtersOpen ?? false);
 const comparisonToolbar = ref(null);
 const peerItem = shallowRef(null);
+const selectedRows = ref([]);
+const comparisonResults = ref(null);
 const pagination = ref({ sortBy: 'name', descending: false, page: 1, rowsPerPage: 25 });
 const loading = ref(true);
 const loadError = ref(false);
@@ -125,6 +169,18 @@ function saveView() {
 function clearFilters() {
   columnFilters.value = {};
   peerItem.value = null;
+}
+function isSelected(row) {
+  return selectedRows.value.some(({ slug }) => slug === row.slug);
+}
+function toggleSelected(row, selected) {
+  selectedRows.value = selected
+    ? [...selectedRows.value.filter(({ slug }) => slug !== row.slug), row]
+    : selectedRows.value.filter(({ slug }) => slug !== row.slug);
+}
+async function showComparison() {
+  await nextTick();
+  comparisonResults.value?.scrollIntoView({ block: 'start', behavior: 'smooth' });
 }
 function showPeers(row) {
   peerItem.value = row;
@@ -184,9 +240,74 @@ const columns = computed(() => [
       name, field: name, label, unit, numeric, sortable: true, align: numeric ? 'right' : 'left',
       format: !equipment.value && name === 'melee' ? (value, row) => formatDamage(value, damagePerSecond(value, row.attackDelay))
         : (value) => format(value, unit),
+      comparison: comparisonDirection(name),
+      comparisonDefault: !equipment.value && ['damage', 'accuracy'].includes(name) ? 1 : null,
       classes: name === 'accepts' ? 'comparison-wrap' : undefined,
     })),
 ]);
+
+function comparisonDirection(name) {
+  const higherIsBetter = equipment.value
+    ? ['bullet', 'melee', 'blast', 'fire', 'radiation', 'storage', 'space']
+    : ['capacity', 'burst', 'rangedDamage', 'damage', 'accuracy', 'flameRange', 'melee', 'throwRange', 'throwDamage'];
+  const lowerIsBetter = equipment.value ? ['move'] : ['shotDelay', 'scatter', 'wieldDelay', 'attackDelay'];
+  if (higherIsBetter.includes(name)) return 'higher';
+  if (lowerIsBetter.includes(name)) return 'lower';
+  return null;
+}
+
+const comparisonColumns = computed(() => columns.value.slice(1));
+function scalarValue(value) {
+  if (typeof value === 'number' && Number.isFinite(value)) return value;
+  if (typeof value !== 'string') return null;
+  const match = value.match(/^\s*(-?(?:\d+(?:\.\d+)?|\.\d+))(?:\s*\([^)]*\))?\s*(?:%|×|x|tiles?)?\s*$/i);
+  return match ? Number(match[1]) : null;
+}
+function rangeAverage(value) {
+  if (typeof value === 'number' && Number.isFinite(value)) return value;
+  const numbers = String(value ?? '').match(/-?(?:\d+(?:\.\d+)?|\.\d+)/g)?.map(Number);
+  return numbers?.length ? numbers.reduce((total, number) => total + number, 0) / numbers.length : null;
+}
+function comparableValue(item, column) {
+  const value = item[column.name];
+  if (!hasValue(value) && column.comparisonDefault != null) return { primary: column.comparisonDefault, secondary: 0 };
+  if (['rangedDamage', 'melee'].includes(column.name)) {
+    // Damage is displayed as raw damage (DPS). Rank by average DPS, then use
+    // average raw damage to break ties; if DPS is absent, rank by raw damage.
+    const [rawText, rateText] = String(value ?? '').split(/\s+\(/);
+    const raw = rangeAverage(rawText);
+    const rate = rangeAverage(rateText?.replace(/\)$/, ''));
+    if (raw == null) return null;
+    return rate == null ? { primary: raw, secondary: 0 } : { primary: rate, secondary: raw };
+  }
+  const number = scalarValue(value);
+  return number == null ? null : { primary: number, secondary: 0 };
+}
+function compareValues(left, right, direction) {
+  const sign = direction === 'higher' ? 1 : -1;
+  return (left.primary - right.primary) * sign || (left.secondary - right.secondary) * sign;
+}
+function statComparison(item, column) {
+  if (!column.comparison || selectedRows.value.length < 2) return '';
+  const current = comparableValue(item, column);
+  const values = selectedRows.value.map((row) => comparableValue(row, column));
+  if (current == null || values.some((value) => value == null)) return '';
+  const best = values.reduce((result, value) => compareValues(value, result, column.comparison) > 0 ? value : result);
+  const worst = values.reduce((result, value) => compareValues(value, result, column.comparison) < 0 ? value : result);
+  if (compareValues(best, worst, column.comparison) === 0) return '';
+  if (compareValues(current, best, column.comparison) === 0) return 'best';
+  if (compareValues(current, worst, column.comparison) === 0) return 'worst';
+  return '';
+}
+function statComparisonClass(item, column) {
+  const status = statComparison(item, column);
+  return status ? `comparison-stat-${status}` : '';
+}
+function statComparisonLabel(item, column) {
+  const status = statComparison(item, column);
+  return status ? `${status === 'best' ? 'Better' : 'Worse'} value: ${column.format(item[column.name], item)}`
+    : column.format(item[column.name], item);
+}
 
 const statKey = (row) => JSON.stringify(columns.value.slice(1).map(({ name }) =>
   hasValue(row[name]) ? row[name] : null));
@@ -240,6 +361,7 @@ const rows = computed(() => {
 
 watch(selectedGroup, () => {
   clearFilters();
+  selectedRows.value = [];
   pagination.value = { ...pagination.value, sortBy: 'name', descending: false, page: 1 };
 });
 watch(activeFilters, () => { pagination.value = { ...pagination.value, page: 1 }; });
@@ -276,6 +398,7 @@ onMounted(async () => {
 .comparison-groups .q-btn { min-height:var(--height-control-dense); padding-inline:var(--space-field); }
 .comparison-toolbar { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:var(--space-2); margin-block:var(--space-4) var(--space-2); scroll-margin-top:64px; }
 .comparison-toolbar h2 { margin:0; font-size:20px; font-weight:700; line-height:1.3; }
+.comparison-toolbar-actions { display:flex; flex-wrap:wrap; align-items:center; gap:var(--space-2); }
 .comparison-table { border-color:var(--color-border-control); background:var(--color-surface-panel); }
 .comparison-table :deep(.q-table th) { color:var(--color-text-primary); background:var(--color-surface-control); font-size:12px; font-weight:700; }
 .comparison-table :deep(.q-table td) { font-variant-numeric:tabular-nums; }
@@ -301,10 +424,33 @@ onMounted(async () => {
 .comparison-mobile-sort { display:grid; grid-template-columns:max-content minmax(0, 1fr) auto; align-items:center; gap:var(--space-2); color:var(--color-text-soft); }
 .comparison-mobile-sort select { color-scheme:dark; }
 .comparison-card { height:100%; padding:var(--space-3); border:1px solid var(--color-border-subtle); border-radius:var(--radius-card); background:var(--color-surface-panel); }
+.comparison-card :deep(.q-checkbox) { float:right; }
 .comparison-card h3 { margin:0; font-size:16px; line-height:1.3; overflow-wrap:anywhere; }
 .comparison-card-stats { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:var(--space-2) var(--space-3); margin:var(--space-2) 0 0; }
 .comparison-card-stats div { min-width:0; }
 .comparison-card-stats dt { color:var(--color-text-soft); font-size:12px; }
 .comparison-card-stats dd { margin:0; font-weight:600; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
 .comparison-card-stats:empty { display:none; }
+.comparison-results { margin-block:var(--space-5); scroll-margin-top:var(--space-4); }
+.comparison-results-heading { display:flex; flex-wrap:wrap; align-items:flex-end; justify-content:space-between; gap:var(--space-3); margin-bottom:var(--space-3); }
+.comparison-results-heading h2 { margin:0; font-size:21px; }
+.comparison-results-heading p { max-width:760px; margin:var(--space-1) 0 0; color:var(--color-text-soft); font-size:13px; }
+.comparison-legend { display:flex; gap:var(--space-2); font-size:12px; font-weight:700; }
+.comparison-legend span { padding:var(--space-1) var(--space-2); border-radius:var(--radius-control); }
+.comparison-results-scroll { width:fit-content; max-width:100%; overflow:auto; border:1px solid var(--color-border-control); border-radius:var(--radius-card); background:var(--color-surface-panel); }
+.comparison-results-table { width:max-content; border-collapse:collapse; }
+.comparison-results-table th,.comparison-results-table td { min-width:150px; padding:var(--space-2) var(--space-3); border-right:1px solid var(--color-border-subtle); border-bottom:1px solid var(--color-border-subtle); text-align:left; vertical-align:middle; }
+.comparison-results-table th:first-child { min-width:132px; }
+.comparison-results-table th:last-child,.comparison-results-table td:last-child { border-right:0; }
+.comparison-results-table tbody tr:last-child th,.comparison-results-table tbody tr:last-child td { border-bottom:0; }
+.comparison-results-table thead th { background:var(--color-surface-control); color:var(--color-text-primary); font-size:13px; font-weight:700; }
+.comparison-results-table tbody th { color:var(--color-text-soft); font-size:12px; font-weight:600; }
+.comparison-results-table td { font-variant-numeric:tabular-nums; white-space:nowrap; }
+.comparison-item-heading { display:flex; align-items:flex-start; justify-content:space-between; gap:var(--space-3); }
+.comparison-item-heading a { color:var(--color-positive-outline); text-underline-offset:.18em; overflow-wrap:anywhere; }
+.comparison-remove { flex:none; padding:0; border:0; color:var(--color-text-soft); background:transparent; font:inherit; font-size:12px; text-decoration:underline; cursor:pointer; }
+.comparison-stat-best { color:var(--color-positive-outline); font-weight:750; }
+.comparison-stat-worst { color:#ff8a8a; font-weight:750; }
+.comparison-legend .comparison-best { color:var(--color-positive-outline); }
+.comparison-legend .comparison-worst { color:#ff8a8a; }
 </style>

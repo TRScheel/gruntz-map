@@ -289,6 +289,9 @@
           <section class="map-page-sidebar-section">
             <div class="map-page-sidebar-heading">MAP VISIBILITY</div>
             <q-toggle v-model="overlays.terrain" dense color="positive" label="Map Terrain" class="overlay-toggle" />
+            <div class="overlay-subset">
+              <q-toggle v-model="overlays.controls" dense color="positive" label="Button Controls" class="overlay-toggle" title="Show linked buttons and the doors or fixtures they control" />
+            </div>
             <q-toggle :model-value="overlays.search && recentSearches.length > 0" :disable="!recentSearches.length" @update:model-value="overlays.search = $event" dense label="Search" class="overlay-toggle search-visibility-toggle" :style="{ '--search-toggle-color': searchColors[0] }" />
             <div v-if="recentSearches.length" class="overlay-subset">
               <q-toggle v-for="(color, index) in searchColors" :key="index" :model-value="recentSearches[index]?.enabled ?? false"
@@ -603,6 +606,7 @@ let vegetationCache = null;
 let wallDetailCache;
 const fixtureSymbols = shallowRef([]);
 const fixtureBars = shallowRef([]);
+const controlGroupsByFloor = shallowRef([]);
 const planningOverlaySources = shallowRef([]);
 let buildMapAircraftSurfaces = null;
 const aircraftSurfacesByMode = new Map();
@@ -1006,7 +1010,7 @@ const aircraftLandingModes = [
   { label: 'Clearable', value: 'clearable' },
 ];
 const overlayDefaults = {
-  terrain: true, search: false, hazards: false, hazardsMerged: false, props: false, blockingProps: true, hoverObstacles: true, vegetation: false, otherProps: false, landmarks: true, aircraft: false, aircraftSelection: '',
+  terrain: true, controls: false, search: false, hazards: false, hazardsMerged: false, props: false, blockingProps: true, hoverObstacles: true, vegetation: false, otherProps: false, landmarks: true, aircraft: false, aircraftSelection: '',
   aircraftLandingMode: 'safe',
   ...Object.fromEntries(hazardOverlayLevels.map(({ level }) => [`hazardLevel${level}`, true])),
   ...Object.fromEntries(landmarkOverlayOptions.map(({ key }) => [key, true])),
@@ -1059,6 +1063,15 @@ const selectedLayerIndex = computed(() => selectedLayer.value - 1);
 const floorHazardBoundaries = computed(() => mergeHazardBoundaries(
   mapData.value?.hazardsByFloor?.[selectedLayerIndex.value] || [], selectedMap.value?.width,
 ));
+const visibleControlGroups = computed(() => overlays.controls
+  ? controlGroupsByFloor.value[selectedLayerIndex.value] || [] : []);
+const activeControlGroups = computed(() => {
+  const tile = cursorTile.value;
+  if (!tile || !visibleControlGroups.value.length) return [];
+  return visibleControlGroups.value.filter((group) =>
+    (group.x === tile.x && group.y === tile.y)
+    || group.targets.some((target) => target.x === tile.x && target.y === tile.y));
+});
 const activeDrawingKey = computed(() => selectedMap.value ? `${selectedMap.value.id}:${selectedLayer.value}` : '');
 const selectedPlanDrawingLayer = computed({
   get: () => selectedMap.value ? getPlanLayerSettings(selectedMap.value.id).selected : 5,
@@ -1613,7 +1626,6 @@ function paintMapPlacements() {
   const terrainIndex = (floor, x, y) => cells[floor * floorSize + y * map.width + x];
   const terrainAt = (floor, x, y) => data.terrainPalette[terrainIndex(floor, x, y)];
   const terrainTypes = data.terrainPalette.map(mapSurfaceType);
-  const stairTerrains = data.terrainPalette.map((entry) => reducedTerrainKind(entry) === 'stairs');
   const isOpenSpace = (floor, x, y) => terrainTypes[terrainIndex(floor, x, y)] === 'sky';
   const fixtureKinds = data.palette.map((entry) => {
     const kind = mapFixtureKind(entry);
@@ -1636,6 +1648,48 @@ function paintMapPlacements() {
     if (edge) edgeBars[floor].set((y * map.width + x) * 4 + direction, { x, y, edge, color, fraction: 1 / 5, dashed, iconId });
   };
   const elevatorStops = new Map();
+  const linkedPlacements = new Map();
+  const controlGroups = Array.from({ length: map.layers }, () => new Map());
+  const stairJoinTiles = Array.from({ length: map.layers }, () => new Map());
+  for (let i = 0; i < values.length; i += 4) {
+    const x = values[i], y = values[i + 1], floor = values[i + 2], entry = data.palette[values[i + 3]];
+    if (entry?.def === 'Structure.Stair.Marker') stairJoinTiles[floor].set(y * map.width + x, { x, y });
+    if (!entry?.linkId) continue;
+    if (!linkedPlacements.has(entry.linkId)) linkedPlacements.set(entry.linkId, []);
+    linkedPlacements.get(entry.linkId).push({ x, y, floor, entry });
+    if (!entry.control) continue;
+    const key = y * map.width + x;
+    if (!controlGroups[floor].has(key)) controlGroups[floor].set(key, {
+      id: `${floor}:${x}:${y}`, floor, x, y, buttons: [], linkIds: new Set(), targets: [],
+    });
+    const group = controlGroups[floor].get(key);
+    group.buttons.push({
+      name: entry.name || entry.def.split('.').at(-1).replace(/([a-z])([A-Z])/g, '$1 $2'),
+      def: entry.def,
+    });
+    group.linkIds.add(entry.linkId);
+  }
+  controlGroupsByFloor.value = controlGroups.map((groups) => [...groups.values()].map((group) => {
+    const targetsByTile = new Map();
+    for (const linkId of group.linkIds) {
+      for (const placement of linkedPlacements.get(linkId) || []) {
+        if (placement.floor !== group.floor || placement.entry.control) continue;
+        const targetKey = placement.y * map.width + placement.x;
+        if (!targetsByTile.has(targetKey)) {
+          targetsByTile.set(targetKey, {
+            x: placement.x, y: placement.y,
+            name: placement.entry.name || placement.entry.def.split('.').at(-1).replace(/([a-z])([A-Z])/g, '$1 $2'),
+            def: placement.entry.def,
+          });
+        }
+      }
+    }
+    return {
+      id: group.id, x: group.x, y: group.y,
+      buttons: [...new Map(group.buttons.map((button) => [`${button.def}:${button.name}`, button])).values()],
+      targets: [...targetsByTile.values()],
+    };
+  }).filter((group) => group.targets.length));
   for (let i = 0; i < values.length; i += 4) {
     const x = values[i], y = values[i + 1], floor = values[i + 2], paletteIndex = values[i + 3];
     const entry = data.palette[paletteIndex];
@@ -1806,8 +1860,15 @@ function paintMapPlacements() {
         || tileEdgesByDirection.some((_, direction) => edgeBars[floor].has(key * 4 + direction)),
     );
   }
-  const hasStairs = (floor, key, x, y) => iconTiles[floor]?.get(key)?.id === 'stairs'
-    || stairTerrains[terrainIndex(floor, x, y)];
+  const hasNearbyStairJoin = (floor, x, y) => {
+    if (floor < 0 || floor >= map.layers) return false;
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+      const column = x + dx, row = y + dy;
+      if (column >= 0 && column < map.width && row >= 0 && row < map.height
+        && stairJoinTiles[floor].has(row * map.width + column)) return true;
+    }
+    return false;
+  };
   fixtureSymbols.value = iconTiles.map((layer, floor) => {
     const symbols = collectFixtureSymbols(layer, map.width);
     for (const [key, directions] of windowTiles[floor]) {
@@ -1821,14 +1882,16 @@ function paintMapPlacements() {
     for (const { x, y, edge, iconId, dashed } of edgeBars[floor].values()) {
       if (iconId) symbols.push({ x, y, width: 1, height: 1, id: iconId, edge, broken: dashed });
     }
-    for (let key = 0; key < floorSize; key++) {
-      const x = key % map.width, y = Math.floor(key / map.width);
-      if (!isOpenSpace(floor, x, y) || layer.has(key)) continue;
-      const above = hasStairs(floor + 1, key, x, y);
-      const below = hasStairs(floor - 1, key, x, y);
+    for (const { x, y } of stairJoinTiles[floor].values()) {
+      const above = hasNearbyStairJoin(floor + 1, x, y);
+      const below = hasNearbyStairJoin(floor - 1, x, y);
       if (!above && !below) continue;
       const stairArrow = above ? (below ? 'height' : 'north') : 'south';
-      symbols.push({ x, y, width: 1, height: 1, id: 'stairs', stairArrow });
+      const existing = symbols.find((symbol) => symbol.id === 'stairs'
+        && x >= symbol.x && x < symbol.x + symbol.width
+        && y >= symbol.y && y < symbol.y + symbol.height);
+      if (existing) existing.stairArrow = stairArrow;
+      else symbols.push({ x, y, width: 1, height: 1, id: 'stairs', stairArrow });
     }
     return symbols;
   });
@@ -2344,6 +2407,76 @@ function drawMapMarkerLabels(ctx, markers, tile, box, renderScale) {
   ctx.restore();
 }
 
+function drawControlOverlay(ctx, map, layout, box) {
+  const groups = visibleControlGroups.value;
+  if (!groups.length) return [];
+  const { left, top, tile } = layout;
+  const activeIds = new Set(activeControlGroups.value.map(({ id }) => id));
+  const activeTargets = new Set(activeControlGroups.value.flatMap(({ targets }) => targets.map(({ x, y }) => `${x},${y}`)));
+  const allTargets = new Map();
+  for (const group of groups) for (const target of group.targets) allTargets.set(`${target.x},${target.y}`, target);
+  for (const target of allTargets.values()) {
+    const active = activeTargets.has(`${target.x},${target.y}`);
+    const x = left + target.x * tile, y = top + target.y * tile;
+    ctx.fillStyle = active ? 'rgba(57, 255, 119, .42)' : 'rgba(57, 255, 119, .16)';
+    ctx.fillRect(x, y, tile, tile);
+    ctx.strokeStyle = active ? 'rgba(123, 255, 163, .95)' : 'rgba(94, 220, 127, .52)';
+    ctx.lineWidth = active ? Math.max(2, tile * 0.045) : Math.max(1, tile * 0.025);
+    ctx.strokeRect(x + ctx.lineWidth / 2, y + ctx.lineWidth / 2, Math.max(0, tile - ctx.lineWidth), Math.max(0, tile - ctx.lineWidth));
+  }
+  for (const group of activeControlGroups.value) {
+    const fromX = left + (group.x + 0.5) * tile, fromY = top + (group.y + 0.5) * tile;
+    ctx.save();
+    ctx.strokeStyle = 'rgba(119, 255, 158, .96)';
+    ctx.lineWidth = Math.max(2, tile * 0.045);
+    ctx.setLineDash([Math.max(3, tile * 0.12), Math.max(2, tile * 0.08)]);
+    for (const target of group.targets) {
+      ctx.beginPath();
+      ctx.moveTo(fromX, fromY);
+      ctx.lineTo(left + (target.x + 0.5) * tile, top + (target.y + 0.5) * tile);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+  for (const group of groups) {
+    const active = activeIds.has(group.id);
+    const x = left + (group.x + 0.5) * tile, y = top + (group.y + 0.5) * tile;
+    const radius = Math.max(18, tile * 0.62);
+    ctx.beginPath();
+    ctx.arc(x, y, radius, 0, Math.PI * 2);
+    ctx.fillStyle = active ? 'rgba(29, 230, 91, .62)' : 'rgba(29, 230, 91, .32)';
+    ctx.fill();
+    ctx.lineWidth = active ? 3 : 2;
+    ctx.strokeStyle = active ? '#8dffae' : '#35df73';
+    ctx.stroke();
+  }
+  if (activeControlGroups.value.length) {
+    const target = cursorTile.value;
+    const names = [...new Set(activeControlGroups.value.flatMap(({ buttons }) => buttons.map(({ name }) => name)))];
+    const count = new Set(activeControlGroups.value.flatMap(({ targets }) => targets.map(({ x, y }) => `${x},${y}`))).size;
+    const label = `${names.join(' + ')} · ${count} linked tile${count === 1 ? '' : 's'}`;
+    const fontSize = Math.max(11, Math.min(14, tile * 0.2));
+    ctx.save();
+    ctx.font = `700 ${fontSize}px Inter, sans-serif`;
+    const width = Math.min(box.width - 12, ctx.measureText(label).width + 18);
+    const x = Math.max(6, Math.min(box.width - width - 6, left + (target.x + 0.5) * tile - width / 2));
+    const y = Math.max(6, Math.min(box.height - fontSize - 18, top + target.y * tile - fontSize - 15));
+    ctx.fillStyle = 'rgba(8, 20, 11, .96)';
+    ctx.strokeStyle = '#55ef87';
+    ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.roundRect(x, y, width, fontSize + 12, 5); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#eaffef';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(label, x + width / 2, y + (fontSize + 12) / 2, width - 12);
+    ctx.restore();
+  }
+  return groups.map((group) => ({
+    x: left + (group.x + 0.5) * tile,
+    y: top + (group.y + 0.5) * tile,
+    radius: Math.max(18, tile * 0.62),
+  }));
+}
+
 function syncMarkerPulse(view, scale) {
   cancelAnimationFrame(markerFrame);
   markerFrame = 0;
@@ -2353,8 +2486,9 @@ function syncMarkerPulse(view, scale) {
   const context = layer.getContext('2d');
   context.setTransform(1, 0, 0, 1, 0, 0);
   context.clearRect(0, 0, layer.width, layer.height);
-  const markers = view?.markers.filter(({ color, searchDots }) => color || searchDots.length);
-  if (!markers?.length || reducedMotion.matches) return;
+  const markers = view?.markers.filter(({ color, searchDots }) => color || searchDots.length) || [];
+  const controls = view?.controls || [];
+  if ((!markers.length && !controls.length) || reducedMotion.matches) return;
   const width = Math.round(view.box.width * scale);
   const height = Math.round(view.box.height * scale);
   if (layer.width !== width) layer.width = width;
@@ -2363,7 +2497,7 @@ function syncMarkerPulse(view, scale) {
   const namedMarkers = markers.filter(({ color }) => color);
   const hazardMasks = view.hazardIcons.filter(({ x, y, size }) => namedMarkers.some((marker) =>
     Math.hypot(x - marker.x, y - marker.y) <= size + marker.radius + 8));
-  markerPulseView = { ...view, markers, hazardMasks, layer, context };
+  markerPulseView = { ...view, markers, controls, hazardMasks, layer, context };
   markerFrame = requestAnimationFrame(drawMarkerPulse);
 }
 
@@ -2371,7 +2505,7 @@ function drawMarkerPulse(time) {
   markerFrame = 0;
   const view = markerPulseView;
   if (!view || view.layer !== markerCanvas.value || reducedMotion.matches) return;
-  const { context, box, markers, hazardMasks } = view;
+  const { context, box, markers, controls, hazardMasks } = view;
   const phase = (time % 1500) / 1500;
   context.clearRect(0, 0, box.width, box.height);
   context.globalAlpha = 0.75 * (1 - phase);
@@ -2384,6 +2518,16 @@ function drawMarkerPulse(time) {
     context.stroke();
   }
   for (const marker of markers) drawPulse(marker);
+  for (const marker of controls) {
+    context.save();
+    context.globalAlpha = 0.82 * (1 - phase);
+    context.strokeStyle = '#35ef79';
+    context.lineWidth = Math.max(2, Math.min(4, marker.radius * 0.16));
+    context.beginPath();
+    context.arc(marker.x, marker.y, marker.radius + 2 + phase * Math.max(7, marker.radius * 0.35), 0, Math.PI * 2);
+    context.stroke();
+    context.restore();
+  }
   if (hazardMasks.length) {
     // Keep the named-location pulses behind the static hazard icons.
     context.save();
@@ -2510,7 +2654,8 @@ function renderMap(targetCanvas, renderScale, { minimumPlanningLabelPixels = 0 }
     drawHazardIcons(ctx, hazardIcons);
     drawSearchResults(ctx, markers, renderScale);
   }
-  return { box, markers, hazardIcons };
+  const controls = drawControlOverlay(ctx, map, layout, box);
+  return { box, markers, hazardIcons, controls };
 }
 
 function drawWallDurabilityLegend(ctx, viewportHeight) {
@@ -3801,6 +3946,7 @@ function replaceActiveAnnotations(annotations) {
 }
 
 function movePointer(event) {
+  const previousCursorTile = cursorTile.value;
   if (event.pointerType === 'touch') {
     activeTouchPointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
     if (pinchGesture) {
@@ -3868,6 +4014,7 @@ function movePointer(event) {
     hoveredSearchCallout.value = null;
     hoverTile.value = null;
   }
+  if (overlays.controls && (previousCursorTile?.x !== cursorTile.value?.x || previousCursorTile?.y !== cursorTile.value?.y)) drawMap();
 }
 
 function updateTileReadout(tile) {
@@ -4290,6 +4437,7 @@ function leaveMap(event) {
   hoverTile.value = null;
   cursorTile.value = null;
   edgePreview.value = null;
+  if (overlays.controls) drawMap();
   if (planningMode.value && ['structure', 'edge', 'explosive', 'stamp'].includes(drawingTool.value)) drawMap();
   if (planningMode.value && drawingTool.value === 'callout' && calloutAnchor.value) drawMap();
 }

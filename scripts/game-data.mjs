@@ -148,7 +148,7 @@ function getGameDefinitions() {
             const components = (body || '').replace(/<!--[\s\S]*?-->/g, '');
             const door = components.match(/<Door\s+([^>]+)>/)?.[1];
             const weldable = components.match(/<Weldable\s+([^>]+)>/)?.[1];
-            const control = /<DoorControl\b/.test(components);
+            const control = /<(?:DoorControl|ElevatorButton)\b/.test(components);
             const shuttlePart = /^Obj\.Structure\.Shuttle\.Part\./i.test(entity.Id);
             const fence = /^Obj\.Structure\.(?:Prop\.)?Fence(?:\.|$)/i.test(entity.Id);
             const hoverObstacle = /<HoverObstacle\b/.test(components);
@@ -854,9 +854,9 @@ async function loadMap(id) {
         palette[index].fenceFamily = definition?.fenceFamily || entityDefinitions.get(fenceDef)?.fenceFamily
           || entityDefinitions.get(`${fenceDef}.Broken`)?.fenceFamily || fenceDef;
       }
-      if (entry.LinkId && /\.(?:Door|ElevatorDoor|Elevator\.Marker|Elevator\.Button\.Level)(?:\.|$)/i.test(entry.Def || '')) {
-        palette[index].linkId = entry.LinkId;
-      }
+      if (entry.LinkId) palette[index].linkId = entry.LinkId;
+      palette[index].control = Boolean(entry.LinkId && (definition?.control
+        || /^Structure\.Elevator\.Button(?:\.|$)/i.test(entry.Def || '')));
       if (!/\.(?:Door|ElevatorDoor)(?:\.|$)/i.test(entry.Def || '')) continue;
       palette[index].doorAccess = doorAccess(entry, definition, controlLinks);
       if (definition?.tileWidth > 1) palette[index].doorWidth = definition.tileWidth;
