@@ -108,7 +108,7 @@ h1 { margin: 0 0 8px; font-size: clamp(2rem, 5vw, 3.1rem); }
 .section-heading h2 { margin: 0 0 5px; font-size: clamp(1.25rem, 3vw, 1.7rem); }
 .section-heading p { margin: 0; color: var(--color-text-secondary); line-height: 1.45; }
 .principle-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
-.principle-grid article, .two-column-notes article { min-width: 0; padding: 14px; border: 1px solid var(--color-border-divider); border-radius: var(--radius-control); background: color-mix(in srgb, var(--color-surface-panel), #1e3427 30%); }
+.principle-grid article, .two-column-notes article { display: flex; min-width: 0; flex-direction: column; padding: 14px; border: 1px solid var(--color-border-divider); border-radius: var(--radius-control); background: color-mix(in srgb, var(--color-surface-panel), #1e3427 30%); }
 .principle-grid h3, .two-column-notes h3 { margin: 0 0 6px; color: #b9e4a9; font-size: 1rem; }
 .principle-grid p, .two-column-notes p { margin: 0; color: var(--color-text-secondary); line-height: 1.5; }
 a { color: #b9e4a9; text-underline-offset: 3px; }
@@ -123,7 +123,7 @@ tbody th { white-space: nowrap; }
 td { font-variant-numeric: tabular-nums; }
 .fine-print { margin: 12px 0 0; color: var(--color-text-secondary); font-size: .86rem; line-height: 1.5; }
 .two-column-notes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 12px; }
-.two-column-notes article a { display: inline-block; margin-top: 8px; }
+.principle-grid article > a, .two-column-notes article > a { display: inline-block; margin-top: auto; padding-top: 8px; }
 .layout-figure { margin: 14px 0 0; }
 .tile-diagram { position: relative; height: clamp(210px, 32vw, 300px); overflow: hidden; border: 1px solid #657365; border-radius: var(--radius-control); background-color: #53684c; background-image: linear-gradient(#ffffff17 1px, transparent 1px), linear-gradient(90deg, #ffffff17 1px, transparent 1px), repeating-linear-gradient(28deg, #40523d 0 8px, #53684c 8px 16px); background-size: 40px 40px, 40px 40px, auto; }
 .diagram-ground { position: absolute; inset: 0; background: radial-gradient(ellipse at 50% 52%, transparent 0 35%, #1d251a66 85%); }
