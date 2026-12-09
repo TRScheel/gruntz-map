@@ -4,7 +4,7 @@
       <p class="eyebrow">Guides</p>
       <h1>Defense Guide</h1>
       <p>Build defenses that shape the fight, protect the people behind them, and still hold up when the enemy adapts.</p>
-      <p class="evidence-note"><strong>Mechanics checked:</strong> advice below separates current game definitions and changelog behavior from tactical suggestions. Map, mode, and enemy behavior can change what works.</p>
+      <p class="evidence-note">Mechanics and values come from the game definitions and linked update notes. Use them to build a defense that fits the map and mode.</p>
     </header>
 
     <nav class="guide-nav" aria-label="Guide sections">
@@ -19,24 +19,24 @@
     <section id="principles" class="guide-section">
       <div class="section-heading"><span>01</span><div><h2>Build a defense in depth</h2><p>Obstacles buy time and influence movement. They do not replace observation, crossfire, or a fallback plan.</p></div></div>
       <div class="principle-grid">
-        <article><h3>Cover the approach</h3><p>Arrange firing positions so defenders can support one another and watch the routes enemies can actually use. A barrier facing the wrong direction can protect an attacker from your fire.</p></article>
-        <article><h3>Shape movement, don’t assume control</h3><p>A gap can make one route easier to use, but current PAVN behavior can bridge holes, breach defenses, widen crossings, and send squads through openings. Treat a channel as a delay and a firing opportunity, not a guaranteed funnel.</p></article>
+        <article><h3>Cover the approach</h3><p>Place firing positions where they can support each other and cover the routes enemies can use. A barrier can also block your shots if it faces the wrong way.</p></article>
+        <article><h3>Shape movement</h3><p>PAVN engineers can bridge holes, breach defenses, widen crossings, and use openings. Make obstacles slow them in places your defenders can cover.</p></article>
         <article><h3>Plan for the next attack</h3><p>Leave room to move, rearm, and repair. Avoid layouts where one breach, blocked passage, or grenade disables every position at once.</p></article>
       </div>
-      <aside class="evidence-callout"><strong>Why checkerboard pits are risky against PAVN</strong><p>A changelog says squads path through checkerboards of single-tile pits, and soldiers count trenches as cover. In Incursion, engineers can fill isolated pits along a route when they are not fighting; the mode’s settings limit this pit-fill behavior to pits up to 2 tiles across. This supports avoiding checkerboard trenching as a dependable stop line; it does not mean PAVN always ignore trench cover or that every connected trench is useless.</p><a href="https://forums.ahwoo.com/forums/gruntz/news/changelog-summary-2c9eaf206.1774/" target="_blank" rel="noreferrer">PAVN trench pathing and cover changelog</a><a href="https://forums.ahwoo.com/forums/gruntz/news/changelog-summary-5f515b6be.2014/" target="_blank" rel="noreferrer">PAVN engineers filling isolated pits</a></aside>
+      <aside class="evidence-callout"><strong>Why checkerboard pits are risky against PAVN</strong><p>PAVN squads can cross checkerboard pits and use trenches as cover. In Incursion, engineers can also fill isolated pits up to two tiles wide. Don’t rely on checkerboard trenches to stop an advance.</p></aside>
     </section>
 
     <section id="trenches" class="guide-section">
-      <div class="section-heading"><span>02</span><div><h2>Use trenches for people</h2><p>Trench cover applies to a person in the trench. It is directional and posture-sensitive, and it does not make every object on that tile safe.</p></div></div>
-      <div class="table-wrap"><table><thead><tr><th>Trench</th><th>Rounds stopped<br>standing / lying</th><th>Blast reaching person<br>standing / lying</th><th>Key tradeoff</th></tr></thead><tbody>
+      <div class="section-heading"><span>02</span><div><h2>Use trenches for people</h2><p>Trenches reduce incoming hit chance and blast damage to people inside. The amount depends on posture and attack direction; objects use their own defenses.</p></div></div>
+      <div class="table-wrap"><table><thead><tr><th>Trench</th><th>Bullet hit-chance reduction<br>standing / lying</th><th>Blast damage taken<br>standing / lying</th><th>Key tradeoff</th></tr></thead><tbody>
         <tr><th>Dug</th><td>50% / 90%</td><td>40% / 10%</td><td>Fast to dig; weak structure</td></tr>
         <tr><th>Sandbagged</th><td>65% / 100%</td><td>30% / 5%</td><td>Better cover; uses a filled sandbag</td></tr>
         <tr><th>Concrete</th><td>75% / 100%</td><td>20% / 3%</td><td>Strongest listed shelter; slower to build and remove</td></tr>
       </tbody></table></div>
-      <p class="fine-print">Percentages are from the installed game definitions/Codex snapshot and describe cover from fire or an explosion outside the trench. They are not personal armor. Cover ramps up from the lip (no cover at 1 tile, full at 3 in the Codex). Lying improves protection, but takes the defender out of a standing posture.</p>
+      <p class="fine-print">Cover increases with distance from the trench lip: none at 1 tile, full at 3. Going prone improves protection but limits what the defender can do.</p>
       <div class="two-column-notes">
-        <article><h3>Connected runs are not a wall</h3><p>PAVN soldiers prefer nearby ramps, stay in a trench run after entering, and count the trench as cover. Under fire they may dash across the lip and spend the climb time exposed. Put your firing positions where they can cover entries and exits; don’t assume the trench itself will stop an advance.</p><a href="https://forums.ahwoo.com/forums/gruntz/news/changelog-summary-2c9eaf206.1774/" target="_blank" rel="noreferrer">Trench movement changelog</a></article>
-        <article><h3>Trench turns can interrupt blast spill</h3><p>The code traces an internal detonation toward each person in the trench. If that straight trace leaves the trench run, the trench’s posture-specific blast shelter can reduce the damage that reaches them; if it stays inside the run, that shelter check does not protect them. A zigzag can therefore interrupt a straight blast path and give lateral protection, but it is not a blanket shape bonus. A grenade or charge still damages people close to its detonation.</p></article>
+        <article><h3>Cover the entrances</h3><p>PAVN prefer nearby ramps, stay in a trench after entering, and use it as cover. Under fire, they may dash across the lip and are exposed while climbing. Cover the entrances and exits with your firing positions.</p><a href="https://forums.ahwoo.com/forums/gruntz/news/changelog-summary-2c9eaf206.1774/" target="_blank" rel="noreferrer">Trench movement update</a></article>
+        <article><h3>Use turns to limit blast spill</h3><p>For an explosion inside a trench, blast shelter applies when the line from the blast to a person crosses out of the trench. A turn can break that line and reduce damage in the next section.</p></article>
       </div>
       <figure class="layout-figure">
         <div class="tile-diagram" role="img" aria-label="Conceptual connected trench with offset turns and firing lanes covering its approaches">
@@ -46,49 +46,49 @@
           <i class="fire-lane lane-a"></i><i class="fire-lane lane-b"></i><i class="fire-lane lane-c"></i>
           <span class="diagram-label label-line">connected trench run</span><span class="diagram-label label-fire">overlapping fields of fire</span>
         </div>
-        <figcaption>Concept sketch, not a tested “best” trench blueprint. Use turns and offsets only when defenders can cover the approaches; check the actual map, blast direction, access, and friendly movement.</figcaption>
+        <figcaption>Concept sketch. Cover the approaches and keep friendly routes open when laying out trench turns.</figcaption>
       </figure>
     </section>
 
     <section id="barriers" class="guide-section">
-      <div class="section-heading"><span>03</span><div><h2>Walls and hedgehogs do different jobs</h2><p>Don’t read an obstacle’s cover number as damage reduction for a person behind it.</p></div></div>
+      <div class="section-heading"><span>03</span><div><h2>Walls and hedgehogs do different jobs</h2><p>Wall cover protects nearby people. Generic cover can intercept shots that pass through an object.</p></div></div>
       <div class="principle-grid">
-        <article><h3>Walls shelter adjacent people</h3><p>Sandbag walls and concrete palisades have explicit posture-based cover and explosive shelter. Their protection depends on the wall edge, the person’s distance, and where the attack comes from. The full wall gives better listed cover than a low or half-built wall.</p><a href="/fortifications">Compare wall and trench protection</a></article>
-        <article><h3>Hedgehogs intercept some shots</h3><p>Cover 35 caps the random chance for an eligible shot to be intercepted at 35%; it does not mean the shooter loses 35% accuracy or the target takes 35% less damage. The actual chance can be lower or zero because projectile path, adjusted distance, effective accuracy, and scope affect the roll. A successful interception stops the shot unless its ammunition can pass through. The hedgehog is a full-tile object, not trench shelter for a person sharing its tile.</p><a href="https://forums.ahwoo.com/forums/gruntz/news/changelog-summary-07ad8b5c4.1550/" target="_blank" rel="noreferrer">Hedgehog cover changelog</a></article>
-        <article><h3>Don’t seal yourself in</h3><p>PAVN engineers can breach walls, bridge holes, and call nearby squads through openings. Defensive works should preserve friendly routes and a second position instead of relying on one unbroken perimeter.</p><a href="https://forums.ahwoo.com/forums/gruntz/news/changelog-summary-7151b060d.1791/" target="_blank" rel="noreferrer">Concrete and PAVN engineering changes</a></article>
+        <article><h3>Walls shelter nearby people</h3><p>Sandbag walls and concrete palisades reduce hit chance and blast damage based on the wall edge, distance, attack direction, and posture. Full walls provide more protection than low or unfinished sections.</p><a href="/fortifications">Compare wall and trench protection</a></article>
+        <article><h3>Hedgehogs intercept shots</h3><p>A hedgehog can intercept up to 35% of eligible shots. Distance, accuracy, and scope can lower the chance. An intercepted shot stops unless its ammunition penetrates. Hedgehogs block shots through their tile; they don’t shelter people sharing it.</p><a href="https://forums.ahwoo.com/forums/gruntz/news/changelog-summary-07ad8b5c4.1550/" target="_blank" rel="noreferrer">Hedgehog cover update</a></article>
+        <article><h3>Leave a fallback route</h3><p>PAVN engineers can breach walls and bridge holes. Keep friendly routes open and leave a second position behind the first.</p><a href="https://forums.ahwoo.com/forums/gruntz/news/changelog-summary-7151b060d.1791/" target="_blank" rel="noreferrer">Concrete and PAVN engineering update</a></article>
       </div>
     </section>
 
     <section id="wire" class="guide-section">
-      <div class="section-heading"><span>04</span><div><h2>Use wire to slow and shape movement</h2><p>Wire is a hazard and a task for the enemy, not an indestructible barrier.</p></div></div>
+      <div class="section-heading"><span>04</span><div><h2>Use wire to slow and shape movement</h2><p>Wire damages and slows anyone crossing it. Enemy engineers can cut a path through.</p></div></div>
       <div class="two-column-notes">
-        <article><h3>Barbed wire</h3><p>It deals 3 damage per walking or running step and 6 per prone step. Crossing takes twice as long while walking or running and three times as long while prone. It has 500 HP and takes 20% bullet damage and 5% fire damage. PAVN squads try to stand off the wire when possible; if a cutting job cuts nothing, they try from the other side.</p></article>
-        <article><h3>Razor wire</h3><p>Its 8 damage is the full running/prone value. Walking halves the damage to 4 and adds 50% to crossing time; running or going prone doubles crossing time. Each crossing also rolls a 30% chance to open a bleed and a 15% chance to embed shrapnel. It has 1,000 HP and takes 20% bullet damage and 5% fire damage. A continuous carpet can cause attackers to lie prone and cut a lane first.</p><a href="https://forums.ahwoo.com/forums/gruntz/news/changelog-summary-333772d15.1722/" target="_blank" rel="noreferrer">PAVN cutting a lane through wire</a></article>
+        <article><h3>Barbed wire</h3><p>Walking or running through it deals 3 damage and doubles crossing time. Crawling deals 6 damage and triples the time. It has 500 HP, takes 20% bullet damage, and takes 5% fire damage.</p></article>
+        <article><h3>Razor wire</h3><p>Walking deals 4 damage and adds 50% crossing time. Running or crawling deals 8 damage and doubles the time. Each crossing has a 30% chance to cause bleeding and a 15% chance to embed shrapnel. It has 1,000 HP, takes 20% bullet damage, and takes 5% fire damage.</p><a href="https://forums.ahwoo.com/forums/gruntz/news/changelog-summary-333772d15.1722/" target="_blank" rel="noreferrer">PAVN wire-clearing update</a></article>
       </div>
-      <p class="fine-print">Exact movement timing depends on the actor and current game state. Use wire where defenders can watch it; a wire lane that is not covered can become a work site for the attacking engineers.</p>
+      <p class="fine-print">Place wire where defenders can cover it so engineers cannot clear it safely.</p>
     </section>
 
     <section id="mines" class="guide-section">
-      <div class="section-heading"><span>05</span><div><h2>Mines punish a route; they don’t secure it</h2><p>Place them where movement is likely and friendly traffic is controlled. A minefield without observation can be bypassed or cleared.</p></div></div>
+      <div class="section-heading"><span>05</span><div><h2>Use mines to punish traffic</h2><p>Place them on likely routes where friendly traffic is controlled, and keep the area watched.</p></div></div>
       <div class="two-column-notes">
-        <article><h3>What the code says</h3><p>An armed landmine trips when a living mob enters its tile; it has no proximity trigger. Blast damage cannot trip it because the mine takes 0% blast damage. Bullets can destroy it at full damage, and fire damages it at 10%, which can also trigger its break-and-explode path. During preparation, the placed mine is unarmed; arming happens when the round begins.</p></article>
-        <article><h3>What remains uncertain</h3><p>Mines have no tile-hazard route cost, so the pathfinder does not treat them like wire. The code we inspected does not show an AI mine-detection radius or a mine-avoidance rule. That does not prove every enemy type is unable to see or react to a mine through other perception systems, so don’t describe mines as invisible or guaranteed kills.</p></article>
+        <article><h3>How mines work</h3><p>An armed mine explodes when someone enters its tile. Bullets deal full damage to it, blasts deal none, and fire deals 10% damage. Mines placed during preparation arm when the round starts.</p></article>
+        <article><h3>Watch the approach</h3><p>Mines don’t slow pathfinding like wire. There’s no mine-detection or avoidance rule in the AI behavior; cover the route and be ready for enemies to clear or cross it.</p></article>
       </div>
     </section>
 
     <section id="layout" class="guide-section">
       <div class="section-heading"><span>06</span><div><h2>A practical layout checklist</h2><p>Start from the approach and work backward toward the people you need to protect.</p></div></div>
       <ol class="checklist">
-        <li><strong>Find likely approaches.</strong> Account for bridges, ramps, breaches, open ground, and routes the enemy can create.</li>
-        <li><strong>Put defenders where they can support each other.</strong> Overlap fire on approaches and obstacle work sites; avoid firing lanes that cross friendly movement.</li>
+        <li><strong>Find the approaches.</strong> Check bridges, ramps, open ground, and places engineers can breach or bridge.</li>
+        <li><strong>Set overlapping fire.</strong> Cover the approaches and obstacle work sites without crossing friendly routes.</li>
         <li><strong>Use trench cover for people.</strong> Give them access to the trench and a covered way out. Don’t substitute a hedgehog or crate for a trench tile.</li>
         <li><strong>Layer obstacles with a purpose.</strong> Combine barriers, wire, mines, and trenches only when the layer slows or exposes an attacker to covered fire.</li>
-        <li><strong>Test the weak point.</strong> Check what happens when a squad lies down, cuts wire, fills a pit, bridges a gap, or breaches one segment.</li>
+        <li><strong>Test the weak points.</strong> Try prone attackers, wire cutters, filled pits, bridged gaps, and a breached wall section.</li>
         <li><strong>Keep a fallback.</strong> A defense that can be bypassed or breached should still leave defenders a route to regroup.</li>
       </ol>
     </section>
 
-    <footer class="guide-footer"><strong>Evidence note</strong><p>Mechanical values on this page are drawn from the installed local game definitions and Codex screenshots available during research. Changelog links describe behavior changes but may not cover every map, mode, or later update. Tactical recommendations are hypotheses to test in a live round, not guarantees.</p></footer>
+    <footer class="guide-footer"><strong>Sources</strong><p>Numbers come from the game definitions and Codex. Update notes are linked beside the relevant mechanics. Tactics can vary by map and mode.</p></footer>
   </main>
 </template>
 
