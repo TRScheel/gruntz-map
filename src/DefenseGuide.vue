@@ -20,11 +20,11 @@
       <div class="plan-grid">
         <article>
           <div class="plan-copy"><h3>Cover the approach</h3><p>Place firing positions where they can support each other and cover the routes enemies can use. A barrier can also block your shots if it faces the wrong way.</p></div>
-          <figure class="plan-figure"><button class="plan-image-button" type="button" aria-label="Enlarge: Cover the approach" @click="showPlanImage('/guides/defense/cover-the-approach.png', 'Defense plan with overlapping firing arcs covering a zigzag trench approach.')"><img src="/guides/defense/cover-the-approach.png" width="1920" height="995" loading="lazy" alt="Defense plan with overlapping firing arcs covering a zigzag trench approach." /></button><figcaption>Overlapping fire covers the trench approach.</figcaption></figure>
+          <figure class="plan-figure"><button class="plan-image-button" type="button" aria-label="Enlarge: Cover the approach" @click="showPlanImage('/guides/defense/cover-the-approach.png', 'Defense plan with overlapping firing arcs covering a zigzag trench approach.')"><img src="/guides/defense/cover-the-approach.png" width="2143" height="1110" loading="lazy" alt="Defense plan with overlapping firing arcs covering a zigzag trench approach." /></button><figcaption>Overlapping fire covers the trench approach.</figcaption></figure>
         </article>
         <article>
           <div class="plan-copy"><h3>Funnel the approach</h3><p>Use hedgehogs and wire to make side routes harder, but leave one route into your overlapping fire. That gives defenders one approach to cover instead of several places to watch as engineers clear a blocked front.</p><a href="https://curioandrelic.com/fieldmanuals/fm5-engineering/FM5-15EngineerFieldManualFieldFortifications.pdf#page=157" target="_blank" rel="noreferrer">Field fortification guidance on channeling an approach</a></div>
-          <figure class="plan-figure"><button class="plan-image-button" type="button" aria-label="Enlarge: Funnel the approach" @click="showPlanImage('/guides/defense/funnel-the-approach.png', 'Defense plan using obstacles to leave a single clear route through overlapping firing arcs.')"><img src="/guides/defense/funnel-the-approach.png" width="1920" height="995" loading="lazy" alt="Defense plan using obstacles to leave a single clear route through overlapping firing arcs." /></button><figcaption>Obstacles leave one clear route into the defended area.</figcaption></figure>
+          <figure class="plan-figure"><button class="plan-image-button" type="button" aria-label="Enlarge: Funnel the approach" @click="showPlanImage('/guides/defense/funnel-the-approach.png', 'Defense plan using obstacles to leave a single clear route through overlapping firing arcs.')"><img src="/guides/defense/funnel-the-approach.png" width="2143" height="1110" loading="lazy" alt="Defense plan using obstacles to leave a single clear route through overlapping firing arcs." /></button><figcaption>Obstacles leave one clear route into the defended area.</figcaption></figure>
         </article>
         <article>
           <div class="plan-copy"><h3>Plan for the next attack</h3><p>Leave room to move, rearm, and repair. Avoid layouts where one breach, blocked passage, or grenade disables every position at once.</p></div>
@@ -168,9 +168,7 @@ h1 { margin: 0 0 8px; font-size: clamp(2rem, 5vw, 3.1rem); }
 .principle-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
 .principle-grid article, .two-column-notes article { display: flex; min-width: 0; flex-direction: column; padding: 14px; border: 1px solid var(--color-border-divider); border-radius: var(--radius-control); background: color-mix(in srgb, var(--color-surface-panel), #1e3427 30%); }
 .plan-grid { display: grid; gap: 12px; }
-.plan-grid article { display: grid; grid-template-columns: minmax(0, .7fr) minmax(0, 1.7fr); align-items: center; gap: 16px; min-width: 0; padding: 14px; border: 1px solid var(--color-border-divider); border-radius: var(--radius-control); background: color-mix(in srgb, var(--color-surface-panel), #1e3427 30%); }
-.plan-grid article:nth-child(even) .plan-copy { grid-column: 2; grid-row: 1; }
-.plan-grid article:nth-child(even) .plan-figure { grid-column: 1; grid-row: 1; }
+.plan-grid article { display: flex; min-width: 0; flex-direction: column; gap: 10px; padding: 16px; border: 1px solid var(--color-border-divider); border-radius: var(--radius-control); background: color-mix(in srgb, var(--color-surface-panel), #1e3427 30%); }
 .plan-copy { min-width: 0; }
 .plan-copy h3 { margin: 0 0 6px; color: #b9e4a9; font-size: 1rem; }
 .plan-copy p { margin: 0; color: var(--color-text-secondary); line-height: 1.5; }
@@ -213,5 +211,5 @@ figcaption { margin-top: 6px; color: var(--color-text-secondary); font-size: .82
 .guide-footer { padding: 14px 2px 28px; color: var(--color-text-secondary); font-size: .86rem; line-height: 1.5; }
 .guide-footer strong { color: var(--color-text-primary); }
 .guide-footer p { margin: 5px 0 0; }
-@media (max-width: 760px) { .principle-grid { grid-template-columns: 1fr; } .plan-grid article { grid-template-columns: 1fr; } .plan-grid article:nth-child(even) .plan-copy, .plan-grid article:nth-child(even) .plan-figure { grid-column: auto; grid-row: auto; } .two-column-notes { grid-template-columns: 1fr; } th, td { padding: 7px; font-size: .82rem; } }
+@media (max-width: 760px) { .principle-grid { grid-template-columns: 1fr; } .two-column-notes { grid-template-columns: 1fr; } th, td { padding: 7px; font-size: .82rem; } }
 </style>

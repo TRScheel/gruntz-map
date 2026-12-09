@@ -6,7 +6,7 @@
 - Explain what Cover 35 means in the defense guides, show how trench turns can interrupt an internal blast path, and document movement-mode effects for wire and the tile-entry landmine trigger.
 - Add enemy pathing guidance to the Defense Guide, including Incursion engineers, zombie wall climbing, and fast-climbing Xenos and anomalies.
 - Clarify that trenches protect people rather than equipment, illustrate blast paths through a two-row zigzag trench with three-tile runs, and explain how to funnel attackers into covered routes. Use “barricade” for low barriers throughout the fortifications guide.
-- Add annotated defense plan examples for covering an approach, funneling attackers, and keeping a fallback line.
+- Add large, clickable defense plan examples for covering an approach, funneling attackers, and keeping a fallback line.
 
 - Add a Trait Reference under Guides with the traits used by each class, their game-defined effects, and a dedicated note for communicating with deaf characters.
 
