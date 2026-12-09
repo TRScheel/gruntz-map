@@ -10,7 +10,7 @@
     <nav class="guide-nav" aria-label="Guide sections">
       <a href="#principles">Principles</a>
       <a href="#trenches">Trenches</a>
-      <a href="#barriers">Walls and hedgehogs</a>
+      <a href="#barriers">Barriers and hedgehogs</a>
       <a href="#wire">Wire</a>
       <a href="#mines">Mines</a>
       <a href="#layout">Putting it together</a>
@@ -20,14 +20,14 @@
       <div class="section-heading"><span>01</span><div><h2>Build a defense in depth</h2><p>Obstacles buy time and influence movement. They do not replace observation, crossfire, or a fallback plan.</p></div></div>
       <div class="principle-grid">
         <article><h3>Cover the approach</h3><p>Place firing positions where they can support each other and cover the routes enemies can use. A barrier can also block your shots if it faces the wrong way.</p></article>
-        <article><h3>Shape movement</h3><p>PAVN engineers can bridge holes, breach defenses, widen crossings, and use openings. Make obstacles slow them in places your defenders can cover.</p></article>
+        <article><h3>Funnel the approach</h3><p>Use hedgehogs and wire to make side routes harder, but leave one route into your overlapping fire. That gives defenders one approach to cover instead of several places to watch as engineers clear a blocked front.</p><a href="https://curioandrelic.com/fieldmanuals/fm5-engineering/FM5-15EngineerFieldManualFieldFortifications.pdf#page=157" target="_blank" rel="noreferrer">Field fortification guidance on channeling an approach</a></article>
         <article><h3>Plan for the next attack</h3><p>Leave room to move, rearm, and repair. Avoid layouts where one breach, blocked passage, or grenade disables every position at once.</p></article>
       </div>
-      <aside class="evidence-callout"><strong>Why checkerboard pits are risky against PAVN</strong><p>PAVN squads can cross checkerboard pits and use trenches as cover. In Incursion, engineers can also fill isolated pits up to two tiles wide. Don’t rely on checkerboard trenches to stop an advance.</p><a href="https://forums.ahwoo.com/forums/gruntz/news/changelog-summary-2c9eaf206.1774/" target="_blank" rel="noreferrer">PAVN trench pathing and cover</a><a href="https://forums.ahwoo.com/forums/gruntz/news/changelog-summary-5f515b6be.2014/" target="_blank" rel="noreferrer">PAVN engineers filling isolated pits</a></aside>
+      <aside class="evidence-callout"><strong>Why checkerboard pits are risky against PAVN</strong><p>PAVN squads can cross checkerboard pits and use trenches as cover. Engineers can fill isolated pits up to two tiles wide. Don’t rely on checkerboard trenches to stop an advance.</p><a href="https://forums.ahwoo.com/forums/gruntz/news/changelog-summary-2c9eaf206.1774/" target="_blank" rel="noreferrer">PAVN trench pathing and cover</a><a href="https://forums.ahwoo.com/forums/gruntz/news/changelog-summary-5f515b6be.2014/" target="_blank" rel="noreferrer">PAVN engineers filling isolated pits</a></aside>
       <div class="pathing-notes">
         <div class="pathing-heading"><h3>How enemies deal with obstacles</h3><p>Different enemies climb, breach, or clear their way through defenses.</p></div>
         <div class="principle-grid">
-          <article><h3>PAVN</h3><p>Squads use trenches as cover. In Incursion, engineers can fill qualifying pits up to two tiles wide, cut up to 12 razor-wire tiles, blast eligible blockers, and bridge route gaps up to six tiles. They can also breach walls and send nearby squads through. Cover the work sites and keep a fallback route.</p><a href="https://forums.ahwoo.com/forums/gruntz/news/changelog-summary-7151b060d.1791/" target="_blank" rel="noreferrer">PAVN engineering updates</a></article>
+          <article><h3>PAVN</h3><p>Squads use trenches as cover. Engineers can fill qualifying pits up to two tiles wide, cut up to 12 razor-wire tiles, blast eligible blockers, and bridge route gaps up to six tiles. They can breach full-height walls and send nearby squads through. Cover the work sites and keep a fallback route.</p><a href="https://forums.ahwoo.com/forums/gruntz/news/changelog-summary-7151b060d.1791/" target="_blank" rel="noreferrer">PAVN engineering updates</a></article>
           <article><h3>Zombies</h3><p>Zombies chase prey, open doors, and climb walls in two seconds. A hit knocks them off. They attack breakable objects that block a chase, and chew through built walls when they cannot find a better route. Watch walls and doors as well as ground approaches.</p></article>
           <article><h3>Xenos and anomalies</h3><p>Climbing is common: facehuggers and larvae climb instantly; drones and royal guards climb in one second, queens in two. Some types use vents or tunnels, open doors, or smash blockers. Protect layer transitions as carefully as ground entrances.</p></article>
         </div>
@@ -35,35 +35,54 @@
     </section>
 
     <section id="trenches" class="guide-section">
-      <div class="section-heading"><span>02</span><div><h2>Use trenches for people</h2><p>Trenches reduce incoming hit chance and blast damage to people inside. The amount depends on posture and attack direction; objects use their own defenses.</p></div></div>
+      <div class="section-heading"><span>02</span><div><h2>Use trenches for people</h2><p>Trenches protect people inside from bullets and blasts. Objects and buildings do not get this cover; they use their own damage resistance.</p></div></div>
       <div class="table-wrap"><table><thead><tr><th>Trench</th><th>Bullet hit-chance reduction<br>standing / lying</th><th>Blast damage taken<br>standing / lying</th><th>Key tradeoff</th></tr></thead><tbody>
         <tr><th>Dug</th><td>50% / 90%</td><td>40% / 10%</td><td>Fast to dig; weak structure</td></tr>
         <tr><th>Sandbagged</th><td>65% / 100%</td><td>30% / 5%</td><td>Better cover; uses a filled sandbag</td></tr>
         <tr><th>Concrete</th><td>75% / 100%</td><td>20% / 3%</td><td>Strongest listed shelter; slower to build and remove</td></tr>
       </tbody></table></div>
       <p class="fine-print">Cover increases with distance from the trench lip: none at 1 tile, full at 3. Going prone improves protection but limits what the defender can do.</p>
+      <aside class="evidence-callout"><strong>Trenches do not protect equipment</strong><p>An M60 in a trench takes damage by its own rules; the trench does not make the gun harder to destroy. If it explodes there, the trench can contain part of the blast before it reaches people outside. If the blast reaches someone in another trench arm, that person can get their own trench shelter.</p></aside>
+      <figure class="layout-figure blast-figure">
+        <svg class="blast-diagram" viewBox="0 0 520 280" role="img" aria-labelledby="blast-title blast-description">
+          <title id="blast-title">Blast crosses between arms of a zigzag trench</title>
+          <desc id="blast-description">An M60 explodes in one trench arm. Its blast crosses open ground and reaches a person in another arm, where the person's trench shelter applies.</desc>
+          <defs>
+          <pattern id="blast-grid" width="40" height="40" patternUnits="userSpaceOnUse">
+              <rect width="40" height="40" fill="#52664a" />
+              <path d="M40 0H0V40" fill="none" stroke="#c9d8ae" stroke-opacity=".22" stroke-width="1" />
+            </pattern>
+          </defs>
+          <rect width="520" height="280" fill="url(#blast-grid)" />
+          <path d="M25 60H150V155H260V60H370V155H495" fill="none" stroke="#715b43" stroke-width="66" stroke-linecap="square" stroke-linejoin="round" />
+          <path d="M25 60H150V155H260V60H370V155H495" fill="none" stroke="#b39b73" stroke-width="56" stroke-linecap="square" stroke-linejoin="round" />
+          <path d="M25 60H150V155H260V60H370V155H495" fill="none" stroke="#392b20" stroke-width="38" stroke-linecap="square" stroke-linejoin="round" />
+          <path d="M90 60L430 155" fill="none" stroke="#ffd26f" stroke-width="4" stroke-dasharray="10 8" />
+          <circle cx="90" cy="60" r="18" fill="#ed713f" stroke="#fff1c2" stroke-width="3" />
+          <path d="M90 38V46M90 74V82M68 60H76M104 60H112M74 44L80 50M100 70L106 76M106 44L100 50M80 70L74 76" stroke="#fff1c2" stroke-width="3" />
+          <circle cx="430" cy="155" r="13" fill="#b5e8a4" stroke="#102017" stroke-width="4" />
+          <path d="M430 169V194M416 180H444M430 194L418 211M430 194L442 211" stroke="#102017" stroke-width="7" stroke-linecap="round" />
+          <rect x="15" y="10" width="150" height="27" rx="5" fill="#101711e8" />
+          <text x="90" y="29" fill="#fff4dc" text-anchor="middle" font-size="17" font-weight="700">M60 explodes</text>
+          <rect x="375" y="217" width="110" height="27" rx="5" fill="#101711e8" />
+          <text x="430" y="236" fill="#e7ffdd" text-anchor="middle" font-size="17" font-weight="700">Person</text>
+          <rect x="195" y="95" width="130" height="25" rx="5" fill="#101711e8" />
+          <text x="260" y="113" fill="#fff4dc" text-anchor="middle" font-size="15" font-weight="700">Blast path</text>
+        </svg>
+        <figcaption>The gun gets no trench protection. The blast leaves its trench arm and reaches a person sheltered in another arm.</figcaption>
+      </figure>
       <div class="two-column-notes">
         <article><h3>Cover the entrances</h3><p>PAVN prefer nearby ramps, stay in a trench after entering, and use it as cover. Under fire, they may dash across the lip and are exposed while climbing. Cover the entrances and exits with your firing positions.</p><a href="https://forums.ahwoo.com/forums/gruntz/news/changelog-summary-2c9eaf206.1774/" target="_blank" rel="noreferrer">Trench movement update</a></article>
-        <article><h3>Use turns to limit blast spill</h3><p>For an explosion inside a trench, blast shelter applies when the line from the blast to a person crosses out of the trench. A turn can break that line and reduce damage in the next section.</p></article>
+        <article><h3>Use turns to limit blast spill</h3><p>Blast shelter follows the path from the explosion to the person. A zigzag can make that path leave the trench before it reaches another trench arm, bringing the person's shelter into play.</p></article>
       </div>
-      <figure class="layout-figure">
-        <div class="tile-diagram" role="img" aria-label="Conceptual connected trench with offset turns and firing lanes covering its approaches">
-          <div class="diagram-ground"></div>
-          <div class="trench-run trench-a"></div><div class="trench-run trench-b"></div><div class="trench-run trench-c"></div>
-          <span class="defender defender-a">D</span><span class="defender defender-b">D</span>
-          <i class="fire-lane lane-a"></i><i class="fire-lane lane-b"></i><i class="fire-lane lane-c"></i>
-          <span class="diagram-label label-line">connected trench run</span><span class="diagram-label label-fire">overlapping fields of fire</span>
-        </div>
-        <figcaption>Concept sketch. Cover the approaches and keep friendly routes open when laying out trench turns.</figcaption>
-      </figure>
     </section>
 
     <section id="barriers" class="guide-section">
-      <div class="section-heading"><span>03</span><div><h2>Walls and hedgehogs do different jobs</h2><p>Wall cover protects nearby people. Generic cover can intercept shots that pass through an object.</p></div></div>
+      <div class="section-heading"><span>03</span><div><h2>Barriers and hedgehogs do different jobs</h2><p>Low barriers and full-height walls protect people at their edges. Hedgehogs can intercept shots that pass through their tile.</p></div></div>
       <div class="principle-grid">
-        <article><h3>Walls shelter nearby people</h3><p>Sandbag walls and concrete palisades reduce hit chance and blast damage based on the wall edge, distance, attack direction, and posture. Full walls provide more protection than low or unfinished sections.</p><a href="/fortifications">Compare wall and trench protection</a></article>
-        <article><h3>Hedgehogs intercept shots</h3><p>A hedgehog can intercept up to 35% of eligible shots. Distance, accuracy, and scope can lower the chance. An intercepted shot stops unless its ammunition penetrates. Hedgehogs block shots through their tile; they don’t shelter people sharing it.</p><a href="https://forums.ahwoo.com/forums/gruntz/news/changelog-summary-07ad8b5c4.1550/" target="_blank" rel="noreferrer">Hedgehog cover update</a></article>
-        <article><h3>Leave a fallback route</h3><p>PAVN engineers can breach walls and bridge holes. Keep friendly routes open and leave a second position behind the first.</p><a href="https://forums.ahwoo.com/forums/gruntz/news/changelog-summary-7151b060d.1791/" target="_blank" rel="noreferrer">Concrete and PAVN engineering update</a></article>
+        <article><h3>Barriers shelter nearby people</h3><p>Sandbag barricades and concrete palisades reduce hit chance and blast damage based on the edge, distance, attack direction, and posture. Low or unfinished barricades give less protection than complete ones.</p><a href="/fortifications">Compare barriers and trench protection</a></article>
+        <article><h3>Hedgehogs intercept shots</h3><p>A hedgehog can intercept up to 35% of eligible shots. Distance, accuracy, and scope can lower the chance. It blocks fire through its tile in either direction, so it can stop shots from reaching the enemy or reaching you. An intercepted shot stops unless its ammunition penetrates.</p><a href="https://forums.ahwoo.com/forums/gruntz/news/changelog-summary-07ad8b5c4.1550/" target="_blank" rel="noreferrer">Hedgehog cover update</a></article>
+        <article><h3>Leave a fallback route</h3><p>PAVN engineers can breach full-height walls and bridge holes. Keep friendly routes open and leave a second position behind the first.</p><a href="https://forums.ahwoo.com/forums/gruntz/news/changelog-summary-7151b060d.1791/" target="_blank" rel="noreferrer">Concrete and PAVN engineering update</a></article>
       </div>
     </section>
 
@@ -137,18 +156,7 @@ td { font-variant-numeric: tabular-nums; }
 .two-column-notes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 12px; }
 .principle-grid article > a, .two-column-notes article > a { display: inline-block; margin-top: auto; padding-top: 8px; }
 .layout-figure { margin: 14px 0 0; }
-.tile-diagram { position: relative; height: clamp(210px, 32vw, 300px); overflow: hidden; border: 1px solid #657365; border-radius: var(--radius-control); background-color: #53684c; background-image: linear-gradient(#ffffff17 1px, transparent 1px), linear-gradient(90deg, #ffffff17 1px, transparent 1px), repeating-linear-gradient(28deg, #40523d 0 8px, #53684c 8px 16px); background-size: 40px 40px, 40px 40px, auto; }
-.diagram-ground { position: absolute; inset: 0; background: radial-gradient(ellipse at 50% 52%, transparent 0 35%, #1d251a66 85%); }
-.trench-run { position: absolute; height: 40px; border: 10px solid #9a8466; background: #35281f; box-shadow: inset 0 0 0 2px #cab18b, 0 1px 4px #1118; }
-.trench-a { left: 14%; top: 38%; width: 30%; border-right: 0; }
-.trench-b { left: 40%; top: 38%; width: 20%; height: 25%; border-top: 0; border-bottom: 0; }
-.trench-c { left: 57%; top: 52%; width: 28%; border-left: 0; }
-.defender { position: absolute; display: grid; place-items: center; width: 26px; height: 26px; border: 2px solid #d8eac1; border-radius: 50%; background: #345b3e; color: white; font-weight: 800; box-shadow: 0 2px 6px #0009; }
-.defender-a { left: 26%; top: 41%; }.defender-b { left: 70%; top: 55%; }
-.fire-lane { position: absolute; height: 2px; transform-origin: left; border-top: 2px dashed #f7cf6b; }
-.lane-a { left: 28%; top: 44%; width: 47%; transform: rotate(-13deg); }.lane-b { left: 72%; top: 58%; width: 40%; transform: rotate(-25deg); }.lane-c { left: 28%; top: 45%; width: 32%; transform: rotate(23deg); }
-.diagram-label { position: absolute; padding: 3px 7px; border-radius: 4px; background: #0c1510dd; color: #edf6e7; font-size: .75rem; }
-.label-line { left: 42%; top: 29%; }.label-fire { right: 4%; bottom: 12%; }
+.blast-diagram { display: block; width: 100%; height: auto; border: 1px solid #657365; border-radius: var(--radius-control); }
 figcaption { margin-top: 6px; color: var(--color-text-secondary); font-size: .82rem; line-height: 1.4; }
 .checklist { display: grid; gap: 9px; margin: 0; padding-left: 1.35rem; }
 .checklist li { padding-left: 4px; color: var(--color-text-secondary); line-height: 1.5; }

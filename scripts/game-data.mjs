@@ -534,8 +534,8 @@ export async function getFortificationData() {
   const additionalCoverPresets = [
     ['sandbag-partial', 'Half-built sandbag barricade', 'Obj.Structure.Barricade.Sandbags.Partial'],
     ['sandbag-low', 'Low sandbag barricade', 'Obj.Structure.Barricade.Sandbags.Low'],
-    ['pillbox-low-wall', 'Pillbox low wall', 'Obj.Structure.PillboxLowWall'],
-    ['bunker-low-wall', 'Bunker low wall', 'Obj.Structure.BunkerLowWall'],
+    ['pillbox-low-wall', 'Pillbox low barrier', 'Obj.Structure.PillboxLowWall'],
+    ['bunker-low-wall', 'Bunker low barrier', 'Obj.Structure.BunkerLowWall'],
     ['bunker-wall', 'Bunker solid wall', 'Obj.Structure.BunkerWall'],
   ];
   const additionalCovers = additionalCoverPresets.map(([id, label, defId]) => {

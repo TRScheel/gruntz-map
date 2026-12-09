@@ -2,7 +2,7 @@
   <main class="fortifications">
     <header>
       <h1>Fortifications</h1>
-      <p>Compare how trenches, walls, and pillboxes affect incoming fire in Gruntz.</p>
+      <p>Compare how trenches, barricades, full-height walls, and pillboxes affect incoming fire in Gruntz.</p>
     </header>
 
     <div class="fortification-layout">
@@ -11,7 +11,7 @@
         <select id="fortification-type" v-model="selectedId" @change="situationId = situations[0].id">
           <option v-for="entry in fortifications" :key="entry.id" :value="entry.id">{{ entry.label }}</option>
           <option :value="pillbox.id">{{ pillbox.label }}</option>
-          <optgroup label="Wall and trench">
+          <optgroup label="Barrier and trench">
             <option v-for="entry in combinations" :key="entry.id" :value="entry.id">{{ entry.label }}</option>
           </optgroup>
         </select>
@@ -97,7 +97,7 @@
 
     <section class="fortification-table" aria-labelledby="fortification-reference-title">
       <h2 id="fortification-reference-title">Protection by fortification</h2>
-      <p>Each pair shows standing then prone. Trench bullet cover is shown at full strength. For a palisade, the attack must cross the wall within {{ palisade.reach }} tiles of the target. This table includes every fortification in the installed definitions with a person-cover rule.</p>
+      <p>Each pair shows standing then prone. Trench bullet cover is shown at full strength. For a concrete palisade, the attack must cross its full-height wall edge within {{ palisade.reach }} tiles of the target. This table includes every fortification in the installed definitions with a person-cover rule.</p>
       <div class="fortification-table-scroll" tabindex="0" role="region" aria-label="Fortification comparison table">
         <table>
           <thead>
@@ -114,13 +114,13 @@
         </table>
       </div>
       <p>These are the stance-specific person-cover and blast-shelter values. The game also gives some structures a generic cover rating, shown separately below; that rating is not a damage multiplier.</p>
-      <p>Trench blast containment applies to people. Breakable objects use their own blast resistance and may benefit from separate wall cover. The “Same trench” blast example is an uninterrupted straight run: a detonation-to-target trace that stays in the trench does not invoke trench blast shelter. A turn can make that trace leave the trench and let the target’s shelter apply.</p>
+      <p>Trenches protect people, not equipment or buildings. An M60 in a trench still takes damage by its own rules, but its explosion can be contained by the trench before reaching people outside. When the blast reaches a person in another trench arm, that person's shelter can apply if the blast path leaves the trench and then reaches them.</p>
       <p class="fortification-source">Values from Gruntz {{ gameVersion }}. <a href="https://forums.ahwoo.com/forums/gruntz/news/changelog-summary-a679310ba.1700/">Gruntz notes on blast cover and knockback</a> · <a href="https://forums.ahwoo.com/forums/gruntz/news/changelog-summary-e09770393.1748/">Pillbox mechanics</a></p>
     </section>
 
     <section class="fortification-table" aria-labelledby="barricade-cover-title">
       <h2 id="barricade-cover-title">Generic cover objects and durability</h2>
-      <p>The wooden and metal barricades have <strong>85 Cover</strong>; a hedgehog has <strong>35 Cover</strong>. This is a randomized per-shot interception ceiling, not a damage reduction. The code caps the interception chance at the rating, then can lower it using adjusted projectile distance, effective accuracy, and scope. The hedgehog’s 35 means an eligible shot can be stopped on that cover check no more than 35% of the time; it does not mean 35% less damage after a hit. The wall-mounted barricades also depend on the shot crossing the edge and its direction.</p>
+      <p>The wooden and metal barricades have <strong>85 Cover</strong>; a hedgehog has <strong>35 Cover</strong>. This is a randomized per-shot interception ceiling, not a damage reduction. The code caps the interception chance at the rating, then can lower it using adjusted projectile distance, effective accuracy, and scope. The hedgehog’s 35 means an eligible shot can be stopped on that cover check no more than 35% of the time; it does not mean 35% less damage after a hit. Edge-mounted barricades also depend on the shot crossing the edge and its direction.</p>
       <div class="fortification-table-scroll" tabindex="0" role="region" aria-label="Barricade cover and durability comparison">
         <table>
           <thead>
@@ -137,7 +137,7 @@
         </table>
       </div>
       <p>Damage modifiers in this table describe damage received by the object itself. For example, the composite metal upgrade takes 50% of listed bullet and blast damage. A missing modifier is left unreported here because the installed definitions don’t state an explicit value for that damage type. A generic Cover value is not stance-specific person cover and does not apply as a damage multiplier.</p>
-      <p>Portable composite barricades, deployed folding barricades, sandbag walls, and the concrete palisade also define generic cover ratings. Their person-specific protection remains in the first table. Handrails have neither a generic Cover component nor a WallCover rule.</p>
+      <p>Portable composite barricades, deployed folding barricades, sandbag barricades, and the concrete palisade also define generic cover ratings. Their person-specific protection remains in the first table. Handrails have neither a generic cover rating nor a person-cover rule.</p>
       <p class="fortification-source">Definition values from Gruntz {{ gameVersion }}. <a href="https://forums.ahwoo.com/forums/gruntz/news/changelog-summary-07ad8b5c4.1550/">Developer note describing how the Cover rating catches rounds</a></p>
     </section>
 
@@ -190,12 +190,12 @@ const trenchSituations = [
   { id: 'shared', label: 'Same trench', caption: 'The attack and the target share an uninterrupted trench. The path never crosses a lip.', from: 2.5, to: 5.5 },
 ];
 const wallSituations = [
-  { id: 'across', label: 'Across the wall', caption: 'The attack crosses an intact wall. The target is within the cover’s reach.', from: 1.5, to: 6.5 },
-  { id: 'same-side', label: 'Same side of the wall', caption: 'The attack and target are on the same side. The wall is behind them.', from: 1.5, to: 3.5 },
+  { id: 'across', label: 'Across the barrier', caption: 'The attack crosses the barrier edge. The target is within the cover’s reach.', from: 1.5, to: 6.5 },
+  { id: 'same-side', label: 'Same side of the barrier', caption: 'The attack and target are on the same side. The barrier is behind them.', from: 1.5, to: 3.5 },
 ];
 const combinedSituations = [{
-  id: 'both', label: 'Across the wall into the trench',
-  caption: `The attack crosses the wall at the trench lip. The target is ${combinedTravel} tiles inside the trench.`,
+  id: 'both', label: 'Across the barrier into the trench',
+  caption: `The attack crosses the barrier at the trench lip. The target is ${combinedTravel} tiles inside the trench.`,
   from: 1.5, to: combinedTarget,
 }];
 const pillboxSituations = [
@@ -304,12 +304,12 @@ const result = computed(() => {
   if (showPillbox.value) {
     if (position === 'pillbox-entrance') return {
       label: 'Entrance cover', summary: 'Open passage',
-      explanation: 'The passage itself gives no wall cover. Pillbox roof and room effects are separate from the opening.',
+      explanation: 'The open passage gives no edge cover. Pillbox roof and room effects are separate from the opening.',
     };
     const isSlit = position === 'pillbox-slit';
     const edge = isSlit ? pillbox.slit : pillbox.solid;
     if (showObject.value) return {
-      label: 'Object blast damage', summary: 'Wall cover can apply',
+      label: 'Object blast damage', summary: 'Pillbox edge cover can apply',
       explanation: 'The blast crosses a pillbox edge. Damage to the crate also depends on its own blast resistance.',
     };
     if (kind === 'bullet' && !isSlit) return {
@@ -326,27 +326,27 @@ const result = computed(() => {
     };
   }
   if (showObject.value) {
-    if (position === 'across' || position === 'both') return { label: 'Object blast damage', summary: 'Wall cover can apply',
+    if (position === 'across' || position === 'both') return { label: 'Object blast damage', summary: 'Barrier cover can apply',
       explanation: position === 'both'
-        ? 'The wall can reduce damage to the crate. The crate uses its own blast resistance and receives no trench reduction.'
-        : 'The blast crosses the wall. Damage to the crate also depends on its own blast resistance.' };
-    return { label: 'Object blast damage', summary: fort.trench ? 'No trench reduction' : 'No wall cover',
+        ? 'The barrier can reduce damage to the crate. The crate uses its own blast resistance and receives no trench reduction.'
+        : 'The blast crosses the barrier. Damage to the crate also depends on its own blast resistance.' };
+    return { label: 'Object blast damage', summary: fort.trench ? 'No trench reduction' : 'No barrier cover',
       explanation: fort.trench
         ? 'Trench blast protection applies to people. The crate uses its own blast resistance, whether it sits inside or outside the trench.'
-        : 'The blast reaches the crate without crossing the wall. The crate uses its own blast resistance.' };
+        : 'The blast reaches the crate without crossing the barrier. The crate uses its own blast resistance.' };
   }
   const posture = prone.value ? 1 : 0;
   const cover = fort[kind][posture];
   const label = kind === 'blast' ? 'Blast damage taken' : 'Chance a fragment hit gets through';
   if (position === 'both') {
-    const wallCover = wall.value[kind][posture];
+    const barrierCover = wall.value[kind][posture];
     if (kind === 'bullet') return {
       label: 'Cover from both layers',
-      summary: `${wallCover}% wall · ${trenchBulletCover(fort, combinedTravel, posture)}% trench`,
-      explanation: `The wall can intercept the shot first. A shot that reaches the target then takes the trench’s hit chance reduction at ${combinedTravel} tiles past the lip. Aim, angle, and penetration affect the wall check.`,
+      summary: `${barrierCover}% barrier · ${trenchBulletCover(fort, combinedTravel, posture)}% trench`,
+      explanation: `The barrier can intercept the shot first. A shot that reaches the target then takes the trench’s hit chance reduction at ${combinedTravel} tiles past the lip. Aim, angle, and penetration affect the edge check.`,
     };
-    return { label, value: Math.min(wallCover, cover),
-      explanation: `Wall ${wallCover}% · Trench ${cover}%. The game uses the lower percentage when both protect the target.` };
+    return { label, value: Math.min(barrierCover, cover),
+      explanation: `Barrier ${barrierCover}% · Trench ${cover}%. The game uses the lower percentage when both protect the target.` };
   }
   if (kind === 'bullet') {
     if (position === 'incoming') {
@@ -354,14 +354,14 @@ const result = computed(() => {
         explanation: `For this shot across the trench lip, cover ramps up between ${fort.fadeFrom} and ${fort.fullAt} tiles of travel past the lip. Scoped cover reduction is excluded.` };
     }
     return position === 'across'
-      ? { label: 'Configured bullet cover', value: cover, explanation: 'The wall can intercept crossing shots. The shot angle, aim point, and penetration affect the result.' }
-      : { label: 'Reduction to hit chance from this cover', value: 0, explanation: 'This target gets no trench or wall cover against the shot shown.' };
+      ? { label: 'Configured bullet cover', value: cover, explanation: 'The barrier can intercept crossing shots. The shot angle, aim point, and penetration affect the result.' }
+      : { label: 'Reduction to hit chance from this cover', value: 0, explanation: 'This target gets no trench or barrier cover against the shot shown.' };
   }
   if (position === 'outgoing') return { label, value: fort[kind][0],
     explanation: 'The trench contains part of the detonation. The outside target’s posture does not change this multiplier.' };
   if (position === 'incoming' || position === 'across') return { label, value: cover,
     explanation: kind === 'blast' ? 'This is the fraction of blast damage remaining after cover.' : 'This is the chance that an otherwise-valid fragment hit survives the cover check.' };
-  return { label, value: 100, explanation: 'The attack shown receives no reduction from this trench or wall.' };
+  return { label, value: 100, explanation: 'The attack shown receives no reduction from this trench or barrier.' };
 });
 </script>
 
