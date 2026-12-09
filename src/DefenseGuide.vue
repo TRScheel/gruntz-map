@@ -45,7 +45,7 @@
       <figure class="layout-figure blast-figure">
         <svg class="blast-diagram" viewBox="0 40 440 200" role="img" aria-labelledby="blast-title blast-description">
           <title id="blast-title">Blast crosses between arms of a zigzag trench</title>
-          <desc id="blast-description">An M60 explodes in one trench arm. Its blast crosses open ground and reaches a person in another arm, where the person's trench shelter applies.</desc>
+          <desc id="blast-description">A grenade explodes in one trench arm. Its blast crosses open ground and reaches a person in another arm, where the person's trench shelter applies.</desc>
           <defs>
             <pattern id="blast-grid" width="40" height="40" patternUnits="userSpaceOnUse">
               <rect width="40" height="40" fill="#52664a" />
@@ -56,19 +56,19 @@
           <path d="M60 100H140V140H220V100H300V140H380" fill="none" stroke="#715b43" stroke-width="40" stroke-linecap="square" stroke-linejoin="miter" />
           <path d="M60 100H140V140H220V100H300V140H380" fill="none" stroke="#b39b73" stroke-width="35" stroke-linecap="square" stroke-linejoin="miter" />
           <path d="M60 100H140V140H220V100H300V140H380" fill="none" stroke="#392b20" stroke-width="26" stroke-linecap="square" stroke-linejoin="miter" />
-          <path d="M100 100L340 140" fill="none" stroke="#ffd26f" stroke-width="3" stroke-dasharray="8 7" />
+          <path d="M100 100L340 132" fill="none" stroke="#ffd26f" stroke-width="3" stroke-dasharray="8 7" />
           <circle cx="100" cy="100" r="9" fill="#ed713f" stroke="#fff1c2" stroke-width="2" />
           <path d="M100 86V90M100 110V114M86 100H90M110 100H114M90 90L93 93M107 107L110 110M110 90L107 93M93 107L90 110" stroke="#fff1c2" stroke-width="2" />
-          <circle cx="340" cy="140" r="4" fill="#b5e8a4" stroke="#102017" stroke-width="2" />
-          <path d="M340 144V152M335 147H345M340 152L336 159M340 152L344 159" stroke="#102017" stroke-width="3" stroke-linecap="round" />
-          <rect x="25" y="55" width="150" height="27" rx="5" fill="#101711e8" />
-          <text x="100" y="74" fill="#fff4dc" text-anchor="middle" font-size="17" font-weight="700">M60 explodes</text>
+          <circle cx="340" cy="132" r="4" fill="#b5e8a4" stroke="#102017" stroke-width="2" />
+          <path d="M340 136V144M335 139H345M340 144L336 151M340 144L344 151" stroke="#102017" stroke-width="3" stroke-linecap="round" />
+          <rect x="15" y="55" width="170" height="27" rx="5" fill="#101711e8" />
+          <text x="100" y="74" fill="#fff4dc" text-anchor="middle" font-size="16" font-weight="700">Grenade explodes</text>
           <rect x="295" y="178" width="90" height="27" rx="5" fill="#101711e8" />
           <text x="340" y="197" fill="#e7ffdd" text-anchor="middle" font-size="17" font-weight="700">Person</text>
           <rect x="185" y="86" width="100" height="25" rx="5" fill="#101711e8" />
           <text x="235" y="104" fill="#fff4dc" text-anchor="middle" font-size="15" font-weight="700">Blast path</text>
         </svg>
-        <figcaption>Four straight runs of three tiles fit in two rows. The gun gets no trench protection; its blast reaches a person sheltered in another arm.</figcaption>
+        <figcaption>Four straight runs of three tiles fit in two rows. The grenade's blast reaches a person sheltered in another arm.</figcaption>
       </figure>
       <div class="two-column-notes">
         <article><h3>Cover the entrances</h3><p>PAVN prefer nearby ramps, stay in a trench after entering, and use it as cover. Under fire, they may dash across the lip and are exposed while climbing. Cover the entrances and exits with your firing positions.</p><a href="https://forums.ahwoo.com/forums/gruntz/news/changelog-summary-2c9eaf206.1774/" target="_blank" rel="noreferrer">Trench movement update</a></article>
