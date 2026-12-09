@@ -36,7 +36,7 @@ const groups = [
   { label: 'Supply Planning', links: linksFor('/loadout', '/classes', '/atm-qm') },
   { label: 'Chemistry', links: linksFor('/chemistry', '/chemistry/recipes') },
   { label: 'Medical', links: linksFor('/medical', '/triage', '/triage?mode=trials') },
-  { label: 'Guides', links: linksFor('/fortifications', '/traits') },
+  { label: 'Guides', links: linksFor('/fortifications', '/traits', '/defense-guide') },
   { label: 'Flight Training', links: linksFor('/flight-school', '/flight-simulator') },
 ];
 </script>

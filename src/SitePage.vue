@@ -22,6 +22,7 @@
           <MedicalTraining v-else-if="medicalPage" />
           <Fortifications v-else-if="fortificationsPage" />
           <TraitsGuide v-else-if="traitsPage" />
+          <DefenseGuide v-else-if="defenseGuidePage" />
           <FlightSchool v-else-if="flightSchoolPage" />
           <ItemComparison v-else :kind="comparisonPage" />
         </div>
@@ -50,8 +51,9 @@ const FlightSchool = defineAsyncComponent(() => import('./FlightSchool.vue'));
 const PurchasePlanner = defineAsyncComponent(() => import('./PurchasePlanner.vue'));
 const ClassesGuide = defineAsyncComponent(() => import('./ClassesGuide.vue'));
 const TraitsGuide = defineAsyncComponent(() => import('./TraitsGuide.vue'));
-const props = defineProps({ mapSearchPage: Boolean, itemsPage: Boolean, itemSlug: String, comparisonPage: String, loadoutPage: Boolean, classesPage: Boolean, purchasePage: Boolean, chemistryPage: Boolean, recipePage: Boolean, medicalPage: Boolean, fortificationsPage: Boolean, traitsPage: Boolean, flightSchoolPage: Boolean });
-const showTopbar = computed(() => props.mapSearchPage || props.itemsPage || props.itemSlug || props.comparisonPage || props.loadoutPage || props.classesPage || props.purchasePage || props.chemistryPage || props.recipePage || props.medicalPage || props.fortificationsPage || props.traitsPage || props.flightSchoolPage);
+const DefenseGuide = defineAsyncComponent(() => import('./DefenseGuide.vue'));
+const props = defineProps({ mapSearchPage: Boolean, itemsPage: Boolean, itemSlug: String, comparisonPage: String, loadoutPage: Boolean, classesPage: Boolean, purchasePage: Boolean, chemistryPage: Boolean, recipePage: Boolean, medicalPage: Boolean, fortificationsPage: Boolean, traitsPage: Boolean, defenseGuidePage: Boolean, flightSchoolPage: Boolean });
+const showTopbar = computed(() => props.mapSearchPage || props.itemsPage || props.itemSlug || props.comparisonPage || props.loadoutPage || props.classesPage || props.purchasePage || props.chemistryPage || props.recipePage || props.medicalPage || props.fortificationsPage || props.traitsPage || props.defenseGuidePage || props.flightSchoolPage);
 </script>
 
 <style scoped>

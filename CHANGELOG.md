@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add a Defense Guide under Guides. It checks trench, wall, hedgehog, wire, mine, and PAVN advice against installed game definitions and changelogs, and labels unverified tactical assumptions.
+
 - Add a Trait Reference under Guides with the traits used by each class, their game-defined effects, and a dedicated note for communicating with deaf characters.
 
 - Add a Classes guide under Supply Planning with game-defined class kits, nested equipment, traits, effects, and mode/map filters. Each class is listed once; choose a mode and map to see its matching kit. Explain the three ways to be heard by a deaf character.

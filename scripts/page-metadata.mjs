@@ -35,6 +35,10 @@ export const pageMetadata = new Map([
     title: 'Trait Reference',
     description: 'Explore Gruntz character traits, their in-game modifiers, and which classes can have each trait.',
   }],
+  ['/defense-guide', {
+    title: 'Defense Guide',
+    description: 'Plan Gruntz defenses with trenches, obstacles, mines, wire, and overlapping fields of fire.',
+  }],
   ['/flight-school', {
     title: 'Ground School',
     description: 'Learn Gruntz helicopter startup, instruments, landing, fuel, payload, and engine warnings.',
