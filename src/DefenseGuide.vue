@@ -4,7 +4,6 @@
       <p class="eyebrow">Guides</p>
       <h1>Defense Guide</h1>
       <p>Build defenses that shape the fight, protect the people behind them, and still hold up when the enemy adapts.</p>
-      <p class="evidence-note">Mechanics and values come from the game definitions and linked update notes. Use them to build a defense that fits the map and mode.</p>
     </header>
 
     <nav class="guide-nav" aria-label="Guide sections">
@@ -48,20 +47,20 @@
           <title id="blast-title">Blast crosses between arms of a zigzag trench</title>
           <desc id="blast-description">An M60 explodes in one trench arm. Its blast crosses open ground and reaches a person in another arm, where the person's trench shelter applies.</desc>
           <defs>
-          <pattern id="blast-grid" width="40" height="40" patternUnits="userSpaceOnUse">
+            <pattern id="blast-grid" width="40" height="40" patternUnits="userSpaceOnUse">
               <rect width="40" height="40" fill="#52664a" />
               <path d="M40 0H0V40" fill="none" stroke="#c9d8ae" stroke-opacity=".22" stroke-width="1" />
             </pattern>
           </defs>
           <rect width="520" height="280" fill="url(#blast-grid)" />
-          <path d="M25 60H150V155H260V60H370V155H495" fill="none" stroke="#715b43" stroke-width="66" stroke-linecap="square" stroke-linejoin="round" />
-          <path d="M25 60H150V155H260V60H370V155H495" fill="none" stroke="#b39b73" stroke-width="56" stroke-linecap="square" stroke-linejoin="round" />
-          <path d="M25 60H150V155H260V60H370V155H495" fill="none" stroke="#392b20" stroke-width="38" stroke-linecap="square" stroke-linejoin="round" />
-          <path d="M90 60L430 155" fill="none" stroke="#ffd26f" stroke-width="4" stroke-dasharray="10 8" />
-          <circle cx="90" cy="60" r="18" fill="#ed713f" stroke="#fff1c2" stroke-width="3" />
-          <path d="M90 38V46M90 74V82M68 60H76M104 60H112M74 44L80 50M100 70L106 76M106 44L100 50M80 70L74 76" stroke="#fff1c2" stroke-width="3" />
-          <circle cx="430" cy="155" r="13" fill="#b5e8a4" stroke="#102017" stroke-width="4" />
-          <path d="M430 169V194M416 180H444M430 194L418 211M430 194L442 211" stroke="#102017" stroke-width="7" stroke-linecap="round" />
+          <path d="M60 60H180V180H300V60H420V180H500" fill="none" stroke="#715b43" stroke-width="40" stroke-linecap="square" stroke-linejoin="miter" />
+          <path d="M60 60H180V180H300V60H420V180H500" fill="none" stroke="#b39b73" stroke-width="35" stroke-linecap="square" stroke-linejoin="miter" />
+          <path d="M60 60H180V180H300V60H420V180H500" fill="none" stroke="#392b20" stroke-width="26" stroke-linecap="square" stroke-linejoin="miter" />
+          <path d="M100 60L460 180" fill="none" stroke="#ffd26f" stroke-width="3" stroke-dasharray="8 7" />
+          <circle cx="100" cy="60" r="10" fill="#ed713f" stroke="#fff1c2" stroke-width="2" />
+          <path d="M100 46V50M100 70V74M86 60H90M110 60H114M90 50L93 53M107 67L110 70M110 50L107 53M93 67L90 70" stroke="#fff1c2" stroke-width="2" />
+          <circle cx="460" cy="180" r="4" fill="#b5e8a4" stroke="#102017" stroke-width="2" />
+          <path d="M460 184V192M455 187H465M460 192L456 199M460 192L464 199" stroke="#102017" stroke-width="3" stroke-linecap="round" />
           <rect x="15" y="10" width="150" height="27" rx="5" fill="#101711e8" />
           <text x="90" y="29" fill="#fff4dc" text-anchor="middle" font-size="17" font-weight="700">M60 explodes</text>
           <rect x="375" y="217" width="110" height="27" rx="5" fill="#101711e8" />
@@ -125,7 +124,6 @@
 .eyebrow { margin: 0 0 5px; color: var(--color-positive-outline); font-size: .78rem; font-weight: 750; letter-spacing: .09em; text-transform: uppercase; }
 h1 { margin: 0 0 8px; font-size: clamp(2rem, 5vw, 3.1rem); }
 .guide-hero > p:not(.eyebrow) { max-width: 780px; color: var(--color-text-secondary); line-height: 1.5; }
-.evidence-note { padding: 12px 14px; border-left: 3px solid var(--color-positive-outline); border-radius: var(--radius-control); background: #18251d; }
 .guide-nav { display: flex; gap: 8px; overflow-x: auto; padding: 0 0 8px; margin: 0 0 18px; }
 .guide-nav a { flex: 0 0 auto; padding: 7px 10px; border: 1px solid var(--color-border-divider); border-radius: var(--radius-control); color: var(--color-text-primary); text-decoration: none; }
 .guide-nav a:hover, .guide-nav a:focus-visible { border-color: var(--color-positive-outline); background: #203829; }
