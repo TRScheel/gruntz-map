@@ -46,9 +46,13 @@
         no-data-label="No items match this filter.">
         <template #header="header">
           <q-tr :props="header">
+            <q-th class="q-table--col-auto-width comparison-select-header">
+              <q-checkbox v-model="header.selected" color="positive" dense aria-label="Select all visible items" />
+            </q-th>
             <q-th v-for="column in header.cols" :key="column.name" :props="header">{{ column.label }}</q-th>
           </q-tr>
           <tr class="comparison-filters">
+            <td class="q-table--col-auto-width" aria-hidden="true"></td>
             <td v-for="column in header.cols" :key="column.name">
               <input v-model="columnFilters[column.name]" :aria-label="`Filter by ${column.label}`"
                 :inputmode="column.numeric ? 'decimal' : 'text'" :placeholder="column.unit || 'Filter'" autocomplete="off" @input="peerItem = null" />

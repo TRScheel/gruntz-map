@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Align weapon and equipment table headings and filters with their item columns, including the selection column.
+
 - Use Page Up and Page Down to move between floors in the map viewer.
 
 - Copy a rectangular area of planning marks and paste it elsewhere. Rotate the pasted layout in 90-degree steps or mirror it horizontally; rotation and mirroring controls sit under Paste.
