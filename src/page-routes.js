@@ -12,6 +12,7 @@ export const pageRoutes = new Map([
   ['/equipment', sitePage({ comparisonPage: 'equipment' })],
   ['/weapons', sitePage({ comparisonPage: 'weapons' })],
   ['/loadout', sitePage({ loadoutPage: true })],
+  ['/loadout/compare', sitePage({ loadoutComparisonPage: true })],
   ['/classes', sitePage({ classesPage: true })],
   ['/atm-qm', sitePage({ purchasePage: true })],
   ['/chemistry', sitePage({ chemistryPage: true })],

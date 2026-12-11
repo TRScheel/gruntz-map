@@ -15,6 +15,7 @@
           <ItemsCatalog v-else-if="itemsPage" />
           <ItemDetails v-else-if="itemSlug" :slug="itemSlug" />
           <LoadoutBuilder v-else-if="loadoutPage" />
+          <LoadoutComparison v-else-if="loadoutComparisonPage" />
           <ClassesGuide v-else-if="classesPage" />
           <PurchasePlanner v-else-if="purchasePage" />
           <ChemistryPractice v-else-if="chemistryPage" />
@@ -54,8 +55,9 @@ const ClassesGuide = defineAsyncComponent(() => import('./ClassesGuide.vue'));
 const TraitsGuide = defineAsyncComponent(() => import('./TraitsGuide.vue'));
 const DefenseGuide = defineAsyncComponent(() => import('./DefenseGuide.vue'));
 const NewPlayerGuide = defineAsyncComponent(() => import('./NewPlayerGuide.vue'));
-const props = defineProps({ mapSearchPage: Boolean, itemsPage: Boolean, itemSlug: String, comparisonPage: String, loadoutPage: Boolean, classesPage: Boolean, purchasePage: Boolean, chemistryPage: Boolean, recipePage: Boolean, medicalPage: Boolean, fortificationsPage: Boolean, traitsPage: Boolean, defenseGuidePage: Boolean, newPlayerGuidePage: Boolean, flightSchoolPage: Boolean });
-const showTopbar = computed(() => props.mapSearchPage || props.itemsPage || props.itemSlug || props.comparisonPage || props.loadoutPage || props.classesPage || props.purchasePage || props.chemistryPage || props.recipePage || props.medicalPage || props.fortificationsPage || props.traitsPage || props.defenseGuidePage || props.newPlayerGuidePage || props.flightSchoolPage);
+const LoadoutComparison = defineAsyncComponent(() => import('./LoadoutComparison.vue'));
+const props = defineProps({ mapSearchPage: Boolean, itemsPage: Boolean, itemSlug: String, comparisonPage: String, loadoutPage: Boolean, loadoutComparisonPage: Boolean, classesPage: Boolean, purchasePage: Boolean, chemistryPage: Boolean, recipePage: Boolean, medicalPage: Boolean, fortificationsPage: Boolean, traitsPage: Boolean, defenseGuidePage: Boolean, newPlayerGuidePage: Boolean, flightSchoolPage: Boolean });
+const showTopbar = computed(() => props.mapSearchPage || props.itemsPage || props.itemSlug || props.comparisonPage || props.loadoutPage || props.loadoutComparisonPage || props.classesPage || props.purchasePage || props.chemistryPage || props.recipePage || props.medicalPage || props.fortificationsPage || props.traitsPage || props.defenseGuidePage || props.newPlayerGuidePage || props.flightSchoolPage);
 </script>
 
 <style scoped>
