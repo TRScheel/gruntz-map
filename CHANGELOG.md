@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Align weapon and equipment table headings and filters with their item columns, including the selection column.
+- Align weapon and equipment table headings and filters with their item columns. Label the item-selection column “Compare” without a select-all control.
 
 - Use Page Up and Page Down to move between floors in the map viewer.
 
