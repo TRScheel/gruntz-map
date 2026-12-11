@@ -1,5 +1,6 @@
 import { atmReagents, blendTemperature, combine, dispenserReagents, exercises, grinderSamples, practiceReagents, react, roomTemperature, units,
   reactDuringTemperatureChange, validTemperature, volume, withdraw } from './chemistry-practice.js';
+import { reactions } from './chemistry-medicines.js';
 import { downloadDocumentJson, makeDocumentLink, readDocumentLink } from './shared-document.js';
 
 const link = { path: '/chemistry/recipes', key: 'recipe', label: 'recipe' };
@@ -15,6 +16,85 @@ export const recipeActions = {
   thermal: 'Heat or chill', grind: 'Grind or juice',
   pills: 'Make pills', bottles: 'Fill bottles', note: 'Instruction',
 };
+
+const availableWithoutSynthesis = new Set([...dispenserReagents, ...atmReagents, ...practiceReagents]);
+export const reverseRecipeProducts = Object.keys(reactions).sort((a, b) => a.localeCompare(b));
+
+/** Build the deterministic reaction route for a requested amount of product. */
+export function planReverseRecipe(product, requestedUnits) {
+  if (!Object.hasOwn(reactions, product) || !Number.isFinite(requestedUnits) || requestedUnits <= 0) return null;
+  const requested = Math.round(requestedUnits * 100);
+  if (!requested) return null;
+
+  const route = [];
+  const startingMaterials = {};
+  const catalysts = {};
+  const produced = {};
+  const consumed = {};
+  const visiting = new Set();
+
+  function addRequirement(name, amount) {
+    if (availableWithoutSynthesis.has(name) || !Object.hasOwn(reactions, name)) {
+      startingMaterials[name] = (startingMaterials[name] || 0) + amount;
+      return;
+    }
+    expand(name, amount);
+  }
+
+  function expand(name, amount) {
+    const reaction = reactions[name];
+    if (!reaction || visiting.has(name)) {
+      startingMaterials[name] = (startingMaterials[name] || 0) + amount;
+      return;
+    }
+    const batches = Math.ceil(amount / reaction.amount);
+    const output = reaction.amount * batches;
+    visiting.add(name);
+    for (const [ingredient, perBatch] of Object.entries(reaction.ingredients)) {
+      const total = perBatch * batches;
+      consumed[ingredient] = (consumed[ingredient] || 0) + total;
+      addRequirement(ingredient, total);
+    }
+    for (const [catalyst, needed] of Object.entries(reaction.catalysts || {})) {
+      catalysts[catalyst] = Math.max(catalysts[catalyst] || 0, needed);
+      if (!availableWithoutSynthesis.has(catalyst) && !Object.hasOwn(reactions, catalyst)) {
+        startingMaterials[catalyst] = Math.max(startingMaterials[catalyst] || 0, needed);
+      }
+    }
+    visiting.delete(name);
+    produced[name] = (produced[name] || 0) + output;
+    route.push({ name, batches, output, minTemperature: reaction.minTemperature, maxTemperature: reaction.maxTemperature });
+  }
+
+  expand(product, requested);
+  const leftovers = Object.fromEntries(Object.entries(produced)
+    .map(([name, amount]) => [name, amount - (consumed[name] || 0)])
+    .filter(([, amount]) => amount > 0));
+
+  return {
+    product,
+    requested,
+    output: produced[product] || 0,
+    route,
+    startingMaterials,
+    catalysts,
+    leftovers,
+    minTemperature: Math.max(0, ...route.map(({ minTemperature }) => minTemperature || 0)),
+  };
+}
+
+export function pendingReactions(result, vessel) {
+  const mixture = result?.[vessel] || {};
+  const temperature = result?.temperatures?.[vessel] ?? 20;
+  return Object.entries(reactions).flatMap(([name, reaction]) => {
+    const hasIngredients = Object.entries(reaction.ingredients).every(([ingredient, amount]) => (mixture[ingredient] || 0) >= amount);
+    const hasCatalysts = Object.entries(reaction.catalysts || {}).every(([catalyst, amount]) => (mixture[catalyst] || 0) >= amount);
+    if (!hasIngredients || !hasCatalysts) return [];
+    if (temperature < (reaction.minTemperature ?? -Infinity)) return [{ name, direction: 'at least', temperature: reaction.minTemperature }];
+    if (temperature > (reaction.maxTemperature ?? Infinity)) return [{ name, direction: 'at most', temperature: reaction.maxTemperature }];
+    return [];
+  });
+}
 
 export const recipeVesselName = (vessel) => vessel === 'batch' ? 'Batch' : 'Reserve';
 export const describeMixture = (composition) => Object.entries(composition).map(([name, amount]) => `${units(amount)} ${name}`).join(' · ') || 'Empty';

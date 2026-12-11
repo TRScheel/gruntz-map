@@ -3,7 +3,7 @@
     <header class="recipe-heading">
       <div>
         <h1>Chemistry Recipes</h1>
-        <p>Write and share Gruntz recipes. Each step previews what known reactions produce.</p>
+        <p>Build a recipe one step at a time, or plan backward from the product and amount you want.</p>
       </div>
       <q-btn flat no-caps icon="science" href="/chemistry" label="Chemistry Practice" />
     </header>
@@ -16,6 +16,47 @@
     </div>
     <h2 v-if="shared">{{ shared.name }}</h2>
     <q-input v-else v-model="draft.name" label="Recipe title" maxlength="120" outlined dense dark />
+
+    <section v-if="!shared" class="reverse-planner" aria-labelledby="reverse-planner-title">
+      <div>
+        <h2 id="reverse-planner-title">Plan from a product</h2>
+        <p>Choose a product to see a reaction route, required starting materials, and heat or chill steps.</p>
+      </div>
+      <div class="recipe-fields">
+        <label>Product
+          <select v-model="reverseProduct" aria-label="Desired product">
+            <option value="">Choose a product</option>
+            <option v-for="name in reverseRecipeProducts" :key="name">{{ name }}</option>
+          </select>
+        </label>
+        <label>Amount wanted (U)
+          <input v-model.number="reverseAmount" type="number" inputmode="decimal" min="0.01" max="10000" step="0.01" />
+        </label>
+      </div>
+      <div v-if="reversePlan" class="reverse-plan" aria-live="polite">
+        <p>To make at least {{ units(reversePlan.requested) }} {{ reversePlan.product }}, the game’s whole reaction batches produce {{ units(reversePlan.output) }}.</p>
+        <div>
+          <h3>Reaction route</h3>
+          <ol>
+            <li v-for="(reaction, index) in reversePlan.route" :key="`${reaction.name}-${index}`">
+              {{ reaction.name }}: {{ reaction.batches }} batch{{ reaction.batches === 1 ? '' : 'es' }} → {{ units(reaction.output) }}
+              <template v-if="reaction.minTemperature != null"> · at least {{ reaction.minTemperature }} °C</template>
+              <template v-if="reaction.maxTemperature != null"> · at most {{ reaction.maxTemperature }} °C</template>
+            </li>
+          </ol>
+        </div>
+        <div>
+          <h3>Starting materials</h3>
+          <ul><li v-for="(amount, name) in reversePlan.startingMaterials" :key="name">{{ units(amount) }} {{ name }}</li></ul>
+        </div>
+        <div v-if="Object.keys(reversePlan.catalysts).length">
+          <h3>Catalysts to include</h3>
+          <ul><li v-for="(amount, name) in reversePlan.catalysts" :key="name">{{ units(amount) }} {{ name }}</li></ul>
+        </div>
+        <p v-if="reversePlan.minTemperature">Heat the same batch to at least {{ reversePlan.minTemperature }} °C for the full route.</p>
+        <p v-if="Object.keys(reversePlan.leftovers).length">Remaining reaction products: {{ Object.entries(reversePlan.leftovers).map(([name, amount]) => `${units(amount)} ${name}`).join(' · ') }}.</p>
+      </div>
+    </section>
 
     <ol class="recipe-steps">
       <li v-for="(step, index) in active.steps" :key="step.id || index" class="recipe-step">
@@ -34,13 +75,14 @@
                 <option v-for="(label, value) in recipeActions" :key="value" :value="value">{{ label }}</option>
               </select>
             </label>
-            <label v-if="step.action !== 'note'">{{ step.action === 'transfer' ? 'Transfer from' : 'Mixture' }}
+            <label v-if="step.action !== 'note'">{{ step.action === 'transfer' ? 'Transfer from' : step.action === 'mix' ? 'Add to existing mixture' : 'Mixture' }}
               <select v-model="step.vessel" :aria-label="`Step ${index + 1} mixture`">
                 <option value="batch">Batch</option>
                 <option value="reserve">Reserve</option>
               </select>
             </label>
           </div>
+          <p v-if="step.action === 'mix'" class="recipe-mixture-hint">Each vessel keeps its contents between steps. Choose Batch again to add reagents to the same batch; reactions run on the combined mixture.</p>
           <div v-if="hasReagents(step)" class="recipe-ingredients">
             <div v-for="(reagent, row) in step.reagents" :key="row" class="recipe-reagent">
               <label>Reagent
@@ -104,6 +146,9 @@
           <div><dt>Reserve after step</dt><dd>{{ describeRecipeVessel(results[index], 'reserve') }}</dd></div>
           <div v-if="results[index].packed"><dt>Packaged</dt><dd>{{ step.count }} {{ step.action }} × {{ units(results[index].dose) }} · {{ describe(results[index].packed) }} total</dd></div>
         </dl>
+        <p v-for="pending in pendingReactions(results[index], step.vessel)" :key="pending.name" class="recipe-thermal-hint">
+          The mixture can make {{ pending.name }}, but it needs to be {{ pending.direction }} {{ pending.temperature }} °C. Add a Heat or chill step for {{ vesselName(step.vessel) }}.
+        </p>
         <p v-if="results[index].issue" class="recipe-warning">{{ results[index].issue }}</p>
       </li>
     </ol>
@@ -144,7 +189,7 @@ import LoadoutLibrary from './LoadoutLibrary.vue';
 import ChemistryRecipeImage from './ChemistryRecipeImage.vue';
 import { grinderSamples, roomTemperature, thermalLimits, units } from './chemistry-practice.js';
 import {
-  makeRecipeLink, maxRecipeSteps, maxStepIngredients, readRecipeLink, reagentOptions, recipeActions,
+  makeRecipeLink, maxRecipeSteps, maxStepIngredients, pendingReactions, planReverseRecipe, readRecipeLink, reagentOptions, reverseRecipeProducts, recipeActions,
   describeMixture as describe, describeRecipeVessel, recipeVesselName as vesselName, summarizeRecipe, validateRecipe,
 } from './chemistry-recipes.js';
 
@@ -185,6 +230,9 @@ const draft = ref(readDraft());
 const shared = shallowRef(null);
 const active = computed(() => shared.value || draft.value);
 const results = computed(() => summarizeRecipe(active.value.steps));
+const reverseProduct = ref('');
+const reverseAmount = ref(30);
+const reversePlan = computed(() => planReverseRecipe(reverseProduct.value, reverseAmount.value));
 const current = computed(() => {
   try {
     const steps = active.value.steps.map((step) => hasReagents(step) ? {
@@ -283,6 +331,12 @@ p,.recipe-result dt { color:var(--color-text-soft); }
 .recipe-step { display:grid; gap:var(--space-3); min-width:0; padding:var(--space-3); border:1px solid var(--color-border-subtle); border-radius:var(--radius-control); background:var(--color-surface-panel); overflow-wrap:anywhere; }
 .recipe-fields,.recipe-reagent { display:grid; align-items:end; gap:var(--space-2); grid-template-columns:repeat(2,minmax(0,1fr)); }
 .recipe-thermal-hint { grid-column:1 / -1; }
+.reverse-planner { display:grid; gap:var(--space-2); padding:var(--space-3); border:1px solid var(--color-border-subtle); border-radius:var(--radius-control); background:var(--color-surface-panel); }
+.reverse-planner h2,.reverse-planner h3 { margin:0; }
+.reverse-planner h3 { font-size:1rem; }
+.reverse-plan { display:grid; gap:var(--space-2); padding:var(--space-2); background:var(--color-surface-control); border-radius:var(--radius-control); }
+.reverse-plan ol,.reverse-plan ul { margin:0; padding-inline-start:var(--space-4); }
+.recipe-mixture-hint { font-size:.9rem; }
 .recipe-ingredients { display:grid; justify-items:start; gap:var(--space-2); }
 .recipe-reagent { width:100%; grid-template-columns:minmax(0,1fr) minmax(65px,110px) auto; }
 .recipe-step label { display:grid; gap:var(--space-1); }

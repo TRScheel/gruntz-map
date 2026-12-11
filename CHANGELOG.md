@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Plan Chemistry Recipes backward from a desired product and amount, with the required reaction route, starting reagents, catalysts, batch output, and temperature limits. Recipe steps also explain that Batch and Reserve keep their contents and point out when a mixture needs heating or chilling before it can react.
+- Expand the local-review New Player Guide proposal with setup, positioning, supply, medical, defense, and mode-specific topics. The research note now groups 43 suggestions, including grenade-in-trench safety, and separates confirmed mechanics, tactics, and claims still needing checks.
 - Compare all listed weapon or equipment stats side by side. Missing stats show as dashes, damage ranks by DPS then raw damage, and missing multipliers compare as neutral 1×.
 - Add a Button Controls overlay nested under Map Terrain. Hover a button or linked tile to trace what it controls, and group controls that share a tile.
 - Document where each guide’s game rules come from and how to review them as the game changes.
