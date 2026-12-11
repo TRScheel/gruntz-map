@@ -631,11 +631,11 @@ let searchCalloutTimer;
 const planningMode = ref(false);
 const showPlanOverlay = ref(false);
 const planningOverlayStorageKey = 'gruntz-mapper-planning-overlays';
-const wallAboveOption = { key: 'wallAbove', offset: 1, label: 'Wall above', description: 'Highlight walls and their strength on the floor above' };
+const wallAboveOption = { key: 'wallAbove', offset: 1, label: 'Wall above', description: 'Highlight walls and their strength on all floors above' };
 const planningOverlayOptions = [
   { key: 'openSpaceBelow', offset: -1, label: 'Open space below', description: 'Highlight open terrain on the floor below' },
   { key: 'openSpaceAbove', offset: 1, label: 'Open space above', description: 'Highlight open sky and gaps on the floor above' },
-  { key: 'floorAbove', offset: 1, label: 'Floor above', description: 'Highlight floor and solid ground on the floor above' },
+  { key: 'floorAbove', offset: 1, label: 'Floor above', description: 'Highlight floors above; walls take priority' },
   wallAboveOption,
 ];
 const planningOverlayDefaults = Object.fromEntries(planningOverlayOptions.map(({ key }) => [key, false]));
@@ -1529,9 +1529,12 @@ function planningOverlayLayer(map, source, key) {
     const x = i % width, y = Math.floor(i / width);
     if (below) {
       if (terrainType === 'floor' || terrainType === 'liquid') context.fillRect(x, y, 1, 1);
-    } else if (!source.wallAt(x, y)) {
+    } else if (sky && !source.wallAt(x, y)) {
       const surface = source.surfaces.get(i) || terrainType;
-      if (surface === (sky ? 'sky' : 'floor')) context.fillRect(x, y, 1, 1);
+      if (surface === 'sky') context.fillRect(x, y, 1, 1);
+    } else if (!sky && source.overheadFloorCounts?.[i] && !source.overheadWallCounts?.[i]) {
+      context.fillStyle = source.overheadFloorCounts[i] >= 2 ? 'rgba(89, 205, 119, 0.82)' : 'rgba(163, 226, 153, 0.45)';
+      context.fillRect(x, y, 1, 1);
     }
   }
   source.layers[key] = layer;
@@ -1846,10 +1849,33 @@ function paintMapPlacements() {
   otherPropsByFloor.value = otherPropTiles;
   atmLandmarks.value = [...atms.values()];
   const wallLookups = buildWallLookups(map, data.terrainPalette, cells, wallOverrides);
-  planningOverlaySources.value = wallLookups.map((wallAt, floor) => ({
-    wallAt, terrainTypes, cells: cells.subarray(floor * floorSize, (floor + 1) * floorSize),
-    surfaces: surfaceOverrides[floor], layers: {},
-  }));
+  planningOverlaySources.value = wallLookups.map((wallAt, floor) => {
+    const overheadFloorCounts = new Uint8Array(floorSize);
+    const overheadWallCounts = new Uint8Array(floorSize);
+    const overheadWallValues = new Array(floorSize).fill(null);
+    for (let index = 0; index < floorSize; index++) {
+      const x = index % map.width, y = Math.floor(index / map.width);
+      let firstWall = null;
+      for (let above = floor + 1; above < map.layers; above++) {
+        const wall = wallLookups[above](x, y);
+        if (wall) {
+          overheadWallCounts[index]++;
+          firstWall ||= wall;
+        } else {
+          const surface = surfaceOverrides[above].get(index) || terrainTypes[cells[above * floorSize + index]];
+          if (surface === 'floor') overheadFloorCounts[index]++;
+        }
+      }
+      overheadWallValues[index] = overheadWallCounts[index] > 1 ? unbreakableWall : firstWall;
+    }
+    const overheadWallAt = (x, y) => (x < 0 || x >= map.width || y < 0 || y >= map.height
+      ? null : overheadWallValues[y * map.width + x]);
+    return {
+      wallAt, overheadWallAt, overheadWallCounts, overheadFloorCounts,
+      terrainTypes, cells: cells.subarray(floor * floorSize, (floor + 1) * floorSize),
+      surfaces: surfaceOverrides[floor], layers: {},
+    };
+  });
   if (data.aircraft?.length) {
     buildMapAircraftSurfaces = (mode) => buildAircraftSurfaces(map,
       (floor, key) => surfaceOverrides[floor].get(key) || terrainTypes[cells[floor * floorSize + key]],
@@ -2765,7 +2791,10 @@ function getAircraftOverlayLayer(map, floor) {
 }
 
 function planningOverlaySource(option) {
-  return planningOverlaySources.value[selectedLayerIndex.value + option.offset];
+  const isOverhead = option.key === 'floorAbove' || option === wallAboveOption;
+  if (isOverhead && selectedLayerIndex.value >= (selectedMap.value?.layers || 0) - 1) return null;
+  const floor = selectedLayerIndex.value + (isOverhead ? 0 : option.offset);
+  return planningOverlaySources.value[floor];
 }
 
 function drawPlanningOverlays(ctx, map, left, top, tile) {
@@ -2775,7 +2804,7 @@ function drawPlanningOverlays(ctx, map, left, top, tile) {
     let layer;
     if (option === wallAboveOption) {
       if (wallAboveCache?.source !== source) {
-        wallAboveCache = { source, layer: buildWallCanvas(map, source.wallAt, wallAbovePalette, true) };
+        wallAboveCache = { source, layer: buildWallCanvas(map, source.overheadWallAt, wallAbovePalette, true) };
       }
       layer = wallAboveCache.layer;
     } else layer = planningOverlayLayer(map, source, option.key);
