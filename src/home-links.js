@@ -6,6 +6,7 @@ export const homeLinks = [
   { href: '/fortifications', icon: 'shield', label: 'Fortifications' },
   { href: '/traits', icon: 'badge', label: 'Trait Reference' },
   { href: '/defense-guide', icon: 'security', label: 'Defense Guide' },
+  { href: '/new-player-guide', icon: 'school', label: 'New Player Guide' },
   { href: '/flight-school', icon: 'menu_book', label: 'Ground School' },
   { href: '/flight-simulator', icon: 'flight', label: 'Flight Simulator' },
   { href: '/loadout', icon: 'assignment', label: 'Loadout Builder' },

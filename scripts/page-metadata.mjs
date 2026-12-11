@@ -39,6 +39,10 @@ export const pageMetadata = new Map([
     title: 'Defense Guide',
     description: 'Plan Gruntz defenses with trenches, obstacles, mines, wire, and overlapping fields of fire.',
   }],
+  ['/new-player-guide', {
+    title: 'New Player Guide',
+    description: 'Learn practical Gruntz survival basics, from staying hydrated and using an extinguisher to handling ammunition hazards and getting help.',
+  }],
   ['/flight-school', {
     title: 'Ground School',
     description: 'Learn Gruntz helicopter startup, instruments, landing, fuel, payload, and engine warnings.',

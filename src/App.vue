@@ -180,6 +180,14 @@
                 <span>Stamp</span>
               </q-btn>
               <q-btn dense no-caps icon="chat" label="Callout" class="planning-tool callout-tool ink-tool" :class="{ 'tool-selected': drawingTool === 'callout' }" :style="{ '--drawing-color': drawingColor }" :aria-pressed="drawingTool === 'callout'" @click="drawingTool = 'callout'" />
+              <q-btn dense flat no-caps icon="content_copy" :label="drawingTool === 'copy' ? 'Select area' : 'Copy area'" :title="drawingTool === 'copy' ? 'Drag across the map to copy an area' : 'Select an area of planning marks to copy'" class="planning-tool" :unelevated="drawingTool === 'copy'" :aria-pressed="drawingTool === 'copy'" @click="beginCopyArea" />
+              <div class="planning-paste-group" role="group" aria-label="Paste copied area">
+                <q-btn dense flat no-caps icon="content_paste" label="Paste" title="Place the copied area on the map" class="planning-tool paste-main-button" :unelevated="drawingTool === 'paste'" :aria-pressed="drawingTool === 'paste'" :disable="!copiedArea" @click="drawingTool = 'paste'; drawMap()" />
+                <div class="planning-paste-options" aria-label="Paste transforms">
+                  <q-btn dense flat no-caps icon="rotate_right" :label="`Rotate ${pasteRotation * 90}°`" :title="`Rotate clockwise · currently ${pasteRotation * 90} degrees`" class="planning-tool paste-option-button" :disable="!copiedArea" @click="rotateCopiedArea" />
+                  <q-btn dense flat no-caps icon="flip" label="Mirror" :title="pasteMirrored ? 'Turn off horizontal mirror' : 'Mirror copied area left to right'" class="planning-tool paste-option-button" :unelevated="pasteMirrored" :aria-pressed="pasteMirrored" :disable="!copiedArea" @click="togglePasteMirror" />
+                </div>
+              </div>
               <q-btn dense flat no-caps icon="delete_outline" label="Clear" title="Clear marks on this planning layer" class="planning-tool" :disable="!activeStrokes.length" @click="clearConfirmOpen = true" />
             </div>
 
@@ -863,6 +871,9 @@ const flagName = ref('');
 const flagDraft = ref(null);
 const clearConfirmOpen = ref(false);
 const drawDraft = ref(null);
+const copiedArea = shallowRef(null);
+const pasteRotation = ref(0);
+const pasteMirrored = ref(false);
 const cursorTile = ref(null);
 const planningUndoHistory = reactive({});
 const planningRedoHistory = reactive({});
@@ -2664,6 +2675,15 @@ function renderMap(targetCanvas, renderScale, { minimumPlanningLabelPixels = 0 }
       }
     }
     if (drawDraft.value && !(drawDraft.value.type === 'rect' && drawDraft.value.tool === 'fill')) drawPlanningAnnotation(ctx, drawDraft.value, left, top, tile);
+    if (planningMode.value && drawingTool.value === 'paste' && cursorTile.value && copiedArea.value) {
+      const pasteOrigin = pasteAreaOrigin(cursorTile.value);
+      if (pasteOrigin) {
+        for (const annotation of transformCopiedAnnotations(pasteOrigin.x, pasteOrigin.y, true)) {
+          drawPlanningAnnotation(ctx, annotation, left, top, tile, map, minimumLabelSize);
+        }
+        drawPlanningAnnotation(ctx, { type: 'rect', tool: 'copy', x: pasteOrigin.x, y: pasteOrigin.y, width: pasteOrigin.width, height: pasteOrigin.height, color: '#72e09a', preview: true }, left, top, tile);
+      }
+    }
     if (planningMode.value && drawingTool.value === 'edge' && edgePreview.value) {
       drawPlanningAnnotation(ctx, { type: 'edge', ...edgePreview.value, color: drawingColor.value, preview: true }, left, top, tile);
     }
@@ -3057,7 +3077,18 @@ function drawPlanningAnnotation(ctx, annotation, left, top, tile, map = selected
     if (!structure) { ctx.restore(); return; }
     const structureColor = annotation.color || structure.color;
     const mark = planningIcon(structure);
-    const x = left + annotation.x * tile, y = top + annotation.y * tile;
+    const rotation = ((annotation.rotation || 0) % 4 + 4) % 4;
+    const boxWidth = rotation % 2 ? structure.height : structure.width;
+    const boxHeight = rotation % 2 ? structure.width : structure.height;
+    const centerX = left + (annotation.x + boxWidth / 2) * tile;
+    const centerY = top + (annotation.y + boxHeight / 2) * tile;
+    ctx.save();
+    ctx.translate(centerX, centerY);
+    ctx.rotate(rotation * Math.PI / 2);
+    if (annotation.mirrored) ctx.scale(-1, 1);
+    ctx.translate(-centerX, -centerY);
+    const x = centerX - structure.width * tile / 2;
+    const y = centerY - structure.height * tile / 2;
     const width = structure.width * tile, height = structure.height * tile;
     if (structure.kind === 'emplacement') {
       const centerX = x + tile / 2, centerY = y + tile / 2;
@@ -3090,6 +3121,7 @@ function drawPlanningAnnotation(ctx, annotation, left, top, tile, map = selected
         x: centerX - dx * 0.1, y: centerY - dy * 0.08, iconSize: tile * 0.43,
         labelSize: Math.max(minimumLabelSize, tile * 0.29), labelLimit: tile * 0.5, color: '#111812', badgeTextColor: structureColor,
       });
+      ctx.restore();
       ctx.restore();
       return;
     }
@@ -3156,6 +3188,7 @@ function drawPlanningAnnotation(ctx, annotation, left, top, tile, map = selected
       x: labelX, y: labelY, iconSize: span * 0.56, labelSize: Math.max(minimumLabelSize, span * 0.24), labelLimit: span * 0.55,
       color: structureColor, badgeTextColor: '#111812',
     });
+    ctx.restore();
   } else if (type === 'stamp') {
     drawPlanningStamp(ctx, annotation, left, top, tile, stampIconPaths.value);
   } else if (type === 'callout') {
@@ -3800,14 +3833,18 @@ function validatePlanAnnotations(annotations, map) {
     }
     if (type === 'structure') {
       const structure = structures.find((entry) => entry.id === annotation.structureId);
-      if (!structure || !isPlanCoordinate(annotation.x, annotation.y, map) || annotation.x + structure.width > map.width || annotation.y + structure.height > map.height) throw new Error('A structure annotation is invalid.');
+      const rotation = Number.isInteger(annotation.rotation) ? ((annotation.rotation % 4) + 4) % 4 : 0;
+      const width = rotation % 2 ? structure?.height : structure?.width;
+      const height = rotation % 2 ? structure?.width : structure?.height;
+      if (!structure || !isPlanCoordinate(annotation.x, annotation.y, map) || annotation.x + width > map.width || annotation.y + height > map.height) throw new Error('A structure annotation is invalid.');
       const color = annotation.color === undefined ? structure.color : annotation.color;
       if (!validPlanColor(color)) throw new Error('A structure color is invalid.');
+      const transform = { ...(rotation ? { rotation } : {}), ...(annotation.mirrored === true ? { mirrored: true } : {}) };
       if (structure.kind === 'emplacement') {
         const direction = typeof annotation.direction === 'string' && facingDirections.some((entry) => entry.value === annotation.direction) ? annotation.direction : 'north';
-        return { type, x: annotation.x, y: annotation.y, structureId: structure.id, direction, color };
+        return { type, x: annotation.x, y: annotation.y, structureId: structure.id, direction, color, ...transform };
       }
-      return { type, x: annotation.x, y: annotation.y, structureId: structure.id, color };
+      return { type, x: annotation.x, y: annotation.y, structureId: structure.id, color, ...transform };
     }
     if (type === 'explosive') {
       if (!isPlanCoordinate(annotation.x, annotation.y, map)) throw new Error('An explosive annotation is invalid.');
@@ -3961,6 +3998,187 @@ function cloneAnnotations(annotations) {
   return JSON.parse(JSON.stringify(annotations));
 }
 
+function beginCopyArea() {
+  if (!selectedMap.value || !mapData.value) return;
+  drawDraft.value = null;
+  drawingTool.value = 'copy';
+  drawMap();
+}
+
+function rotateCopiedArea() {
+  pasteRotation.value = (pasteRotation.value + 1) % 4;
+  drawMap();
+}
+
+function togglePasteMirror() {
+  pasteMirrored.value = !pasteMirrored.value;
+  drawMap();
+}
+
+function copyPlanningArea(area) {
+  const right = area.x + area.width, bottom = area.y + area.height;
+  const containsPoint = (point) => point && point.x >= area.x && point.x < right && point.y >= area.y && point.y < bottom;
+  const clippedRect = (rectangle) => {
+    const x = Math.max(area.x, rectangle.x), y = Math.max(area.y, rectangle.y);
+    const endX = Math.min(right, rectangle.x + rectangle.width), endY = Math.min(bottom, rectangle.y + rectangle.height);
+    return endX > x && endY > y
+      ? { x: x - area.x, y: y - area.y, width: endX - x, height: endY - y }
+      : null;
+  };
+  const annotations = [];
+  for (const source of activeStrokes.value) {
+    const item = cloneAnnotations([source])[0];
+    const type = item.type || 'stroke';
+    if (type === 'stroke') {
+      let segment = [];
+      const saveSegment = () => {
+        if (segment.length) annotations.push({ ...item, points: segment.map(({ x, y }) => ({ x: x - area.x, y: y - area.y })) });
+        segment = [];
+      };
+      for (const point of item.points || []) {
+        if (containsPoint(point)) segment.push(point);
+        else saveSegment();
+      }
+      saveSegment();
+    } else if (type === 'rect') {
+      const rectangle = clippedRect(item);
+      if (rectangle) annotations.push({ ...item, ...rectangle });
+    } else if (type === 'fill-region') {
+      const rectangles = (item.rectangles || []).map(clippedRect).filter(Boolean);
+      if (rectangles.length) annotations.push({ ...item, rectangles, edges: buildFillBoundary(rectangles) });
+    } else if (type === 'edge') {
+      if (containsPoint(item)) annotations.push({ ...item, x: item.x - area.x, y: item.y - area.y });
+    } else if (type === 'callout') {
+      if (containsPoint(item) && containsPoint({ x: item.labelX, y: item.labelY })) {
+        annotations.push({ ...item, x: item.x - area.x, y: item.y - area.y, labelX: item.labelX - area.x, labelY: item.labelY - area.y });
+      }
+    } else {
+      const structure = type === 'structure' ? structures.find((entry) => entry.id === item.structureId) : null;
+      const width = structure ? (item.rotation % 2 ? structure.height : structure.width) : type === 'stamp' ? item.size : 1;
+      const height = structure ? (item.rotation % 2 ? structure.width : structure.height) : type === 'stamp' ? item.size : 1;
+      const wholeFootprintInside = item.x >= area.x && item.y >= area.y
+        && item.x + width <= right && item.y + height <= bottom;
+      if (wholeFootprintInside) annotations.push({ ...item, x: item.x - area.x, y: item.y - area.y });
+    }
+  }
+  if (!annotations.length) {
+    copiedArea.value = null;
+    Notify.create({ message: 'No planning marks in that area.', color: 'warning', position: 'bottom' });
+    return;
+  }
+  copiedArea.value = { width: area.width, height: area.height, annotations };
+  pasteRotation.value = 0;
+  pasteMirrored.value = false;
+  Notify.create({ message: `Copied ${area.width} × ${area.height} tiles · ${annotations.length} mark${annotations.length === 1 ? '' : 's'}`, color: 'positive', position: 'bottom' });
+}
+
+function mapAreaPoint(x, y, width, height, rotation, mirrored) {
+  let nextX = mirrored ? width - 1 - x : x;
+  let nextY = y;
+  let nextWidth = width, nextHeight = height;
+  for (let turn = 0; turn < rotation; turn++) {
+    [nextX, nextY] = [nextHeight - 1 - nextY, nextX];
+    [nextWidth, nextHeight] = [nextHeight, nextWidth];
+  }
+  return { x: nextX, y: nextY, width: nextWidth, height: nextHeight };
+}
+
+function mapAreaRect(x, y, width, height, areaWidth, areaHeight, rotation, mirrored) {
+  const transformBoundary = (pointX, pointY) => {
+    let nextX = mirrored ? areaWidth - pointX : pointX;
+    let nextY = pointY;
+    let nextWidth = areaWidth, nextHeight = areaHeight;
+    for (let turn = 0; turn < rotation; turn++) {
+      [nextX, nextY] = [nextHeight - nextY, nextX];
+      [nextWidth, nextHeight] = [nextHeight, nextWidth];
+    }
+    return { x: nextX, y: nextY };
+  };
+  const corners = [transformBoundary(x, y), transformBoundary(x + width, y),
+    transformBoundary(x, y + height), transformBoundary(x + width, y + height)];
+  const xs = corners.map((point) => point.x), ys = corners.map((point) => point.y);
+  const left = Math.min(...xs), top = Math.min(...ys);
+  return { x: left, y: top, width: Math.max(...xs) - left, height: Math.max(...ys) - top };
+}
+
+function transformCopiedAnnotations(originX = 0, originY = 0, preview = false) {
+  const source = copiedArea.value;
+  if (!source) return [];
+  const rotation = pasteRotation.value;
+  const mirrored = pasteMirrored.value;
+  const dimensions = mapAreaPoint(0, 0, source.width, source.height, rotation, mirrored);
+  const transformPoint = (x, y) => {
+    const point = mapAreaPoint(x, y, source.width, source.height, rotation, mirrored);
+    return { x: point.x + originX, y: point.y + originY };
+  };
+  const transformSide = (side) => {
+    let result = mirrored ? ({ east: 'west', west: 'east', north: 'north', south: 'south' }[side]) : side;
+    for (let turn = 0; turn < rotation; turn++) result = ({ north: 'east', east: 'south', south: 'west', west: 'north' })[result];
+    return result;
+  };
+  return source.annotations.map((item) => {
+    const output = { ...item, preview };
+    const type = item.type || 'stroke';
+    if (type === 'stroke') output.points = item.points.map((point) => transformPoint(point.x, point.y));
+    else if (type === 'edge') {
+      Object.assign(output, transformPoint(item.x, item.y));
+      output.side = transformSide(item.side);
+    } else if (type === 'rect') {
+      Object.assign(output, mapAreaRect(item.x, item.y, item.width, item.height, source.width, source.height, rotation, mirrored));
+      output.x += originX; output.y += originY;
+    } else if (type === 'fill-region') {
+      output.rectangles = item.rectangles.map((rectangle) => {
+        const transformed = mapAreaRect(rectangle.x, rectangle.y, rectangle.width, rectangle.height, source.width, source.height, rotation, mirrored);
+        return { ...transformed, x: transformed.x + originX, y: transformed.y + originY };
+      });
+      output.edges = buildFillBoundary(output.rectangles);
+    } else if (type === 'callout') {
+      Object.assign(output, transformPoint(item.x, item.y));
+      const label = transformPoint(item.labelX, item.labelY);
+      output.labelX = label.x; output.labelY = label.y;
+    } else {
+      const structure = type === 'structure' ? structures.find((entry) => entry.id === item.structureId) : null;
+      const baseWidth = structure ? (item.rotation % 2 ? structure.height : structure.width) : (type === 'stamp' ? item.size : 1);
+      const baseHeight = structure ? (item.rotation % 2 ? structure.width : structure.height) : (type === 'stamp' ? item.size : 1);
+      const transformed = mapAreaRect(item.x, item.y, baseWidth, baseHeight, source.width, source.height, rotation, mirrored);
+      output.x = transformed.x + originX;
+      output.y = transformed.y + originY;
+      if (structure) {
+        const sourceRotation = item.rotation || 0;
+        output.rotation = ((rotation + (mirrored ? -sourceRotation : sourceRotation)) % 4 + 4) % 4;
+        output.mirrored = Boolean(item.mirrored) !== mirrored;
+      }
+    }
+    output.planLayer = selectedPlanDrawingLayer.value;
+    return output;
+  });
+}
+
+function pasteAreaAt(point) {
+  if (!copiedArea.value || !selectedMap.value) return;
+  const origin = pasteAreaOrigin(point);
+  if (!origin) return;
+  const annotations = transformCopiedAnnotations(origin.x, origin.y);
+  if (!annotations.length) return;
+  if (!planDrawings[activeDrawingKey.value]) planDrawings[activeDrawingKey.value] = [];
+  recordPlanningUndo();
+  planDrawings[activeDrawingKey.value].push(...annotations);
+  savePlanDrawings();
+  drawMap();
+}
+
+function pasteAreaOrigin(point) {
+  if (!copiedArea.value || !selectedMap.value || !point) return null;
+  const dimensions = mapAreaPoint(0, 0, copiedArea.value.width, copiedArea.value.height, pasteRotation.value, pasteMirrored.value);
+  if (dimensions.width > selectedMap.value.width || dimensions.height > selectedMap.value.height) return null;
+  return {
+    x: Math.max(0, Math.min(point.x, selectedMap.value.width - dimensions.width)),
+    y: Math.max(0, Math.min(point.y, selectedMap.value.height - dimensions.height)),
+    width: dimensions.width,
+    height: dimensions.height,
+  };
+}
+
 function recordPlanningUndo() {
   const key = activePlanningHistoryKey.value;
   if (!key) return;
@@ -3984,7 +4202,7 @@ function movePointer(event) {
     }
   }
   if (drag.active) {
-    if (drag.kind === 'placeable' || drag.kind === 'callout') {
+    if (drag.kind === 'placeable' || drag.kind === 'callout' || drag.kind === 'paste') {
       const point = coordinateAt(event);
       if (point) updateTileReadout(point);
       if (Math.abs(event.clientX - drag.x) + Math.abs(event.clientY - drag.y) > 3) drag.moved = true;
@@ -4006,6 +4224,10 @@ function movePointer(event) {
         edgePreview.value = edgeAxis.value ? edgeForDirection(position, edgeAxis.value) : nearestEdge(position);
         if (edgeAxis.value && edgePreview.value) addEdgeAt(edgePreview.value);
       }
+      else if (drawingTool.value === 'copy' && point && drawDraft.value) {
+        const start = drawDraft.value.start;
+        drawDraft.value = { ...drawDraft.value, end: point, x: Math.min(start.x, point.x), y: Math.min(start.y, point.y), width: Math.abs(start.x - point.x) + 1, height: Math.abs(start.y - point.y) + 1 };
+      }
       else if (drawingTool.value === 'fill' && point && drawDraft.value) {
         const start = drawDraft.value.start;
         drawDraft.value = { ...drawDraft.value, end: point, x: Math.min(start.x, point.x), y: Math.min(start.y, point.y), width: Math.abs(start.x - point.x) + 1, height: Math.abs(start.y - point.y) + 1 };
@@ -4024,7 +4246,7 @@ function movePointer(event) {
   if (event.pointerType !== 'touch') hoveredHazardBubble.value = hazardBubbleAt(event);
   const position = mapPositionAt(event);
   updateTileReadout(position);
-  if (planningMode.value && ['structure', 'explosive', 'stamp'].includes(drawingTool.value)) drawMap();
+  if (planningMode.value && ['structure', 'explosive', 'stamp', 'paste'].includes(drawingTool.value)) drawMap();
   if (planningMode.value && drawingTool.value === 'callout' && calloutAnchor.value) drawMap();
   if (planningMode.value && drawingTool.value === 'edge') {
     edgePreview.value = position ? nearestEdge(position) : null;
@@ -4108,9 +4330,9 @@ function startPan(event) {
       return;
     }
     const placeable = currentPlaceable();
-    if (placeable || drawingTool.value === 'callout') {
+    if (placeable || drawingTool.value === 'callout' || drawingTool.value === 'paste') {
       drag.active = true;
-      drag.kind = placeable ? 'placeable' : 'callout';
+      drag.kind = placeable ? 'placeable' : drawingTool.value === 'callout' ? 'callout' : 'paste';
       drag.placeable = placeable;
       drag.moved = false;
       drag.x = event.clientX;
@@ -4133,6 +4355,18 @@ function startPan(event) {
       edgePreview.value = nearestEdge(position);
       drawMap();
       stage.value?.setPointerCapture?.(event.pointerId);
+      return;
+    }
+    if (drawingTool.value === 'copy') {
+      drag.active = true;
+      drag.kind = 'draw';
+      drag.button = event.button;
+      drag.historyRecorded = false;
+      drag.x = event.clientX;
+      drag.y = event.clientY;
+      drawDraft.value = { type: 'rect', tool: 'copy', color: '#72e09a', planLayer: selectedPlanDrawingLayer.value, start: point, end: point, x: point.x, y: point.y, width: 1, height: 1, preview: true };
+      stage.value?.setPointerCapture?.(event.pointerId);
+      drawMap();
       return;
     }
     drag.active = true;
@@ -4188,6 +4422,13 @@ function endPan(event) {
     drawMap();
     return;
   }
+  if (drag.kind === 'paste' && drag.active) {
+    const point = coordinateAt(event) || cursorTile.value;
+    if (event.type === 'pointerup' && point) pasteAreaAt(point);
+    drag.active = false;
+    drawMap();
+    return;
+  }
   if (drag.kind === 'callout' && drag.active) {
     drag.active = false;
     const point = coordinateAt(event);
@@ -4204,6 +4445,16 @@ function endPan(event) {
     return;
   }
   if (drag.kind === 'draw' && planningMode.value && drawingTool.value !== 'pan') {
+    if (drawingTool.value === 'copy' && drag.active && drawDraft.value) {
+      const { x, y, width, height } = drawDraft.value;
+      if (event.type === 'pointerup') copyPlanningArea({ x, y, width, height });
+      drawDraft.value = null;
+      drawingTool.value = 'draw';
+      savePlanDrawings();
+      drag.active = false;
+      drawMap();
+      return;
+    }
     if (drawingTool.value === 'edge' && drag.active) {
       const finalPosition = mapPositionAt(event);
       const position = finalPosition || edgeLastPosition.value || edgeStartPosition.value;
@@ -4356,8 +4607,8 @@ function eraseAt(point, event) {
       continue;
     }
     const structure = type === 'structure' ? structures.find((entry) => entry.id === item.structureId) : null;
-    const width = structure?.width ?? (type === 'stamp' ? item.size : item.width);
-    const height = structure?.height ?? (type === 'stamp' ? item.size : item.height);
+    const width = structure ? (item.rotation % 2 ? structure.height : structure.width) : type === 'stamp' ? item.size : item.width;
+    const height = structure ? (item.rotation % 2 ? structure.width : structure.height) : type === 'stamp' ? item.size : item.height;
     const hit = type === 'stroke'
       ? item.points.some((sample) => Math.hypot(sample.x - point.x, sample.y - point.y) <= 1.5)
       : type === 'flag' ? Math.hypot(item.x - point.x, item.y - point.y) <= 2
@@ -4419,6 +4670,19 @@ function confirmClearStrokes() {
 }
 function handlePlanningHistoryKeydown(event) {
   if (mapImageOpen.value) return;
+  const target = event.target instanceof HTMLElement ? event.target : null;
+  if (target?.closest('input, textarea, select, [contenteditable="true"], .q-field, [role="dialog"], .q-dialog')) return;
+  if (event.key === 'PageUp' || event.key === 'PageDown') {
+    const maxFloor = selectedMap.value?.layers || 0;
+    if (!selectedMap.value || mapLoading.value || maxFloor < 2) return;
+    const direction = event.key === 'PageUp' ? 1 : -1;
+    const nextFloor = Math.max(1, Math.min(maxFloor, selectedLayer.value + direction));
+    if (nextFloor !== selectedLayer.value) {
+      event.preventDefault();
+      selectMapPageFloor(nextFloor);
+    }
+    return;
+  }
   if (event.key === 'Escape' && drawingTool.value === 'callout' && calloutAnchor.value && !calloutDialogOpen.value) {
     resetCallout();
     return;
@@ -4947,6 +5211,11 @@ onBeforeUnmount(() => {
 .map-page-planning-tools .planning-tool { width:100%; min-width:0; flex:0 0 auto; justify-content:flex-start; }
 .map-page-planning-tools .planning-tool :deep(.q-btn__content) { justify-content:flex-start; }
 .map-page-planning-tools .structure-picker,.map-page-planning-tools .explosive-picker { width:100%; min-width:100%; max-width:100%; }
+.planning-paste-group { display:flex; width:100%; flex:0 0 auto; flex-direction:column; gap:4px; }
+.map-page-planning-tools .planning-paste-group .paste-main-button { width:100%; min-width:0; justify-content:flex-start; }
+.planning-paste-options { display:flex; width:calc(100% - 10px); box-sizing:border-box; gap:var(--space-inline); margin-left:10px; padding-left:8px; border-left:2px solid var(--color-positive-outline); }
+.map-page-planning-tools .planning-paste-options .paste-option-button { width:calc(50% - 2px); min-width:0; height:var(--height-control-compact); min-height:var(--height-control-compact); flex:0 0 calc(50% - 2px); padding:0 4px; border-radius:var(--radius-control); font-size:9px; }
+.map-page-planning-tools .planning-paste-options .paste-option-button :deep(.q-icon) { font-size:12px; }
 .map-page-left-sidebar .map-page-planning-layer-row { flex-direction:column; flex-wrap:wrap; align-items:stretch; overflow:visible; gap:var(--space-field); padding:var(--space-4) var(--space-2); }
 .map-page-planning-layer-row .plan-layer-list { flex-wrap:wrap; }
 .map-page-left-sidebar .map-page-planning-layer-row .plan-layer-others,.map-page-left-sidebar .map-page-planning-color-row .legend-toggle { width:calc(100% - 8px); min-width:0; height:var(--height-control-compact); min-height:var(--height-control-compact); flex:0 0 var(--height-control-compact); align-self:center; justify-content:center; margin:0 var(--space-1); padding:0 var(--space-field); }

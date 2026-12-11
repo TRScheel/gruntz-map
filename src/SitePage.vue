@@ -23,6 +23,7 @@
           <Fortifications v-else-if="fortificationsPage" />
           <TraitsGuide v-else-if="traitsPage" />
           <DefenseGuide v-else-if="defenseGuidePage" />
+          <NewPlayerGuide v-else-if="newPlayerGuidePage" />
           <FlightSchool v-else-if="flightSchoolPage" />
           <ItemComparison v-else :kind="comparisonPage" />
         </div>
@@ -52,8 +53,9 @@ const PurchasePlanner = defineAsyncComponent(() => import('./PurchasePlanner.vue
 const ClassesGuide = defineAsyncComponent(() => import('./ClassesGuide.vue'));
 const TraitsGuide = defineAsyncComponent(() => import('./TraitsGuide.vue'));
 const DefenseGuide = defineAsyncComponent(() => import('./DefenseGuide.vue'));
-const props = defineProps({ mapSearchPage: Boolean, itemsPage: Boolean, itemSlug: String, comparisonPage: String, loadoutPage: Boolean, classesPage: Boolean, purchasePage: Boolean, chemistryPage: Boolean, recipePage: Boolean, medicalPage: Boolean, fortificationsPage: Boolean, traitsPage: Boolean, defenseGuidePage: Boolean, flightSchoolPage: Boolean });
-const showTopbar = computed(() => props.mapSearchPage || props.itemsPage || props.itemSlug || props.comparisonPage || props.loadoutPage || props.classesPage || props.purchasePage || props.chemistryPage || props.recipePage || props.medicalPage || props.fortificationsPage || props.traitsPage || props.defenseGuidePage || props.flightSchoolPage);
+const NewPlayerGuide = defineAsyncComponent(() => import('./NewPlayerGuide.vue'));
+const props = defineProps({ mapSearchPage: Boolean, itemsPage: Boolean, itemSlug: String, comparisonPage: String, loadoutPage: Boolean, classesPage: Boolean, purchasePage: Boolean, chemistryPage: Boolean, recipePage: Boolean, medicalPage: Boolean, fortificationsPage: Boolean, traitsPage: Boolean, defenseGuidePage: Boolean, newPlayerGuidePage: Boolean, flightSchoolPage: Boolean });
+const showTopbar = computed(() => props.mapSearchPage || props.itemsPage || props.itemSlug || props.comparisonPage || props.loadoutPage || props.classesPage || props.purchasePage || props.chemistryPage || props.recipePage || props.medicalPage || props.fortificationsPage || props.traitsPage || props.defenseGuidePage || props.newPlayerGuidePage || props.flightSchoolPage);
 </script>
 
 <style scoped>

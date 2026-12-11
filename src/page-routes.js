@@ -20,5 +20,6 @@ export const pageRoutes = new Map([
   ['/fortifications', sitePage({ fortificationsPage: true })],
   ['/traits', sitePage({ traitsPage: true })],
   ['/defense-guide', sitePage({ defenseGuidePage: true })],
+  ['/new-player-guide', sitePage({ newPlayerGuidePage: true })],
   ['/flight-school', sitePage({ flightSchoolPage: true })],
 ]);

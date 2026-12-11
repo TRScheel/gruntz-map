@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Use Page Up and Page Down to move between floors in the map viewer.
+
+- Copy a rectangular area of planning marks and paste it elsewhere. Rotate the pasted layout in 90-degree steps or mirror it horizontally; rotation and mirroring controls sit under Paste.
+
 - Show floor and wall overhead across every higher floor. Walls take precedence over floors, multiple floors use a solid green fill, and multiple walls use the solid orange unbreakable-wall style.
 - Build a syringe, autoinjector, pill, pill bottle, or reagent bottle formulation from multiple requested products. Generate the synthesis and fill steps, see valid stock-versus-synthesis substitutions, and reject combinations that react away from the requested contents. Container capacities follow the installed game definitions.
 - Plan Chemistry Recipes backward from a desired product and amount, with the required reaction route, starting reagents, catalysts, batch output, and temperature limits. Recipe steps also explain that Batch and Reserve keep their contents and point out when a mixture needs heating or chilling before it can react.
