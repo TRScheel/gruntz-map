@@ -1,4 +1,4 @@
-import { atmReagents, blendTemperature, combine, dispenserReagents, exercises, grinderSamples, practiceReagents, react, roomTemperature, units,
+import { atmReagents, blendTemperature, combine, dispenserReagents, exercises, grinderSamples, practiceReagents, react, roomTemperature, stockedMedicines, units,
   reactDuringTemperatureChange, validTemperature, volume, withdraw } from './chemistry-practice.js';
 import { reactions } from './chemistry-medicines.js';
 import { downloadDocumentJson, makeDocumentLink, readDocumentLink } from './shared-document.js';
@@ -13,18 +13,35 @@ export const reagentOptions = [...new Set([...dispenserReagents, ...atmReagents,
 const knownReagents = new Set(reagentOptions);
 export const recipeActions = {
   mix: 'Mix reagents', remove: 'Remove reagents', transfer: 'Transfer mixture',
-  thermal: 'Heat or chill', grind: 'Grind or juice',
+  thermal: 'Heat or chill', grind: 'Grind or juice', fill: 'Fill container',
   pills: 'Make pills', bottles: 'Fill bottles', note: 'Instruction',
 };
 
-const availableWithoutSynthesis = new Set([...dispenserReagents, ...atmReagents, ...practiceReagents]);
-export const reverseRecipeProducts = Object.keys(reactions).sort((a, b) => a.localeCompare(b));
+const availableWithoutSynthesis = new Set([...dispenserReagents, ...atmReagents, ...practiceReagents, ...stockedMedicines]);
+export const reverseRecipeProducts = [...new Set([...Object.keys(reactions), ...availableWithoutSynthesis])].sort((a, b) => a.localeCompare(b));
+export const canSourceReagentDirectly = (name) => availableWithoutSynthesis.has(name);
+export const formulationContainers = {
+  syringe: { label: 'Syringe', capacity: 1500, maxCount: 1 },
+  autoinjector: { label: 'Autoinjector', capacity: 4500, maxCount: 1 },
+  pill: { label: 'Pill', capacity: 6000, maxCount: 20 },
+  pillBottle: { label: 'Pills in a pill bottle', capacity: 6000, maxCount: 16 },
+  bottle: { label: 'Glass reagent bottle', capacity: 6000, maxCount: 8 },
+};
 
 /** Build the deterministic reaction route for a requested amount of product. */
-export function planReverseRecipe(product, requestedUnits) {
-  if (!Object.hasOwn(reactions, product) || !Number.isFinite(requestedUnits) || requestedUnits <= 0) return null;
+export function planReverseRecipe(product, requestedUnits, sourcePreferences = {}) {
+  if (!knownReagents.has(product) || !Number.isFinite(requestedUnits) || requestedUnits <= 0) return null;
   const requested = Math.round(requestedUnits * 100);
   if (!requested) return null;
+
+  if (!Object.hasOwn(reactions, product)) {
+    return availableWithoutSynthesis.has(product)
+      ? { product, requested, output: requested, route: [], startingMaterials: { [product]: requested }, sourceChoices: {}, catalysts: {}, leftovers: {}, minTemperature: 0 }
+      : null;
+  }
+  if (availableWithoutSynthesis.has(product) && sourcePreferences[product] === 'stock') {
+    return { product, requested, output: requested, route: [], startingMaterials: { [product]: requested }, sourceChoices: {}, catalysts: {}, leftovers: {}, minTemperature: 0 };
+  }
 
   const route = [];
   const startingMaterials = {};
@@ -32,9 +49,19 @@ export function planReverseRecipe(product, requestedUnits) {
   const produced = {};
   const consumed = {};
   const visiting = new Set();
+  const sourceChoices = {};
 
   function addRequirement(name, amount) {
-    if (availableWithoutSynthesis.has(name) || !Object.hasOwn(reactions, name)) {
+    const hasStock = availableWithoutSynthesis.has(name);
+    const hasRecipe = Object.hasOwn(reactions, name);
+    if (hasStock && hasRecipe) {
+      sourceChoices[name] = sourcePreferences[name] === 'synthesize' ? 'synthesize' : 'stock';
+      if (sourceChoices[name] === 'synthesize') {
+        expand(name, amount);
+        return;
+      }
+    }
+    if (hasStock || !hasRecipe) {
       startingMaterials[name] = (startingMaterials[name] || 0) + amount;
       return;
     }
@@ -77,10 +104,77 @@ export function planReverseRecipe(product, requestedUnits) {
     output: produced[product] || 0,
     route,
     startingMaterials,
+    sourceChoices,
     catalysts,
     leftovers,
     minTemperature: Math.max(0, ...route.map(({ minTemperature }) => minTemperature || 0)),
   };
+}
+
+const step = (action, vessel, extra = {}) => ({
+  action, vessel, note: '', reagents: [], count: 1, amount: '', temperature: roomTemperature, sample: '', ...extra,
+});
+
+/** Build editable recipe steps for a multi-product container request. */
+export function buildFormulationSteps(requests, containerKey, count, sourcePreferences = {}) {
+  const container = formulationContainers[containerKey];
+  if (!container || !Number.isInteger(count) || count < 1 || count > container.maxCount || !Array.isArray(requests) || !requests.length) {
+    throw new Error('Choose a valid container, quantity, and at least one product.');
+  }
+  const selected = requests.filter(({ product, amount }) => reverseRecipeProducts.includes(product) && Number.isFinite(amount) && amount > 0);
+  if (selected.length !== requests.length || !selected.length) throw new Error('Choose a reaction product and an amount for every row.');
+  const requestedVolume = selected.reduce((total, { amount }) => total + Math.round(amount * count * 100), 0);
+  const perUnitVolume = selected.reduce((total, { amount }) => total + Math.round(amount * 100), 0);
+  if (perUnitVolume > container.capacity || requestedVolume > 600000) {
+    throw new Error(`The requested mixture exceeds the ${container.capacity / 100} U per-unit container limit.`);
+  }
+
+  const steps = [];
+  for (const { product, amount } of selected) {
+    const needed = Math.round(amount * count * 100);
+    const plan = planReverseRecipe(product, needed / 100, sourcePreferences);
+    if (!plan) throw new Error(`No in-game source or reaction is recorded for ${product}.`);
+    const inputs = { ...plan.startingMaterials };
+    for (const [name, catalyst] of Object.entries(plan.catalysts)) inputs[name] = Math.max(inputs[name] || 0, catalyst);
+    const entries = Object.entries(inputs);
+
+    if (entries.length) {
+      for (let offset = 0; offset < entries.length; offset += maxStepIngredients) {
+        steps.push(step('mix', 'batch', { reagents: entries.slice(offset, offset + maxStepIngredients)
+          .map(([name, value]) => ({ name, amount: value / 100 })) }));
+      }
+    } else {
+      steps.push(step('mix', 'batch', { reagents: [{ name: product, amount: needed / 100 }] }));
+    }
+
+    const temperatureTargets = [...new Set(plan.route.flatMap(({ minTemperature, maxTemperature }) =>
+      [minTemperature, maxTemperature].filter((value) => value != null)))].sort((a, b) => a - b);
+    for (const temperature of temperatureTargets) steps.push(step('thermal', 'batch', { temperature }));
+
+    let state = summarizeRecipe(steps).at(-1)?.batch || {};
+    if ((state[product] || 0) < needed) throw new Error(`The planned route did not produce enough ${product}; choose a different source or route.`);
+    const unwanted = Object.entries(state).filter(([name]) => name !== product);
+    for (let offset = 0; offset < unwanted.length; offset += maxStepIngredients) {
+      steps.push(step('remove', 'batch', { reagents: unwanted.slice(offset, offset + maxStepIngredients)
+        .map(([name, value]) => ({ name, amount: value / 100 })) }));
+    }
+    const excess = (state[product] || 0) - needed;
+    if (excess > 0) steps.push(step('remove', 'batch', { reagents: [{ name: product, amount: excess / 100 }] }));
+    steps.push(step('transfer', 'batch'));
+  }
+
+  steps.push(step('fill', 'reserve', {
+    container: containerKey, count, amount: perUnitVolume / 100,
+  }));
+  const packed = summarizeRecipe(steps).at(-1)?.packed || {};
+  const requestedProducts = {};
+  for (const { product, amount } of selected) requestedProducts[product] = (requestedProducts[product] || 0) + Math.round(amount * count * 100);
+  const unexpected = Object.keys(packed).filter((name) => !requestedProducts[name]);
+  const missing = Object.entries(requestedProducts).some(([name, amount]) => packed[name] !== amount);
+  if (missing || unexpected.length) {
+    throw new Error('These products react with each other in the final mixture, so it would not match the requested amounts. Try a different combination.');
+  }
+  return steps;
 }
 
 export function pendingReactions(result, vessel) {
@@ -130,6 +224,14 @@ export function validateRecipe(document) {
       if (action === 'grind') {
         if (!validGrind(step)) throw new Error('Choose a grinder sample and a count from 1 to 16.');
         return { ...common, sample, count };
+      }
+      if (action === 'fill') {
+        const container = formulationContainers[step.container];
+        if (!container || !Number.isInteger(count) || count < 1 || count > container.maxCount
+          || !validAmount(amount) || amount > container.capacity / 100) {
+          throw new Error('Choose a valid container count and amount within its capacity.');
+        }
+        return { ...common, container: step.container, count, amount: centi(amount) / 100 };
       }
       if (action === 'pills' || action === 'bottles') {
         if (!validCount(count) || (amount !== '' && amount != null && (!validAmount(amount) || amount > 60))) {
@@ -191,10 +293,12 @@ export function summarizeRecipe(steps) {
       else {
         addMixture(otherVessel, withdraw(current, volume(current)), temperatures[step.vessel]);
       }
-    } else if (step.action === 'pills' || step.action === 'bottles') {
+    } else if (step.action === 'pills' || step.action === 'bottles' || step.action === 'fill') {
       const available = volume(current);
-      const dose = step.amount === '' || step.amount == null ? Math.min(6000, Math.floor(available / step.count)) : centi(step.amount);
-      if (!validCount(step.count) || !(dose > 0 && dose <= 6000)) output.issue = 'Choose a count and a dose within the container limit.';
+      const capacity = step.action === 'fill' ? formulationContainers[step.container]?.capacity : 6000;
+      const maxCount = step.action === 'fill' ? formulationContainers[step.container]?.maxCount : 160;
+      const dose = step.amount === '' || step.amount == null ? Math.min(capacity || 6000, Math.floor(available / step.count)) : centi(step.amount);
+      if (!Number.isInteger(step.count) || step.count < 1 || step.count > maxCount || !(dose > 0 && dose <= (capacity || 0))) output.issue = 'Choose a count and a dose within the container limit.';
       else if (dose * step.count > available) output.issue = 'There isn’t enough mixture to fill that many containers.';
       else {
         output.dose = dose;

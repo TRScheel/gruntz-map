@@ -1,5 +1,5 @@
 import { grinderSamples, units } from './chemistry-practice.js';
-import { describeMixture, describeRecipeVessel, recipeActions, recipeVesselName, summarizeRecipe } from './chemistry-recipes.js';
+import { describeMixture, describeRecipeVessel, formulationContainers, recipeActions, recipeVesselName, summarizeRecipe } from './chemistry-recipes.js';
 
 const width = 960;
 const maxHeight = 4096;
@@ -50,6 +50,9 @@ function stepSections(step, result, number) {
   if (step.action === 'pills' || step.action === 'bottles') {
     const dose = step.amount ? `${units(Math.round(step.amount * 100))} each` : 'split evenly';
     sections.push({ text: `From ${source}  ·  ${step.count} ${step.count === 1 ? step.action.slice(0, -1) : step.action}  ·  ${dose}` });
+  }
+  if (step.action === 'fill') {
+    sections.push({ text: `From ${source}  ·  ${step.count} ${formulationContainers[step.container]?.label || step.container}  ·  ${units(Math.round(step.amount * 100))} each` });
   }
   if (step.note) sections.push({ text: step.note });
   sections.push(

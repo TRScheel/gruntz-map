@@ -19,43 +19,70 @@
 
     <section v-if="!shared" class="reverse-planner" aria-labelledby="reverse-planner-title">
       <div>
-        <h2 id="reverse-planner-title">Plan from a product</h2>
-        <p>Choose a product to see a reaction route, required starting materials, and heat or chill steps.</p>
+        <h2 id="reverse-planner-title">Build a filled container</h2>
+        <p>Enter each product amount per container (or per pill). Generate the synthesis and filling steps, then export the recipe image. In-game reaction chemistry can consume products when they are combined, so incompatible mixtures are rejected.</p>
       </div>
       <div class="recipe-fields">
-        <label>Product
-          <select v-model="reverseProduct" aria-label="Desired product">
-            <option value="">Choose a product</option>
-            <option v-for="name in reverseRecipeProducts" :key="name">{{ name }}</option>
+        <label>Container
+          <select v-model="containerKey" aria-label="Final container">
+            <option v-for="(container, key) in formulationContainers" :key="key" :value="key">{{ container.label }} · {{ units(container.capacity) }} max</option>
           </select>
         </label>
-        <label>Amount wanted (U)
-          <input v-model.number="reverseAmount" type="number" inputmode="decimal" min="0.01" max="10000" step="0.01" />
+        <label>{{ containerKey === 'pillBottle' ? 'Pills in bottle' : containerKey === 'pill' ? 'Pills to make' : containerKey === 'bottle' ? 'Bottles to fill' : 'Containers to fill' }}
+          <input v-model.number="containerCount" type="number" inputmode="numeric" min="1" :max="formulationContainers[containerKey].maxCount" step="1" />
         </label>
       </div>
-      <div v-if="reversePlan" class="reverse-plan" aria-live="polite">
-        <p>To make at least {{ units(reversePlan.requested) }} {{ reversePlan.product }}, the game’s whole reaction batches produce {{ units(reversePlan.output) }}.</p>
-        <div>
-          <h3>Reaction route</h3>
-          <ol>
-            <li v-for="(reaction, index) in reversePlan.route" :key="`${reaction.name}-${index}`">
+      <div class="formulation-products">
+        <div v-for="(item, index) in formulationItems" :key="item.id" class="formulation-product">
+          <label>Product {{ index + 1 }}
+            <select v-model="item.product" :aria-label="`Product ${index + 1}`" @change="updateProductSelection(item)">
+              <option value="">Choose product</option>
+              <option v-for="name in reverseRecipeProducts" :key="name">{{ name }}</option>
+            </select>
+          </label>
+          <label>Units per container
+            <input v-model.number="item.amount" type="number" inputmode="decimal" min="0.01" max="60" step="0.01" />
+          </label>
+          <label v-if="productSourceOptions(item).length > 1">Source
+            <select v-model="item.source" :aria-label="`${item.product} source`">
+              <option v-for="option in productSourceOptions(item)" :key="option.value" :value="option.value">{{ option.label }}</option>
+            </select>
+          </label>
+          <q-btn flat round dense icon="remove_circle_outline" :aria-label="`Remove product ${index + 1}`" :disable="formulationItems.length <= 1"
+            @click="formulationItems.splice(index, 1)" />
+        </div>
+      </div>
+      <q-btn flat dense no-caps icon="add" label="Add product" :disable="formulationItems.length >= 8" @click="addFormulationItem" />
+      <div v-for="plan in formulationPlans" :key="plan.id" class="reverse-plan">
+        <template v-if="plan.result">
+          <h3>{{ plan.product }} · {{ units(plan.requested) }} total</h3>
+          <ol v-if="plan.result.route.length">
+            <li v-for="reaction in plan.result.route" :key="reaction.name">
               {{ reaction.name }}: {{ reaction.batches }} batch{{ reaction.batches === 1 ? '' : 'es' }} → {{ units(reaction.output) }}
               <template v-if="reaction.minTemperature != null"> · at least {{ reaction.minTemperature }} °C</template>
               <template v-if="reaction.maxTemperature != null"> · at most {{ reaction.maxTemperature }} °C</template>
             </li>
           </ol>
-        </div>
-        <div>
-          <h3>Starting materials</h3>
-          <ul><li v-for="(amount, name) in reversePlan.startingMaterials" :key="name">{{ units(amount) }} {{ name }}</li></ul>
-        </div>
-        <div v-if="Object.keys(reversePlan.catalysts).length">
-          <h3>Catalysts to include</h3>
-          <ul><li v-for="(amount, name) in reversePlan.catalysts" :key="name">{{ units(amount) }} {{ name }}</li></ul>
-        </div>
-        <p v-if="reversePlan.minTemperature">Heat the same batch to at least {{ reversePlan.minTemperature }} °C for the full route.</p>
-        <p v-if="Object.keys(reversePlan.leftovers).length">Remaining reaction products: {{ Object.entries(reversePlan.leftovers).map(([name, amount]) => `${units(amount)} ${name}`).join(' · ') }}.</p>
+          <p v-else>Use {{ plan.product }} directly from stock.</p>
+          <div v-if="Object.keys(plan.result.startingMaterials).length">
+            <h3>Starting materials</h3>
+            <ul><li v-for="(amount, name) in plan.result.startingMaterials" :key="name">{{ units(amount) }} {{ name }}</li></ul>
+          </div>
+          <div v-for="(source, name) in plan.result.sourceChoices" :key="name">
+            <template v-if="intermediateSourceOptions(plan, name).length > 1">
+            <label>How to get {{ name }}
+              <select v-model="routeSources[name]" :aria-label="`${name} source method`">
+                <option v-for="option in intermediateSourceOptions(plan, name)" :key="option.value" :value="option.value">{{ option.label }}</option>
+              </select>
+            </label>
+            </template>
+          </div>
+        </template>
+        <p v-else>{{ plan.product || 'Choose a product' }}: {{ plan.error || 'Select a product and amount to see its route.' }}</p>
       </div>
+      <p class="formulation-total">Mixture per unit: {{ units(formulationVolume) }} / {{ units(formulationContainers[containerKey].capacity) }}</p>
+      <q-btn color="positive" unelevated no-caps icon="auto_fix_high" label="Generate recipe steps" :disable="!canGenerateFormulation" @click="generateFormulation" />
+      <p v-if="formulationError || formulationBlockReason" class="recipe-warning">{{ formulationError || formulationBlockReason }}</p>
     </section>
 
     <ol class="recipe-steps">
@@ -119,11 +146,16 @@
             </label>
           </div>
           <div v-else-if="isPackaging(step)" class="recipe-fields">
-            <label>{{ step.action === 'pills' ? 'Pills' : 'Bottles' }}
-              <input v-model.number="step.count" type="number" inputmode="numeric" min="1" max="160" />
+            <label v-if="step.action === 'fill'">Container
+              <select v-model="step.container" :aria-label="`Step ${index + 1} container`">
+                <option v-for="(container, key) in formulationContainers" :key="key" :value="key">{{ container.label }} · {{ units(container.capacity) }} max</option>
+              </select>
             </label>
-            <label>Units per container
-              <input v-model.number="step.amount" type="number" inputmode="decimal" min="0.01" max="60" step="0.01" placeholder="Auto-split" />
+            <label>{{ step.action === 'pills' || step.container === 'pill' || step.container === 'pillBottle' ? 'Pills' : step.action === 'fill' ? 'Containers' : 'Bottles' }}
+              <input v-model.number="step.count" type="number" inputmode="numeric" min="1" :max="step.action === 'fill' ? formulationContainers[step.container]?.maxCount : 160" />
+            </label>
+            <label>{{ step.container === 'pillBottle' ? 'Units per pill' : 'Units per container' }}
+              <input v-model.number="step.amount" type="number" inputmode="decimal" min="0.01" :max="step.action === 'fill' ? formulationContainers[step.container]?.capacity / 100 : 60" step="0.01" placeholder="Auto-split" />
             </label>
           </div>
           <q-input v-model="step.note" :label="step.action === 'note' ? 'Instruction' : 'Step note (optional)'" maxlength="500" type="textarea" autogrow outlined dense dark />
@@ -132,6 +164,7 @@
           <p v-if="step.action === 'transfer'">{{ vesselName(step.vessel) }} → {{ step.vessel === 'batch' ? 'Reserve' : 'Batch' }}</p>
           <p v-else-if="step.action !== 'note'">
             {{ vesselName(step.vessel) }}<template v-if="isPackaging(step)"> · {{ step.count }} {{ step.action }}<template v-if="step.amount"> × {{ units(Math.round(step.amount * 100)) }}</template></template>
+            <template v-if="step.action === 'fill'"> · {{ formulationContainers[step.container]?.label }}</template>
             <template v-if="step.action === 'thermal'"> · {{ step.temperature }} °C</template>
             <template v-if="step.action === 'grind'"> · {{ step.sample }} ×{{ step.count }}</template>
           </p>
@@ -179,6 +212,16 @@
         </q-card-actions>
       </q-card>
     </q-dialog>
+    <q-dialog v-model="formulationReplaceOpen">
+      <q-card dark class="recipe-share">
+        <q-card-section><h2>Replace recipe steps?</h2></q-card-section>
+        <q-card-section>Generating this formulation will replace the current draft steps.</q-card-section>
+        <q-card-actions align="right">
+          <q-btn flat no-caps label="Cancel" v-close-popup />
+          <q-btn color="positive" unelevated no-caps label="Generate recipe" @click="applyFormulation" />
+        </q-card-actions>
+      </q-card>
+    </q-dialog>
   </main>
 </template>
 
@@ -188,8 +231,10 @@ import { useQuasar } from 'quasar';
 import LoadoutLibrary from './LoadoutLibrary.vue';
 import ChemistryRecipeImage from './ChemistryRecipeImage.vue';
 import { grinderSamples, roomTemperature, thermalLimits, units } from './chemistry-practice.js';
+import { reactions } from './chemistry-medicines.js';
 import {
-  makeRecipeLink, maxRecipeSteps, maxStepIngredients, pendingReactions, planReverseRecipe, readRecipeLink, reagentOptions, reverseRecipeProducts, recipeActions,
+  buildFormulationSteps, canSourceReagentDirectly, formulationContainers, makeRecipeLink, maxRecipeSteps, maxStepIngredients,
+  pendingReactions, planReverseRecipe, readRecipeLink, reagentOptions, reverseRecipeProducts, recipeActions,
   describeMixture as describe, describeRecipeVessel, recipeVesselName as vesselName, summarizeRecipe, validateRecipe,
 } from './chemistry-recipes.js';
 
@@ -203,7 +248,7 @@ const newStep = () => ({
 });
 const buildDraft = (name, steps) => ({ kind: 'gruntzmapper-chemistry-recipe', version: 1, name, steps });
 const hasReagents = ({ action }) => action === 'mix' || action === 'remove';
-const isPackaging = ({ action }) => action === 'pills' || action === 'bottles';
+const isPackaging = ({ action }) => action === 'pills' || action === 'bottles' || action === 'fill';
 
 function readDraft() {
   try {
@@ -230,9 +275,40 @@ const draft = ref(readDraft());
 const shared = shallowRef(null);
 const active = computed(() => shared.value || draft.value);
 const results = computed(() => summarizeRecipe(active.value.steps));
-const reverseProduct = ref('');
-const reverseAmount = ref(30);
-const reversePlan = computed(() => planReverseRecipe(reverseProduct.value, reverseAmount.value));
+let nextFormulationId = 0;
+const newFormulationItem = () => ({ id: ++nextFormulationId, product: '', amount: 1, source: 'synthesize' });
+const formulationItems = ref([newFormulationItem()]);
+const containerKey = ref('syringe');
+const containerCount = ref(1);
+const routeSources = ref({});
+const formulationError = ref('');
+const formulationReplaceOpen = ref(false);
+let pendingFormulationSteps = [];
+const formulationVolume = computed(() => formulationItems.value.reduce((total, item) => total + (Number(item.amount) || 0), 0));
+const formulationPreferences = computed(() => Object.fromEntries([
+  ...Object.entries(routeSources.value),
+  ...formulationItems.value.map(({ product, source }) => [product, source]),
+]));
+const formulationPlans = computed(() => formulationItems.value.map((item) => ({
+  ...item,
+  result: item.product && Number(item.amount) > 0 ? planReverseRecipe(item.product, Number(item.amount) * containerCount.value, formulationPreferences.value) : null,
+  error: item.product && !reagentOptions.includes(item.product) ? 'Unknown reagent.' : '',
+})));
+const formulationBlockReason = computed(() => {
+  if (!formulationItems.value.every(({ product, amount }) => product && Number(amount) > 0)
+    || !Number.isInteger(containerCount.value) || containerCount.value < 1
+    || containerCount.value > formulationContainers[containerKey.value].maxCount
+    || formulationVolume.value > formulationContainers[containerKey.value].capacity / 100) return '';
+  try {
+    buildFormulationSteps(formulationItems.value, containerKey.value, containerCount.value, formulationPreferences.value);
+    return '';
+  } catch (error) {
+    return error.message;
+  }
+});
+const canGenerateFormulation = computed(() => !formulationBlockReason.value
+  && formulationItems.value.every(({ product, amount }) => product && Number(amount) > 0)
+  && formulationPlans.value.every(({ result }) => result));
 const current = computed(() => {
   try {
     const steps = active.value.steps.map((step) => hasReagents(step) ? {
@@ -252,6 +328,60 @@ let copyToEdit;
 watch(draft, (value) => {
   try { localStorage.setItem(draftKey, JSON.stringify(value)); } catch { /* JSON and links remain available. */ }
 }, { deep: true });
+
+function addFormulationItem() {
+  formulationItems.value.push(newFormulationItem());
+}
+
+function updateProductSelection(item) {
+  routeSources.value = {};
+  const options = sourceOptions(item.product, Number(item.amount), item.product, {});
+  item.source = options.find(({ value }) => value === 'stock')?.value || options[0]?.value
+    || (canSourceReagentDirectly(item.product) ? 'stock' : 'synthesize');
+}
+
+function sourceOptions(product, amount, sourceName, preferences) {
+  const options = [];
+  for (const value of ['stock', 'synthesize']) {
+    if (value === 'stock' && !canSourceReagentDirectly(sourceName)) continue;
+    try {
+      buildFormulationSteps([{ product, amount }], containerKey.value, containerCount.value, { ...preferences, [sourceName]: value });
+      options.push({ value, label: value === 'stock' ? `Use ${sourceName} stock` : `Make ${sourceName}` });
+    } catch {
+      // Keep only source choices that produce the requested mixture in the game reaction simulator.
+    }
+  }
+  return options;
+}
+
+function productSourceOptions(item) {
+  if (!item.product || !Object.hasOwn(reactions, item.product) || !canSourceReagentDirectly(item.product)) return [];
+  return sourceOptions(item.product, Number(item.amount), item.product, formulationPreferences.value);
+}
+
+function intermediateSourceOptions(plan, reagent) {
+  return sourceOptions(plan.product, Number(plan.amount), reagent, formulationPreferences.value);
+}
+
+function generateFormulation() {
+  formulationError.value = '';
+  try {
+    pendingFormulationSteps = buildFormulationSteps(formulationItems.value, containerKey.value, containerCount.value, formulationPreferences.value);
+    const hasContent = draft.value.name.trim() || draft.value.steps.some((step) =>
+      step.action !== 'mix' || step.note.trim() || step.reagents.some(({ name, amount }) => name || amount !== ''));
+    if (hasContent) formulationReplaceOpen.value = true;
+    else applyFormulation();
+  } catch (error) {
+    formulationError.value = error.message;
+  }
+}
+
+function applyFormulation() {
+  const products = formulationItems.value.map(({ product }) => product).filter(Boolean).join(' + ');
+  draft.value = buildDraft(`${formulationContainers[containerKey.value].label}: ${products}`, pendingFormulationSteps.map((step) => ({ ...step, id: ++nextId })));
+  formulationReplaceOpen.value = false;
+  formulationError.value = '';
+}
 
 function moveStep(index, change) {
   const [step] = draft.value.steps.splice(index, 1);
@@ -330,6 +460,10 @@ p,.recipe-result dt { color:var(--color-text-soft); }
 .recipe-steps { display:grid; gap:var(--space-3); list-style:none; padding:0; margin:0; }
 .recipe-step { display:grid; gap:var(--space-3); min-width:0; padding:var(--space-3); border:1px solid var(--color-border-subtle); border-radius:var(--radius-control); background:var(--color-surface-panel); overflow-wrap:anywhere; }
 .recipe-fields,.recipe-reagent { display:grid; align-items:end; gap:var(--space-2); grid-template-columns:repeat(2,minmax(0,1fr)); }
+.formulation-products { display:grid; gap:var(--space-2); }
+.formulation-product { display:grid; align-items:end; gap:var(--space-2); grid-template-columns:minmax(0,1fr) minmax(120px,.6fr) minmax(150px,.8fr) auto; }
+.formulation-product label,.reverse-plan label { display:grid; gap:var(--space-1); }
+.formulation-total { font-weight:650; }
 .recipe-thermal-hint { grid-column:1 / -1; }
 .reverse-planner { display:grid; gap:var(--space-2); padding:var(--space-3); border:1px solid var(--color-border-subtle); border-radius:var(--radius-control); background:var(--color-surface-panel); }
 .reverse-planner h2,.reverse-planner h3 { margin:0; }
@@ -341,6 +475,7 @@ p,.recipe-result dt { color:var(--color-text-soft); }
 .recipe-reagent { width:100%; grid-template-columns:minmax(0,1fr) minmax(65px,110px) auto; }
 .recipe-step label { display:grid; gap:var(--space-1); }
 .recipe-step :is(input[type=number],select) { width:100%; min-height:var(--height-toolbar); padding:var(--space-1) var(--space-2); font:inherit; color:inherit; color-scheme:dark; background:var(--color-surface-control); border:1px solid var(--color-border-divider); border-radius:var(--radius-control); }
+.reverse-planner :is(input[type=number],select) { width:100%; min-height:var(--height-toolbar); padding:var(--space-1) var(--space-2); font:inherit; color:inherit; color-scheme:dark; background:var(--color-surface-control); border:1px solid var(--color-border-divider); border-radius:var(--radius-control); }
 .recipe-result { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr)); gap:var(--space-2); margin:0; padding:var(--space-2); background:var(--color-surface-control); border-radius:var(--radius-control); }
 .recipe-result dt { font-weight:650; }
 .recipe-result dd { margin:0; }
@@ -349,4 +484,5 @@ p,.recipe-result dt { color:var(--color-text-soft); }
 .recipe-warning { color:#ffbc87; }
 .recipe-builder > .q-btn { justify-self:start; }
 .recipe-share { width:min(520px,100%); background:var(--color-surface-dialog); }
+@media (max-width:700px) { .formulation-product { grid-template-columns:minmax(0,1fr) minmax(100px,.7fr) auto; } .formulation-product label:first-child { grid-column:1 / -1; } }
 </style>
