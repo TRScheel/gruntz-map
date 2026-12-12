@@ -35,14 +35,15 @@
           <div class="flight-panel">
             <h3>Default controls</h3>
             <dl class="key-list">
-              <div><dt>Move north / west / south / east</dt><dd><kbd>W</kbd> / <kbd>A</kbd> / <kbd>S</kbd> / <kbd>D</kbd></dd></div>
-              <div><dt>Turn left / right</dt><dd><kbd>Q</kbd> / <kbd>E</kbd></dd></div>
+              <div><dt>Fly forward / backward along the nose</dt><dd><kbd>W</kbd> / <kbd>S</kbd></dd></div>
+              <div><dt>Steer left / right through 32 headings</dt><dd><kbd>A</kbd> / <kbd>D</kbd></dd></div>
+              <div><dt>Sidestep left / right</dt><dd><kbd>Q</kbd> / <kbd>E</kbd></dd></div>
               <div><dt>Climb / descend</dt><dd><kbd>C</kbd> / <kbd>X</kbd></dd></div>
               <div><dt>Throttle up / down</dt><dd><kbd>↑</kbd> / <kbd>↓</kbd></dd></div>
               <div><dt>Start engine</dt><dd>Hold <kbd>I</kbd></dd></div>
               <div><dt>Fire / safety / weapon toggle</dt><dd><kbd>Space</kbd> / <kbd>B</kbd> / <kbd>V</kbd></dd></div>
             </dl>
-            <p><kbd>Space</kbd> fires mounted hardpoints. <kbd>B</kbd> toggles weapon safety; <kbd>V</kbd> alternates which mounted hardpoints are active. For example, with an XM27 and Hydra mounted, switch off the Hydras in the console, then press <kbd>V</kbd> to swap between the two sets. Use the Flight Console for electrical power, hover settle, doors, lights, and individual hardpoint controls. Check its <strong>Controls</strong> tab if your bindings differ.</p>
+            <p>Steering replaces the old quarter-turn tap: hold <kbd>A</kbd> or <kbd>D</kbd> to turn through 32 headings. The UH-1H turns at 60°/s, the AH-1G at 90°/s, and the Little Birds at 120°/s. <kbd>Space</kbd> fires mounted hardpoints. <kbd>B</kbd> toggles weapon safety; <kbd>V</kbd> alternates which mounted hardpoints are active. For example, with an XM27 and Hydra mounted, switch off the Hydras in the console, then press <kbd>V</kbd> to swap between the two sets. Use the Flight Console for electrical power, hover settle, doors, lights, and individual hardpoint controls. Check its <strong>Controls</strong> tab if your bindings differ. <a href="https://forums.ahwoo.com/forums/gruntz/news/changelog-summary-5e886af7d.2095/">Read the vehicle controls update</a>.</p>
           </div>
         </div>
       </section>
@@ -141,7 +142,7 @@
       role="tabpanel" aria-labelledby="flight-dashboard-tab" />
     <footer class="flight-sources">
       <p>Startup and crew callouts draw on player-submitted tips and the Ahwoo forum guide. <a href="https://forums.ahwoo.com/forums/gruntz/guides-and-help/saturn-tiberians-introductory-pilot-guide.1498/">Saturn Tiberian’s Introductory Pilot Guide</a></p>
-      <p>Aircraft-specific numbers were checked against the installed Gruntz vehicle and gauge definitions and flight runtime. The examples describe the game’s flight model.</p>
+      <p>Aircraft-specific numbers were checked against the installed vehicle and gauge definitions and the official controls update. Flight Simulator is a training model; its Codex panel identifies simplified behavior.</p>
     </footer>
   </main>
 </template>

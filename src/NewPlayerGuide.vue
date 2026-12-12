@@ -41,6 +41,7 @@
             <li><strong>Treat scope advice as weapon- and class-specific.</strong> Scope control and friendly-fire benefits depend on the weapon and traits; a scope is not a universal accuracy guarantee.</li>
             <li><strong>Save ammunition for the threat in front of you.</strong> Don’t carry extra boxes or piles to the frontline; keep reserve ammunition in the team’s supply area.</li>
             <li><strong>Keep a close-range option in mind.</strong> Melee can be useful against isolated, slow enemies or when reloading is unsafe, but damage depends on the weapon and your traits.</li>
+            <li><strong>Use a bayonet carefully.</strong> With a bayoneted gun in Harm intent, click the target’s tile to stab. It can hit a teammate as well as an enemy. <a href="https://forums.ahwoo.com/forums/gruntz/news/changelog-summary-5e886af7d.2095/">Bayonet targeting update</a>.</li>
           </ul>
         </article>
         <article>
@@ -69,6 +70,7 @@
             <li><strong>Check your kit before the fight.</strong> Find your weapon, ammunition, medical items, and role tools while there is time to ask questions.</li>
             <li><strong>Top off food and water while it is safe.</strong> Needs are easy to miss once the group moves out, and severe dehydration can stun you.</li>
             <li><strong>Find the nearest resupply and medical points.</strong> Ask teammates where to go before you need either one.</li>
+            <li><strong>Learn the quick inventory actions.</strong> Right-click most bags and pouches for Unload All; a few specialized pouches do not have it.</li>
             <li><strong>Say you are new.</strong> The sprout marker and a quick chat message help teammates know when to explain local procedures.</li>
           </ul>
         </article>

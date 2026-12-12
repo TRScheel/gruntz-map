@@ -22,6 +22,9 @@
 - Add a Defense Guide under Guides. It checks trench, wall, hedgehog, wire, mine, and PAVN advice against installed game definitions and changelogs, and labels unverified tactical assumptions.
 - Explain what Cover 35 means in the defense guides, show how trench turns can interrupt an internal blast path, and document movement-mode effects for wire and the tile-entry landmine trigger.
 - Add enemy pathing guidance to the Defense Guide, including Incursion engineers, zombie wall climbing, and fast-climbing Xenos and anomalies.
+- Update helicopter controls in Ground School and Flight Simulator: A/D steer through 32 headings, W/S fly along the nose, and Q/E sidestep. Show aircraft-specific turn rates and replace the old quarter-turn controls.
+- Explain the 2.5 U Soporific sleep threshold and its narcotic effects in Medical Reference. Clarify that in-game Chemical Dispensers require a medically trained loadout.
+- Update Defense Guide for bear traps, wire wrecks, land mine structure damage, and Zombie Survival's spawn protection around a closed base with its flag planted.
 - Clarify that trenches protect people rather than equipment, illustrate blast paths through a two-row zigzag trench with three-tile runs, and explain how to funnel attackers into covered routes. Use “barricade” for low barriers throughout the fortifications guide.
 - Add large, clickable defense plan examples for covering an approach, funneling attackers, and keeping a fallback line.
 - Turn the Defense Guide checklist into six interactive objectives with completion tracking.
@@ -32,7 +35,7 @@
 
 - Keep the helicopter from turning on the ground, reserve C and X for collective, and make available altitude and speed depend on rotor RPM and throttle.
 
-- Make flight controls easier to select and operate. The aircraft picker now has a larger, full-width click target, and its keyboard navigation is left to the browser. Match pilot feedback with 84% starting throttle, a BAT-powered cockpit, remembered cabin/nav light switches, instant in-air quarter turns, directional speed differences, visible hover bob, and a green starter light after engine start.
+- Make flight controls easier to select and operate. The aircraft picker now has a larger, full-width click target, and its keyboard navigation is left to the browser. Match pilot feedback with 84% starting throttle, a BAT-powered cockpit, remembered cabin/nav light switches, directional speed differences, visible hover bob, and a green starter light after engine start.
 
 - Give Flight Simulator its own Discord link preview and remove the green border around its home logo. Check page metadata automatically before deploying.
 
