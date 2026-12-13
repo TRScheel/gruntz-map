@@ -50,6 +50,7 @@
         <tr><th>Concrete</th><td>75% / 100%</td><td>20% / 3%</td><td>Strongest listed shelter; slower to build and remove</td></tr>
       </tbody></table></div>
       <p class="fine-print">Cover increases with distance from the trench lip: none at 1 tile, full at 3. Going prone improves protection but limits what the defender can do.</p>
+      <p class="fine-print">Digging takes longer when you are hungry: 10% longer while peckish, 25% while hungry, and 50% while starving. Eat before spending preparation time digging.</p>
       <aside class="evidence-callout"><strong>Trenches do not protect equipment</strong><p>An M60 in a trench takes damage by its own rules; the trench does not make the gun harder to destroy. If it explodes there, the trench can contain part of the blast before it reaches people outside. If the blast reaches someone in another trench arm, that person can get their own trench shelter.</p></aside>
       <figure class="layout-figure blast-figure">
         <svg class="blast-diagram" viewBox="0 40 440 200" role="img" aria-labelledby="blast-title blast-description">

@@ -4,7 +4,7 @@ This site explains game rules that can change between updates. A changelog is a 
 
 ## Source priority
 
-1. **Installed game files and runtime code** — primary evidence for definitions and behavior. Use the current installation selected by `AHWOO_GAME_DIR` (or the default `~/Games/Ahwoo/Gruntz`). Definitions are usually in the game data; runtime behavior is in the C# assemblies. Record the game build/version with each investigation. Do not copy proprietary game files into this repository.
+1. **Installed game files and runtime code** — primary evidence for definitions and behavior. Use the current installation selected by `AHWOO_GAME_DIR` (or the default `~/Games/Ahwoo/Gruntz`). Definitions are usually in the game data; runtime behavior is in the C# assemblies. If the executable looks like a stripped native host, check for a bundled .NET single-file payload and extract its managed assemblies before concluding that current runtime code is unavailable. Record the game build/version with each investigation. Do not copy proprietary game files into this repository.
 2. **Official Ahwoo forums and changelogs** — useful for changes, intended behavior, and mechanics that are difficult to infer from a definition alone. Link the specific post beside the guide text it supports.
 3. **Player reports and Discord** — valuable for edge cases, controls, and practical advice. Treat reports as leads until reproduced or confirmed. Keep source channel/date and confidence in the work log. Discord access is not configured for this project by default; do not imply a channel was reviewed unless it was actually available.
 4. **Site guidance** — clearly separate recommendations from game rules. Mark estimates and unresolved details in the page or its research note rather than presenting them as confirmed mechanics.
@@ -29,7 +29,7 @@ Paths under `.worklog/` are local research scratchpads and may be ignored by Git
 ## Review procedure
 
 1. Check the game build/version and inspect relevant definitions and runtime behavior. A definition may expose a value without explaining when the runtime applies it.
-   - Confirm the decompiled C# snapshot matches the installed build before using it as runtime evidence. If the install only has a stripped native executable, record the missing current source/debug artifacts and label any interpretation of a new definition field as an inference. Do not carry forward an older runtime rule just because the XML field name looks familiar.
+   - Confirm the decompiled C# snapshot matches the installed build before using it as runtime evidence. For single-file bundles, inspect and extract the managed payload; the host executable may contain the current assemblies even when no DLL sits beside it. If no current assembly can be recovered, record the missing artifacts and label any interpretation of a new definition field as an inference. Do not carry forward an older runtime rule just because the XML field name looks familiar.
 2. Search official changelogs and forums for related terms, including old and new names. Check dates and whether a post describes a shipped change, a proposal, or a player report.
 3. Reproduce uncertain behavior in game when possible. For community reports, note the map/mode, equipment, and steps needed to reproduce.
 4. Update the guide and the page-source row if the authoritative location or review trigger changes. Add precise links beside the affected mechanics.

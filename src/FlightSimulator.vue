@@ -89,7 +89,7 @@
         <section><h2>SIMULATION</h2><div class="console-row"><span>FUEL</span><b>{{ state.fuel.toFixed(1) }} / {{ frame.fuel }}</b><span>RESERVE {{ frame.reserve }}</span></div><div class="console-row"><span>OVERHEAT LOAD</span><b>{{ overheatPercent }}%</b></div></section>
         </template>
         <section v-else><h2>DEFAULT FLIGHT BINDINGS</h2><div class="console-row"><span>TURN LEFT / RIGHT</span><b>A / D</b></div><div class="console-row"><span>FORWARD / BACKWARD</span><b>W / S</b></div><div class="console-row"><span>SIDESTEP LEFT / RIGHT</span><b>Q / E</b></div><div class="console-row"><span>CLIMB / DESCEND</span><b>C / X</b></div><div class="console-row"><span>THROTTLE UP / DOWN</span><b>↑ / ↓</b></div><div class="console-row"><span>VEHICLE IGNITION</span><b>HOLD I</b></div><p class="codex-note">Hold the control while the sim is playing. Switch BAT, PUMP, and GEN on in Main. Wait for fuel pressure, then hold ignition until the rotor spools. Increase throttle before climbing. The game supports 32 headings; turn rate varies by aircraft.</p></section>
-        <p v-if="showModelNotes" class="codex-note">Gauge scales, bands, fuel reserves, N1-gated rotor targets, throttle travel, EGT targets, overheat accumulation and deck fire duration follow the installed vehicle and gauge definitions. Gauges go dark when BAT is off. Cabin and NAV light switch states start on and are retained while BAT power is toggled. Throttle starts at 84%; 70% cannot reach the 96-foot cruise ceiling, while increasing throttle raises rotor RPM and the available altitude and speed. The game supports 32 headings. This lesson turns continuously, using each aircraft’s configured rate ({{ frame.turnDegreesPerSecond }}°/s) at low speed and its 80% at-top-speed turn value, interpolated linearly. The current game build’s matching C# rule is not available in the local install, so that interpolation is an informed approximation. W/S moves along the nose; Q/E sidesteps. Movement starts only after lift-off, accelerates using the vehicle's per-tick value, and eases under its 8% per-tick idle drag; 16 px/tick maps to 5 tiles/second. Forward movement follows the nose at full speed; each aircraft uses its defined lower side and reverse percentages. Horizontal speed is also reduced at or below 20 feet. The airspeed face maps movement speed to its 0–200 display. Walls, barriers and pink hover obstacles on the active floor can cause a crash. The collision check uses a simplified aircraft footprint and does not reproduce all angled-hull collision behavior.</p>
+        <p v-if="showModelNotes" class="codex-note">Gauge scales, bands, fuel reserves, N1-gated rotor targets, throttle travel, EGT targets, overheat accumulation and deck fire duration follow the installed vehicle and gauge definitions. Gauges go dark when BAT is off. Cabin and NAV light switch states start on and are retained while BAT power is toggled. Throttle starts at 84%; 70% cannot reach the 96-foot cruise ceiling, while increasing throttle raises rotor RPM and the available altitude and speed. The game advances through 32 headings in 11.25° steps. Its runtime turn rate uses the aircraft’s configured speed-scaled fixed-point roll and 120-unit remainder; the browser simulator follows that same rule on 20 Hz ticks. Its speed input is quantized from the simulator’s displayed movement speed rather than the game’s raw fixed-point velocity. W/S moves along the nose; Q/E sidesteps. Movement starts only after lift-off, accelerates using the vehicle's per-tick value, and eases under its 8% per-tick idle drag; 16 px/tick maps to 5 tiles/second. Forward movement follows the nose at full speed; each aircraft uses its defined lower side and reverse percentages. Horizontal speed is also reduced at or below 20 feet. The airspeed face maps movement speed to its 0–200 display. Walls, barriers and pink hover obstacles on the active floor can cause a crash. The collision check uses a simplified aircraft footprint and does not reproduce all angled-hull collision behavior.</p>
       </div>
       <div class="console-foot">HF2 FLIGHT TRAINER // CODEX [F1] <span>MODEL: {{ state.aircraftId.toUpperCase() }}</span></div>
     </aside>
@@ -115,7 +115,7 @@ import FlightMap from './FlightMap.vue';
 import LittleBirdSprite from './LittleBirdSprite.vue';
 import { spriteFrameSize } from './flight-hitbox.js';
 import { vCallout } from './flight-callout.js';
-import { aircraft, createFlightState, stepFlight } from './flight-simulation.js';
+import { aircraft, createFlightState, stepFlight, turnRateDegreesPerSecond } from './flight-simulation.js';
 
 const state = ref(createFlightState('littlebird'));
 const playing = ref(true);
@@ -131,10 +131,7 @@ let lastFrame = 0;
 let previousTime = 0;
 const heldFlightKeys = new Set();
 const frame = computed(() => aircraft[state.value.aircraftId]);
-const turnRate = computed(() => {
-  const speedFraction = Math.min(1, state.value.speed / frame.value.maxSpeed);
-  return frame.value.turnDegreesPerSecond * (1 - (1 - frame.value.turnAtTopSpeedPercent / 100) * speedFraction);
-});
+const turnRate = computed(() => turnRateDegreesPerSecond(frame.value, state.value.speed));
 // GaugeCluster.UH1H defines its rotor green band as 317.52–339 RPM.
 const rotorGreenBandEndRpm = 339;
 const airspeed = computed(() => state.value.airborne
@@ -200,7 +197,7 @@ const altitudeMeaning = computed(() => state.value.altitude <= 0
 const headingMeaning = computed(() => {
   const points = ['north', 'northeast', 'east', 'southeast', 'south', 'southwest', 'west', 'northwest'];
   const direction = points[Math.round(state.value.heading / 45) % 8];
-  return `The nose is pointing ${direction} (${Math.round(state.value.heading)}°). A/D currently turns at about ${turnRate.value.toFixed(1)}° per second.`;
+  return `The nose is pointing ${direction} (${Math.round(state.value.heading)}°). A/D turns at about ${turnRate.value.toFixed(1)}°/s at this speed, in 11.25° steps.`;
 });
 const n1Meaning = computed(() => !state.value.engine
   ? state.value.starterHeld ? 'Starter is turning the gas producer; keep holding I through light-off.' : 'Engine is not running.'

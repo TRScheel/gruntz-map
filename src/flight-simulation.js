@@ -17,13 +17,28 @@ const cruiseAltitude = 96;
 const hoverFloor = 10;
 const lowAltitudeBand = 20;
 const lowAltitudeSpeedFactor = 0.67;
+const headingStepsPerCircle = 32;
+const headingDegreesPerStep = 360 / headingStepsPerCircle;
+const turnRollPerHeadingStep = 120;
+
+export function turnRollPerTick(frame, speed) {
+  const baseRoll = Math.round(frame.turnDegreesPerSecond * turnRollPerHeadingStep * headingStepsPerCircle / (360 * gameTicksPerSecond));
+  const maxSpeedSub = Math.max(1, Math.round(frame.maxSpeed * 256));
+  const speedSub = Math.min(Math.floor(Math.abs(speed || 0) * 256), maxSpeedSub);
+  return Math.max(1, Math.floor(baseRoll * (100 * maxSpeedSub - (100 - frame.turnAtTopSpeedPercent) * speedSub) / (100 * maxSpeedSub)));
+}
+
+export function turnRateDegreesPerSecond(frame, speed) {
+  return turnRollPerTick(frame, speed) * gameTicksPerSecond * headingDegreesPerStep / turnRollPerHeadingStep;
+}
+
 export function createFlightState(aircraftId = 'huey') {
   const frame = aircraft[aircraftId];
   return {
     aircraftId, seconds: 0, battery: false, pump: false, generator: false, cabinLights: true, navLights: true,
     starterHeld: false, starterSeconds: 0, engine: false, n1: 0, throttle: 84, throttleCommand: 0, throttleTarget: null,
     rotor: 0, egt: 20, pressure: 0, fuel: frame.fuel, altitude: 0, altitudeLimit: 0,
-    verticalSpeed: 0, speed: 0, velocityX: 0, velocityY: 0, heading: 180, turnCommand: 0, moveX: 0, moveY: 0, x: 287, y: 186, airborne: false,
+    verticalSpeed: 0, speed: 0, velocityX: 0, velocityY: 0, heading: 180, headingStep: 16, turnRemainder: 0, turnCommand: 0, moveX: 0, moveY: 0, x: 287, y: 186, airborne: false,
     overheatAccum: 0, deckFire: false, message: 'Preflight · switch on BAT, PUMP, and GEN',
     status: 'PARKED',
   };
@@ -91,13 +106,34 @@ export function stepFlight(state, dt) {
   const altitudeLimit = next.engine ? cruiseAltitude * powerFraction : 0;
   next.altitudeLimit = altitudeLimit > hoverFloor ? altitudeLimit : 0;
   if (state.airborne) {
-    // Current aircraft defs include Turn.AtTopSpeedPercent. The decompiled
-    // C# snapshot predates this aircraft schema, so use the matching linear
-    // speed interpolation from the older VehicleDriveSpec as the best
-    // available interpretation: full turn rate at rest, 80% at top speed.
-    const speedFraction = clamp((state.speed || 0) / frame.maxSpeed, 0, 1);
-    const turnScale = 1 - (1 - frame.turnAtTopSpeedPercent / 100) * speedFraction;
-    next.heading = (state.heading + (state.turnCommand || 0) * frame.turnDegreesPerSecond * turnScale * dt + 360) % 360;
+    // VehicleTurnRules advances one of 32 headings after its 120-unit turn
+    // remainder fills. Step this accumulator at the game's 20 Hz tick rate.
+    let turnTickProgress = (state.turnTickProgress || 0) + dt * gameTicksPerSecond;
+    const turnTicks = Math.floor(turnTickProgress + 1e-8);
+    turnTickProgress -= turnTicks;
+    next.turnTickProgress = turnTickProgress;
+    for (let tick = 0; tick < turnTicks; tick += 1) {
+      const pilotTurn = state.turnCommand || 0;
+      const roll = turnRollPerTick(frame, state.speed);
+      let turn = 0;
+      let left = 0;
+      if (!next.turnRemainder) {
+        turn = pilotTurn;
+      } else {
+        const remainderDirection = Math.sign(next.turnRemainder);
+        left = Math.abs(next.turnRemainder) - roll;
+        if (left > 0) next.turnRemainder = remainderDirection * left;
+        else {
+          next.turnRemainder = 0;
+          if (pilotTurn === remainderDirection) turn = remainderDirection;
+        }
+      }
+      if (turn) {
+        next.headingStep = (next.headingStep + turn + headingStepsPerCircle) % headingStepsPerCircle;
+        next.turnRemainder = turn * Math.max(0, turnRollPerHeadingStep + left);
+      }
+    }
+    next.heading = next.headingStep * headingDegreesPerStep;
     const descending = state.verticalCommand === 'descend';
     const altitudeError = next.altitudeLimit - state.altitude;
     const lifting = state.verticalCommand === 'climb' && altitudeError > 0;
