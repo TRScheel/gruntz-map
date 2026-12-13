@@ -70,7 +70,7 @@
         <li><strong>Oxygen and blood.</strong> If oxygen damage is rising, check for damaged lungs and ongoing blood loss. Treat bleeding and give compatible blood when needed.</li>
         <li><strong>Overdose and toxin damage.</strong> Hold the flagged reagent. Dialysis clears excess reagent at the cost of blood. Dylovene treats toxin damage. Follow both the OD flag and the TOXIN reading.</li>
         <li><strong>Organs and fractures.</strong> Confirm that the organ finding or fracture is improving. Continue monitoring even after the other readings improve.</li>
-        <li><strong>Repeated blackouts.</strong> Check thirst and drug effects on the HUD, then look for low blood, IB, rising oxygen damage, and lung or heart injury on the HF2. Ketamine checks its own bloodstream amount for knockout, starting at 10 U.</li>
+        <li><strong>Repeated blackouts.</strong> Check thirst and drug effects on the HUD, then look for low blood, IB, rising oxygen damage, and lung or heart injury on the HF2. Soporific can put you to sleep at 2.5 U in the bloodstream; Ketamine has a separate knockout check starting at 10 U.</li>
       </ul>
     </section>
   </section>

@@ -59,6 +59,10 @@ export const pageMetadata = new Map([
     title: 'Loadout Builder',
     description: 'Plan a Gruntz loadout from role presets, swap equipment, and review protection, carry limits, and weapon stats.',
   }],
+  ['/loadout/compare', {
+    title: 'Loadout Item Comparison',
+    description: 'Compare every item that fits a selected Gruntz loadout slot, then return your choice to the builder.',
+  }],
   ['/classes', {
     title: 'Classes',
     description: 'Explore Gruntz class starting gear, packed items, weapon attachments, traits, and trait effects by branch, game mode, and map.',

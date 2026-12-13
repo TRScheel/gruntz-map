@@ -25,8 +25,9 @@ Use the site’s Advanced tab at `/medical#advanced` to estimate a dose from the
 | Alkysine (Alk) | Brain damage | 10 U stock pill. The community IA recipe contains 5 U | 30 / 50 U |
 | Tricordrazine (Tricord) | Brute, burn, toxin, and oxygen damage | 15 U stock autoinjector use | 30 / 50 U |
 | Ketamine (Ket) | Reduces incoming suppression by 80% on its own and provides pain relief. The knockout check starts at 10 U in the bloodstream | Guide suggests 5 U pills | 15 / 25 U |
+| Soporific | Puts you to sleep at 2.5 U in the bloodstream and causes narcotic impairment | No standard dose recommended | 30 / 50 U |
 
-The installed reagent and item definitions back the table. [Official fracture guidance](https://forums.ahwoo.com/forums/gruntz/news/changelog-summary-2ebecf47f.1523/), [official suppression and Ketamine guidance](https://forums.ahwoo.com/forums/gruntz/news/changelog-summary-32f9fa078.1480/). Use the site’s Medical Reference for additional reagents such as Arithrazine and the cryo treatments.
+The installed reagent and item definitions back the table. [Official fracture guidance](https://forums.ahwoo.com/forums/gruntz/news/changelog-summary-2ebecf47f.1523/), [official suppression and Ketamine guidance](https://forums.ahwoo.com/forums/gruntz/news/changelog-summary-32f9fa078.1480/), [official Soporific changes](https://forums.ahwoo.com/forums/gruntz/news/changelog-summary-0879a5c60.1950/). Use the site’s Medical Reference for additional reagents such as Arithrazine and the cryo treatments.
 
 ## Delivery and preparation
 
@@ -45,6 +46,7 @@ Dexalin and Dexalin Plus have the `Oxygenating` property. The game checks that p
 ### Other effects confirmed in the game rules
 
 - **Ketamine and Oxycodone.** Their `Dissociative` property reduces incoming suppression by 80% and 40% respectively when used alone. Ketamine’s knockout check starts at 10 U in the bloodstream, below its 15 U overdose threshold. [Official suppression and Ketamine guidance](https://forums.ahwoo.com/forums/gruntz/news/changelog-summary-32f9fa078.1480/).
+- **Soporific.** The sleep effect starts at 2.5 U in the bloodstream, well below its 30 U overdose threshold. It also carries narcotic impairment, so do not treat it as a simple painkiller.
 - **Epinephrine.** Once a patient passes the initial revive checks, the revive code can consume 1 U and add 20 points of healing to each of the brute, burn, and toxin tracks. The game checks whether the patient can return after applying that healing.
 - **Ethylredoxrazine.** The `Focusing` property removes alcoholic reagents and reduces intoxication.
 - **Arithrazine.** Its defined effect is toxin healing. The separate radiation protection property belongs to Potassium Iodide.

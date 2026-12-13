@@ -36,7 +36,7 @@
         <div class="pathing-heading"><h3>How enemies deal with obstacles</h3><p>Different enemies climb, breach, or clear their way through defenses.</p></div>
         <div class="principle-grid">
           <article><h3>PAVN</h3><p>Squads use trenches as cover. Engineers can fill qualifying pits up to two tiles wide, cut up to 12 razor-wire tiles, blast eligible blockers, and bridge route gaps up to six tiles. They can breach full-height walls and send nearby squads through. Cover the work sites and keep a fallback route.</p><a href="https://forums.ahwoo.com/forums/gruntz/news/changelog-summary-7151b060d.1791/" target="_blank" rel="noreferrer">PAVN engineering updates</a></article>
-          <article><h3>Zombies</h3><p>Zombies chase prey, open doors, and climb walls in two seconds. A hit knocks them off. They attack breakable objects that block a chase, and chew through built walls when they cannot find a better route. Watch walls and doors as well as ground approaches.</p></article>
+          <article><h3>Zombies</h3><p>Zombies chase prey, open doors, and climb walls in two seconds. A hit knocks them off. They attack breakable objects that block a chase, and chew through built walls when they cannot find a better route. In Zombie Survival, a closed base with its flag planted prevents zombie spawns within 24 tiles. Watch walls and doors as well as ground approaches.</p><a href="https://forums.ahwoo.com/forums/gruntz/news/changelog-summary-dcf02ac48.2080/">Zombie spawn changes</a></article>
           <article><h3>Xenos and anomalies</h3><p>Climbing is common: facehuggers and larvae climb instantly; drones and royal guards climb in one second, queens in two. Some types use vents or tunnels, open doors, or smash blockers. Protect layer transitions as carefully as ground entrances.</p></article>
         </div>
       </div>
@@ -50,6 +50,7 @@
         <tr><th>Concrete</th><td>75% / 100%</td><td>20% / 3%</td><td>Strongest listed shelter; slower to build and remove</td></tr>
       </tbody></table></div>
       <p class="fine-print">Cover increases with distance from the trench lip: none at 1 tile, full at 3. Going prone improves protection but limits what the defender can do.</p>
+      <p class="fine-print">Digging takes longer when you are hungry: 10% longer while peckish, 25% while hungry, and 50% while starving. Eat before spending preparation time digging.</p>
       <aside class="evidence-callout"><strong>Trenches do not protect equipment</strong><p>An M60 in a trench takes damage by its own rules; the trench does not make the gun harder to destroy. If it explodes there, the trench can contain part of the blast before it reaches people outside. If the blast reaches someone in another trench arm, that person can get their own trench shelter.</p></aside>
       <figure class="layout-figure blast-figure">
         <svg class="blast-diagram" viewBox="0 40 440 200" role="img" aria-labelledby="blast-title blast-description">
@@ -100,14 +101,15 @@
         <article><h3>Barbed wire</h3><p>Walking or running through it deals 3 damage and doubles crossing time. Crawling deals 6 damage and triples the time. It has 500 HP, takes 20% bullet damage, and takes 5% fire damage.</p></article>
         <article><h3>Razor wire</h3><p>Walking deals 4 damage and adds 50% crossing time. Running or crawling deals 8 damage and doubles the time. Each crossing has a 30% chance to cause bleeding and a 15% chance to embed shrapnel. It has 1,000 HP, takes 20% bullet damage, and takes 5% fire damage.</p><a href="https://forums.ahwoo.com/forums/gruntz/news/changelog-summary-333772d15.1722/" target="_blank" rel="noreferrer">PAVN wire-clearing update</a></article>
       </div>
-      <p class="fine-print">Place wire where defenders can cover it so engineers cannot clear it safely.</p>
+      <p class="fine-print">Place wire where defenders can cover it so engineers cannot clear it safely. Destroyed concertina and low wire leave a wreck that blocks new construction until someone cuts it away with wirecutters.</p>
     </section>
 
     <section id="mines" class="guide-section">
       <div class="section-heading"><span>05</span><div><h2>Use mines to punish traffic</h2><p>Place them on likely routes where friendly traffic is controlled, and keep the area watched.</p></div></div>
       <div class="two-column-notes">
-        <article><h3>How mines work</h3><p>An armed mine explodes when someone enters its tile. Bullets deal full damage to it, blasts deal none, and fire deals 10% damage. Mines placed during preparation arm when the round starts.</p></article>
+        <article><h3>How mines work</h3><p>An armed mine explodes when someone enters its tile. Bullets deal full damage to it, blasts deal none, and fire deals 10% damage. Mines placed during preparation arm when the round starts. Its blast deals six times normal damage to structures: one mine can fill a dug trench on its tile and damage barricades, wire, or emplacements up to four tiles away. Concrete trenches are unaffected.</p><a href="https://forums.ahwoo.com/forums/gruntz/news/changelog-summary-0879a5c60.1950/">Land mine damage update</a></article>
         <article><h3>Watch the approach</h3><p>Mines don’t slow pathfinding like wire. There’s no mine-detection or avoidance rule in the AI behavior; cover the route and be ready for enemies to clear or cross it.</p></article>
+        <article><h3>Bear traps</h3><p>Bear traps are reusable, but a person who steps on one can lose a foot or leg. Watch the trigger tile: your team sees an armed trap flash red, and a wrench can lift it. A sprung trap returns to inventory so it can be laid again.</p><a href="https://forums.ahwoo.com/forums/gruntz/news/changelog-summary-dcf02ac48.2080/">Bear trap rules</a></article>
       </div>
     </section>
 

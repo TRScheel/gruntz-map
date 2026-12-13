@@ -5,9 +5,9 @@
 // Footprint dimensions are the map collision bounds; sprite dimensions model
 // the larger rendered helicopter shown over several tile squares in-game.
 export const aircraft = {
-  huey: { name: 'UH-1H Huey', fuel: 100, reserve: 10, idleBurn: 2, flightBurn: 8, fuelMass: 620, footprintWidth: 2, footprintHeight: 5, spriteWidth: 3, spriteHeight: 6, droop: 1, idleRpm: 70, liftRpm: 90, flyRpm: 98, maxRpm: 100, idleEgt: 420, liftEgt: 540, maxEgt: 660, egtPerTonne: 20, heatBudget: 44, fireFailSeconds: 90, climbRate: 24, descendRate: 32, sinkRate: 6, turnTicks: 8, maxSpeed: 8, backwardSpeedPercent: 50, sidewaysSpeedPercent: 65, minSpeedPercent: 40, acceleration: 0.35, idleDragPercent: 8, throttleTravel: 6 },
-  littlebird: { name: 'MH-6J Little Bird', fuel: 40, reserve: 10, idleBurn: 1, flightBurn: 6, fuelMass: 240, footprintWidth: 2, footprintHeight: 3, spriteWidth: 3, spriteHeight: 5, droop: 2, idleRpm: 70, liftRpm: 90, flyRpm: 98, maxRpm: 100, idleEgt: 420, liftEgt: 540, maxEgt: 660, egtPerTonne: 20, heatBudget: 44, fireFailSeconds: 90, climbRate: 24, descendRate: 32, sinkRate: 6, turnTicks: 6, maxSpeed: 16, backwardSpeedPercent: 38, sidewaysSpeedPercent: 49, minSpeedPercent: 40, acceleration: 0.7, idleDragPercent: 8, throttleTravel: 6 },
-  cobra: { name: 'AH-1G Cobra', fuel: 200, reserve: 30, idleBurn: 8, flightBurn: 32, fuelMass: 800, footprintWidth: 1, footprintHeight: 4, spriteWidth: 2, spriteHeight: 5, droop: 0, idleRpm: 70, liftRpm: 90, flyRpm: 98, maxRpm: 100, idleEgt: 420, liftEgt: 490, maxEgt: 648, egtPerTonne: 10, heatBudget: 20, fireFailSeconds: 90, climbRate: 24, descendRate: 32, sinkRate: 6, turnTicks: 7, maxSpeed: 12, backwardSpeedPercent: 45, sidewaysSpeedPercent: 55, minSpeedPercent: 40, acceleration: 0.45, idleDragPercent: 8, throttleTravel: 6 },
+  huey: { name: 'UH-1H Huey', fuel: 100, reserve: 10, idleBurn: 2, flightBurn: 8, fuelMass: 620, footprintWidth: 2, footprintHeight: 5, spriteWidth: 3, spriteHeight: 6, droop: 1, idleRpm: 70, liftRpm: 90, flyRpm: 98, maxRpm: 100, idleEgt: 420, liftEgt: 540, maxEgt: 660, egtPerTonne: 20, heatBudget: 44, fireFailSeconds: 90, climbRate: 24, descendRate: 32, sinkRate: 6, turnDegreesPerSecond: 60, turnAtTopSpeedPercent: 80, maxSpeed: 8, backwardSpeedPercent: 50, sidewaysSpeedPercent: 65, minSpeedPercent: 40, acceleration: 0.35, idleDragPercent: 8, throttleTravel: 6 },
+  littlebird: { name: 'MH-6J Little Bird', fuel: 40, reserve: 10, idleBurn: 1, flightBurn: 6, fuelMass: 240, footprintWidth: 2, footprintHeight: 3, spriteWidth: 3, spriteHeight: 5, droop: 2, idleRpm: 70, liftRpm: 90, flyRpm: 98, maxRpm: 100, idleEgt: 420, liftEgt: 540, maxEgt: 660, egtPerTonne: 20, heatBudget: 44, fireFailSeconds: 90, climbRate: 24, descendRate: 32, sinkRate: 6, turnDegreesPerSecond: 120, turnAtTopSpeedPercent: 80, maxSpeed: 16, backwardSpeedPercent: 38, sidewaysSpeedPercent: 49, minSpeedPercent: 40, acceleration: 0.7, idleDragPercent: 8, throttleTravel: 6 },
+  cobra: { name: 'AH-1G Cobra', fuel: 200, reserve: 30, idleBurn: 8, flightBurn: 32, fuelMass: 800, footprintWidth: 1, footprintHeight: 4, spriteWidth: 2, spriteHeight: 5, droop: 0, idleRpm: 70, liftRpm: 90, flyRpm: 98, maxRpm: 100, idleEgt: 420, liftEgt: 490, maxEgt: 648, egtPerTonne: 10, heatBudget: 20, fireFailSeconds: 90, climbRate: 24, descendRate: 32, sinkRate: 6, turnDegreesPerSecond: 90, turnAtTopSpeedPercent: 80, maxSpeed: 12, backwardSpeedPercent: 45, sidewaysSpeedPercent: 55, minSpeedPercent: 40, acceleration: 0.45, idleDragPercent: 8, throttleTravel: 6 },
 };
 
 const gameTicksPerSecond = 20;
@@ -17,13 +17,28 @@ const cruiseAltitude = 96;
 const hoverFloor = 10;
 const lowAltitudeBand = 20;
 const lowAltitudeSpeedFactor = 0.67;
+const headingStepsPerCircle = 32;
+const headingDegreesPerStep = 360 / headingStepsPerCircle;
+const turnRollPerHeadingStep = 120;
+
+export function turnRollPerTick(frame, speed) {
+  const baseRoll = Math.round(frame.turnDegreesPerSecond * turnRollPerHeadingStep * headingStepsPerCircle / (360 * gameTicksPerSecond));
+  const maxSpeedSub = Math.max(1, Math.round(frame.maxSpeed * 256));
+  const speedSub = Math.min(Math.floor(Math.abs(speed || 0) * 256), maxSpeedSub);
+  return Math.max(1, Math.floor(baseRoll * (100 * maxSpeedSub - (100 - frame.turnAtTopSpeedPercent) * speedSub) / (100 * maxSpeedSub)));
+}
+
+export function turnRateDegreesPerSecond(frame, speed) {
+  return turnRollPerTick(frame, speed) * gameTicksPerSecond * headingDegreesPerStep / turnRollPerHeadingStep;
+}
+
 export function createFlightState(aircraftId = 'huey') {
   const frame = aircraft[aircraftId];
   return {
     aircraftId, seconds: 0, battery: false, pump: false, generator: false, cabinLights: true, navLights: true,
     starterHeld: false, starterSeconds: 0, engine: false, n1: 0, throttle: 84, throttleCommand: 0, throttleTarget: null,
     rotor: 0, egt: 20, pressure: 0, fuel: frame.fuel, altitude: 0, altitudeLimit: 0,
-    verticalSpeed: 0, speed: 0, velocityX: 0, velocityY: 0, heading: 180, x: 287, y: 186, airborne: false,
+    verticalSpeed: 0, speed: 0, velocityX: 0, velocityY: 0, heading: 180, headingStep: 16, turnRemainder: 0, turnCommand: 0, moveX: 0, moveY: 0, x: 287, y: 186, airborne: false,
     overheatAccum: 0, deckFire: false, message: 'Preflight · switch on BAT, PUMP, and GEN',
     status: 'PARKED',
   };
@@ -91,6 +106,34 @@ export function stepFlight(state, dt) {
   const altitudeLimit = next.engine ? cruiseAltitude * powerFraction : 0;
   next.altitudeLimit = altitudeLimit > hoverFloor ? altitudeLimit : 0;
   if (state.airborne) {
+    // VehicleTurnRules advances one of 32 headings after its 120-unit turn
+    // remainder fills. Step this accumulator at the game's 20 Hz tick rate.
+    let turnTickProgress = (state.turnTickProgress || 0) + dt * gameTicksPerSecond;
+    const turnTicks = Math.floor(turnTickProgress + 1e-8);
+    turnTickProgress -= turnTicks;
+    next.turnTickProgress = turnTickProgress;
+    for (let tick = 0; tick < turnTicks; tick += 1) {
+      const pilotTurn = state.turnCommand || 0;
+      const roll = turnRollPerTick(frame, state.speed);
+      let turn = 0;
+      let left = 0;
+      if (!next.turnRemainder) {
+        turn = pilotTurn;
+      } else {
+        const remainderDirection = Math.sign(next.turnRemainder);
+        left = Math.abs(next.turnRemainder) - roll;
+        if (left > 0) next.turnRemainder = remainderDirection * left;
+        else {
+          next.turnRemainder = 0;
+          if (pilotTurn === remainderDirection) turn = remainderDirection;
+        }
+      }
+      if (turn) {
+        next.headingStep = (next.headingStep + turn + headingStepsPerCircle) % headingStepsPerCircle;
+        next.turnRemainder = turn * Math.max(0, turnRollPerHeadingStep + left);
+      }
+    }
+    next.heading = next.headingStep * headingDegreesPerStep;
     const descending = state.verticalCommand === 'descend';
     const altitudeError = next.altitudeLimit - state.altitude;
     const lifting = state.verticalCommand === 'climb' && altitudeError > 0;
@@ -134,9 +177,8 @@ export function stepFlight(state, dt) {
     const headingRadians = state.heading * Math.PI / 180;
     const noseX = Math.sin(headingRadians), noseY = -Math.cos(headingRadians);
     const rightX = Math.cos(headingRadians), rightY = Math.sin(headingRadians);
-    const inputX = (state.moveX || 0) * inputScale, inputY = (state.moveY || 0) * inputScale;
-    const forwardInput = inputX * noseX + inputY * noseY;
-    const sidewaysInput = inputX * rightX + inputY * rightY;
+    const forwardInput = (state.moveY || 0) * inputScale;
+    const sidewaysInput = (state.moveX || 0) * inputScale;
     const forwardSpeed = forwardInput >= 0 ? 1 : frame.backwardSpeedPercent / 100;
     const desiredX = (noseX * forwardInput * forwardSpeed + rightX * sidewaysInput * frame.sidewaysSpeedPercent / 100) * speedLimit;
     const desiredY = (noseY * forwardInput * forwardSpeed + rightY * sidewaysInput * frame.sidewaysSpeedPercent / 100) * speedLimit;
@@ -146,10 +188,10 @@ export function stepFlight(state, dt) {
       // AccelPxPerTick is applied once per game tick. Velocity is kept in
       // px/tick, matching the vehicle definition rather than tiles/second.
       const drag = (1 - frame.idleDragPercent / 100) ** (gameTicksPerSecond * dt);
-      const baseX = state.moveX ? velocityX : velocityX * drag;
-      const baseY = state.moveY ? velocityY : velocityY * drag;
-      const deltaX = state.moveX ? desiredX - baseX : 0;
-      const deltaY = state.moveY ? desiredY - baseY : 0;
+      const baseX = velocityX * drag;
+      const baseY = velocityY * drag;
+      const deltaX = desiredX - baseX;
+      const deltaY = desiredY - baseY;
       const deltaLength = Math.hypot(deltaX, deltaY);
       const acceleration = frame.acceleration * gameTicksPerSecond * dt;
       const fraction = deltaLength > acceleration ? acceleration / deltaLength : 1;
@@ -208,6 +250,7 @@ export function stepFlight(state, dt) {
   next.verticalCommand = state.verticalCommand;
   next.moveX = state.moveX;
   next.moveY = state.moveY;
+  next.turnCommand = state.turnCommand;
   next.battery = state.battery;
   next.pump = state.pump;
   next.generator = state.generator;

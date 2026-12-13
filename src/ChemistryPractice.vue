@@ -50,6 +50,7 @@
         <header class="chem-machine-heading">
           <q-icon name="science" aria-hidden="true" />
           <h2 id="dispenser-title">Chemical Dispenser</h2>
+          <p class="chem-machine-note">This practice dispenser is always available. In game, only medically trained loadouts can dispense reagents; other players can still use reagent bottles, including bottles from the field reagent crate. <a href="https://forums.ahwoo.com/forums/gruntz/news/changelog-summary-dcf02ac48.2080/">Current dispenser access rules</a>.</p>
         </header>
         <div class="chem-socket">
           <div><strong>Beaker socket</strong><span>{{ socketText('dispenser') }}</span></div>

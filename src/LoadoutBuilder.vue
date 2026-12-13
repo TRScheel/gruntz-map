@@ -145,6 +145,9 @@
         <q-card-actions v-else-if="pickerAction === 'fill' && pickerTarget?.recipe?.fill">
           <q-btn v-close-popup flat no-caps label="Empty recipe contents" @click="delete pickerTarget.recipe" />
         </q-card-actions>
+        <q-card-actions v-if="pickerAction === 'equip' && activeSlot" align="right">
+          <q-btn outline no-caps icon="compare_arrows" label="Expanded comparison view" @click="openExpandedComparison" />
+        </q-card-actions>
       </q-card>
     </q-dialog>
     <LoadoutLibrary v-if="ready" v-model="libraryOpen" :current="currentDocument" :slots="slots"
@@ -179,34 +182,8 @@ import { duplicatePackedGear, fillLoadoutSource, formatPurchaseCost, initialGear
 import { loadoutFileName, makeLoadoutLink, readLoadoutLink, validateLoadoutDocument } from './loadout-documents.js';
 import { drawLoadoutImage } from './loadout-image.js';
 import { readLoadoutRecipeOutputs, recipeMixtureLabel, recipeOutputAmount } from './loadout-recipe-output.js';
+import { loadoutSlotGroups as slotGroups, loadoutSlots as slots } from './loadout-slots.js';
 
-const slotGroups = [
-  { title: 'Head and face', icon: 'face', slots: [
-    { id: 'head', label: 'Head', fits: 'Head' },
-    { id: 'eyes', label: 'Eyes', fits: 'Eyes' },
-    { id: 'mask', label: 'Mask', fits: 'Mask' },
-    { id: 'leftEar', label: 'Left ear', fits: 'Ear', gameSlot: 'EarLeft' },
-    { id: 'rightEar', label: 'Right ear', fits: 'Ear', gameSlot: 'EarRight' },
-  ] },
-  { title: 'Clothing', icon: 'checkroom', slots: [
-    { id: 'uniform', label: 'Uniform', fits: 'Uniform' },
-    { id: 'suit', label: 'Outerwear', fits: 'Suit' },
-    { id: 'gloves', label: 'Gloves', fits: 'Gloves' },
-    { id: 'shoes', label: 'Footwear', fits: 'Shoes' },
-    { id: 'accessory', label: 'Uniform accessory', fits: 'Accessory' },
-    { id: 'id', label: 'ID', fits: 'Id' },
-  ] },
-  { title: 'Carry', icon: 'inventory_2', slots: [
-    { id: 'back', label: 'Back', fits: 'Back' },
-    { id: 'belt', label: 'Belt', fits: 'Belt' },
-    { id: 'suitStorage', label: 'Suit storage', fits: 'SuitStorage' },
-    { id: 'leftPocket', label: 'Left pouch', fits: 'Pocket', gameSlot: 'PocketLeft' },
-    { id: 'rightPocket', label: 'Right pouch', fits: 'Pocket', gameSlot: 'PocketRight' },
-    { id: 'leftHand', label: 'Left hand', fits: 'Hand', gameSlot: 'LeftHand' },
-    { id: 'rightHand', label: 'Right hand', fits: 'Hand', gameSlot: 'RightHand' },
-  ] },
-];
-const slots = slotGroups.flatMap((group) => group.slots);
 const $q = useQuasar();
 const storageKey = 'gruntzmapper-loadout-v1';
 const catalog = shallowRef([]);
@@ -480,6 +457,17 @@ function openPicker(slot) {
   showPicker();
 }
 
+function openExpandedComparison() {
+  if (!activeSlot.value) return;
+  try {
+    localStorage.setItem(storageKey, JSON.stringify(readDraftState()));
+  } catch {
+    notify('The loadout could not be saved for the comparison page.');
+    return;
+  }
+  window.location.assign(`/loadout/compare?slot=${encodeURIComponent(activeSlot.value.id)}`);
+}
+
 function openContentsPicker(item, action) {
   if (action === 'pack' && containerIsFull(item)) return;
   pickerTarget.value = item;
@@ -511,17 +499,29 @@ function choose(item) {
     const slot = Object.keys(draft.value).find((slotId) => draft.value[slotId] === host);
     if (slot) contentsOpen.value[slot] = true;
   } else if (item) {
-    const { id } = activeSlot.value;
-    if (!item.variantSlugs.includes(draft.value[id]?.slug)) {
-      const packed = item.storage ? draft.value[id]?.children?.filter(({ kind, includedFrom }) => kind === 'With' && !includedFrom) : undefined;
-      gear.children = [...(gear.children || []), ...(packed || [])];
-      draft.value[id] = gear;
-      delete contentsOpen.value[id];
-    }
+    assignSlotItem(activeSlot.value.id, item);
   } else {
     emptySlot(activeSlot.value.id);
   }
   pickerOpen.value = false;
+}
+
+function assignSlotItem(slotId, item) {
+  const slot = slots.find(({ id }) => id === slotId);
+  if (!slot || !item?.slots?.includes(slot.fits)) return false;
+  const variants = item.variantSlugs?.length ? item.variantSlugs : [item.slug];
+  if (variants.includes(draft.value[slotId]?.slug)) return true;
+  const gear = {
+    slug: item.slug, name: item.name, spawned: false, recipe: item.recipe,
+    variantSlugs: variants.length > 1 ? variants : undefined,
+  };
+  const options = loadoutSourceOptions(gear, sourcing.value, selectedMap.value, mapNames.value);
+  if (options.length === 1) fillLoadoutSource(gear, options[0], bySlug.value);
+  const packed = item.storage ? draft.value[slotId]?.children?.filter(({ kind, includedFrom }) => kind === 'With' && !includedFrom) : undefined;
+  gear.children = [...(gear.children || []), ...(packed || [])];
+  draft.value[slotId] = gear;
+  delete contentsOpen.value[slotId];
+  return true;
 }
 
 function emptySlot(id) {
@@ -671,6 +671,8 @@ onMounted(async () => {
     const requestedMode = query.get('mode') || '';
     const requestedMap = query.get('map') || '';
     const requestedClass = query.get('class') || '';
+    const compareSlot = query.get('compareSlot') || '';
+    const compareSlug = query.get('compareSlug') || '';
     try {
       const saved = JSON.parse(localStorage.getItem(storageKey));
       selectedMode.value = startingGear.value.modes.some(({ id }) => id === requestedMode)
@@ -702,6 +704,17 @@ onMounted(async () => {
     }
     if (requestedClass && selectedMode.value && chosenPreset.value?.id === requestedClass) applyPreset();
     await loadSharedDocument();
+    if (compareSlot && compareSlug) {
+      const item = bySlug.value.get(compareSlug);
+      if (item && assignSlotItem(compareSlot, item)) {
+        try { localStorage.setItem(storageKey, JSON.stringify(readDraftState())); } catch { /* Keep the selected item for this visit. */ }
+      }
+      query.delete('compareSlot');
+      query.delete('compareSlug');
+      const cleanUrl = new URL(window.location.href);
+      cleanUrl.search = query.toString();
+      window.history.replaceState(window.history.state, '', cleanUrl);
+    }
     lastSnapshot = JSON.stringify(readDraftState());
     ready.value = Array.isArray(catalog.value);
     window.addEventListener('hashchange', loadSharedDocument);

@@ -65,7 +65,7 @@ const effectNotes = {
   Oxygenating: 'Blocks oxygen damage from critical condition itself. Dexalin Plus clears existing oxygen damage in one metabolism cycle. Dexalin reduces it in steps.',
   Organstabilize: 'Temporarily suppresses organ complications, including oxygen penalties from lung or heart injury. Check the HF2 organ readout separately.',
   Dissociative: 'Reduces incoming suppression. Ketamine cuts the amount by 80% and Oxycodone by 40% when used alone.',
-  Sedative: 'Ketamine’s knockout check starts at 10 U in the bloodstream. Its overdose threshold is separate.',
+  Sedative: 'Soporific puts you to sleep at 2.5 U in the bloodstream and also causes narcotic impairment. Ketamine has a separate knockout check that starts at 10 U. These are different reagents with different thresholds.',
   Focusing: 'Clears alcoholic reagents and reduces intoxication.',
 };
 const known = new Set(Object.values(categories).flatMap(Object.keys));

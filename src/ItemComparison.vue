@@ -2,12 +2,12 @@
   <main class="comparison-page">
     <header class="comparison-heading">
       <h1>{{ title }}</h1>
-      <p>{{ equipment ? 'Compare protection, storage, and movement penalties by equipment slot.' : 'Compare firearm handling and melee stats by weapon type.' }}</p>
+      <p>{{ loadoutComparison ? `Compare every item that fits the ${loadoutSlot?.label.toLowerCase()} slot, then choose one to return to your loadout.` : equipment ? 'Compare protection, storage, and movement penalties by equipment slot.' : 'Compare firearm handling and melee stats by weapon type.' }}</p>
     </header>
     <p v-if="loading" role="status">Loading {{ title.toLowerCase() }}…</p>
     <p v-else-if="loadError" role="alert">The comparison data could not load. Refresh to try again.</p>
     <template v-else-if="group">
-      <div class="comparison-groups" role="group" :aria-label="equipment ? 'Equipment slot' : 'Weapon type'">
+      <div v-if="!loadoutComparison" class="comparison-groups" role="group" :aria-label="equipment ? 'Equipment slot' : 'Weapon type'">
         <q-btn v-for="option in groups" :key="option.id" :label="option.label" :aria-pressed="selectedGroup === option.id"
           :color="selectedGroup === option.id ? 'positive' : 'dark'" dense no-caps unelevated @click="selectedGroup = option.id" />
       </div>
@@ -64,6 +64,7 @@
               <button type="button" class="comparison-peers" @click="showPeers(cell.row)">{{ peerLabel(cell.row) }}</button>
             </small>
             <small v-else-if="peerItem || duplicateNames.has(cell.value)">{{ cell.row.slug }}</small>
+            <a v-if="loadoutComparison" class="loadout-item-choice" :href="loadoutReturnUrl(cell.row)">Choose for {{ loadoutSlot.label }}</a>
           </q-td>
         </template>
         <template #item="{ row }">
@@ -77,6 +78,7 @@
                   <button type="button" class="comparison-peers" @click="showPeers(row)">{{ peerLabel(row) }}</button>
                 </small>
                 <small v-else-if="peerItem || duplicateNames.has(row.name)">{{ row.slug }}</small>
+                <a v-if="loadoutComparison" class="loadout-item-choice" :href="loadoutReturnUrl(row)">Choose for {{ loadoutSlot.label }}</a>
               </div>
               <dl class="comparison-card-stats">
                 <div v-for="column in columns.slice(1).filter(({ name }) => hasValue(row[name]))" :key="column.name">
@@ -127,6 +129,7 @@
       <p class="comparison-note">
         <template v-if="!mobile">A dash marks a value that the definition does not specify.</template>
         <template v-if="equipment">Storage space and storage slots are separate limits.</template>
+        <template v-else-if="loadoutComparison">Only items that fit this slot are listed. Dashes mean the game data has no value for that stat.</template>
         <template v-else>
           {{ damageRateNote }} {{ damageLimitNote }}
           <template v-if="group.id !== 'Melee'">Ranged estimates use compatible ammunition. Capacity uses the declared feed or magazine size.</template>
@@ -141,13 +144,16 @@
 import { computed, nextTick, onMounted, ref, shallowRef, watch } from 'vue';
 import { useQuasar } from 'quasar';
 import { damageLimitNote, damagePerSecond, damageRateNote, formatDamage } from './weapon-damage.js';
+import { loadoutSlots } from './loadout-slots.js';
 
-const props = defineProps({ kind: { type: String, required: true } });
+const props = defineProps({ kind: { type: String, required: true }, loadoutSlot: { type: String, default: '' } });
 const savedView = window.history.state?.comparisonView;
 const $q = useQuasar();
 const mobile = computed(() => $q.screen.width <= 760);
 const equipment = computed(() => props.kind === 'equipment');
-const title = computed(() => equipment.value ? 'Equipment' : 'Weapons');
+const loadoutComparison = computed(() => props.kind === 'loadout' && Boolean(loadoutSlot.value));
+const loadoutSlot = computed(() => loadoutSlots.find(({ id }) => id === props.loadoutSlot));
+const title = computed(() => loadoutComparison.value ? `Compare ${loadoutSlot.value.label}` : equipment.value ? 'Equipment' : 'Weapons');
 const groups = shallowRef([]);
 const selectedGroup = ref('');
 const columnFilters = ref({});
@@ -160,6 +166,10 @@ const pagination = ref({ sortBy: 'name', descending: false, page: 1, rowsPerPage
 const loading = ref(true);
 const loadError = ref(false);
 const group = computed(() => groups.value.find(({ id }) => id === selectedGroup.value));
+function loadoutReturnUrl(row) {
+  const query = new URLSearchParams({ compareSlot: props.loadoutSlot, compareSlug: row.slug });
+  return `/loadout?${query}`;
+}
 function saveView() {
   const comparisonView = {
     group: selectedGroup.value, filters: { ...columnFilters.value }, peerSlug: peerItem.value?.slug,
@@ -234,21 +244,42 @@ const weaponColumns = [
   ['attackDelay', 'Attack delay (ticks)', '', true], ['throwRange', 'Throw range (tiles)', '', true],
   ['throwDamage', 'Throw damage', '', true],
 ];
+const loadoutColumns = [
+  ['size', 'Size'], ['slots', 'Other slots'], ['covers', 'Armor coverage'],
+  ['bulletProtection', 'Bullet protection', '%', true, 'higher'],
+  ['meleeProtection', 'Melee protection', '%', true, 'higher'],
+  ['blastProtection', 'Blast protection', '%', true, 'higher'],
+  ['fireProtection', 'Fire protection', '%', true, 'higher'],
+  ['radiationProtection', 'Radiation protection', '%', true, 'higher'],
+  ['storageSlots', 'Storage slots', '', true, 'higher'], ['storageSpace', 'Storage space', '', true, 'higher'],
+  ['maxItemSize', 'Max item size'], ['storageAccepts', 'Storage accepts'],
+  ['move', 'Move penalty (ticks)', '', true, 'lower'], ['wieldPenalty', 'Wield penalty', '', true, 'lower'],
+  ['feed', 'Feed'], ['caliber', 'Caliber'], ['capacity', 'Capacity', '', true, 'higher'],
+  ['modes', 'Fire modes'], ['shotDelay', 'Shot delay (ticks)', '', true, 'lower'],
+  ['burst', 'Burst size', '', true, 'higher'], ['rangedDamage', 'Ranged damage', '', false, 'higher'],
+  ['damage', 'Damage multiplier', '×', true, 'higher'], ['accuracy', 'Accuracy multiplier', '×', true, 'higher'],
+  ['scatter', 'Scatter', '', true, 'lower'], ['wieldDelay', 'Wield delay (ticks)', '', true, 'lower'],
+  ['flameRange', 'Flame range (tiles)', '', true, 'higher'],
+  ['meleeDamage', 'Melee damage'], ['attackDelay', 'Attack delay (ticks)', '', true, 'lower'],
+  ['throwRange', 'Throw range (tiles)', '', true, 'higher'], ['throwDamage', 'Throw damage', '', true, 'higher'],
+];
 const columns = computed(() => [
-  { name: 'name', field: 'name', label: equipment.value ? 'Equipment' : 'Weapon', sortable: true, align: 'left' },
-  ...(equipment.value ? equipmentColumns : weaponColumns)
+  { name: 'name', field: 'name', label: loadoutComparison.value ? 'Item' : equipment.value ? 'Equipment' : 'Weapon', sortable: true, align: 'left' },
+  ...(loadoutComparison.value ? loadoutColumns : equipment.value ? equipmentColumns : weaponColumns)
     .filter(([name]) => group.value?.rows.some((row) => hasValue(row[name])))
-    .map(([name, label, unit = '', numeric = false]) => ({
+    .map(([name, label, unit = '', numeric = false, direction]) => ({
       name, field: name, label, unit, numeric, sortable: true, align: numeric ? 'right' : 'left',
-      format: !equipment.value && name === 'melee' ? (value, row) => formatDamage(value, damagePerSecond(value, row.attackDelay))
+      format: (loadoutComparison.value && name === 'meleeDamage') || (!equipment.value && !loadoutComparison.value && name === 'melee')
+        ? (value, row) => formatDamage(value, damagePerSecond(value, row.attackDelay))
         : (value) => format(value, unit),
-      comparison: comparisonDirection(name),
-      comparisonDefault: !equipment.value && ['damage', 'accuracy'].includes(name) ? 1 : null,
+      comparison: loadoutComparison.value ? direction : comparisonDirection(name),
+      comparisonDefault: !equipment.value && !loadoutComparison.value && ['damage', 'accuracy'].includes(name) ? 1 : null,
       classes: name === 'accepts' ? 'comparison-wrap' : undefined,
     })),
 ]);
 
 function comparisonDirection(name) {
+  if (loadoutComparison.value) return null;
   const higherIsBetter = equipment.value
     ? ['bullet', 'melee', 'blast', 'fire', 'radiation', 'storage', 'space']
     : ['capacity', 'burst', 'rangedDamage', 'damage', 'accuracy', 'flameRange', 'melee', 'throwRange', 'throwDamage'];
@@ -273,7 +304,13 @@ function rangeAverage(value) {
 function comparableValue(item, column) {
   const value = item[column.name];
   if (!hasValue(value) && column.comparisonDefault != null) return { primary: column.comparisonDefault, secondary: 0 };
-  if (['rangedDamage', 'melee'].includes(column.name)) {
+  if (column.name === 'meleeDamage') {
+    const raw = rangeAverage(value);
+    if (raw == null) return null;
+    const rate = damagePerSecond(raw, item.attackDelay);
+    return rate == null ? { primary: raw, secondary: 0 } : { primary: rate, secondary: raw };
+  }
+  if (['rangedDamage', 'melee', 'meleeDamage'].includes(column.name)) {
     // Damage is displayed as raw damage (DPS). Rank by average DPS, then use
     // average raw damage to break ties; if DPS is absent, rank by raw damage.
     const [rawText, rateText] = String(value ?? '').split(/\s+\(/);
@@ -371,12 +408,57 @@ watch(activeFilters, () => { pagination.value = { ...pagination.value, page: 1 }
 onMounted(async () => {
   document.title = `${title.value} | Gruntz Mapper`;
   try {
-    const response = await fetch(`/api/${props.kind}.json`);
-    if (!response.ok) throw new Error('Comparison data is unavailable');
-    groups.value = await response.json();
-    const defaultGroup = equipment.value ? 'Suit' : 'Rifles';
-    selectedGroup.value = groups.value.find(({ id }) => id === savedView?.group)?.id
-      || groups.value.find(({ id }) => id === defaultGroup)?.id || groups.value[0]?.id || '';
+    if (loadoutComparison.value) {
+      const responses = await Promise.all(['/api/loadout.json', '/api/equipment.json', '/api/weapons.json'].map((url) => fetch(url)));
+      if (responses.some((response) => !response.ok)) throw new Error('Loadout comparison data is unavailable');
+      const [items, equipmentGroups, weaponGroups] = await Promise.all(responses.map((response) => response.json()));
+      const indexGroup = (groups, id) => new Map((groups.find((entry) => entry.id === id)?.rows || []).flatMap((row) =>
+        (row.variantSlugs?.length ? row.variantSlugs : [row.slug]).map((slug) => [slug, row])));
+      const equipmentBySlug = indexGroup(equipmentGroups, loadoutSlot.value.fits);
+      const weaponBySlug = new Map(weaponGroups.flatMap(({ rows }) => rows.flatMap((row) =>
+        (row.variantSlugs?.length ? row.variantSlugs : [row.slug]).map((slug) => [slug, row]))));
+      const fit = loadoutSlot.value.fits;
+      const movementSlot = loadoutSlot.value.gameSlot || fit;
+      const rows = items.filter((item) => item.slots?.includes(fit)).map((item) => {
+        const armorRow = equipmentBySlug.get(item.slug);
+        const weaponRow = weaponBySlug.get(item.slug);
+        const movement = item.movement?.[movementSlot] || item.movement?.[fit] || {};
+        const armor = item.armor || {};
+        return {
+          slug: item.slug, variantSlugs: [item.slug], name: item.name, size: item.size,
+          slots: (item.slots || []).filter((slot) => slot !== fit && slot !== 'Hand').join(', '),
+          covers: armor.covers?.join(', ') || armorRow?.covers,
+          bulletProtection: armor.bullet ?? armorRow?.bullet,
+          meleeProtection: armor.melee ?? armorRow?.melee,
+          blastProtection: armor.blast ?? armorRow?.blast,
+          fireProtection: armor.fire ?? armorRow?.fire,
+          radiationProtection: armor.radiation ?? armorRow?.radiation,
+          storageSlots: item.storage?.slots ?? armorRow?.storage,
+          storageSpace: item.storage?.space ?? armorRow?.space,
+          maxItemSize: item.storage?.maxSize || armorRow?.maxSize,
+          storageAccepts: item.storage?.holds?.map((id) => id.replace(/^Obj\.Item\./, '')).join(', ') || armorRow?.accepts,
+          move: movement.penalty ?? armorRow?.move,
+          wieldPenalty: item.wieldPenalty,
+          feed: weaponRow?.feed, caliber: weaponRow?.caliber, capacity: weaponRow?.capacity,
+          modes: weaponRow?.modes, shotDelay: weaponRow?.shotDelay, burst: weaponRow?.burst,
+          rangedDamage: weaponRow?.rangedDamage,
+          damage: weaponRow?.damage ?? item.ranged?.multiplier,
+          accuracy: weaponRow?.accuracy, scatter: weaponRow?.scatter,
+          wieldDelay: weaponRow?.wieldDelay, flameRange: weaponRow?.flameRange ?? item.ranged?.flameRange,
+          meleeDamage: item.meleeForce, attackDelay: item.swingTicks ?? weaponRow?.attackDelay,
+          throwRange: weaponRow?.throwRange, throwDamage: item.throwDamage ?? weaponRow?.throwDamage,
+        };
+      });
+      groups.value = rows.length ? [{ id: loadoutSlot.value.id, label: loadoutSlot.value.label, rows }] : [];
+      selectedGroup.value = loadoutSlot.value.id;
+    } else {
+      const response = await fetch(`/api/${props.kind}.json`);
+      if (!response.ok) throw new Error('Comparison data is unavailable');
+      groups.value = await response.json();
+      const defaultGroup = equipment.value ? 'Suit' : 'Rifles';
+      selectedGroup.value = groups.value.find(({ id }) => id === savedView?.group)?.id
+        || groups.value.find(({ id }) => id === defaultGroup)?.id || groups.value[0]?.id || '';
+    }
     if (savedView?.group === selectedGroup.value) {
       await nextTick();
       columnFilters.value = savedView.filters;
@@ -415,6 +497,8 @@ onMounted(async () => {
 .comparison-table :deep(.q-table td.comparison-wrap) { max-width:240px; white-space:normal; overflow-wrap:anywhere; }
 .comparison-table :deep(.q-table td.comparison-name) { min-width:144px; max-width:250px; white-space:normal; }
 .comparison-name a { color:var(--color-positive-outline); font-weight:650; text-underline-offset:.18em; }
+.comparison-name .loadout-item-choice { display:inline-block; margin-top:var(--space-2); padding:var(--space-1) var(--space-2); border:1px solid var(--color-positive-outline); border-radius:var(--radius-control); color:var(--color-positive-outline); font-size:12px; text-decoration:none; }
+.comparison-name .loadout-item-choice:hover { background:var(--color-surface-control); }
 .comparison-name small { display:block; margin-top:var(--space-1); color:var(--color-text-soft); overflow-wrap:anywhere; }
 .comparison-peers { padding:0; border:0; color:var(--color-positive-outline); background:transparent; font:inherit; text-align:left; text-decoration:underline; text-underline-offset:.18em; cursor:pointer; }
 .comparison-note { margin-block:var(--space-3); }

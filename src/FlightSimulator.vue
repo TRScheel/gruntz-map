@@ -25,7 +25,7 @@
           description="Height above the map floor. The 96-foot cruise ceiling requires normal-flight rotor RPM; a 70% throttle setting cannot reach it."
           :powered="state.battery" :meaning="altitudeMeaning" />
         <FlightGauge size="large" label="Heading" :value="state.heading" :max="360" unit="HDG" :major-step="60" face="compass"
-          description="Direction of the helicopter nose. Each Q/E press turns instantly by 90 degrees, as in game."
+          description="Direction of the helicopter nose. Hold A or D to steer through 32 supported headings; the turn rate depends on the aircraft."
           :powered="state.battery" :meaning="headingMeaning" />
         <div class="switch-console">
           <button v-callout="{ title: 'BATTERY', description: 'Supplies aircraft electrical power to the gauges and starter circuit. Cabin and navigation light switch states are retained while power is off.', meaning: state.battery ? 'ON · gauges and electrical bus are powered.' : 'OFF · gauges are unpowered; switch on before starting.' }" type="button" :class="{ lit: state.battery }" @click="toggle('battery')">BAT</button>
@@ -81,19 +81,21 @@
           <button v-callout="{ title: 'DESCEND · X', description: 'Lower the collective to descend while airborne.', meaning: state.airborne ? 'Press and hold to descend.' : 'Aircraft is on the ground; collective input will not move it vertically.' }" type="button" @pointerdown="setVertical('descend')" @pointerup="releaseVertical" @pointerleave="releaseVertical" @pointercancel="releaseVertical">DESCEND <kbd>X</kbd></button>
           <button v-callout="{ title: 'CLIMB · C', description: 'Raise the collective to climb after rotor RPM reaches lift capability.', meaning: state.altitudeLimit > 0 ? `Current power supports up to ${Math.floor(state.altitudeLimit)} feet.` : 'Increase throttle until rotor RPM can sustain a hover.' }" type="button" @pointerdown="setVertical('climb')" @pointerup="releaseVertical" @pointerleave="releaseVertical" @pointercancel="releaseVertical">CLIMB <kbd>C</kbd></button>
           <button v-callout="{ title: 'ENGINE START · HOLD I', description: 'Hold the starter through engine light-off.', meaning: canStart ? 'Start conditions are met.' : 'Requires BAT and PUMP on, 80% fuel pressure, fuel above reserve, and engine off.' }" type="button" :disabled="!canStart" @pointerdown="startHold" @pointerup="endHold" @pointerleave="endHold" @pointercancel="endHold">HOLD TO START <kbd>I</kbd></button>
-          <button v-callout="{ title: 'TURN LEFT · Q', description: 'Each press snaps the aircraft one 90° turn to the left, as in game.', meaning: state.airborne ? `Current heading ${Math.round(state.heading)}°.` : 'Lift off before turning.' }" type="button" @click="snapTurn(-1)">TURN LEFT <kbd>Q</kbd></button>
-          <button v-callout="{ title: 'TURN RIGHT · E', description: 'Each press snaps the aircraft one 90° turn to the right, as in game.', meaning: state.airborne ? `Current heading ${Math.round(state.heading)}°.` : 'Lift off before turning.' }" type="button" @click="snapTurn(1)">TURN RIGHT <kbd>E</kbd></button>
+          <button v-callout="{ title: 'TURN LEFT · A', description: 'Hold to steer left through the aircraft’s supported headings. The turn slows as the aircraft approaches top speed.', meaning: state.airborne ? `Current turn rate about ${turnRate.toFixed(1)}° per second; heading ${Math.round(state.heading)}°.` : 'Lift off before turning.' }" type="button" @pointerdown="setKey('a', true)" @pointerup="setKey('a', false)" @pointerleave="setKey('a', false)" @pointercancel="setKey('a', false)">TURN LEFT <kbd>A</kbd></button>
+          <button v-callout="{ title: 'TURN RIGHT · D', description: 'Hold to steer right through the aircraft’s supported headings. The turn slows as the aircraft approaches top speed.', meaning: state.airborne ? `Current turn rate about ${turnRate.toFixed(1)}° per second; heading ${Math.round(state.heading)}°.` : 'Lift off before turning.' }" type="button" @pointerdown="setKey('d', true)" @pointerup="setKey('d', false)" @pointerleave="setKey('d', false)" @pointercancel="setKey('d', false)">TURN RIGHT <kbd>D</kbd></button>
+          <button v-callout="{ title: 'SIDESTEP LEFT · Q', description: 'Hold to move left across the helicopter’s nose direction.', meaning: state.airborne ? `${airspeed.toFixed(0)} knots indicated; sideways travel is slower than forward travel.` : 'Lift off before moving.' }" type="button" @pointerdown="setKey('q', true)" @pointerup="setKey('q', false)" @pointerleave="setKey('q', false)" @pointercancel="setKey('q', false)">SIDESTEP LEFT <kbd>Q</kbd></button>
+          <button v-callout="{ title: 'SIDESTEP RIGHT · E', description: 'Hold to move right across the helicopter’s nose direction.', meaning: state.airborne ? `${airspeed.toFixed(0)} knots indicated; sideways travel is slower than forward travel.` : 'Lift off before moving.' }" type="button" @pointerdown="setKey('e', true)" @pointerup="setKey('e', false)" @pointerleave="setKey('e', false)" @pointercancel="setKey('e', false)">SIDESTEP RIGHT <kbd>E</kbd></button>
         </div></section>
         <section><h2>SIMULATION</h2><div class="console-row"><span>FUEL</span><b>{{ state.fuel.toFixed(1) }} / {{ frame.fuel }}</b><span>RESERVE {{ frame.reserve }}</span></div><div class="console-row"><span>OVERHEAT LOAD</span><b>{{ overheatPercent }}%</b></div></section>
         </template>
-        <section v-else><h2>DEFAULT FLIGHT BINDINGS</h2><div class="console-row"><span>VEHICLE TURN LEFT / RIGHT</span><b>Q / E</b></div><div class="console-row"><span>MOVE NORTH / WEST / SOUTH / EAST</span><b>W / A / S / D</b></div><div class="console-row"><span>CLIMB / DESCEND</span><b>C / X</b></div><div class="console-row"><span>THROTTLE UP / DOWN</span><b>↑ / ↓</b></div><div class="console-row"><span>VEHICLE IGNITION</span><b>HOLD I</b></div><p class="codex-note">Hold the control while the sim is playing. Switch BAT, PUMP, and GEN on in Main. Wait for fuel pressure, then hold ignition until the rotor spools. Increase throttle before climbing.</p></section>
-        <p v-if="showModelNotes" class="codex-note">Gauge scales, bands, fuel reserves, N1-gated rotor targets, throttle travel, EGT targets, overheat accumulation and deck fire duration follow the installed vehicle and gauge definitions. Gauges go dark when BAT is off. Cabin and NAV light switch states start on and are retained while BAT power is toggled. Throttle starts at 84%; 70% cannot reach the 96-foot cruise ceiling, while increasing throttle raises rotor RPM and the available altitude and speed. Each Q/E press snaps the nose through 90 degrees, matching the game. WASD movement starts only after lift-off, accelerates using the vehicle's per-tick value, and eases under its 8% per-tick idle drag; 16 px/tick maps to 5 tiles/second. Forward movement follows the nose at full speed; each aircraft uses its defined lower side and reverse percentages. Horizontal speed is also reduced at or below 20 feet. The airspeed face maps movement speed to its 0–200 display. Walls, barriers and pink hover obstacles on the active floor can cause a crash. The collision check uses a simple aircraft footprint.</p>
+        <section v-else><h2>DEFAULT FLIGHT BINDINGS</h2><div class="console-row"><span>TURN LEFT / RIGHT</span><b>A / D</b></div><div class="console-row"><span>FORWARD / BACKWARD</span><b>W / S</b></div><div class="console-row"><span>SIDESTEP LEFT / RIGHT</span><b>Q / E</b></div><div class="console-row"><span>CLIMB / DESCEND</span><b>C / X</b></div><div class="console-row"><span>THROTTLE UP / DOWN</span><b>↑ / ↓</b></div><div class="console-row"><span>VEHICLE IGNITION</span><b>HOLD I</b></div><p class="codex-note">Hold the control while the sim is playing. Switch BAT, PUMP, and GEN on in Main. Wait for fuel pressure, then hold ignition until the rotor spools. Increase throttle before climbing. The game supports 32 headings; turn rate varies by aircraft.</p></section>
+        <p v-if="showModelNotes" class="codex-note">Gauge scales, bands, fuel reserves, N1-gated rotor targets, throttle travel, EGT targets, overheat accumulation and deck fire duration follow the installed vehicle and gauge definitions. Gauges go dark when BAT is off. Cabin and NAV light switch states start on and are retained while BAT power is toggled. Throttle starts at 84%; 70% cannot reach the 96-foot cruise ceiling, while increasing throttle raises rotor RPM and the available altitude and speed. The game advances through 32 headings in 11.25° steps. Its runtime turn rate uses the aircraft’s configured speed-scaled fixed-point roll and 120-unit remainder; the browser simulator follows that same rule on 20 Hz ticks. Its speed input is quantized from the simulator’s displayed movement speed rather than the game’s raw fixed-point velocity. W/S moves along the nose; Q/E sidesteps. Movement starts only after lift-off, accelerates using the vehicle's per-tick value, and eases under its 8% per-tick idle drag; 16 px/tick maps to 5 tiles/second. Forward movement follows the nose at full speed; each aircraft uses its defined lower side and reverse percentages. Horizontal speed is also reduced at or below 20 feet. The airspeed face maps movement speed to its 0–200 display. Walls, barriers and pink hover obstacles on the active floor can cause a crash. The collision check uses a simplified aircraft footprint and does not reproduce all angled-hull collision behavior.</p>
       </div>
       <div class="console-foot">HF2 FLIGHT TRAINER // CODEX [F1] <span>MODEL: {{ state.aircraftId.toUpperCase() }}</span></div>
     </aside>
 
-    <div class="sim-map-controls"><span>MOVE AIRCRAFT</span><button v-for="control in mapControls" :key="control.key" v-callout="{ title: `MOVE ${control.direction} · ${control.key}`, description: 'Move the helicopter across the map while airborne.', meaning: state.airborne ? `${airspeed.toFixed(0)} knots indicated.` : 'Ground movement is disabled; lift off first.' }" type="button" @pointerdown="move(control.x, control.y)" @pointerup="stopMove" @pointerleave="stopMove" @pointercancel="stopMove">{{ control.key }}</button></div>
-    <footer class="sim-help">GRUNTZ FLIGHT TRAINING // ↑ ↓ THROTTLE · HOLD I ENGINE · C/X COLLECTIVE · Q/E TURN · WASD MOVE <span>F1 CODEX</span></footer>
+    <div class="sim-map-controls"><span>FLIGHT CONTROLS</span><button v-for="control in mapControls" :key="control.key" v-callout="{ title: `${control.action} · ${control.key}`, description: control.description, meaning: state.airborne ? `${airspeed.toFixed(0)} knots indicated.` : 'Ground movement and steering are disabled; lift off first.' }" type="button" @pointerdown="setKey(control.key.toLowerCase(), true)" @pointerup="setKey(control.key.toLowerCase(), false)" @pointerleave="setKey(control.key.toLowerCase(), false)" @pointercancel="setKey(control.key.toLowerCase(), false)">{{ control.key }}</button></div>
+    <footer class="sim-help">GRUNTZ FLIGHT TRAINING // ↑ ↓ THROTTLE · HOLD I ENGINE · C/X COLLECTIVE · A/D TURN · W/S FORWARD/BACK · Q/E SIDESTEP <span>F1 CODEX</span></footer>
     <div class="small-screen-warning"><section><strong>FLIGHT DISPLAY TOO SMALL</strong><p>The recreated cockpit is designed for a screen at least 900 × 600 pixels wide. Open the Flight Simulator on a larger display to read the gauges and console.</p><a href="/flight-school">RETURN TO GROUND SCHOOL</a></section></div>
     <dialog ref="crashDialog" class="crash-dialog" aria-labelledby="crash-title" aria-describedby="crash-description" @cancel.prevent>
       <h2 id="crash-title">Helicopter crashed</h2>
@@ -113,7 +115,7 @@ import FlightMap from './FlightMap.vue';
 import LittleBirdSprite from './LittleBirdSprite.vue';
 import { spriteFrameSize } from './flight-hitbox.js';
 import { vCallout } from './flight-callout.js';
-import { aircraft, createFlightState, stepFlight } from './flight-simulation.js';
+import { aircraft, createFlightState, stepFlight, turnRateDegreesPerSecond } from './flight-simulation.js';
 
 const state = ref(createFlightState('littlebird'));
 const playing = ref(true);
@@ -127,7 +129,9 @@ const viewport = ref({ width: window.innerWidth, height: window.innerHeight });
 let raf = 0;
 let lastFrame = 0;
 let previousTime = 0;
+const heldFlightKeys = new Set();
 const frame = computed(() => aircraft[state.value.aircraftId]);
+const turnRate = computed(() => turnRateDegreesPerSecond(frame.value, state.value.speed));
 // GaugeCluster.UH1H defines its rotor green band as 317.52–339 RPM.
 const rotorGreenBandEndRpm = 339;
 const airspeed = computed(() => state.value.airborne
@@ -172,8 +176,12 @@ const cautionLights = computed(() => [
 ]);
 const activeCautions = computed(() => cautionLights.value.filter((light) => light.active && light.severity !== 'success').map((light) => `${light.label}: ${light.reason}`));
 const mapControls = [
-  { key: 'W', direction: 'NORTH', x: 0, y: -1 }, { key: 'A', direction: 'WEST', x: -1, y: 0 },
-  { key: 'S', direction: 'SOUTH', x: 0, y: 1 }, { key: 'D', direction: 'EAST', x: 1, y: 0 },
+  { key: 'W', action: 'FORWARD', description: 'Move forward along the helicopter nose.' },
+  { key: 'A', action: 'TURN LEFT', description: 'Hold to steer left through the aircraft headings.' },
+  { key: 'S', action: 'BACKWARD', description: 'Move backward from the helicopter nose.' },
+  { key: 'D', action: 'TURN RIGHT', description: 'Hold to steer right through the aircraft headings.' },
+  { key: 'Q', action: 'SIDESTEP LEFT', description: 'Move left across the helicopter nose direction.' },
+  { key: 'E', action: 'SIDESTEP RIGHT', description: 'Move right across the helicopter nose direction.' },
 ];
 const messageTone = computed(() => state.value.deckFire || state.value.message.includes('ENGINE OUT') ? 'message-danger' : state.value.message.includes('LOW') || state.value.message.includes('blocked') || state.value.message.includes('OVER') ? 'message-warning' : '');
 const airspeedMeaning = computed(() => !state.value.airborne
@@ -187,9 +195,9 @@ const altitudeMeaning = computed(() => state.value.altitude <= 0
     ? `Current rotor RPM supports up to ${Math.floor(state.value.altitudeLimit)} feet. Add throttle to raise that limit.`
     : 'Rotor RPM is too low to sustain a hover. The helicopter is losing altitude.');
 const headingMeaning = computed(() => {
-  const points = ['north', 'east', 'south', 'west'];
-  const direction = points[Math.round(state.value.heading / 90) % 4];
-  return `The nose is pointing ${direction} (${Math.round(state.value.heading)}°).`;
+  const points = ['north', 'northeast', 'east', 'southeast', 'south', 'southwest', 'west', 'northwest'];
+  const direction = points[Math.round(state.value.heading / 45) % 8];
+  return `The nose is pointing ${direction} (${Math.round(state.value.heading)}°). A/D turns at about ${turnRate.value.toFixed(1)}°/s at this speed, in 11.25° steps.`;
 });
 const n1Meaning = computed(() => !state.value.engine
   ? state.value.starterHeld ? 'Starter is turning the gas producer; keep holding I through light-off.' : 'Engine is not running.'
@@ -257,23 +265,21 @@ function setVertical(command) { state.value = { ...state.value, verticalCommand:
 function releaseVertical() { state.value = { ...state.value, verticalCommand: '' }; }
 function startHold() { state.value = { ...state.value, starterHeld: true }; }
 function endHold() { state.value = { ...state.value, starterHeld: false }; }
-function snapTurn(direction) {
-  if (!state.value.airborne) return;
-  state.value = { ...state.value, heading: (state.value.heading + direction * 90 + 360) % 360 };
-}
-function move(x, y) { state.value = { ...state.value, moveX: x, moveY: y }; }
-function stopMove() { state.value = { ...state.value, moveX: 0, moveY: 0 }; }
 function setKey(key, down) {
   const stateNow = state.value;
   if (key === 'i') state.value = { ...stateNow, starterHeld: down };
   else if (key === 'arrowup') state.value = { ...stateNow, throttleCommand: down ? 1 : 0, throttleTarget: null };
   else if (key === 'arrowdown') state.value = { ...stateNow, throttleCommand: down ? -1 : 0, throttleTarget: null };
-  else if (key === 'q' && down) snapTurn(-1);
-  else if (key === 'e' && down) snapTurn(1);
-  else if (key === 'w') state.value = { ...stateNow, moveY: down ? -1 : 0 };
-  else if (key === 's') state.value = { ...stateNow, moveY: down ? 1 : 0 };
-  else if (key === 'a') state.value = { ...stateNow, moveX: down ? -1 : 0 };
-  else if (key === 'd') state.value = { ...stateNow, moveX: down ? 1 : 0 };
+  else if (['w', 'a', 's', 'd', 'q', 'e'].includes(key)) {
+    if (down) heldFlightKeys.add(key);
+    else heldFlightKeys.delete(key);
+    state.value = {
+      ...stateNow,
+      moveY: Number(heldFlightKeys.has('w')) - Number(heldFlightKeys.has('s')),
+      moveX: Number(heldFlightKeys.has('e')) - Number(heldFlightKeys.has('q')),
+      turnCommand: Number(heldFlightKeys.has('d')) - Number(heldFlightKeys.has('a')),
+    };
+  }
 }
 function onKeyDown(event) {
   if (crash.value) return;
@@ -303,7 +309,8 @@ function onKeyUp(event) {
   setKey(key, false);
 }
 function onBlur() {
-  state.value = { ...state.value, starterHeld: false, throttleCommand: 0, verticalCommand: '', moveX: 0, moveY: 0 };
+  heldFlightKeys.clear();
+  state.value = { ...state.value, starterHeld: false, throttleCommand: 0, verticalCommand: '', moveX: 0, moveY: 0, turnCommand: 0 };
 }
 function onResize() { viewport.value = { width: window.innerWidth, height: window.innerHeight }; }
 onMounted(() => {

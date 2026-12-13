@@ -2,6 +2,8 @@
 
 Checked against the installed Gruntz build **2026.12.08.0114**. The review used the Core content manifest, the definitions it loads, and the Core assembly from that same installation. It covered the trainer’s chemistry recipes, stock dose references, reaction and medical runtime rules, and the supplied player preparation guide. The browser checks exercised Gruntz Mapper with the installed data. Multiplayer timing and vendor behavior still need live game verification.
 
+**Current-build follow-up (2026.12.13.1210):** The latest install’s reagent definitions and the December 3 official update confirm Soporific causes sleep at 2.5 U in the bloodstream and has narcotic impairment. The full medical/chemistry parity audit below remains specific to the older build above; it has not been rerun against the new runtime.
+
 ## Chemistry
 
 The Core manifest declares **202 reactions**. All **34** recipes offered by Chemistry Practice matched their installed amounts, ingredients, catalysts, and temperature bounds. The practice list now follows the game’s reaction registration order. The game checks catalyst requirements before firing, then sizes the whole batch from the available ingredients. A reagent can satisfy a catalyst requirement and also be consumed as an ingredient in that same batch. The remaining 168 definitions include drinks, food, non-practice liquid reactions, entity products, and special effects.
