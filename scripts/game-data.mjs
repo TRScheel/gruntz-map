@@ -1,7 +1,7 @@
 import { open, readFile, readdir } from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
-import { deflateSync, zstdDecompressSync } from 'node:zlib';
+import { deflateSync, inflateSync, zstdDecompressSync } from 'node:zlib';
 import { createHazardLookup, mergeHazards } from './map-hazards.mjs';
 import { createItemComparisons } from './item-comparisons.mjs';
 import { createDefinitionResolver, readDefinitionTree } from './definition-xml.mjs';
@@ -10,6 +10,7 @@ import { createLoadoutSources } from './loadout-sources.mjs';
 import { groupCatalogItems } from './item-catalog-groups.mjs';
 import { itemDefinitionBucket, itemDefinitionBucketCount } from '../src/item-definition-bucket.js';
 import { spacecashDenomination, spacecashId } from '../src/item-search.js';
+import { enemySpriteDefinitions } from '../src/enemy-guide-data.js';
 
 const defaultGameRoot = path.join(os.homedir(), 'Games/Ahwoo/Gruntz');
 export const gameRoot = process.env.AHWOO_GAME_DIR || defaultGameRoot;
@@ -30,7 +31,10 @@ let itemDefinitionBucketsPromise;
 let itemComparisonsPromise;
 let loadoutPresetsPromise;
 let loadoutSourcesPromise;
+let enemySpritesPromise;
+let enemySpriteLayersPromise;
 const atlasPngCache = new Map();
+const enemyPortraitCache = new Map();
 const atlasScale = 2;
 const gameTilePixels = 32;
 
@@ -409,6 +413,141 @@ export async function getFlightVehicleSprites() {
       top: readState('top'), stator: readState('stator_static'),
     },
   };
+}
+
+export async function getEnemySprites() {
+  enemySpriteLayersPromise ??= buildEnemySprites();
+  enemySpritesPromise ??= enemySpriteLayersPromise.then((layers) => Object.fromEntries(Object.keys(layers).map((id) => [id, layers[id] ? `/api/enemy-portraits/${id}.png` : null])));
+  return enemySpritesPromise;
+}
+
+async function buildEnemySprites() {
+  const atlasStates = await getAtlasStates();
+  const stateSprite = (icon, state, direction = 0) => {
+    const entry = atlasStates.get(`${icon}:${state}`);
+    if (!entry) return null;
+    const dir = state === 'Normal' ? 0 : direction;
+    const directionIndex = entry.directions === 1 ? 0 : Math.round(dir * entry.directions / 8) % entry.directions;
+    const frame = entry.frames[directionIndex * entry.frameCount];
+    return frame ? {
+      page: frame.page, x: frame.x, y: frame.y, width: frame.w, height: frame.h,
+      offsetX: frame.ox || 0, offsetY: frame.oy || 0,
+      frameWidth: entry.frameWidth, frameHeight: entry.frameHeight,
+    } : null;
+  };
+  const definitions = await getEntityDefinitions();
+  const loadoutsXml = await readFile(path.join(defsRoot, 'Loadouts.xml'), 'utf8');
+  const loadouts = new Map([...loadoutsXml.matchAll(/<Loadout\s+([^>]+)>([\s\S]*?)<\/Loadout>/g)]
+    .map(([, tag, body]) => [attribute(`<Loadout ${tag}>`, 'Id'), body]));
+  const wearableSlots = ['Uniform', 'Id', 'Shoes', 'Gloves', 'Suit', 'Eyes', 'Belt', 'Back', 'SuitStorage', 'EarLeft', 'EarRight', 'Mask', 'Head', 'RightHand', 'LeftHand'];
+  const bodyParts = ['torso_avg_lean_m', 'groin', 'head', 'left_arm', 'right_arm', 'left_leg', 'right_leg', 'left_hand', 'right_hand', 'left_foot', 'right_foot'];
+  const humanBody = bodyParts.map((part) => stateSprite('icons/mob/humans/species/r_human.dmi', `tan2_${part}`)).filter(Boolean);
+  const loadoutForUnit = {
+    'east-rifleman': 'Loadout.East.Rifleman', 'east-leader': 'Loadout.East.Rifleman.Leader',
+    'east-corpsman': 'Loadout.East.Corpsman', 'east-engineer': 'Loadout.East.Engineer',
+    'east-flamer': 'Loadout.East.Flamer', 'east-commando': 'Loadout.East.Commando',
+  };
+  const equipmentLayers = (loadoutId) => {
+    const body = loadouts.get(loadoutId) || '';
+    const equipment = [...body.matchAll(/<Equip\s+([^>]*?)(?:\s*\/>|>([\s\S]*?)<\/Equip>)/g)]
+      .map(([, tag]) => ({ slot: attribute(`<Equip ${tag}>`, 'Slot'), id: attribute(`<Equip ${tag}>`, 'Id'), wielded: attribute(`<Equip ${tag}>`, 'Wield') === 'true' }))
+      .filter(({ slot }) => wearableSlots.includes(slot))
+      .sort((a, b) => wearableSlots.indexOf(a.slot) - wearableSlots.indexOf(b.slot));
+    return equipment.flatMap(({ id }) => {
+      const worn = definitions.get(id)?.declaration?.match(/<Worn\b([^>]*)\/?\s*>/)?.[1];
+      if (!worn) return [];
+      const icon = attribute(`<Worn ${worn}>`, 'Icon');
+      const state = attribute(`<Worn ${worn}>`, equipment.find(({ id: equippedId }) => equippedId === id)?.wielded ? 'WieldedState' : 'State') || attribute(`<Worn ${worn}>`, 'State');
+      const sprite = stateSprite(icon, state);
+      return sprite ? [sprite] : [];
+    });
+  };
+  return Object.fromEntries(await Promise.all(enemySpriteDefinitions.map(async ({ id, icon, state }) => {
+    const loadoutId = loadoutForUnit[id];
+    if (loadoutId) return [id, { layers: [...humanBody, ...equipmentLayers(loadoutId)], composed: true }];
+    if (id === 'zombie') {
+      const workwear = definitions.get('Obj.Item.Clothing.Under.Colonist.Workwear')?.declaration?.match(/<Worn\b([^>]*)\/?\s*>/)?.[1];
+      const zombieClothes = workwear ? [stateSprite(attribute(`<Worn ${workwear}>`, 'Icon'), attribute(`<Worn ${workwear}>`, 'State'))].filter(Boolean) : [];
+      return ['zombie', { layers: [...humanBody, ...zombieClothes], composed: true }];
+    }
+    const sprite = stateSprite(icon, state);
+    return [id, sprite ? { layers: [sprite], composed: false } : null];
+  })));
+}
+
+async function buildEnemySpriteLayers(id) {
+  enemySpriteLayersPromise ??= buildEnemySprites();
+  return (await enemySpriteLayersPromise)[id];
+}
+
+function decodeAtlasPng(png) {
+  let offset = 8;
+  const chunks = [];
+  while (offset < png.length) {
+    const length = png.readUInt32BE(offset);
+    const type = png.toString('ascii', offset + 4, offset + 8);
+    if (type === 'IDAT') chunks.push(png.subarray(offset + 8, offset + 8 + length));
+    offset += 12 + length;
+  }
+  const width = png.readUInt32BE(16), height = png.readUInt32BE(20);
+  const scanlines = inflateSync(Buffer.concat(chunks));
+  const pixels = Buffer.alloc(width * height * 4);
+  const stride = width * 4;
+  for (let y = 0; y < height; y++) {
+    const row = y * (stride + 1);
+    if (scanlines[row] !== 0) throw new Error('Unexpected enemy atlas PNG filter.');
+    scanlines.copy(pixels, y * stride, row + 1, row + stride + 1);
+  }
+  return { width, height, pixels };
+}
+
+async function getAtlasPixels(page) {
+  if (!atlasPngCache.has(`pixels:${page}`)) {
+    atlasPngCache.set(`pixels:${page}`, getAtlasPagePng(page).then(decodeAtlasPng));
+  }
+  return atlasPngCache.get(`pixels:${page}`);
+}
+
+export async function getEnemyPortraitPng(id) {
+  if (enemyPortraitCache.has(id)) return enemyPortraitCache.get(id);
+  const sprites = await getEnemySprites();
+  const portraitUrl = sprites[id];
+  if (!portraitUrl) return null;
+  const portrait = await buildEnemySpriteLayers(id);
+  if (!portrait?.layers?.length) return null;
+  const size = Math.max(32, ...portrait.layers.flatMap(({ frameWidth, frameHeight }) => [frameWidth, frameHeight]));
+  const output = Buffer.alloc(size * size * 4);
+  for (const sprite of portrait.layers) {
+    const atlas = await getAtlasPixels(sprite.page);
+    const srcX = Math.round(sprite.x / atlasScale), srcY = Math.round(sprite.y / atlasScale);
+    const srcWidth = Math.max(1, Math.round(sprite.width / atlasScale));
+    const srcHeight = Math.max(1, Math.round(sprite.height / atlasScale));
+    const left = Math.round((size - sprite.frameWidth) / 2 + sprite.offsetX);
+    const top = Math.round((size - sprite.frameHeight) / 2 + sprite.offsetY);
+    for (let y = 0; y < sprite.height; y++) for (let x = 0; x < sprite.width; x++) {
+      const dx = left + x, dy = top + y;
+      const sx = srcX + Math.min(srcWidth - 1, Math.floor(x * srcWidth / sprite.width));
+      const sy = srcY + Math.min(srcHeight - 1, Math.floor(y * srcHeight / sprite.height));
+      if (dx < 0 || dy < 0 || dx >= size || dy >= size || sx < 0 || sy < 0 || sx >= atlas.width || sy >= atlas.height) continue;
+      const from = (sy * atlas.width + sx) * 4, to = (dy * size + dx) * 4;
+      const alpha = atlas.pixels[from + 3] / 255;
+      if (!alpha) continue;
+      const destAlpha = output[to + 3] / 255;
+      const outAlpha = alpha + destAlpha * (1 - alpha);
+      for (let channel = 0; channel < 3; channel++) {
+        output[to + channel] = Math.round((atlas.pixels[from + channel] * alpha + output[to + channel] * destAlpha * (1 - alpha)) / outAlpha);
+      }
+      output[to + 3] = Math.round(outAlpha * 255);
+    }
+  }
+  const png = encodePng(output, size, size);
+  enemyPortraitCache.set(id, png);
+  return png;
+}
+
+export async function getEnemyPortraitPngs() {
+  const sprites = await getEnemySprites();
+  return Object.fromEntries(await Promise.all(Object.keys(sprites).map(async (id) => [id, await getEnemyPortraitPng(id)])));
 }
 
 const crcTable = Uint32Array.from({ length: 256 }, (_, value) => {

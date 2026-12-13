@@ -23,4 +23,8 @@ export const pageRoutes = new Map([
   ['/defense-guide', sitePage({ defenseGuidePage: true })],
   ['/new-player-guide', sitePage({ newPlayerGuidePage: true })],
   ['/flight-school', sitePage({ flightSchoolPage: true })],
+  ['/enemies/incursion', sitePage({ enemyGuideGroup: 'incursion' })],
+  ['/enemies/zombies', sitePage({ enemyGuideGroup: 'zombies' })],
+  ['/enemies/anomalies', sitePage({ enemyGuideGroup: 'anomalies' })],
+  ['/enemies/xenos', sitePage({ enemyGuideGroup: 'xenos' })],
 ]);

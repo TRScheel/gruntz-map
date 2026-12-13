@@ -1,4 +1,4 @@
-import { getAtlasPagePng, getFlightVehicleSprites, getGameVersion, getHealth, getItemCatalog, getItemComparisons, getItemDefinitionBuckets, getLoadoutPresets, getLoadoutSources, getPurchaseCatalog, getMedicalInventory, getMapDetails, getMapIndex, getMaps, getPlacements, getTerrain } from './game-data.mjs';
+import { getAtlasPagePng, getEnemyPortraitPng, getEnemySprites, getFlightVehicleSprites, getGameVersion, getHealth, getItemCatalog, getItemComparisons, getItemDefinitionBuckets, getLoadoutPresets, getLoadoutSources, getPurchaseCatalog, getMedicalInventory, getMapDetails, getMapIndex, getMaps, getPlacements, getTerrain } from './game-data.mjs';
 
 export async function handleDevApi(request, response, next) {
   const pathname = request.url.split('?', 1)[0];
@@ -13,6 +13,21 @@ export async function handleDevApi(request, response, next) {
       response.setHeader('Content-Type', 'application/json; charset=utf-8');
       response.setHeader('Cache-Control', 'public, max-age=3600');
       response.end(JSON.stringify(await getFlightVehicleSprites()));
+      return;
+    }
+    if (pathname === '/api/enemy-sprites.json') {
+      response.setHeader('Content-Type', 'application/json; charset=utf-8');
+      response.setHeader('Cache-Control', 'public, max-age=3600');
+      response.end(JSON.stringify(await getEnemySprites()));
+      return;
+    }
+    const portraitMatch = pathname.match(/^\/api\/enemy-portraits\/([\w-]+)\.png$/);
+    if (portraitMatch) {
+      const png = await getEnemyPortraitPng(portraitMatch[1]);
+      response.statusCode = png ? 200 : 404;
+      response.setHeader('Content-Type', 'image/png');
+      response.setHeader('Cache-Control', 'public, max-age=86400');
+      response.end(png || 'Not found');
       return;
     }
     const atlasMatch = pathname.match(/^\/api\/atlas\/(\d+)\.png$/);

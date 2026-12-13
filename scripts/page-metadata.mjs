@@ -55,6 +55,22 @@ export const pageMetadata = new Map([
     title: 'Flight Simulator',
     description: 'Fly a Gruntz helicopter in your browser. Practice startup, takeoff, and maneuvering over Hybrisa Prospera with interactive cockpit instruments.',
   }],
+  ['/enemies/incursion', {
+    title: 'Incursion Enemies',
+    description: 'Learn how PAVN riflemen, leaders, corpsmen, engineers, flamers, and commandos behave in Gruntz Incursion.',
+  }],
+  ['/enemies/zombies', {
+    title: 'Zombie Guide',
+    description: 'Look up zombie health, movement, wall climbing, hearing, attacks, and obstacle behavior in Gruntz.',
+  }],
+  ['/enemies/anomalies', {
+    title: 'Anomaly Creatures',
+    description: 'Learn the Old One, skitters, behemoths, venators, and archons, with their Gruntz stats and behaviors.',
+  }],
+  ['/enemies/xenos', {
+    title: 'Xeno Guide',
+    description: 'Look up facehuggers, larvae, drones, queens, and royal guards, including their movement and hive mechanics.',
+  }],
   ['/loadout', {
     title: 'Loadout Builder',
     description: 'Plan a Gruntz loadout from role presets, swap equipment, and review protection, carry limits, and weapon stats.',
