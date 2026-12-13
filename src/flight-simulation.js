@@ -5,9 +5,9 @@
 // Footprint dimensions are the map collision bounds; sprite dimensions model
 // the larger rendered helicopter shown over several tile squares in-game.
 export const aircraft = {
-  huey: { name: 'UH-1H Huey', fuel: 100, reserve: 10, idleBurn: 2, flightBurn: 8, fuelMass: 620, footprintWidth: 2, footprintHeight: 5, spriteWidth: 3, spriteHeight: 6, droop: 1, idleRpm: 70, liftRpm: 90, flyRpm: 98, maxRpm: 100, idleEgt: 420, liftEgt: 540, maxEgt: 660, egtPerTonne: 20, heatBudget: 44, fireFailSeconds: 90, climbRate: 24, descendRate: 32, sinkRate: 6, turnDegreesPerSecond: 60, maxSpeed: 8, backwardSpeedPercent: 50, sidewaysSpeedPercent: 65, minSpeedPercent: 40, acceleration: 0.35, idleDragPercent: 8, throttleTravel: 6 },
-  littlebird: { name: 'MH-6J Little Bird', fuel: 40, reserve: 10, idleBurn: 1, flightBurn: 6, fuelMass: 240, footprintWidth: 2, footprintHeight: 3, spriteWidth: 3, spriteHeight: 5, droop: 2, idleRpm: 70, liftRpm: 90, flyRpm: 98, maxRpm: 100, idleEgt: 420, liftEgt: 540, maxEgt: 660, egtPerTonne: 20, heatBudget: 44, fireFailSeconds: 90, climbRate: 24, descendRate: 32, sinkRate: 6, turnDegreesPerSecond: 120, maxSpeed: 16, backwardSpeedPercent: 38, sidewaysSpeedPercent: 49, minSpeedPercent: 40, acceleration: 0.7, idleDragPercent: 8, throttleTravel: 6 },
-  cobra: { name: 'AH-1G Cobra', fuel: 200, reserve: 30, idleBurn: 8, flightBurn: 32, fuelMass: 800, footprintWidth: 1, footprintHeight: 4, spriteWidth: 2, spriteHeight: 5, droop: 0, idleRpm: 70, liftRpm: 90, flyRpm: 98, maxRpm: 100, idleEgt: 420, liftEgt: 490, maxEgt: 648, egtPerTonne: 10, heatBudget: 20, fireFailSeconds: 90, climbRate: 24, descendRate: 32, sinkRate: 6, turnDegreesPerSecond: 90, maxSpeed: 12, backwardSpeedPercent: 45, sidewaysSpeedPercent: 55, minSpeedPercent: 40, acceleration: 0.45, idleDragPercent: 8, throttleTravel: 6 },
+  huey: { name: 'UH-1H Huey', fuel: 100, reserve: 10, idleBurn: 2, flightBurn: 8, fuelMass: 620, footprintWidth: 2, footprintHeight: 5, spriteWidth: 3, spriteHeight: 6, droop: 1, idleRpm: 70, liftRpm: 90, flyRpm: 98, maxRpm: 100, idleEgt: 420, liftEgt: 540, maxEgt: 660, egtPerTonne: 20, heatBudget: 44, fireFailSeconds: 90, climbRate: 24, descendRate: 32, sinkRate: 6, turnDegreesPerSecond: 60, turnAtTopSpeedPercent: 80, maxSpeed: 8, backwardSpeedPercent: 50, sidewaysSpeedPercent: 65, minSpeedPercent: 40, acceleration: 0.35, idleDragPercent: 8, throttleTravel: 6 },
+  littlebird: { name: 'MH-6J Little Bird', fuel: 40, reserve: 10, idleBurn: 1, flightBurn: 6, fuelMass: 240, footprintWidth: 2, footprintHeight: 3, spriteWidth: 3, spriteHeight: 5, droop: 2, idleRpm: 70, liftRpm: 90, flyRpm: 98, maxRpm: 100, idleEgt: 420, liftEgt: 540, maxEgt: 660, egtPerTonne: 20, heatBudget: 44, fireFailSeconds: 90, climbRate: 24, descendRate: 32, sinkRate: 6, turnDegreesPerSecond: 120, turnAtTopSpeedPercent: 80, maxSpeed: 16, backwardSpeedPercent: 38, sidewaysSpeedPercent: 49, minSpeedPercent: 40, acceleration: 0.7, idleDragPercent: 8, throttleTravel: 6 },
+  cobra: { name: 'AH-1G Cobra', fuel: 200, reserve: 30, idleBurn: 8, flightBurn: 32, fuelMass: 800, footprintWidth: 1, footprintHeight: 4, spriteWidth: 2, spriteHeight: 5, droop: 0, idleRpm: 70, liftRpm: 90, flyRpm: 98, maxRpm: 100, idleEgt: 420, liftEgt: 490, maxEgt: 648, egtPerTonne: 10, heatBudget: 20, fireFailSeconds: 90, climbRate: 24, descendRate: 32, sinkRate: 6, turnDegreesPerSecond: 90, turnAtTopSpeedPercent: 80, maxSpeed: 12, backwardSpeedPercent: 45, sidewaysSpeedPercent: 55, minSpeedPercent: 40, acceleration: 0.45, idleDragPercent: 8, throttleTravel: 6 },
 };
 
 const gameTicksPerSecond = 20;
@@ -91,7 +91,13 @@ export function stepFlight(state, dt) {
   const altitudeLimit = next.engine ? cruiseAltitude * powerFraction : 0;
   next.altitudeLimit = altitudeLimit > hoverFloor ? altitudeLimit : 0;
   if (state.airborne) {
-    next.heading = (state.heading + (state.turnCommand || 0) * frame.turnDegreesPerSecond * dt + 360) % 360;
+    // Current aircraft defs include Turn.AtTopSpeedPercent. The decompiled
+    // C# snapshot predates this aircraft schema, so use the matching linear
+    // speed interpolation from the older VehicleDriveSpec as the best
+    // available interpretation: full turn rate at rest, 80% at top speed.
+    const speedFraction = clamp((state.speed || 0) / frame.maxSpeed, 0, 1);
+    const turnScale = 1 - (1 - frame.turnAtTopSpeedPercent / 100) * speedFraction;
+    next.heading = (state.heading + (state.turnCommand || 0) * frame.turnDegreesPerSecond * turnScale * dt + 360) % 360;
     const descending = state.verticalCommand === 'descend';
     const altitudeError = next.altitudeLimit - state.altitude;
     const lifting = state.verticalCommand === 'climb' && altitudeError > 0;

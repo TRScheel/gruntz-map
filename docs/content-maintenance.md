@@ -29,6 +29,7 @@ Paths under `.worklog/` are local research scratchpads and may be ignored by Git
 ## Review procedure
 
 1. Check the game build/version and inspect relevant definitions and runtime behavior. A definition may expose a value without explaining when the runtime applies it.
+   - Confirm the decompiled C# snapshot matches the installed build before using it as runtime evidence. If the install only has a stripped native executable, record the missing current source/debug artifacts and label any interpretation of a new definition field as an inference. Do not carry forward an older runtime rule just because the XML field name looks familiar.
 2. Search official changelogs and forums for related terms, including old and new names. Check dates and whether a post describes a shipped change, a proposal, or a player report.
 3. Reproduce uncertain behavior in game when possible. For community reports, note the map/mode, equipment, and steps needed to reproduce.
 4. Update the guide and the page-source row if the authoritative location or review trigger changes. Add precise links beside the affected mechanics.

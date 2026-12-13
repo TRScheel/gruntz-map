@@ -28,6 +28,7 @@
 - Clarify that trenches protect people rather than equipment, illustrate blast paths through a two-row zigzag trench with three-tile runs, and explain how to funnel attackers into covered routes. Use “barricade” for low barriers throughout the fortifications guide.
 - Add large, clickable defense plan examples for covering an approach, funneling attackers, and keeping a fallback line.
 - Turn the Defense Guide checklist into six interactive objectives with completion tracking.
+- Account for the aircraft definitions’ 80% turn-rate setting at top speed in the flight simulator; its speed interpolation is identified as an approximation pending current runtime code.
 
 - Add a Trait Reference under Guides with the traits used by each class, their game-defined effects, and a dedicated note for communicating with deaf characters.
 
