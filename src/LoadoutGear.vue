@@ -14,7 +14,7 @@
         :aria-expanded="expanded" :aria-controls="contentsId" @click="expanded = !expanded" />
       <q-btn v-if="item.kind === 'With'" type="button" flat dense round icon="content_copy" :disable="!canDuplicate(parent, item)"
         :aria-label="`Duplicate ${item.name} in ${location}`" @click="$emit('duplicate-item', parent, item)" />
-      <q-btn v-if="item.kind === 'With'" type="button" flat dense no-caps icon="drive_file_move" label="Move"
+      <q-btn v-if="item.kind === 'With'" type="button" flat dense round icon="drive_file_move"
         :disable="!moveTargets(parent, item).length" :aria-label="`Move ${item.name} to another inventory`"
         @click="$emit('move-item', parent, item)" />
       <q-btn type="button" flat dense round icon="remove_circle_outline"
