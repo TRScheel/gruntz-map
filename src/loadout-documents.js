@@ -6,6 +6,36 @@ const itemKinds = new Set(['With', 'Attach', 'Cell', 'Load']);
 const slugPattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const shortText = (value, limit) => typeof value === 'string' ? value.trim().slice(0, limit) : '';
 
+function readMovedSource(source, depth = 0) {
+  if (!source || typeof source !== 'object' || depth > 16 || !String(source.id || '').startsWith('included:')
+    || !['spawn', 'craft', 'atm', 'qm', 'map'].includes(source.kind)
+    || !slugPattern.test(String(source.slug || ''))) return undefined;
+  function readIncluded(entries, level) {
+    if (!Array.isArray(entries) || level > 16) return undefined;
+    return entries.slice(0, 200).flatMap((entry) => {
+      if (!entry || typeof entry !== 'object' || !slugPattern.test(String(entry.slug || ''))
+        || !itemKinds.has(entry.kind) || !Number.isInteger(entry.count) || entry.count < 1) return [];
+      return [{
+        slug: entry.slug, kind: entry.kind, count: entry.count,
+        rounds: Number.isInteger(entry.rounds) && entry.rounds >= 0 ? entry.rounds : undefined,
+        id: shortText(entry.id, 160) || undefined,
+        stock: Number.isInteger(entry.stock) && entry.stock > 0 ? entry.stock : undefined,
+        children: readIncluded(entry.children, level + 1),
+      }];
+    });
+  }
+  const order = source.order && typeof source.order === 'object' ? {
+    packId: shortText(source.order.packId, 160), id: shortText(source.order.id, 160),
+    price: Number.isFinite(source.order.price) && source.order.price >= 0 ? source.order.price : undefined,
+    stock: Number.isInteger(source.order.stock) && source.order.stock > 0 ? source.order.stock : undefined,
+  } : undefined;
+  return {
+    id: shortText(source.id, 160), kind: source.kind, slug: source.slug, label: shortText(source.label, 160),
+    cost: Number.isFinite(source.cost) && source.cost >= 0 ? source.cost : undefined,
+    order, includes: readIncluded(source.includes, depth + 1),
+  };
+}
+
 function readRecipeOutput(recipe) {
   if (recipe === undefined) return undefined;
   const name = shortText(recipe?.name, 120);
@@ -41,6 +71,8 @@ export function validateLoadoutDocument(document, slots) {
       spawned: item.spawned === true,
       sourceId: shortText(item.sourceId, 160) || undefined,
       includedFrom: shortText(item.includedFrom, 160) || undefined,
+      movedFrom: shortText(item.movedFrom, 160) || undefined,
+      movedSource: readMovedSource(item.movedSource),
       recipe: readRecipeOutput(item.recipe),
       variantSlugs: variants.length > 1 ? variants : undefined,
       children: item.children?.map((child) => readItem(child, depth + 1)),

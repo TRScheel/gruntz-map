@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Move packed gear between compatible inventories in a loadout. Moved items retain their source, such as starting gear, and show where they were moved from.
+
 - Filter the Loadout Builder’s expanded slot comparison by items found on the selected map, craftable items, or ATM and QM stock. Select multiple sources to show items available from any of them.
 
 - Open a slot-specific comparison from the Loadout Builder. Compare every compatible item and return a choice directly to that slot.

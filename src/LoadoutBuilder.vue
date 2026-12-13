@@ -95,8 +95,8 @@
                   <li v-for="(item, index) in draft[slot.id].children" :key="`${index}-${item.slug}`">
                     <LoadoutGear :item="item" :catalog="bySlug" :sources="sourcePlan.byItem" :location="slot.label.toLowerCase()"
                       :parent="draft[slot.id]" :attachment-target="attachmentTarget" :gear-actions="gearActions" :can-duplicate="canDuplicate"
-                      @select-source="selectSource" @remove="removePackedItem(draft[slot.id], index)" @remove-child="removePackedItem"
-                      @open-picker="openContentsPicker" @attach-item="moveAccessory" @duplicate-item="duplicateItem" />
+                      :move-targets="moveTargets" @select-source="selectSource" @remove="removePackedItem(draft[slot.id], index)" @remove-child="removePackedItem"
+                      @open-picker="openContentsPicker" @attach-item="moveAccessory" @duplicate-item="duplicateItem" @move-item="startMove" />
                   </li>
                 </ul>
               </div>
@@ -148,6 +148,25 @@
         <q-card-actions v-if="pickerAction === 'equip' && activeSlot" align="right">
           <q-btn outline no-caps icon="compare_arrows" label="Expanded comparison view" @click="openExpandedComparison" />
         </q-card-actions>
+      </q-card>
+    </q-dialog>
+    <q-dialog v-model="moveOpen" aria-labelledby="loadout-move-title">
+      <q-card dark class="loadout-dialog loadout-move-dialog">
+        <q-card-section>
+          <h2 id="loadout-move-title">Move {{ movingItem?.name }}</h2>
+          <p v-if="movingParent">From {{ movingParent.name }}. The item keeps its current source, including starting gear.</p>
+        </q-card-section>
+        <q-list v-if="moveDestinations.length" separator class="loadout-move-destinations">
+          <q-item v-for="destination in moveDestinations" :key="destination.id" clickable tag="button" type="button"
+            @click="movePackedItem(destination)">
+            <q-item-section>
+              <q-item-label>{{ destination.label }}</q-item-label>
+              <q-item-label caption>{{ storageCapacityLabel(gearDefinition(destination.container)?.storage, destination.container.children) }}</q-item-label>
+            </q-item-section>
+          </q-item>
+        </q-list>
+        <q-card-section v-else><p>No other inventory can hold this item right now.</p></q-card-section>
+        <q-card-actions align="right"><q-btn v-close-popup flat no-caps label="Cancel" /></q-card-actions>
       </q-card>
     </q-dialog>
     <LoadoutLibrary v-if="ready" v-model="libraryOpen" :current="currentDocument" :slots="slots"
@@ -202,6 +221,10 @@ const activeSlot = shallowRef(null);
 const pickerAction = ref('equip');
 const pickerTarget = shallowRef(null);
 const pickerOpen = ref(false);
+const moveOpen = ref(false);
+const movingItem = shallowRef(null);
+const movingParent = shallowRef(null);
+const moveDestinations = shallowRef([]);
 const search = ref('');
 const recipeOnly = ref(false);
 const recipeOutputs = shallowRef([]);
@@ -358,7 +381,10 @@ function selectSource(item, id) {
   const choice = sourcePlan.value.byItem.get(item)?.options.find((option) => option.id === id);
   if (!choice) return;
   item.sourceId = id;
-  if (!id.startsWith('included:')) item.includedFrom = undefined;
+  if (!id.startsWith('included:')) {
+    item.includedFrom = undefined;
+    item.movedSource = undefined;
+  }
   fillLoadoutSource(item, choice, bySlug.value);
   const slot = Object.keys(draft.value).find((slotId) => draft.value[slotId] === item);
   if (slot && choice.includes?.length) contentsOpen.value[slot] = true;
@@ -379,6 +405,55 @@ function canPack(container, definition) {
 
 function canDuplicate(container, item) {
   return item.kind === 'With' && canPack(container, gearDefinition(item));
+}
+
+function containsItem(item, target) {
+  return item === target || item.children?.some((child) => containsItem(child, target)) || false;
+}
+
+function moveTargets(sourceParent, item) {
+  const destinations = [];
+  const definition = gearDefinition(item);
+  function visit(container, path, id) {
+    if (container !== sourceParent && !containsItem(item, container) && canPack(container, definition)) {
+      destinations.push({ id, container, label: path.join(' › ') });
+    }
+    (container.children || []).forEach((child, index) => {
+      if (child.kind === 'With' && gearDefinition(child)?.storage) {
+        visit(child, [...path, child.name], `${id}-${index}`);
+      }
+    });
+  }
+  for (const slot of slots) {
+    const root = draft.value[slot.id];
+    if (root && gearDefinition(root)?.storage) visit(root, [`${slot.label}: ${root.name}`], slot.id);
+  }
+  return destinations;
+}
+
+function startMove(parent, item) {
+  movingParent.value = parent;
+  movingItem.value = item;
+  moveDestinations.value = moveTargets(parent, item);
+  moveOpen.value = true;
+}
+
+function movePackedItem(destination) {
+  const item = movingItem.value;
+  const parent = movingParent.value;
+  const index = parent?.children?.indexOf(item) ?? -1;
+  if (!item || index < 0 || !moveTargets(parent, item).some(({ container }) => container === destination.container)) return;
+  const source = sourcePlan.value.byItem.get(item);
+  const chosen = source?.options.find(({ id }) => id === source.selected);
+  if (chosen?.id.startsWith('included:') && !item.movedSource) item.movedSource = structuredClone(chosen);
+  item.movedFrom ||= parent.name;
+  parent.children.splice(index, 1);
+  destination.container.children = [...(destination.container.children || []), item];
+  const slot = slots.find(({ id }) => draft.value[id] === destination.container);
+  if (slot) contentsOpen.value[slot.id] = true;
+  moveOpen.value = false;
+  movingItem.value = null;
+  movingParent.value = null;
 }
 
 function duplicateItem(container, item) {
@@ -599,7 +674,7 @@ function redo() { return traverseHistory(redoStack, undoStack); }
 
 function keyboardHistory(event) {
   if ((!event.ctrlKey && !event.metaKey) || event.altKey || event.defaultPrevented) return;
-  if (event.target.closest?.('input, textarea, select, [contenteditable]') || pickerOpen.value || libraryOpen.value || shareOpen.value || imageOpen.value) return;
+  if (event.target.closest?.('input, textarea, select, [contenteditable]') || pickerOpen.value || moveOpen.value || libraryOpen.value || shareOpen.value || imageOpen.value) return;
   const key = event.key.toLowerCase();
   if (key !== 'z' && key !== 'y') return;
   const forward = key === 'y' || event.shiftKey;
@@ -778,6 +853,9 @@ onBeforeUnmount(() => {
 .loadout-packing-heading button:disabled { opacity:.45; cursor:default; }
 .loadout-packed > li { padding:var(--space-1) 0; border-top:1px solid var(--color-border-subtle); overflow-wrap:anywhere; }
 .loadout-picker { width:min(100%, 540px); color:var(--color-text-primary); background:var(--color-surface-dialog); }
+.loadout-move-dialog { max-height:min(82vh,720px); overflow:auto; }
+.loadout-move-dialog p { margin:0; color:var(--color-text-soft); }
+.loadout-move-destinations { max-height:min(52vh,440px); overflow:auto; }
 .loadout-recipe-filter { margin-top:var(--space-2); }
 .loadout-picker-heading { display:flex; justify-content:space-between; align-items:center; gap:var(--space-2); }
 .loadout-picker-body { padding-top:0; }

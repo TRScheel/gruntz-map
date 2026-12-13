@@ -14,11 +14,15 @@
         :aria-expanded="expanded" :aria-controls="contentsId" @click="expanded = !expanded" />
       <q-btn v-if="item.kind === 'With'" type="button" flat dense round icon="content_copy" :disable="!canDuplicate(parent, item)"
         :aria-label="`Duplicate ${item.name} in ${location}`" @click="$emit('duplicate-item', parent, item)" />
+      <q-btn v-if="item.kind === 'With'" type="button" flat dense no-caps icon="drive_file_move" label="Move"
+        :disable="!moveTargets(parent, item).length" :aria-label="`Move ${item.name} to another inventory`"
+        @click="$emit('move-item', parent, item)" />
       <q-btn type="button" flat dense round icon="remove_circle_outline"
         :aria-label="`Remove ${item.name} from ${location}`" @click="$emit('remove')" />
     </div>
   </div>
   <LoadoutSourceChoice :source="source" :name="item.name" :data-source="source.kind" @select="$emit('select-source', item, $event)" />
+  <small v-if="item.movedFrom" class="gear-moved-note">Moved from {{ item.movedFrom }}</small>
   <small v-if="item.recipe" class="gear-capacity">{{ recipeMixtureLabel(item) }}</small>
   <small v-if="capacity && !pillLabel" class="gear-capacity">{{ capacity }}</small>
   <q-btn v-if="capacity" flat dense no-caps icon="add" label="Pack item" :disable="full"
@@ -33,10 +37,12 @@
       <li v-for="(child, index) in item.children" :key="`${index}-${child.slug}`">
         <LoadoutGear :item="child" :catalog="catalog" :sources="sources" :location="item.name"
           :parent="item" :attachment-target="attachmentTarget" :gear-actions="gearActions" :can-duplicate="canDuplicate"
+          :move-targets="moveTargets"
           @select-source="(item, id) => $emit('select-source', item, id)"
           @remove="$emit('remove-child', item, index)" @remove-child="(parent, index) => $emit('remove-child', parent, index)"
           @open-picker="(target, action) => $emit('open-picker', target, action)"
           @duplicate-item="(container, gear) => $emit('duplicate-item', container, gear)"
+          @move-item="(container, gear) => $emit('move-item', container, gear)"
           @attach-item="(item, parent) => $emit('attach-item', item, parent)" />
       </li>
     </template>
@@ -59,8 +65,9 @@ const props = defineProps({
   attachmentTarget: { type: Function, required: true },
   gearActions: { type: Function, required: true },
   canDuplicate: { type: Function, required: true },
+  moveTargets: { type: Function, required: true },
 });
-const emit = defineEmits(['select-source', 'remove', 'remove-child', 'open-picker', 'attach-item', 'duplicate-item']);
+const emit = defineEmits(['select-source', 'remove', 'remove-child', 'open-picker', 'attach-item', 'duplicate-item', 'move-item']);
 const expanded = ref(!pillBottleLabel(props.item));
 const contentsId = useId();
 const labels = { Attach: 'Attached', Load: 'Loaded', Cell: 'Cell' };
@@ -80,6 +87,7 @@ function openPicker(action) {
 
 <style scoped>
 small { margin-inline-end:var(--space-1); color:var(--color-text-muted); }
+.gear-moved-note { display:block; margin-top:var(--space-1); color:var(--color-text-soft); }
 .gear-heading { display:flex; align-items:flex-start; justify-content:space-between; gap:var(--space-1); }
 .gear-heading > span { min-width:0; padding-top:var(--space-1); }
 .gear-actions { display:flex; flex:none; color:var(--color-text-soft); }

@@ -76,7 +76,7 @@ export function planLoadoutSources(draft, catalog, mapId, mapNames) {
     if (item.spawned) options.unshift({ id: 'spawn', kind: 'spawn', slug: item.slug, label: sourceLabels.spawn });
     if (included) options.push(included);
     const choice = options.find(({ id }) => id === item.sourceId)
-      || options.find(({ id }) => id === 'spawn') || included
+      || options.find(({ id }) => id === 'spawn') || item.movedSource || included
       || (options.length === 1 ? options[0] : null);
     const kind = choice?.kind || (options.length ? 'pending' : 'unavailable');
     const slug = choice?.slug || (options.some((option) => option.slug === item.slug) ? item.slug : options[0]?.slug) || item.slug;
@@ -152,6 +152,8 @@ export function duplicatePackedGear(item) {
       ...gear,
       spawned: false,
       sourceId: freeSource ? undefined : gear.sourceId,
+      movedFrom: undefined,
+      movedSource: undefined,
       recipe: gear.recipe && { ...gear.recipe, mixture: { ...gear.recipe.mixture } },
       children: gear.children?.map(clone),
     };
