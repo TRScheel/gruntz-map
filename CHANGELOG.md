@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Filter the Loadout Builder’s expanded slot comparison by items found on the selected map, craftable items, or ATM and QM stock. Select multiple sources to show items available from any of them.
+
 - Open a slot-specific comparison from the Loadout Builder. Compare every compatible item and return a choice directly to that slot.
 
 - Align weapon and equipment table headings and filters with their item columns. Label the item-selection column “Compare” without a select-all control.

@@ -465,7 +465,9 @@ function openExpandedComparison() {
     notify('The loadout could not be saved for the comparison page.');
     return;
   }
-  window.location.assign(`/loadout/compare?slot=${encodeURIComponent(activeSlot.value.id)}`);
+  const query = new URLSearchParams({ slot: activeSlot.value.id, map: selectedMap.value || '' });
+  if (selectedMap.value) query.set('mapName', mapNames.value.get(selectedMap.value) || '');
+  window.location.assign(`/loadout/compare?${query}`);
 }
 
 function openContentsPicker(item, action) {

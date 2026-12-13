@@ -16,9 +16,17 @@
         <div class="comparison-toolbar-actions">
           <q-btn v-if="selectedRows.length" :label="`Compare selected (${selectedRows.length})`" color="positive" dense no-caps unelevated
             @click="showComparison" />
-          <q-btn v-if="activeFilters.length || peerItem" label="Clear filters" flat dense no-caps @click="clearFilters" />
+          <q-btn v-if="activeFilters.length || peerItem || sourceFilters.length" label="Clear filters" flat dense no-caps @click="clearFilters" />
         </div>
       </div>
+      <fieldset v-if="loadoutComparison" class="loadout-source-filters">
+        <legend>Filter by where you can get it</legend>
+        <div class="loadout-source-filter-options">
+          <q-checkbox v-for="source in loadoutSources" :key="source.kind" v-model="sourceFilters" :val="source.kind"
+            :label="`${source.label} (${sourceCounts[source.kind] || 0})`" color="positive" />
+        </div>
+        <p>Showing items available from any selected source. Clear all four to show every item that fits this slot. “Found” means {{ loadoutMapName || 'any map' }}.</p>
+      </fieldset>
       <div v-if="mobile" class="comparison-mobile-controls">
         <q-expansion-item v-model="filtersOpen" label="Filters" icon="filter_list" :caption="activeFilters.length ? `${activeFilters.length} active` : undefined"
           class="comparison-mobile-filters" dense>
@@ -145,14 +153,26 @@ import { computed, nextTick, onMounted, ref, shallowRef, watch } from 'vue';
 import { useQuasar } from 'quasar';
 import { damageLimitNote, damagePerSecond, damageRateNote, formatDamage } from './weapon-damage.js';
 import { loadoutSlots } from './loadout-slots.js';
+import { loadoutSourceOptions } from './loadout-sources.js';
 
-const props = defineProps({ kind: { type: String, required: true }, loadoutSlot: { type: String, default: '' } });
+const props = defineProps({
+  kind: { type: String, required: true }, loadoutSlot: { type: String, default: '' },
+  loadoutMapId: { type: String, default: '' }, loadoutMapName: { type: String, default: '' },
+});
 const savedView = window.history.state?.comparisonView;
 const $q = useQuasar();
 const mobile = computed(() => $q.screen.width <= 760);
 const equipment = computed(() => props.kind === 'equipment');
 const loadoutComparison = computed(() => props.kind === 'loadout' && Boolean(loadoutSlot.value));
 const loadoutSlot = computed(() => loadoutSlots.find(({ id }) => id === props.loadoutSlot));
+const loadoutMapName = computed(() => props.loadoutMapName || 'any map');
+const loadoutSources = computed(() => [
+  { kind: 'map', label: `Found on ${loadoutMapName.value}` },
+  { kind: 'craft', label: 'Craftable' },
+  { kind: 'atm', label: 'ATM' },
+  { kind: 'qm', label: 'QM' },
+]);
+const sourceFilters = ref([]);
 const title = computed(() => loadoutComparison.value ? `Compare ${loadoutSlot.value.label}` : equipment.value ? 'Equipment' : 'Weapons');
 const groups = shallowRef([]);
 const selectedGroup = ref('');
@@ -166,6 +186,9 @@ const pagination = ref({ sortBy: 'name', descending: false, page: 1, rowsPerPage
 const loading = ref(true);
 const loadError = ref(false);
 const group = computed(() => groups.value.find(({ id }) => id === selectedGroup.value));
+const sourceCounts = computed(() => Object.fromEntries(loadoutSources.value.map(({ kind }) => [
+  kind, (group.value?.rows || []).filter((row) => row.sourceKinds?.includes(kind)).length,
+])));
 function loadoutReturnUrl(row) {
   const query = new URLSearchParams({ compareSlot: props.loadoutSlot, compareSlug: row.slug });
   return `/loadout?${query}`;
@@ -181,6 +204,7 @@ function saveView() {
 function clearFilters() {
   columnFilters.value = {};
   peerItem.value = null;
+  sourceFilters.value = [];
 }
 function isSelected(row) {
   return selectedRows.value.some(({ slug }) => slug === row.slug);
@@ -395,7 +419,8 @@ const rows = computed(() => {
     return [...peers.values()].map((row) => itemNameKey(row) === itemNameKey(selected) ? selected : row);
   }
   return (group.value?.rows || []).filter((row) =>
-    activeFilters.value.every((filter) => matchesColumn(row, filter)));
+    (!sourceFilters.value.length || sourceFilters.value.some((kind) => row.sourceKinds?.includes(kind)))
+      && activeFilters.value.every((filter) => matchesColumn(row, filter)));
 });
 
 watch(selectedGroup, () => {
@@ -409,9 +434,9 @@ onMounted(async () => {
   document.title = `${title.value} | Gruntz Mapper`;
   try {
     if (loadoutComparison.value) {
-      const responses = await Promise.all(['/api/loadout.json', '/api/equipment.json', '/api/weapons.json'].map((url) => fetch(url)));
+      const responses = await Promise.all(['/api/loadout.json', '/api/equipment.json', '/api/weapons.json', '/api/loadout-sources.json'].map((url) => fetch(url)));
       if (responses.some((response) => !response.ok)) throw new Error('Loadout comparison data is unavailable');
-      const [items, equipmentGroups, weaponGroups] = await Promise.all(responses.map((response) => response.json()));
+      const [items, equipmentGroups, weaponGroups, sourcing] = await Promise.all(responses.map((response) => response.json()));
       const indexGroup = (groups, id) => new Map((groups.find((entry) => entry.id === id)?.rows || []).flatMap((row) =>
         (row.variantSlugs?.length ? row.variantSlugs : [row.slug]).map((slug) => [slug, row])));
       const equipmentBySlug = indexGroup(equipmentGroups, loadoutSlot.value.fits);
@@ -426,6 +451,7 @@ onMounted(async () => {
         const armor = item.armor || {};
         return {
           slug: item.slug, variantSlugs: [item.slug], name: item.name, size: item.size,
+          sourceKinds: [...new Set(loadoutSourceOptions(item, sourcing, props.loadoutMapId, new Map()).map(({ kind }) => kind))],
           slots: (item.slots || []).filter((slot) => slot !== fit && slot !== 'Hand').join(', '),
           covers: armor.covers?.join(', ') || armorRow?.covers,
           bulletProtection: armor.bullet ?? armorRow?.bullet,
@@ -483,6 +509,10 @@ onMounted(async () => {
 .comparison-toolbar { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:var(--space-2); margin-block:var(--space-4) var(--space-2); scroll-margin-top:64px; }
 .comparison-toolbar h2 { margin:0; font-size:20px; font-weight:700; line-height:1.3; }
 .comparison-toolbar-actions { display:flex; flex-wrap:wrap; align-items:center; gap:var(--space-2); }
+.loadout-source-filters { margin:0 0 var(--space-3); padding:var(--space-2) var(--space-3); border:1px solid var(--color-border-control); border-radius:var(--radius-card); background:var(--color-surface-panel); }
+.loadout-source-filters legend { padding-inline:var(--space-1); color:var(--color-text-primary); font-size:14px; font-weight:700; }
+.loadout-source-filter-options { display:flex; flex-wrap:wrap; gap:var(--space-1) var(--space-3); }
+.loadout-source-filters p { margin:var(--space-1) 0 0; color:var(--color-text-soft); font-size:12px; }
 .comparison-table { border-color:var(--color-border-control); background:var(--color-surface-panel); }
 .comparison-table :deep(.q-table th) { color:var(--color-text-primary); background:var(--color-surface-control); font-size:12px; font-weight:700; }
 .comparison-table :deep(.q-table td) { font-variant-numeric:tabular-nums; }
