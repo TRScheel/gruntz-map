@@ -31,6 +31,11 @@
         <div><h2>Spawn counts</h2><p>Estimates use the current number of living players.</p></div>
         <label>Players <input v-model.number="playerCount" type="number" min="0" max="200" step="1" /></label>
       </div>
+      <div class="spawn-total" aria-live="polite">
+        <strong>{{ combinedTotals.label }}</strong>
+        <span>{{ combinedTotals.value }}</span>
+        <small>{{ combinedTotals.detail }}</small>
+      </div>
       <div class="spawn-count-grid">
         <article v-for="item in projectedSpawns" :key="item.label">
           <strong>{{ item.label }}</strong><span>{{ item.value }}</span><small>{{ item.detail }}</small>
@@ -79,11 +84,51 @@ const group = computed(() => enemyGuideGroups[props.group] || enemyGuideGroups.i
 const playerCount = ref(10);
 const wholePlayers = computed(() => Math.max(0, Math.floor(Number(playerCount.value) || 0)));
 const cap = (value, maximum) => Math.min(value, maximum);
+const combinedTotals = computed(() => {
+  const players = wholePlayers.value;
+  if (groupId.value === 'incursion') {
+    const pressureSquads = 4 + 2 * Math.floor(players / 10);
+    const commandos = cap(1 + Math.floor(players / 10), 8);
+    const engineerSquads = cap(2 + Math.floor(players / 5), 8);
+    const assaultCommand = cap(4 + Math.floor(players / 2), 5);
+    const extractionCommand = cap(4 + Math.floor(players / 3), 5);
+    const assaultFlamers = cap(1 + Math.floor(players / 20), 3);
+    const extractionFlamers = cap(1 + Math.floor(players / 15), 6);
+    const assaultFixedTroops = assaultCommand * 10 + engineerSquads * 5 + assaultFlamers * 7 + commandos * 7;
+    const extractionFixedTroops = extractionCommand * 10 + engineerSquads * 5 + extractionFlamers * 7 + commandos * 7;
+    const pressureMin = pressureSquads * 10;
+    const pressureMax = pressureSquads * 20;
+    return {
+      label: 'Approximate individual PAVN troops',
+      value: `Assault: ${assaultFixedTroops + pressureMin}–${assaultFixedTroops + pressureMax} · Extraction: ${extractionFixedTroops + pressureMin}–${extractionFixedTroops + pressureMax}`,
+      detail: 'Adds commander troops, engineers, flamers, commandos, and pressure groups. Commander squads cap at 5. Standard squads have 10, engineer squads 5, and flamer/commando squads 7; pressure groups scale from 2 to 4 squads each.',
+    };
+  }
+  if (groupId.value === 'zombies') {
+    return {
+      label: 'Combined zombie population target',
+      value: `Assault: ${700 + 50 * players} · Extraction: ${1000 + 100 * players}`,
+      detail: 'These are total population targets for each phase; wave batches and extraction groups are part of those totals.',
+    };
+  }
+  if (groupId.value === 'anomalies') {
+    return {
+      label: 'Combined anomaly population targets',
+      value: `Assault: ${191 + 37 * players} · Containment: ${246 + 37 * players}`,
+      detail: 'Skitters, venators, archons, and behemoths counted together for each phase.',
+    };
+  }
+  return {
+    label: 'Combined xeno population targets',
+    value: `Preparation: ${61 + 9 * players} · Assault: ${91 + 10 * players} · Night reinforcements: ${12 + 2 * players} · Extraction lurkers: ${40 + 3 * players}`,
+    detail: 'Drones and facehuggers counted together; the queen is included in preparation and assault.',
+  };
+});
 const projections = {
   incursion: (players) => [
-    { label: 'Wave Assault commander', value: `${4 + Math.floor(players / 2)} squads`, detail: '4 base; one more per 2 players.' },
-    { label: 'Extraction commander', value: `${4 + Math.floor(players / 3)} squads`, detail: '4 base; one more per 3 players.' },
-    { label: 'Pressure groups', value: `${2 + Math.floor(players / 10)} groups · ${4 + 2 * Math.floor(players / 10)} squads`, detail: '2 squads per group; new groups per 10 players.' },
+    { label: 'Wave Assault commander', value: `${cap(4 + Math.floor(players / 2), 5)} squads`, detail: '4 base; one more per 2 players, up to the 5-squad cap.' },
+    { label: 'Extraction commander', value: `${cap(4 + Math.floor(players / 3), 5)} squads`, detail: '4 base; one more per 3 players, up to the 5-squad cap.' },
+    { label: 'Pressure groups', value: `${2 + Math.floor(players / 10)} groups · ${4 + 2 * Math.floor(players / 10)}–${8 + 4 * Math.floor(players / 10)} squads`, detail: '2–4 squads per group; one more group per 10 players.' },
     { label: 'Flamer squads', value: `${cap(1 + Math.floor(players / 20), 3)} assault · ${cap(1 + Math.floor(players / 15), 6)} extraction`, detail: 'Additional squads are capped by the mode.' },
     { label: 'Commando squads', value: `${cap(1 + Math.floor(players / 10), 8)}`, detail: 'Night-raid conditions apply.' },
   ],
@@ -143,6 +188,10 @@ onMounted(async () => {
 .spawn-counts-heading p { margin: 3px 0 0; color: var(--color-text-secondary); font-size: .8rem; }
 .spawn-counts-heading label { display: flex; align-items: center; gap: 8px; font-size: .82rem; font-weight: 650; }
 .spawn-counts-heading input { width: 88px; min-height: 38px; padding: 6px 8px; border: 1px solid var(--color-border-divider); border-radius: var(--radius-control); background: var(--color-surface-panel); color: var(--color-text-primary); font: inherit; }
+.spawn-total { display: grid; gap: 4px; margin-bottom: 8px; padding: 11px 12px; border: 1px solid var(--color-positive-outline); border-radius: var(--radius-card); background: #1b3022; }
+.spawn-total strong { font-size: .8rem; }
+.spawn-total span { color: var(--color-positive-outline); font-size: 1rem; font-weight: 800; }
+.spawn-total small { color: var(--color-text-secondary); font-size: .73rem; line-height: 1.35; }
 .spawn-count-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .spawn-count-grid article { display: grid; gap: 4px; padding: 10px; border: 1px solid var(--color-border-divider); border-radius: var(--radius-card); }
 .spawn-count-grid strong { font-size: .78rem; }
