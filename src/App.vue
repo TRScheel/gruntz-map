@@ -83,10 +83,10 @@
             <q-btn v-if="planningMode" round dense flat icon="redo" class="map-page-history-button" aria-label="Redo planning action" title="Redo" :disable="!canRedoPlanning" @click="redoStroke" />
           </div>
           <div v-if="localLocationEnabled" class="local-player-location" role="status" aria-live="polite" @pointerdown.stop>
-            <span class="local-player-indicator" :class="{ connected: localPlayerLocation }" aria-hidden="true" />
-            <span v-if="localPlayerLocation">Game · {{ localPlayerLocation.mapId }} · F{{ localPlayerLocation.floor }} · {{ localPlayerLocation.x }}, {{ localPlayerLocation.y }}</span>
-            <span v-else>{{ localPlayerStatus }}</span>
-            <button v-if="localPlayerLocation" type="button" @click.stop="focusLocalPlayer">Go to player</button>
+            <span class="local-player-indicator" :class="{ connected: localPlayerLocation, following: localPlayerFollow }" aria-hidden="true" />
+            <span v-if="localPlayerLocation">{{ localPlayerFollow ? 'Following' : 'Game' }} · {{ localPlayerLocation.mapId }} · F{{ localPlayerLocation.floor }} · {{ localPlayerLocation.x }}, {{ localPlayerLocation.y }}</span>
+            <span v-else>{{ localPlayerFollow ? 'Following when player location returns…' : localPlayerStatus }}</span>
+            <button v-if="localPlayerLocation || localPlayerFollow" type="button" @click.stop="toggleLocalPlayerFollow">{{ localPlayerFollow ? 'Stop following' : 'Go to player' }}</button>
           </div>
           <div v-if="planningMode" class="map-page-plan-layer-indicator" role="group" aria-label="Plan layer visibility" aria-live="polite">
             <span v-for="planLayer in planDrawingLayers" :key="planLayer" role="img" class="map-page-plan-layer-status" :class="{ selected: selectedPlanDrawingLayer === planLayer, faded: !isPlanLayerVisible(planLayer) }" :aria-current="selectedPlanDrawingLayer === planLayer ? 'true' : undefined" :aria-label="`Plan layer ${planLayer}: ${selectedPlanDrawingLayer === planLayer ? 'selected' : isPlanLayerVisible(planLayer) ? 'visible' : 'hidden'}`" :title="`Plan layer ${planLayer}: ${selectedPlanDrawingLayer === planLayer ? 'selected' : isPlanLayerVisible(planLayer) ? 'visible' : 'hidden'}`">{{ planLayer }}</span>
@@ -616,7 +616,9 @@ const selectedMap = shallowRef(null);
 const localLocationEnabled = computed(() => typeof window !== 'undefined' && ['localhost', '127.0.0.1', '::1', '[::1]'].includes(window.location.hostname));
 const localPlayerLocation = shallowRef(null);
 const localPlayerStatus = ref('Waiting for the local game hook…');
+const localPlayerFollow = ref(false);
 let localPlayerPoll;
+let localPlayerFollowPending = false;
 const mapData = shallowRef(null);
 const placements = shallowRef(null);
 const terrain = shallowRef(null);
@@ -2188,6 +2190,7 @@ async function pollLocalPlayerLocation() {
       localPlayerLocation.value = player;
       localPlayerStatus.value = document.status || 'Connected';
       if (!previous || previous.mapId !== player.mapId || previous.floor !== player.floor || previous.x !== player.x || previous.y !== player.y) drawMap();
+      if (localPlayerFollow.value) followPlayerLocation(player);
     } else {
       localPlayerLocation.value = null;
       localPlayerStatus.value = document.status === 'Connected to the game' ? 'Waiting for an in-game player…' : document.status || 'Waiting for player location…';
@@ -2198,23 +2201,32 @@ async function pollLocalPlayerLocation() {
   }
 }
 
-async function focusLocalPlayer() {
-  const player = localPlayerLocation.value;
-  if (!player) return;
-  const map = maps.value.find((entry) => entry.id === player.mapId);
-  if (!map) {
-    localPlayerStatus.value = `Map ${player.mapId} is not available in this build`;
-    return;
+function toggleLocalPlayerFollow() {
+  localPlayerFollow.value = !localPlayerFollow.value;
+  if (localPlayerFollow.value && localPlayerLocation.value) followPlayerLocation(localPlayerLocation.value);
+}
+
+async function followPlayerLocation(player) {
+  if (!localPlayerFollow.value || localPlayerFollowPending) return;
+  localPlayerFollowPending = true;
+  try {
+    const map = maps.value.find((entry) => entry.id === player.mapId);
+    if (!map) {
+      localPlayerStatus.value = `Map ${player.mapId} is not available in this build`;
+      return;
+    }
+    if (selectedMap.value?.id !== map.id && !(await selectMap(map, player.floor))) return;
+    selectedLayer.value = Math.max(1, Math.min(player.floor, map.layers || 1));
+    await nextTick();
+    const box = stage.value?.getBoundingClientRect();
+    const layout = box && mapLayout(box);
+    if (!box || !layout) return;
+    pan.x = box.width / 2 - (box.width - map.width * layout.tile) / 2 - (player.x + 0.5) * layout.tile;
+    pan.y = box.height / 2 - (box.height - map.height * layout.tile) / 2 - (player.y + 0.5) * layout.tile;
+    drawMap();
+  } finally {
+    localPlayerFollowPending = false;
   }
-  if (selectedMap.value?.id !== map.id && !(await selectMap(map, player.floor))) return;
-  selectedLayer.value = Math.max(1, Math.min(player.floor, map.layers || 1));
-  await nextTick();
-  const box = stage.value?.getBoundingClientRect();
-  const layout = box && mapLayout(box);
-  if (!box || !layout) return;
-  pan.x = box.width / 2 - (box.width - map.width * layout.tile) / 2 - (player.x + 0.5) * layout.tile;
-  pan.y = box.height / 2 - (box.height - map.height * layout.tile) / 2 - (player.y + 0.5) * layout.tile;
-  drawMap();
 }
 
 function mergedHazardIconSize(tile, level) {
@@ -5370,6 +5382,8 @@ onBeforeUnmount(() => {
 .local-player-location { position:relative; z-index:8; display:flex; align-items:center; gap:9px; max-width:calc(100vw - 20px); padding:8px 11px; border:1px solid rgba(126, 231, 153, .42); border-radius:8px; background:rgba(13, 21, 15, .96); color:#e4f6e8; box-shadow:0 3px 14px #0008; font-size:12px; line-height:1.2; white-space:nowrap; pointer-events:auto; }
 .local-player-indicator { width:9px; height:9px; flex:0 0 9px; border-radius:50%; background:#89928b; }
 .local-player-indicator.connected { background:#58f17a; box-shadow:0 0 9px #58f17a; }
+.local-player-indicator.following { animation:local-player-pulse 1.2s ease-in-out infinite alternate; }
+@keyframes local-player-pulse { to { box-shadow:0 0 12px 3px #58f17a; } }
 .local-player-location button { border:1px solid #64d781; border-radius:5px; padding:4px 7px; background:#1c3925; color:#b8ffc6; font:inherit; cursor:pointer; }
 .map-only-stage canvas { touch-action:none; }
 .map-start { display:grid; place-items:center; height:100%; min-height:100dvh; padding:var(--space-4); overflow-y:auto; }

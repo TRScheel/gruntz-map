@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Add an optional local game hook that writes the player's map, floor, and tile once per second. On localhost only, the map can show the live position and jump to it.
+- Add an optional local game hook that writes the player's map, floor, and tile once per second. On localhost only, the map can follow the live position across maps and floors.
 - Add the disabled Cape River and USS Almayer map files to the map viewer, marked `[DISABLED]` in map selectors and the map title.
 - Separate zombie ambient targets, scheduled Assault waves, and player-focused adversity groups. Document per-player settle conditions across phases, add omitted skitter adversity groups to Anomaly, and correct the PAVN and Venator active-group caps.
 - Clarify that commander deployments and adversity are separate systems. Explain adversity’s per-player 12-tile drift and settle timers, that one player can qualify, and that only Incursion Assault waits for commander first contact.
