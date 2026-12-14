@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Add an Enemies section to the homepage with separate guides for Incursion PAVN, zombies, anomalies, and Xenos. The guides list unit stats and behavior, explain PAVN role combinations, zombie sound and hit rules, Old One hunt zones and emitter effects, and Xeno acid damage. Portraits are composed from the game’s body and gear layers or tightly cropped from the creature sprites, then cached as PNGs.
+- Add an Enemies section to the homepage with separate guides for Incursion PAVN, zombies, anomalies, and Xenos. The guides list unit stats and behavior, explain PAVN role combinations, zombie sound, hit, and fire rules, Old One hunt zones and emitter effects, and Xeno acid damage. Portraits are composed from the game’s body and gear layers or tightly cropped from the creature sprites, then cached as PNGs.
 
 - Move packed gear between compatible inventories in a loadout. Moved items retain their source, such as starting gear, and show where they were moved from.
 
