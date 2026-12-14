@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Shorten the Food filters and show the chef-rank selector only when Chef is selected. Show each chef recipe's rank once.
+- Explain that the Old One can hunt when attacked or exposed to fire, and show its 25–60-minute haunt interval (42 minutes 30 seconds average). Separate food benefits from downsides, and clarify that iron and swallowed blood do not restore blood volume; transfusion does.
+- Keep the local player marker on the map while riding in a helicopter by converting cabin-layer coordinates back to the helicopter's current map tile and floor.
+- Add a searchable Food guide under Chemistry with sprites, all chef recipes and rank requirements, ingredients, meal effects, and other edible items such as coffee.
+- Add an optional local game hook that writes the player's map, floor, and tile once per second. On localhost only, the map can follow the live position across maps and floors.
+- Add the disabled Cape River and USS Almayer map files to the map viewer, marked `[DISABLED]` in map selectors and the map title.
+- Separate zombie ambient targets, scheduled Assault waves, and player-focused adversity groups. Document per-player settle conditions across phases, add omitted skitter adversity groups to Anomaly, and correct the PAVN and Venator active-group caps.
+- Clarify that commander deployments and adversity are separate systems. Explain adversity’s per-player 12-tile drift and settle timers, that one player can qualify, and that only Incursion Assault waits for commander first contact.
 - Add Incursion, Anom, Zeds, and Xenos toggles under Named Locations. Label each point with its name and an italic type/radius suffix (for example, “Hospital (Haunt r34)”). Show the matching dashed zone ring when its marker is hovered or tapped.
 - Add a PAVN airdrop tent-clearance overlay to planning mode. Mark a point to show the 16-tile exclusion area as a square; diagonal tiles count toward the distance.
 - Clarify enemy arrival points and map-specific spawn areas. Add player-scaled and combined population estimates to the visual enemy guide, including approximate PAVN troop ranges, describe PAVN airdrops and their configured hidden landing zones, explain the banzai charge, and show that zombie population limits apply to 16×16-tile map chunks.

@@ -20,7 +20,7 @@
             <template v-else>
               <label for="start-map">Map</label>
               <select id="start-map" v-model="startMapId" @change="startFloor = defaultFloor(startMap)">
-                <option v-for="map in maps" :key="map.id" :value="map.id">{{ map.name }} ({{ map.id }})</option>
+              <option v-for="map in maps" :key="map.id" :value="map.id">{{ map.enabled === false ? '[DISABLED] ' : '' }}{{ map.name }} ({{ map.id }})</option>
               </select>
               <label for="start-floor">Floor</label>
               <select id="start-floor" v-model.number="startFloor">
@@ -82,6 +82,12 @@
             </nav>
             <q-btn v-if="planningMode" round dense flat icon="redo" class="map-page-history-button" aria-label="Redo planning action" title="Redo" :disable="!canRedoPlanning" @click="redoStroke" />
           </div>
+          <div v-if="localLocationEnabled" class="local-player-location" role="status" aria-live="polite" @pointerdown.stop>
+            <span class="local-player-indicator" :class="{ connected: localPlayerLocation, following: localPlayerFollow }" aria-hidden="true" />
+            <span v-if="localPlayerLocation">{{ localPlayerFollow ? 'Following' : 'Game' }} · {{ localPlayerLocation.mapId }} · F{{ localPlayerLocation.floor }} · {{ localPlayerLocation.x }}, {{ localPlayerLocation.y }}</span>
+            <span v-else>{{ localPlayerFollow ? 'Following when player location returns…' : localPlayerStatus }}</span>
+            <button v-if="localPlayerLocation || localPlayerFollow" type="button" @click.stop="toggleLocalPlayerFollow">{{ localPlayerFollow ? 'Stop following' : 'Go to player' }}</button>
+          </div>
           <div v-if="planningMode" class="map-page-plan-layer-indicator" role="group" aria-label="Plan layer visibility" aria-live="polite">
             <span v-for="planLayer in planDrawingLayers" :key="planLayer" role="img" class="map-page-plan-layer-status" :class="{ selected: selectedPlanDrawingLayer === planLayer, faded: !isPlanLayerVisible(planLayer) }" :aria-current="selectedPlanDrawingLayer === planLayer ? 'true' : undefined" :aria-label="`Plan layer ${planLayer}: ${selectedPlanDrawingLayer === planLayer ? 'selected' : isPlanLayerVisible(planLayer) ? 'visible' : 'hidden'}`" :title="`Plan layer ${planLayer}: ${selectedPlanDrawingLayer === planLayer ? 'selected' : isPlanLayerVisible(planLayer) ? 'visible' : 'hidden'}`">{{ planLayer }}</span>
           </div>
@@ -110,7 +116,7 @@
             <span class="brand-word">gruntz<span>mapper</span></span>
           </a>
           <div class="map-page-left-sidebar-title">
-            <span>{{ hasCurrentMapPlan ? activePlanName : (selectedMap?.name || 'Loading map…') }}</span>
+            <span>{{ hasCurrentMapPlan ? activePlanName : `${selectedMap?.enabled === false ? '[DISABLED] ' : ''}${selectedMap?.name || 'Loading map…'}` }}</span>
             <q-btn v-if="hasCurrentMapPlan" flat round dense size="sm" icon="edit" aria-label="Edit plan name" class="plan-title-edit" @click="openPlanNameEditor" />
           </div>
           <q-btn
@@ -268,7 +274,7 @@
               @click="selectMapFromSidebar(map)"
             >
               <span class="map-page-choice-code">{{ map.id }}</span>
-              <span class="map-page-choice-name">{{ map.name }}</span>
+              <span class="map-page-choice-name">{{ map.enabled === false ? '[DISABLED] ' : '' }}{{ map.name }}</span>
               <span class="map-page-choice-size">{{ map.width }} × {{ map.height }}</span>
             </button>
           </section>
@@ -607,6 +613,12 @@ const loadedMapData = new Map();
 let viewUrlTimer;
 let sharedPlanPending = false;
 const selectedMap = shallowRef(null);
+const localLocationEnabled = computed(() => typeof window !== 'undefined' && ['localhost', '127.0.0.1', '::1', '[::1]'].includes(window.location.hostname));
+const localPlayerLocation = shallowRef(null);
+const localPlayerStatus = ref('Waiting for the local game hook…');
+const localPlayerFollow = ref(false);
+let localPlayerPoll;
+let localPlayerFollowPending = false;
 const mapData = shallowRef(null);
 const placements = shallowRef(null);
 const terrain = shallowRef(null);
@@ -2165,6 +2177,58 @@ function drawMap() {
   syncMarkerPulse(view, scale);
 }
 
+async function pollLocalPlayerLocation() {
+  if (!localLocationEnabled.value) return;
+  try {
+    const response = await fetch('http://127.0.0.1:8765/location.json', { cache: 'no-store', signal: AbortSignal.timeout(900) });
+    if (!response.ok) throw new Error('Local hook not connected');
+    const document = await response.json();
+    if (document.schema !== 'gruntzmapper-location-v1') throw new Error('Local hook version mismatch');
+    const player = document.player;
+    if (player && Date.now() - Date.parse(player.updatedAt) < 5000) {
+      const previous = localPlayerLocation.value;
+      localPlayerLocation.value = player;
+      localPlayerStatus.value = document.status || 'Connected';
+      if (!previous || previous.mapId !== player.mapId || previous.floor !== player.floor || previous.x !== player.x || previous.y !== player.y) drawMap();
+      if (localPlayerFollow.value) followPlayerLocation(player);
+    } else {
+      localPlayerLocation.value = null;
+      localPlayerStatus.value = document.status === 'Connected to the game' ? 'Waiting for an in-game player…' : document.status || 'Waiting for player location…';
+    }
+  } catch {
+    localPlayerLocation.value = null;
+    localPlayerStatus.value = 'Start the game with the location hook';
+  }
+}
+
+function toggleLocalPlayerFollow() {
+  localPlayerFollow.value = !localPlayerFollow.value;
+  if (localPlayerFollow.value && localPlayerLocation.value) followPlayerLocation(localPlayerLocation.value);
+}
+
+async function followPlayerLocation(player) {
+  if (!localPlayerFollow.value || localPlayerFollowPending) return;
+  localPlayerFollowPending = true;
+  try {
+    const map = maps.value.find((entry) => entry.id === player.mapId);
+    if (!map) {
+      localPlayerStatus.value = `Map ${player.mapId} is not available in this build`;
+      return;
+    }
+    if (selectedMap.value?.id !== map.id && !(await selectMap(map, player.floor))) return;
+    selectedLayer.value = Math.max(1, Math.min(player.floor, map.layers || 1));
+    await nextTick();
+    const box = stage.value?.getBoundingClientRect();
+    const layout = box && mapLayout(box);
+    if (!box || !layout) return;
+    pan.x = box.width / 2 - (box.width - map.width * layout.tile) / 2 - (player.x + 0.5) * layout.tile;
+    pan.y = box.height / 2 - (box.height - map.height * layout.tile) / 2 - (player.y + 0.5) * layout.tile;
+    drawMap();
+  } finally {
+    localPlayerFollowPending = false;
+  }
+}
+
 function mergedHazardIconSize(tile, level) {
   return Math.max(22, tile * 2.5) * hazardOverlayLevels[level - 1].mergedScale;
 }
@@ -2802,6 +2866,37 @@ function renderMap(targetCanvas, renderScale, { minimumPlanningLabelPixels = 0 }
   if (hasHazards) {
     drawHazardIcons(ctx, hazardIcons);
     drawSearchResults(ctx, markers, renderScale);
+  }
+  const player = localPlayerLocation.value;
+  if (el === canvas.value && localLocationEnabled.value && player?.mapId === map.id && player.floor === selectedLayer.value
+      && player.x >= 0 && player.y >= 0 && player.x < map.width && player.y < map.height) {
+    const centerX = left + (player.x + 0.5) * tile;
+    const centerY = top + (player.y + 0.5) * tile;
+    ctx.save();
+    ctx.strokeStyle = '#63ff86';
+    ctx.fillStyle = '#63ff86';
+    ctx.shadowColor = '#26f45d';
+    ctx.shadowBlur = Math.max(8, tile * 0.35);
+    ctx.lineWidth = Math.max(2, tile * 0.075);
+    ctx.beginPath();
+    ctx.arc(centerX, centerY, Math.max(8, tile * 0.37), 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(centerX, centerY, Math.max(2, tile * 0.09), 0, Math.PI * 2);
+    ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.font = `700 ${Math.max(10, Math.min(14, tile * 0.34))}px Inter, sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'bottom';
+    const labelY = centerY - Math.max(9, tile * 0.42);
+    const labelWidth = ctx.measureText('YOU').width + 12;
+    ctx.fillStyle = '#101811ed';
+    ctx.beginPath();
+    ctx.roundRect(centerX - labelWidth / 2, labelY - 19, labelWidth, 18, 4);
+    ctx.fill();
+    ctx.fillStyle = '#8dffa6';
+    ctx.fillText('YOU', centerX, labelY - 5);
+    ctx.restore();
   }
   const controls = drawControlOverlay(ctx, map, layout, box);
   return { box, markers, hazardIcons, controls };
@@ -5180,6 +5275,7 @@ async function loadData() {
 }
 
 watch([selectedLayer, visibleLandmarks, zoom, visibleSearchResults], drawMap);
+watch(localPlayerLocation, drawMap);
 watch([hoveredLandmarkCallout, pinnedLandmarkCallout], drawMap);
 watch([selectedMap, selectedLayer, visibleLandmarks], () => {
   hoveredLandmarkCallout.value = null;
@@ -5258,6 +5354,10 @@ onMounted(() => {
     scheduleMapViewUrl();
   });
   if (stage.value) resizeObserver.observe(stage.value);
+  if (localLocationEnabled.value) {
+    pollLocalPlayerLocation();
+    localPlayerPoll = window.setInterval(pollLocalPlayerLocation, 1000);
+  }
   loadData();
 });
 onBeforeUnmount(() => {
@@ -5270,6 +5370,7 @@ onBeforeUnmount(() => {
   resizeObserver?.disconnect();
   window.removeEventListener('keydown', handlePlanningHistoryKeydown);
   window.removeEventListener('resize', updateMapSidebarViewportWidth);
+  if (localPlayerPoll) window.clearInterval(localPlayerPoll);
 });
 </script>
 
@@ -5278,6 +5379,12 @@ onBeforeUnmount(() => {
 .map-only-mode { width:100vw; height:100dvh; min-height:100dvh; overflow:hidden; background:var(--color-map-background); }
 .map-only-page { width:100vw; height:100dvh; min-height:100dvh; padding:0; overflow:hidden; background:var(--color-map-background); }
 .map-only-stage { position:fixed; z-index:1; inset:0; width:100vw; height:100dvh; min-height:0; touch-action:none; background:var(--color-map-background); }
+.local-player-location { position:relative; z-index:8; display:flex; align-items:center; gap:9px; max-width:calc(100vw - 20px); padding:8px 11px; border:1px solid rgba(126, 231, 153, .42); border-radius:8px; background:rgba(13, 21, 15, .96); color:#e4f6e8; box-shadow:0 3px 14px #0008; font-size:12px; line-height:1.2; white-space:nowrap; pointer-events:auto; }
+.local-player-indicator { width:9px; height:9px; flex:0 0 9px; border-radius:50%; background:#89928b; }
+.local-player-indicator.connected { background:#58f17a; box-shadow:0 0 9px #58f17a; }
+.local-player-indicator.following { animation:local-player-pulse 1.2s ease-in-out infinite alternate; }
+@keyframes local-player-pulse { to { box-shadow:0 0 12px 3px #58f17a; } }
+.local-player-location button { border:1px solid #64d781; border-radius:5px; padding:4px 7px; background:#1c3925; color:#b8ffc6; font:inherit; cursor:pointer; }
 .map-only-stage canvas { touch-action:none; }
 .map-start { display:grid; place-items:center; height:100%; min-height:100dvh; padding:var(--space-4); overflow-y:auto; }
 .map-start-panel {

@@ -67,7 +67,7 @@
     <section class="reference-callout" aria-labelledby="monitoring-title">
       <h3 id="monitoring-title">What to recheck after treatment</h3>
       <ul>
-        <li><strong>Oxygen and blood.</strong> If oxygen damage is rising, check for damaged lungs and ongoing blood loss. Treat bleeding and give compatible blood when needed.</li>
+        <li><strong>Oxygen and blood.</strong> If oxygen damage is rising, check for damaged lungs and ongoing blood loss. Treat bleeding and give compatible blood through a transfusion line. Blood in a pill does not restore the patient’s blood volume.</li>
         <li><strong>Overdose and toxin damage.</strong> Hold the flagged reagent. Dialysis clears excess reagent at the cost of blood. Dylovene treats toxin damage. Follow both the OD flag and the TOXIN reading.</li>
         <li><strong>Organs and fractures.</strong> Confirm that the organ finding or fracture is improving. Continue monitoring even after the other readings improve.</li>
         <li><strong>Repeated blackouts.</strong> Check thirst and drug effects on the HUD, then look for low blood, IB, rising oxygen damage, and lung or heart injury on the HF2. Soporific can put you to sleep at 2.5 U in the bloodstream; Ketamine has a separate knockout check starting at 10 U.</li>
@@ -122,7 +122,7 @@ const groups = [
     ['Leporazine', '', 'Confirm the body-temperature reading before using it.'],
     ['Ethylredoxrazine'],
     ['Rezadone', '', 'Monitor TOXIN alongside BRUTE if using it.'],
-    ['Iron', '', 'Use compatible blood for blood loss. Iron is an ingredient in some mixes.'],
+    ['Iron', '', 'Iron does not restore blood. It is only a recipe ingredient in the current game definitions.'],
     ['Coffee', '', 'Some players add it to canister mixes. Check the amount in any mix.'],
   ]],
 ];

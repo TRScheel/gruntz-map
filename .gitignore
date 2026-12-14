@@ -4,4 +4,8 @@ Thumbs.db
 node_modules/
 dist/
 .vite/
+loc-hook/bin/
+loc-hook/obj/
+loc-hook/publish/
+GruntzMapper/
 
