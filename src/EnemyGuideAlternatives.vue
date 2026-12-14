@@ -29,6 +29,7 @@
         <h2>Spawn mechanics</h2>
         <div v-for="item in activeGroup.spawning" :key="item[0]" class="spawn-row"><strong>{{ item[0] }}</strong><span>{{ item[1] }}</span></div>
       </section>
+      <p class="spawn-locations"><strong>Where they spawn:</strong> {{ activeGroup.spawnLocations }}</p>
       <section class="table-wrap" aria-label="Enemy roster">
         <table>
           <thead><tr><th>Unit</th><th>Numbers</th><th>Details</th></tr></thead>
@@ -36,7 +37,7 @@
             <tr v-for="unit in filteredUnits(activeGroup)" :key="unit.id">
               <td><div class="unit-cell"><EnemyPortrait :sprite="sprites[unit.id]" /><div><small>{{ unit.variants }}</small><strong>{{ unit.name }}</strong><span v-if="unit.roleKind">{{ unit.roleKind }}</span><span v-for="role in unit.combinations || []" :key="role">{{ role }}</span></div></div></td>
               <td><ul class="stat-list"><li v-for="stat in unit.stats" :key="stat">{{ stat }}</li></ul><p v-if="unit.note" class="unit-note">{{ unit.note }}</p></td>
-              <td><div class="detail-pair always-visible"><div><h3>Behavior</h3><p v-for="fact in unit.behaviors" :key="fact">{{ fact }}</p></div><div><h3>Unique mechanics</h3><p v-for="fact in unit.mechanics" :key="fact">{{ fact }}</p></div></div></td>
+              <td><div class="detail-pair always-visible"><div><h3>Behavior</h3><p v-for="fact in unit.behaviors" :key="fact">{{ fact }}</p></div><div><h3>Role details</h3><p v-for="fact in unit.mechanics" :key="fact">{{ fact }}</p></div></div></td>
             </tr>
             <tr v-if="!filteredUnits(activeGroup).length"><td colspan="3" class="empty">No matching units.</td></tr>
           </tbody>
@@ -47,7 +48,6 @@
     <template v-else-if="variant === 2">
       <section class="group-intro gallery-intro">
         <div><p class="eyebrow">{{ activeGroup.subtitle }}</p><h2>{{ activeGroup.title }}</h2><p>{{ activeGroup.intro }}</p></div>
-        <label class="find"><span>Find a unit</span><input v-model.trim="query" type="search" placeholder="Name, stat, behavior" /></label>
       </section>
       <section class="overview-strip" aria-label="Group notes">
         <article v-for="item in activeGroup.overview" :key="item[0]"><strong>{{ item[0] }}</strong><p>{{ item[1] }}</p></article>
@@ -56,14 +56,18 @@
         <header><p class="eyebrow">Spawn mechanics</p><span>{{ activeGroup.spawning.length }} rules</span></header>
         <article v-for="item in activeGroup.spawning" :key="item[0]"><h3>{{ item[0] }}</h3><p>{{ item[1] }}</p></article>
       </section>
+      <p class="spawn-locations"><strong>Where they spawn:</strong> {{ activeGroup.spawnLocations }}</p>
+      <section class="spawn-counts" aria-label="Spawn counts by player count">
+        <div class="spawn-counts-heading"><div><h3>Spawn counts</h3><p>Estimate at the current living-player count.</p></div><label>Players <input v-model.number="playerCount" type="number" min="0" max="200" step="1" /></label></div>
+        <div class="spawn-count-grid"><article v-for="item in projectedSpawns" :key="item.label"><strong>{{ item.label }}</strong><span>{{ item.value }}</span><small>{{ item.detail }}</small></article></div>
+      </section>
       <section class="unit-gallery" aria-label="Enemy roster">
-        <article v-for="unit in filteredUnits(activeGroup)" :key="unit.id" class="gallery-card">
+        <article v-for="unit in activeGroup.units" :key="unit.id" class="gallery-card">
           <header><EnemyPortrait :sprite="sprites[unit.id]" /><div><small>{{ unit.variants }}</small><h3>{{ unit.name }}</h3><div class="role-tags"><span v-if="unit.roleKind">{{ unit.roleKind }}</span><span v-for="role in unit.combinations || []" :key="role">{{ role }}</span></div></div></header>
           <ul class="stat-list"><li v-for="stat in unit.stats" :key="stat">{{ stat }}</li></ul>
           <p v-if="unit.note" class="unit-note">{{ unit.note }}</p>
-          <div class="detail-pair always-visible"><div><h4>Behavior</h4><p v-for="fact in unit.behaviors" :key="fact">{{ fact }}</p></div><div><h4>Unique mechanics</h4><p v-for="fact in unit.mechanics" :key="fact">{{ fact }}</p></div></div>
+          <div class="detail-pair always-visible"><div><h4>Behavior</h4><p v-for="fact in unit.behaviors" :key="fact">{{ fact }}</p></div><div><h4>Role details</h4><p v-for="fact in unit.mechanics" :key="fact">{{ fact }}</p></div></div>
         </article>
-        <p v-if="!filteredUnits(activeGroup).length" class="empty">No matching units.</p>
       </section>
     </template>
 
@@ -71,11 +75,12 @@
       <section v-for="(group, id) in groups" :id="`group-${id}`" :key="id" class="briefing-group">
         <header class="briefing-heading"><div><p class="eyebrow">{{ group.subtitle }}</p><h2>{{ group.title }}</h2><p>{{ group.intro }}</p></div><label class="find"><span>Find a unit</span><input v-model.trim="queries[id]" type="search" placeholder="Name or stat" /></label></header>
         <div class="briefing-spawn"><strong>Spawn</strong><span v-for="item in group.spawning" :key="item[0]"><b>{{ item[0] }}:</b> {{ item[1] }}</span></div>
+        <p class="spawn-locations"><strong>Where they spawn:</strong> {{ group.spawnLocations }}</p>
         <div class="briefing-notes"><strong>Group notes</strong><div><p v-for="item in group.overview" :key="item[0]"><b>{{ item[0] }}:</b> {{ item[1] }}</p></div></div>
         <div class="briefing-roster">
           <article v-for="unit in filteredUnits(group, queries[id])" :key="unit.id" class="briefing-unit">
             <header><EnemyPortrait :sprite="sprites[unit.id]" /><span class="briefing-name"><small>{{ unit.variants }}</small><strong>{{ unit.name }}</strong><span v-if="unit.roleKind">{{ unit.roleKind }}</span><span v-for="role in unit.combinations || []" :key="role">{{ role }}</span></span><span class="summary-stats">{{ unit.stats.join(' · ') }}</span></header>
-            <div class="briefing-detail"><p v-if="unit.note" class="unit-note">{{ unit.note }}</p><div class="detail-pair"><div><h3>Behavior</h3><p v-for="fact in unit.behaviors" :key="fact">{{ fact }}</p></div><div><h3>Unique mechanics</h3><p v-for="fact in unit.mechanics" :key="fact">{{ fact }}</p></div></div></div>
+            <div class="briefing-detail"><p v-if="unit.note" class="unit-note">{{ unit.note }}</p><div class="detail-pair"><div><h3>Behavior</h3><p v-for="fact in unit.behaviors" :key="fact">{{ fact }}</p></div><div><h3>Role details</h3><p v-for="fact in unit.mechanics" :key="fact">{{ fact }}</p></div></div></div>
           </article>
           <p v-if="!filteredUnits(group, queries[id]).length" class="empty">No matching units.</p>
         </div>
@@ -85,7 +90,7 @@
 </template>
 
 <script setup>
-import { onMounted, reactive, ref } from 'vue';
+import { computed, onMounted, reactive, ref } from 'vue';
 import EnemyPortrait from './EnemyPortrait.vue';
 import { enemyGuideGroups } from './enemy-guide-data.js';
 
@@ -97,13 +102,44 @@ const activeId = ref(groupIds[0]);
 const activeGroup = ref(groups[activeId.value]);
 const query = ref('');
 const queries = reactive(Object.fromEntries(groupIds.map((id) => [id, ''])));
+const playerCount = ref(10);
 const sprites = ref({});
 const layoutNames = ['Compact reference table', 'Visual unit cards', 'All-factions field guide'];
 const layoutDescriptions = [
-  'One row per unit; open a row for its behavior and unique mechanics.',
-  'Portrait-led cards with spawn rules kept together above the roster.',
+  'One row per unit, with behavior, stats, and role details visible.',
+  'Portrait-led cards with player-scaled counts and map spawn areas above the roster.',
   'Browse every faction on one page; expand only the units you need.',
 ];
+
+const wholePlayers = computed(() => Math.max(0, Math.floor(Number(playerCount.value) || 0)));
+const cap = (value, maximum) => Math.min(value, maximum);
+const projections = {
+  incursion: (players) => [
+    { label: 'Wave Assault commander', value: `${4 + Math.floor(players / 2)} squads`, detail: '4 base; one more per 2 players.' },
+    { label: 'Extraction commander', value: `${4 + Math.floor(players / 3)} squads`, detail: '4 base; one more per 3 players.' },
+    { label: 'Pressure groups', value: `${2 + Math.floor(players / 10)} groups · ${4 + 2 * Math.floor(players / 10)} squads`, detail: '2 squads per group; new groups per 10 players.' },
+    { label: 'Flamer squads', value: `${cap(1 + Math.floor(players / 20), 3)} assault · ${cap(1 + Math.floor(players / 15), 6)} extraction`, detail: 'Additional squads are capped by the mode.' },
+    { label: 'Commando squads', value: `${cap(1 + Math.floor(players / 10), 8)}`, detail: 'Night-raid conditions apply.' },
+  ],
+  zombies: (players) => [
+    { label: 'Assault population target', value: `${700 + 50 * players}`, detail: 'Starts at 200; target is 700 plus 50 per player.' },
+    { label: 'Extraction population target', value: `${1000 + 100 * players}`, detail: '1,000 plus 100 per player.' },
+    { label: 'Timed wave batches', value: `${Math.min(Math.max(300, 50 * players), Math.max(150, 20 * players), Math.max(150, 10 * players))}–${Math.max(Math.max(300, 50 * players), Math.max(150, 20 * players), Math.max(150, 10 * players))}`, detail: 'Range across the configured wave sizes; map and wave determine which batch.' },
+    { label: 'Extraction groups', value: `${Math.min(16, 4 + Math.floor(players / 5)) * 20}–${Math.min(16, 4 + Math.floor(players / 5)) * 30} zombies`, detail: '20–30 per group; 4 base groups, one more per 5 players, capped at 16.' },
+  ],
+  anomalies: (players) => [
+    { label: 'Assault populations', value: `Skitters ${150 + 30 * players} · venators ${25 + 5 * players} · archons ${8 + players} · behemoths ${8 + players}`, detail: 'Targets before Containment.' },
+    { label: 'Containment populations', value: `Skitters ${200 + 30 * players} · venators ${30 + 5 * players} · archons ${8 + players} · behemoths ${8 + players}`, detail: 'Population targets for Containment.' },
+    { label: 'Venator groups', value: `${Math.min(8, 3 + Math.floor(players / 5))} groups · ${Math.min(8, 3 + Math.floor(players / 5)) * 4}–${Math.min(8, 3 + Math.floor(players / 5)) * 8} venators`, detail: 'Containment; 4–8 per group, up to 8 groups.' },
+  ],
+  xenos: (players) => [
+    { label: 'Preparation', value: `Drones ${30 + 5 * players} · facehuggers ${30 + 4 * players} · queen 1`, detail: 'Population targets.' },
+    { label: 'Wave Assault', value: `Drones ${50 + 5 * players} · facehuggers ${40 + 5 * players} · queen 1`, detail: 'Population targets.' },
+    { label: 'Night reinforcements', value: `Drones ${8 + players} · facehuggers ${4 + players}`, detail: 'The configured per-night scaling also applies.' },
+    { label: 'Extraction lurkers', value: `${40 + 3 * players} facehuggers`, detail: 'Scattered around map-defined nest sites.' },
+  ],
+};
+const projectedSpawns = computed(() => (projections[activeId.value] || (() => []))(wholePlayers.value));
 
 function filteredUnits(group, search = query.value) {
   const parts = (search || '').toLocaleLowerCase().trim().split(/\s+/).filter(Boolean);
@@ -116,7 +152,6 @@ function filteredUnits(group, search = query.value) {
 function chooseGroup(id) {
   activeId.value = id;
   activeGroup.value = groups[id];
-  query.value = '';
 }
 
 onMounted(async () => {
@@ -185,6 +220,19 @@ td:first-child { width: 24%; } td:nth-child(2) { width: 31%; }
 .spawn-board > header .eyebrow { margin: 0; }
 .spawn-board > header > span { color: var(--color-text-secondary); font-size: .76rem; }
 .spawn-board h3 { margin: 0; color: var(--color-positive-outline); font-size: .82rem; }
+.spawn-locations { margin: -4px 0 14px; padding: 10px 12px; border-left: 3px solid var(--color-positive-outline); background: #18231c; color: var(--color-text-secondary); font-size: .84rem; line-height: 1.45; }
+.spawn-locations strong { color: var(--color-text-primary); }
+.spawn-counts { margin-bottom: 16px; padding: 12px; border: 1px solid var(--color-border-divider); border-radius: var(--radius-card); background: var(--color-surface-panel); }
+.spawn-counts-heading { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 10px; }
+.spawn-counts-heading h3 { margin: 0; font-size: .95rem; }
+.spawn-counts-heading p { margin: 3px 0 0; color: var(--color-text-secondary); font-size: .8rem; }
+.spawn-counts-heading label { display: flex; align-items: center; gap: 8px; font-size: .82rem; font-weight: 650; }
+.spawn-counts-heading input { width: 88px; min-height: 38px; padding: 6px 8px; border: 1px solid var(--color-border-divider); border-radius: var(--radius-control); background: var(--color-surface-panel); color: var(--color-text-primary); font: inherit; }
+.spawn-count-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.spawn-count-grid article { display: grid; gap: 4px; padding: 10px; border: 1px solid var(--color-border-divider); border-radius: var(--radius-card); }
+.spawn-count-grid strong { font-size: .78rem; }
+.spawn-count-grid span { color: var(--color-positive-outline); font-size: .95rem; font-weight: 750; }
+.spawn-count-grid small { color: var(--color-text-secondary); font-size: .73rem; line-height: 1.35; }
 .unit-gallery { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .gallery-card { min-width: 0; padding: 13px; border: 1px solid var(--color-border-divider); border-radius: var(--radius-card); background: var(--color-surface-panel); }
 .gallery-card > header { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
@@ -220,6 +268,6 @@ td:first-child { width: 24%; } td:nth-child(2) { width: 31%; }
 .briefing-detail .detail-pair { padding-top: 8px; }
 .briefing-detail .role-tags { margin: 7px 0 0; }
 .anchor-switch { position: sticky; top: 0; z-index: 3; padding: 6px 0; background: var(--color-app-background); }
-@media (max-width: 850px) { .spawn-board, .overview-strip, .note-grid, .briefing-notes > div { grid-template-columns: repeat(2, minmax(0, 1fr)); } .briefing-spawn { grid-template-columns: 85px repeat(2, minmax(0, 1fr)); } .briefing-spawn > span:last-child { grid-column: 2 / -1; } }
-@media (max-width: 620px) { .options-head, .group-intro, .briefing-heading { align-items: stretch; flex-direction: column; } .layout-switch { margin-top: 4px; } .find { flex-basis: auto; width: 100%; } .overview-strip, .spawn-board, .note-grid, .briefing-notes > div { grid-template-columns: minmax(0, 1fr); } .briefing-spawn { grid-template-columns: 1fr; } .briefing-spawn > span:last-child { grid-column: auto; } .unit-gallery { grid-template-columns: minmax(0, 1fr); } .detail-pair { grid-template-columns: minmax(0, 1fr); } .briefing-unit > header { grid-template-columns: 46px minmax(0, 1fr); } .briefing-unit header :deep(.enemy-portrait) { width: 42px; height: 42px; } .briefing-unit header :deep(.enemy-portrait img), .briefing-unit header :deep(.enemy-portrait canvas) { width: 40px; height: 40px; } .summary-stats { grid-column: 2; } .briefing-detail { padding-left: 14px; } }
+@media (max-width: 850px) { .spawn-board, .overview-strip, .note-grid, .briefing-notes > div, .spawn-count-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .briefing-spawn { grid-template-columns: 85px repeat(2, minmax(0, 1fr)); } .briefing-spawn > span:last-child { grid-column: 2 / -1; } }
+@media (max-width: 620px) { .options-head, .group-intro, .briefing-heading { align-items: stretch; flex-direction: column; } .layout-switch { margin-top: 4px; } .find { flex-basis: auto; width: 100%; } .overview-strip, .spawn-board, .note-grid, .briefing-notes > div, .spawn-count-grid { grid-template-columns: minmax(0, 1fr); } .spawn-counts-heading { align-items: flex-start; } .briefing-spawn { grid-template-columns: 1fr; } .briefing-spawn > span:last-child { grid-column: auto; } .unit-gallery { grid-template-columns: minmax(0, 1fr); } .detail-pair { grid-template-columns: minmax(0, 1fr); } .briefing-unit > header { grid-template-columns: 46px minmax(0, 1fr); } .briefing-unit header :deep(.enemy-portrait) { width: 42px; height: 42px; } .briefing-unit header :deep(.enemy-portrait img), .briefing-unit header :deep(.enemy-portrait canvas) { width: 40px; height: 40px; } .summary-stats { grid-column: 2; } .briefing-detail { padding-left: 14px; } }
 </style>

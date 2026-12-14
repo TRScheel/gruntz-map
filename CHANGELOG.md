@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Clarify enemy arrival points and map-specific spawn areas. Add a player-count calculator to the visual enemy guide, describe PAVN airdrops and their configured hidden landing zones, explain the banzai charge, and show that zombie population limits apply to 16×16-tile map chunks.
+- Rewrite confusing enemy movement and corpsman distance figures in seconds and player-facing terms, and rename “Unique mechanics” to “Role details.”
 - Add three enemy guide layout options for local review: a searchable reference table, portrait-led unit cards, and a single-page field guide. All unit and group information stays visible without opening panels.
 - Add an Enemies section to the homepage with separate guides for Incursion PAVN, zombies, anomalies, and Xenos. The guides cover unit stats, behaviors, spawn timing, and player-scaled population targets, alongside PAVN role combinations, zombie sound and damage rules, Old One hunt zones, and Xeno acid damage.
 

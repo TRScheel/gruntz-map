@@ -27,6 +27,7 @@
           <div><h3>{{ item[0] }}</h3><p>{{ item[1] }}</p></div>
         </article>
       </div>
+      <p class="spawn-locations"><strong>Where they spawn:</strong> {{ group.spawnLocations }}</p>
     </section>
 
     <section class="enemy-roster" aria-labelledby="roster-title">
@@ -45,7 +46,7 @@
           <aside v-if="unit.note" class="unit-callout">{{ unit.note }}</aside>
           <div class="enemy-detail-columns">
             <section><h4>Behavior</h4><ul><li v-for="fact in unit.behaviors" :key="fact">{{ fact }}</li></ul></section>
-            <section><h4>Unique mechanics</h4><ul><li v-for="fact in unit.mechanics" :key="fact">{{ fact }}</li></ul></section>
+            <section><h4>Role details</h4><ul><li v-for="fact in unit.mechanics" :key="fact">{{ fact }}</li></ul></section>
           </div>
         </article>
         <p v-if="!visibleUnits.length" class="empty-state">No units match this search.</p>
@@ -105,6 +106,8 @@ onMounted(async () => {
 .enemy-overview h2 { margin: 0 0 5px; font-size: .98rem; }
 .enemy-overview p { margin: 0; color: var(--color-text-secondary); font-size: .86rem; line-height: 1.45; }
 .enemy-spawning { margin: 0 0 24px; }
+.spawn-locations { margin: 10px 0 0; padding: 10px 12px; border-left: 3px solid var(--color-positive-outline); background: #18231c; color: var(--color-text-secondary); line-height: 1.45; }
+.spawn-locations strong { color: var(--color-text-primary); }
 .spawning-heading { margin: 0 0 10px; }
 .spawning-heading .eyebrow { margin-bottom: 3px; }
 .spawning-heading h2 { margin: 0; font-size: 1.45rem; }
