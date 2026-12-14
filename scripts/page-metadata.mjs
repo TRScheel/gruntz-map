@@ -71,6 +71,18 @@ export const pageMetadata = new Map([
     title: 'Xeno Guide',
     description: 'Look up facehuggers, larvae, drones, queens, and royal guards, including their movement and hive mechanics.',
   }],
+  ['/enemies1', {
+    title: 'Enemy Guide Layout 1 · Reference Table',
+    description: 'Review Incursion, zombie, anomaly, and Xeno stats in a searchable table with expandable behavior details.',
+  }],
+  ['/enemies2', {
+    title: 'Enemy Guide Layout 2 · Unit Cards',
+    description: 'Browse Gruntz enemy stats and spawn rules in a portrait-led card layout.',
+  }],
+  ['/enemies3', {
+    title: 'Enemy Guide Layout 3 · Field Guide',
+    description: 'Scan every Gruntz enemy group on one page and expand individual units for full mechanics.',
+  }],
   ['/loadout', {
     title: 'Loadout Builder',
     description: 'Plan a Gruntz loadout from role presets, swap equipment, and review protection, carry limits, and weapon stats.',
