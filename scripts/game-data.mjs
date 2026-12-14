@@ -800,9 +800,17 @@ function getModePointReferences() {
     modePointReferencesPromise = (async () => {
       const spawnIds = new Set();
       const extractionSiteIds = new Set();
+      const modeSpawnIds = { incursion: new Set(), anom: new Set(), zeds: new Set(), xenos: new Set() };
       for (const filename of (await readdir(defsRoot)).filter((name) => /^GameModes(?:\..+)?\.xml$/i.test(name))) {
         const xml = await readFile(path.join(defsRoot, filename), 'utf8');
-        for (const [, spawnId] of xml.matchAll(/<Spawn\b[^>]*\bDef="([^"]+)"/g)) spawnIds.add(spawnId);
+        const mode = /GameModes\.Incursion\.xml$/i.test(filename) ? 'incursion'
+          : /GameModes\.Anomaly\.xml$/i.test(filename) ? 'anom'
+            : /GameModes\.ZombieSurvival\.xml$/i.test(filename) ? 'zeds'
+              : /GameModes\.XenoSurvival\.xml$/i.test(filename) ? 'xenos' : null;
+        for (const [, spawnId] of xml.matchAll(/<(?:Spawn|Haunt)\b[^>]*\bDef="([^"]+)"/g)) {
+          spawnIds.add(spawnId);
+          if (mode) modeSpawnIds[mode].add(spawnId);
+        }
         for (const [, phaseTag, phaseBody] of xml.matchAll(/<Phase\b([^>]*)>([\s\S]*?)<\/Phase>/g)) {
           if (attribute(phaseTag, 'Kind') !== 'Extraction') continue;
           for (const [siteTag] of phaseBody.matchAll(/<Site\b[^>]*>/g)) {
@@ -811,7 +819,7 @@ function getModePointReferences() {
           }
         }
       }
-      return { spawnIds, extractionSiteIds };
+      return { spawnIds, extractionSiteIds, modeSpawnIds };
     })();
   }
   return modePointReferencesPromise;
@@ -820,8 +828,11 @@ function getModePointReferences() {
 async function parseLandmarks(id) {
   const landmarks = [];
   const seen = new Set();
-  const { spawnIds, extractionSiteIds } = await getModePointReferences();
-  for (const source of ['Spawns', 'ModePoints']) {
+  const { spawnIds, extractionSiteIds, modeSpawnIds } = await getModePointReferences();
+  const modeSources = id === 'LV759' || id === 'LV376' || id === 'BR135'
+    ? ['Spawns', 'ModePoints', 'ModePoints.Anomaly']
+    : ['Spawns', 'ModePoints'];
+  for (const source of modeSources) {
     let xml;
     try {
       xml = await readFile(path.join(defsRoot, `${source}.${id}.xml`), 'utf8');
@@ -843,15 +854,36 @@ async function parseLandmarks(id) {
       }));
       if (!tiles.length) continue;
       seen.add(spawnId);
+      const modes = Object.entries(modeSpawnIds)
+        .filter(([, ids]) => ids.has(spawnId))
+        .map(([modeName]) => modeName);
       const anchor = kind === 'extraction' ? tiles[0] : null;
+      const x = anchor?.x ?? tiles.reduce((sum, tile) => sum + tile.x, 0) / tiles.length;
+      const y = anchor?.y ?? tiles.reduce((sum, tile) => sum + tile.y, 0) / tiles.length;
+      const zoneRadiusTiles = modes.length && tiles.length > 1
+        ? Math.max(...tiles.map((tile) => Math.hypot(tile.x - x, tile.y - y))) + 0.5
+        : 0;
+      const locationTypes = Object.fromEntries(modes.map((mode) => [mode,
+        mode === 'anom' ? (/\.Anomaly\.Haunt\./i.test(spawnId) ? 'Haunt zone' : 'Anomaly spawn area')
+          : mode === 'xenos' && /\.Xeno\.Hive(?:\.|$)/i.test(spawnId) ? 'Xeno hive sites'
+            : mode === 'xenos' && /\.Xeno\.Eggs?(?:\.|$)/i.test(spawnId) ? 'Egg sites'
+              : mode === 'xenos' && /\.Xeno\.Huggers?(?:\.|$)/i.test(spawnId) ? 'Facehugger spawn area'
+                : mode === 'xenos' ? (zoneRadiusTiles ? 'Xeno spawn area' : 'Xeno spawn point')
+                  : mode === 'zeds' ? (zoneRadiusTiles ? 'Zombie spawn area' : 'Zombie spawn point')
+                    : mode === 'incursion' ? (zoneRadiusTiles ? 'PAVN spawn area' : 'PAVN spawn point')
+                      : 'Spawn area',
+      ]));
       landmarks.push({
         id: spawnId,
         name,
         kind,
+        modes,
+        locationTypes,
+        zoneRadiusTiles,
         tiles,
         layers: anchor ? [anchor.layer] : [...new Set(tiles.map((tile) => tile.layer))].sort((a, b) => a - b),
-        x: anchor?.x ?? tiles.reduce((sum, tile) => sum + tile.x, 0) / tiles.length,
-        y: anchor?.y ?? tiles.reduce((sum, tile) => sum + tile.y, 0) / tiles.length,
+        x,
+        y,
       });
     }
   }

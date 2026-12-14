@@ -324,6 +324,8 @@
             <q-toggle :model-value="planningOverlayVisible" :disable="!hasCurrentMapPlan" dense label="Planning" class="overlay-toggle planning-overlay-toggle" @update:model-value="setPlanningOverlay" />
             <q-toggle v-model="overlays.landmarks" dense color="info" label="Named Locations" class="overlay-toggle" />
             <div v-if="overlays.landmarks" class="overlay-subset">
+              <q-toggle v-for="{ key, label, color } in modePointOverlayOptions" :key="key"
+                v-model="overlays[key]" dense :color="color" :label="label" class="overlay-toggle" />
               <q-toggle v-for="{ key, label, color } in landmarkOverlayOptions" :key="key"
                 v-model="overlays[key]" dense :color="color" :label="label" class="overlay-toggle" />
             </div>
@@ -1018,6 +1020,12 @@ const landmarkOverlayOptions = [
   { key: 'loiterLocations', label: 'Loiter Locations', color: 'light-blue-3' },
   { key: 'atmLocations', label: 'ATMs', color: 'light-blue-3' },
 ];
+const modePointOverlayOptions = [
+  { key: 'incursionPoints', label: 'Incursion', color: 'warning' },
+  { key: 'anomPoints', label: 'Anom', color: 'purple-4' },
+  { key: 'zedsPoints', label: 'Zeds', color: 'negative' },
+  { key: 'xenosPoints', label: 'Xenos', color: 'positive' },
+];
 const aircraftLandingModes = [
   { label: 'Safe', value: 'safe' },
   { label: 'Clearable', value: 'clearable' },
@@ -1026,11 +1034,15 @@ const overlayDefaults = {
   terrain: true, controls: false, search: false, hazards: false, hazardsMerged: false, props: false, blockingProps: true, hoverObstacles: true, vegetation: false, otherProps: false, landmarks: true, aircraft: false, aircraftSelection: '',
   aircraftLandingMode: 'safe',
   ...Object.fromEntries(hazardOverlayLevels.map(({ level }) => [`hazardLevel${level}`, true])),
+  ...Object.fromEntries(modePointOverlayOptions.map(({ key }) => [key, true])),
   ...Object.fromEntries(landmarkOverlayOptions.map(({ key }) => [key, true])),
 };
 const skyBlue = '#87cefa';
 const hazardColor = '#c58aff';
-const landmarkColors = { loiter: skyBlue, atm: skyBlue, extraction: '#ff9d7a', spawn: '#f2ca72', named: '#80d5ed' };
+const landmarkColors = {
+  loiter: skyBlue, atm: skyBlue, extraction: '#ff9d7a', spawn: '#f2ca72', named: '#80d5ed',
+  incursion: '#f2ca72', anom: '#c58aff', zeds: '#ff7777', xenos: '#80e89a',
+};
 const hazardHighlightColor = '#e6c2ff';
 const hoveredHazardBubble = shallowRef(null);
 const pinnedHazardBubble = shallowRef(null);
@@ -1122,12 +1134,17 @@ const visibleSearchResults = computed(() => {
 const resultCount = computed(() => searchResults.value.find(({ key }) => key === appliedSearchKey.value)?.count || 0);
 const visibleLandmarks = computed(() => {
   if (!selectedMap.value || !overlays.landmarks) return [];
+  const modeToggleKeys = { incursion: 'incursionPoints', anom: 'anomPoints', zeds: 'zedsPoints', xenos: 'xenosPoints' };
   const enabled = { spawn: overlays.spawnLocations, extraction: overlays.extractionLocations, loiter: overlays.loiterLocations, atm: overlays.atmLocations };
   return [...(mapData.value?.landmarks || []), ...atmLandmarks.value].filter((landmark) => {
     if (!landmark.layers.includes(selectedLayer.value)) return false;
     const kind = landmarkKind(landmark);
+    if (landmark.modes?.length) return landmark.modes.some((mode) => overlays[modeToggleKeys[mode]] !== false);
     return enabled[kind] !== false;
-  });
+  }).map((landmark) => ({
+    ...landmark,
+    visibleModes: (landmark.modes || []).filter((mode) => overlays[modeToggleKeys[mode]] !== false),
+  }));
 });
 const planningOverlayVisible = computed(() => showPlanOverlay.value && (hasCurrentMapPlan.value || planningMode.value));
 const hasVisibleIconStamps = computed(() => planningOverlayVisible.value && (planDrawings[activeDrawingKey.value] || [])
@@ -2308,23 +2325,35 @@ function projectMapMarkers({ tile, left, top }, box) {
     const y = top + (Math.floor(key / width) + 0.5) * tile;
     const margin = Math.max(zoneRadius, radius) + 20;
     if (x < -margin || y < -margin || x > box.width + margin || y > box.height + margin) return null;
-    if (!markers.has(key)) markers.set(key, { x, y, radius, labels: [], searchDots: [] });
+    if (!markers.has(key)) markers.set(key, { x, y, radius, labels: [], modeZones: [], searchDots: [] });
     return markers.get(key);
   };
 
   for (const landmark of visibleLandmarks.value) {
     const { x, y, name } = landmark;
     const kind = landmarkKind(landmark);
-    const zoneRadius = kind === 'loiter' ? loiterRadius : kind === 'extraction' ? extractionRadius : 0;
+    const mode = landmark.visibleModes?.[0] || landmark.modes?.[0];
+    const locationType = landmark.locationTypes?.[mode];
+    const zoneRadius = kind === 'loiter' ? loiterRadius
+      : kind === 'extraction' ? extractionRadius
+        : landmark.zoneRadiusTiles ? landmark.zoneRadiusTiles * tile : 0;
     const marker = markerAt(Math.floor(y) * width + Math.floor(x), zoneRadius);
     if (!marker) continue;
     if (kind === 'loiter') {
       marker.loiter = { x: left + (x + 0.5) * tile, y: top + (y + 0.5) * tile, radius: loiterRadius, name };
       continue;
     }
-    const color = landmarkColors[kind] || landmarkColors.named;
-    if (name) marker.labels.push({ name, color });
+    const color = landmarkColors[mode] || landmarkColors[kind] || landmarkColors.named;
+    if (name) marker.labels.push({ name: locationType ? `${name} · ${locationType}` : name, color });
     marker.color ??= color;
+    if (landmark.zoneRadiusTiles) {
+      marker.modeZones.push({
+        x: left + (x + 0.5) * tile,
+        y: top + (y + 0.5) * tile,
+        radius: zoneRadius,
+        color,
+      });
+    }
     if (kind === 'extraction') {
       marker.extraction = { x: marker.x, y: marker.y, radius: extractionRadius };
       marker.color = color;
@@ -2359,6 +2388,12 @@ function drawLocationRings(ctx, markers) {
       const zone = marker[kind];
       if (!zone) continue;
       ctx.strokeStyle = landmarkColors[kind];
+      ctx.beginPath();
+      ctx.arc(zone.x, zone.y, zone.radius, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    for (const zone of marker.modeZones) {
+      ctx.strokeStyle = zone.color;
       ctx.beginPath();
       ctx.arc(zone.x, zone.y, zone.radius, 0, Math.PI * 2);
       ctx.stroke();
