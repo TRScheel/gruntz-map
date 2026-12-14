@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Add Incursion, Anom, Zeds, and Xenos toggles under Named Locations. Show each mode’s fixed map points, and outline multi-tile spawn/haunt areas with dashed range rings.
+- Add Incursion, Anom, Zeds, and Xenos toggles under Named Locations. Label each point with its name and an italic type/radius suffix (for example, “Hospital (Haunt r34)”). Show the matching dashed zone ring when its marker is hovered or tapped.
 - Add a PAVN airdrop tent-clearance overlay to planning mode. Mark a point to show the 16-tile exclusion area as a square; diagonal tiles count toward the distance.
 - Clarify enemy arrival points and map-specific spawn areas. Add a player-count calculator to the visual enemy guide, describe PAVN airdrops and their configured hidden landing zones, explain the banzai charge, and show that zombie population limits apply to 16×16-tile map chunks.
 - Rewrite confusing enemy movement and corpsman distance figures in seconds and player-facing terms, and rename “Unique mechanics” to “Role details.”

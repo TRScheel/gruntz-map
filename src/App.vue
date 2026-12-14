@@ -572,6 +572,11 @@
           </ul>
         </div>
       </Transition>
+      <div v-if="landmarkCallout" class="location-callout" :style="landmarkCallout.style" role="status">
+        <strong>{{ landmarkCallout.name }}</strong>
+        <span>{{ landmarkCallout.type }}</span>
+        <span>Radius: {{ landmarkCallout.radius }} tiles</span>
+      </div>
     </Teleport>
     <input ref="planFileInput" class="plan-file-input" type="file" accept="application/json,.json" @change="importPlanFile" />
     <input ref="folderFileInput" class="plan-file-input" type="file" accept="application/json,.json" @change="importFolderFile" />
@@ -637,6 +642,9 @@ const recentSearches = ref(readRecentSearches());
 const hoveredSearchCallout = shallowRef(null);
 const pinnedSearchCallout = shallowRef(null);
 const searchCallout = computed(projectSearchCallout);
+const hoveredLandmarkCallout = shallowRef(null);
+const pinnedLandmarkCallout = shallowRef(null);
+const landmarkCallout = computed(projectLandmarkCallout);
 let searchCalloutTimer;
 const planningMode = ref(false);
 const showPlanOverlay = ref(false);
@@ -2325,7 +2333,7 @@ function projectMapMarkers({ tile, left, top }, box) {
     const y = top + (Math.floor(key / width) + 0.5) * tile;
     const margin = Math.max(zoneRadius, radius) + 20;
     if (x < -margin || y < -margin || x > box.width + margin || y > box.height + margin) return null;
-    if (!markers.has(key)) markers.set(key, { x, y, radius, labels: [], modeZones: [], searchDots: [] });
+    if (!markers.has(key)) markers.set(key, { x, y, radius, labels: [], modeZones: [], modeDetails: [], searchDots: [] });
     return markers.get(key);
   };
 
@@ -2344,10 +2352,13 @@ function projectMapMarkers({ tile, left, top }, box) {
       continue;
     }
     const color = landmarkColors[mode] || landmarkColors[kind] || landmarkColors.named;
-    if (name) marker.labels.push({ name: locationType ? `${name} · ${locationType}` : name, color });
+    const radiusTiles = Math.round(landmark.zoneRadiusTiles || 0);
+    if (name) marker.labels.push({ name, descriptor: mode ? `${locationType || 'Spawn'} r${radiusTiles}` : '', color });
     marker.color ??= color;
+    if (mode) marker.modeDetails.push({ id: landmark.id, name, type: locationType || 'Spawn', radius: radiusTiles });
     if (landmark.zoneRadiusTiles) {
       marker.modeZones.push({
+        id: landmark.id,
         x: left + (x + 0.5) * tile,
         y: top + (y + 0.5) * tile,
         radius: zoneRadius,
@@ -2393,6 +2404,8 @@ function drawLocationRings(ctx, markers) {
       ctx.stroke();
     }
     for (const zone of marker.modeZones) {
+      const activeLandmarkId = pinnedLandmarkCallout.value?.landmarkId || hoveredLandmarkCallout.value?.landmarkId;
+      if (zone.id !== activeLandmarkId) continue;
       ctx.strokeStyle = zone.color;
       ctx.beginPath();
       ctx.arc(zone.x, zone.y, zone.radius, 0, Math.PI * 2);
@@ -2400,6 +2413,52 @@ function drawLocationRings(ctx, markers) {
     }
   }
   ctx.restore();
+}
+
+function locationCalloutAt(event) {
+  if (!overlays.landmarks || !visibleLandmarks.value.some(({ modes }) => modes?.length)) return null;
+  const box = stage.value?.getBoundingClientRect();
+  const layout = box && mapLayout(box);
+  if (!box || !layout || layout.tile <= 0) return null;
+  const pointerX = event.clientX - box.left;
+  const pointerY = event.clientY - box.top;
+  let nearest = null;
+  let nearestDistance = Infinity;
+  for (const marker of projectMapMarkers(layout, box)) {
+    if (!marker.modeDetails.length) continue;
+    const distance = Math.hypot(pointerX - marker.x, pointerY - marker.y);
+    if (distance > Math.max(14, marker.radius + 7) || distance >= nearestDistance) continue;
+    nearest = { marker, distance };
+    nearestDistance = distance;
+  }
+  if (!nearest) return null;
+  const { marker } = nearest;
+  const detail = marker.modeDetails[0];
+  const inset = Math.min(124, box.width / 2);
+  const x = Math.max(inset, Math.min(box.width - inset, marker.x));
+  const y = marker.y < 92 ? marker.y + 30 : marker.y - 10;
+  return {
+    id: `${detail.id}:${marker.x}:${marker.y}`,
+    landmarkId: detail.id,
+    name: detail.name,
+    type: detail.type,
+    radius: detail.radius,
+    style: { left: `${x}px`, top: `${y}px`, transform: marker.y < 92 ? 'translate(-50%, 0)' : 'translate(-50%, -100%)' },
+  };
+}
+
+function projectLandmarkCallout() {
+  return pinnedLandmarkCallout.value || hoveredLandmarkCallout.value;
+}
+
+function pinLandmarkCallout(event) {
+  const callout = locationCalloutAt(event);
+  if (!callout) {
+    pinnedLandmarkCallout.value = null;
+    return false;
+  }
+  pinnedLandmarkCallout.value = pinnedLandmarkCallout.value?.id === callout.id ? null : callout;
+  return true;
 }
 
 function drawSearchLabels(ctx, markers, renderScale) {
@@ -2462,7 +2521,7 @@ function drawMapMarkerLabels(ctx, markers, tile, box, renderScale) {
 
   for (const { x, y, radius, labels } of markers) {
     if (!labels.length) continue;
-    const width = Math.max(...labels.map(({ name }) => ctx.measureText(name).width));
+    const width = Math.max(...labels.map(({ name, descriptor }) => ctx.measureText(`${name}${descriptor ? ` (${descriptor})` : ''}`).width));
     const height = labels.length * rowHeight;
     const rightSide = x + radius + 5;
     const left = rightSide + width <= box.width ? rightSide : Math.max(2, x - radius - 5 - width);
@@ -2473,9 +2532,16 @@ function drawMapMarkerLabels(ctx, markers, tile, box, renderScale) {
     }
     placed.push({ left, right: left + width, top, bottom: top + height });
     placed.sort((a, b) => a.bottom - b.bottom);
-    labels.forEach(({ name, color }, row) => {
+    labels.forEach(({ name, descriptor, color }, row) => {
       ctx.fillStyle = color;
-      ctx.fillText(name, left, top + (row + 0.5) * rowHeight);
+      const y = top + (row + 0.5) * rowHeight;
+      ctx.font = `600 ${fontSize}px Inter, sans-serif`;
+      ctx.fillText(name, left, y);
+      if (descriptor) {
+        const nameWidth = ctx.measureText(name).width;
+        ctx.font = `italic 700 ${fontSize}px Inter, sans-serif`;
+        ctx.fillText(` (${descriptor})`, left + nameWidth, y);
+      }
     });
   }
   ctx.restore();
@@ -4306,6 +4372,10 @@ function movePointer(event) {
   if (event.pointerType !== 'touch') hoveredHazardBubble.value = hazardBubbleAt(event);
   const position = mapPositionAt(event);
   updateTileReadout(position);
+  if (event.pointerType !== 'touch') {
+    const callout = position ? locationCalloutAt(event) : null;
+    if (callout?.id !== hoveredLandmarkCallout.value?.id) hoveredLandmarkCallout.value = callout;
+  }
   if (planningMode.value && ['structure', 'explosive', 'stamp', 'paste'].includes(drawingTool.value)) drawMap();
   if (planningMode.value && drawingTool.value === 'callout' && calloutAnchor.value) drawMap();
   if (planningMode.value && drawingTool.value === 'edge') {
@@ -4361,6 +4431,8 @@ function showTileContents(tile) {
 function startPan(event) {
   if (!mapData.value || mapLoading.value) return;
   hoveredSearchCallout.value = null;
+  hoveredLandmarkCallout.value = null;
+  pinnedLandmarkCallout.value = null;
   hoveredHazardBubble.value = null;
   if (event.pointerType === 'touch') {
     updateTileReadout(null);
@@ -4544,7 +4616,7 @@ function endPan(event) {
     && Math.abs(event.clientX - drag.x) + Math.abs(event.clientY - drag.y) <= 3) {
     const tile = coordinateAt(event);
     updateTileReadout(tile);
-    if (!pinSearchCallout(event, tile)) {
+    if (!pinSearchCallout(event, tile) && !pinLandmarkCallout(event)) {
       const bubble = hazardBubbleAt(event, true);
       if (bubble) {
         pinnedHazardBubble.value = pinnedHazardBubble.value === bubble ? null : bubble;
@@ -4785,6 +4857,7 @@ function resetCallout() {
 
 function leaveMap(event) {
   hoveredSearchCallout.value = null;
+  hoveredLandmarkCallout.value = null;
   hoveredHazardBubble.value = null;
   if (event.pointerType !== 'touch') cursorPosition.value = '';
   hoverTile.value = null;
@@ -5107,6 +5180,11 @@ async function loadData() {
 }
 
 watch([selectedLayer, visibleLandmarks, zoom, visibleSearchResults], drawMap);
+watch([hoveredLandmarkCallout, pinnedLandmarkCallout], drawMap);
+watch([selectedMap, selectedLayer, visibleLandmarks], () => {
+  hoveredLandmarkCallout.value = null;
+  pinnedLandmarkCallout.value = null;
+});
 watch([() => pan.x, () => pan.y, zoom], scheduleMapViewUrl, { flush: 'post' });
 watch(selectedLayer, syncMapViewUrl, { flush: 'post' });
 watch(stampQuery, () => { stampIconLimit.value = stampIconPageSize; });
@@ -5119,9 +5197,11 @@ watch([selectedMap, selectedLayer, () => overlays.hazards, () => overlays.hazard
   pinnedHazardBubble.value = null;
 });
 watch([selectedMap, selectedLayer, visibleSearchResults, planningMode], clearSearchCallout);
-watch(zoom, () => {
+watch([zoom, () => pan.x, () => pan.y], () => {
   hoveredSearchCallout.value = null;
   hoveredHazardBubble.value = null;
+  hoveredLandmarkCallout.value = null;
+  pinnedLandmarkCallout.value = null;
 });
 watch(drawingTool, (tool) => {
   if (tool !== 'pan' && tool !== 'erase') rememberedPlanningTool.value = tool;
@@ -5531,6 +5611,25 @@ onBeforeUnmount(() => {
   overflow-wrap:anywhere;
   pointer-events:none;
 }
+.location-callout {
+  position:absolute;
+  z-index:5;
+  display:flex;
+  width:max-content;
+  max-width:min(240px, calc(100% - 16px));
+  flex-direction:column;
+  gap:3px;
+  padding:var(--space-control) var(--space-field);
+  border:1px solid #80d5ed;
+  border-radius:var(--radius-control);
+  color:var(--color-text-primary);
+  background:var(--color-map-background);
+  font-size:12px;
+  overflow-wrap:anywhere;
+  pointer-events:none;
+}
+.location-callout span { color:#b9c9bd; font-size:11px; }
+.location-callout strong { color:#f2f7ef; font-size:13px; }
 .search-item-callout ul { margin:0; padding-inline-start:var(--space-4); list-style:disc outside; }
 .search-callout-leave-active { transition:opacity 300ms ease-out; }
 .search-callout-leave-to { opacity:0; }

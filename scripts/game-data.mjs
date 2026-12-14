@@ -864,14 +864,11 @@ async function parseLandmarks(id) {
         ? Math.max(...tiles.map((tile) => Math.hypot(tile.x - x, tile.y - y))) + 0.5
         : 0;
       const locationTypes = Object.fromEntries(modes.map((mode) => [mode,
-        mode === 'anom' ? (/\.Anomaly\.Haunt\./i.test(spawnId) ? 'Haunt zone' : 'Anomaly spawn area')
-          : mode === 'xenos' && /\.Xeno\.Hive(?:\.|$)/i.test(spawnId) ? 'Xeno hive sites'
-            : mode === 'xenos' && /\.Xeno\.Eggs?(?:\.|$)/i.test(spawnId) ? 'Egg sites'
-              : mode === 'xenos' && /\.Xeno\.Huggers?(?:\.|$)/i.test(spawnId) ? 'Facehugger spawn area'
-                : mode === 'xenos' ? (zoneRadiusTiles ? 'Xeno spawn area' : 'Xeno spawn point')
-                  : mode === 'zeds' ? (zoneRadiusTiles ? 'Zombie spawn area' : 'Zombie spawn point')
-                    : mode === 'incursion' ? (zoneRadiusTiles ? 'PAVN spawn area' : 'PAVN spawn point')
-                      : 'Spawn area',
+        mode === 'anom' ? (/\.Anomaly\.Haunt\./i.test(spawnId) ? 'Haunt' : 'Spawn')
+          : mode === 'xenos' && /\.Xeno\.Hive(?:\.|$)/i.test(spawnId) ? 'Hive'
+            : mode === 'xenos' && /\.Xeno\.Eggs?(?:\.|$)/i.test(spawnId) ? 'Eggs'
+              : mode === 'xenos' && /\.Xeno\.Huggers?(?:\.|$)/i.test(spawnId) ? 'Facehuggers'
+                : 'Spawn',
       ]));
       landmarks.push({
         id: spawnId,
