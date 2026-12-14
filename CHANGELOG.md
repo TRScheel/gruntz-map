@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Separate zombie ambient targets, scheduled Assault waves, and player-focused adversity groups. Explain why Extraction feels lighter, add omitted skitter adversity groups to Anomaly, and correct the PAVN and Venator active-group caps.
+- Separate zombie ambient targets, scheduled Assault waves, and player-focused adversity groups. Explain how successful holds draw adversity in multiple phases, add omitted skitter adversity groups to Anomaly, and correct the PAVN and Venator active-group caps.
 - Add Incursion, Anom, Zeds, and Xenos toggles under Named Locations. Label each point with its name and an italic type/radius suffix (for example, “Hospital (Haunt r34)”). Show the matching dashed zone ring when its marker is hovered or tapped.
 - Add a PAVN airdrop tent-clearance overlay to planning mode. Mark a point to show the 16-tile exclusion area as a square; diagonal tiles count toward the distance.
 - Clarify enemy arrival points and map-specific spawn areas. Add player-scaled and combined population estimates to the visual enemy guide, including approximate PAVN troop ranges, describe PAVN airdrops and their configured hidden landing zones, explain the banzai charge, and show that zombie population limits apply to 16×16-tile map chunks.

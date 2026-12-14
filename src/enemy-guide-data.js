@@ -7,7 +7,7 @@ export const enemyGuideGroups = {
     spawnLocations: 'Squads enter from map-marked routes at least 20 tiles from players in Wave Assault. Hybrisa approaches include the north and east caverns, Lava Wastes, sewers, and south and central caves. LV976 uses caves, Water South, Landing Zone One, and Old Mine; LV376 uses its valleys, caves, and lava tubes; BR135 uses marked jungle approaches. A banzai charge uses squads already on the map.',
     spawning: [
       ['Commander deployments', 'Wave Assault starts with 4 squads, then adds 1 per 2 players. Extraction starts with 4, then adds 1 per 3 players. Both use a 1,440-body budget and deploy up to 4 per second.'],
-      ['Pressure groups', 'Each group has 2 squads. At least 2 groups, plus 1 per 10 players; 90-second cooldown in assault, 60 seconds in extraction.'],
+      ['Player-focused adversity groups', 'When a position is holding well, the director can target its settled players after first contact. Groups start at 2 squads and can escalate to 4; 2 active groups at baseline, +1 per 10 players, capped at 6. Cooldown: 90 seconds in Assault, 60 in Extraction. Stress can clear a hotspot: at Very Stressed in Assault, Extremely Stressed in Extraction.'],
       ['Special squads', 'Flamers: 1 + 1 per 20 players (max 3), rising to 1 + 1 per 15 (max 6) in extraction. Commandos: 1 + 1 per 10 (max 8), with night-raid conditions.'],
       ['Airdrops', 'Platoons parachute onto hidden ground out of sight, 20–40 tiles from players. The mode config allows up to 3 landing areas, spread up to 16 tiles apart, and sets 16 tiles of clearance from tents.'],
       ['Banzai charge', 'The Incursion commander is configured to answer a 45-second stall by charging with 3 squads within a 24-tile area. The charge lasts up to 60 seconds and has a 2-minute cooldown.'],
@@ -33,8 +33,8 @@ export const enemyGuideGroups = {
     spawning: [
       ['Ambient population', 'Assault starts with 200 and maintains a target of 700 + 50 per player. Extraction targets 1,000 + 100 per player. The 12-per-chunk limit applies to ambient placement, not every zombie source.'],
       ['Scheduled Assault waves', 'Launch at 0, 2, 4, 8, and 12 minutes; some launch times have multiple waves. Common batches are at least 300 or 50 per player, whichever is higher; smaller rows and map changes can alter the size. Up to 10 zombies enter per second. There are no scheduled Wave rows in Extraction.'],
-      ['Player-focused adversity', 'If players stay around the same area for about 60 seconds, the director can mark that hotspot and send 20–30 zombies from unseen origins 8–60 tiles away, including tunnels. Four groups can be active at baseline, +1 per 5 players up to 16; groups have a 2-minute cooldown. At escalation level 2, they can pincer from 3 origins. This is conditional pressure, not a guaranteed total.'],
-      ['Why Extraction feels lighter', 'The adversity group settings are the same in both phases, but Extraction has no scheduled Assault waves. A hotspot is also cleared at the Very Stressed tier, whose score threshold is lower in Extraction (55) than Assault (65), making settled players eligible for adversity less often as pressure builds.'],
+      ['Player-focused adversity', 'Adversity pressures a successful hold, not a particular phase: if players keep a position for about 60 seconds, the director can mark it and send 20–30 zombies from unseen origins 8–60 tiles away, including tunnels. Four groups can be active at baseline, +1 per 5 players up to 16; groups have a 2-minute cooldown. At escalation level 2, they can pincer from 3 origins. Reaching Very Stressed clears that player’s hotspot.'],
+      ['What changes in Extraction', 'Adversity is configured in both phases with the same group sizes and cooldown. Assault also has scheduled waves; Extraction does not. Extraction clears hotspots at a lower Very Stressed score threshold (55 versus 65), so the player-focused pressure can let up sooner as stress rises.'],
       ['Awake-population cap', '12,000 zombies, split about equally between timed-wave marchers, ambient zombies, and adversity marchers. At the cap, new wave and adversity births wait; existing zombies are not removed.'],
     ],
     overview: [
@@ -53,7 +53,7 @@ export const enemyGuideGroups = {
     spawnLocations: 'Skitters, venators, archons, and behemoths use the map’s marked spawn points and march routes. Hybrisa routes include the Lava Wastes, east caverns, sewers, and deep caves; other maps use their own marked areas. The Old One starts in a designated haunt zone, roams around it, and can move to another zone.',
     spawning: [
       ['Population targets', 'Assault → Containment: skitters 150/200 + 30 per player; venators 25/30 + 5; archons and behemoths 8 + 1.'],
-      ['Player-focused adversity', 'Assault can send 6–12 skitters toward settled player hotspots: 2 active groups at baseline, +1 per 10 players, up to 6. The cooldown is 2 minutes. Containment sends 4–8 venators: 3 baseline groups, +1 per 5 players, also capped at 6, with a 30-second cooldown. These are conditional groups, not fixed waves.'],
+      ['Player-focused adversity', 'Successful holds can draw groups after players stay in one area: about 2 minutes in Assault, 10 seconds in Containment. Assault sends 6–12 skitters; Containment sends 4–8 venators. The group caps are 2 + 1 per 10 players and 3 + 1 per 5 players, respectively, both capped at 6. Stress clears a hotspot at Stressed in Assault and Extremely Stressed in Containment.'],
       ['The Old One', 'Starts in a map-defined haunt zone and can move between zones. It follows a separate haunt-and-hunt cycle.'],
     ],
     overview: [

@@ -129,22 +129,22 @@ const projections = {
   incursion: (players) => [
     { label: 'Wave Assault commander', value: `${cap(4 + Math.floor(players / 2), 5)} squads`, detail: '4 base; one more per 2 players, up to the 5-squad cap.' },
     { label: 'Extraction commander', value: `${cap(4 + Math.floor(players / 3), 5)} squads`, detail: '4 base; one more per 3 players, up to the 5-squad cap.' },
-    { label: 'Pressure groups', value: `${Math.min(6, 2 + Math.floor(players / 10))} active groups · ${Math.min(6, 2 + Math.floor(players / 10)) * 2}–${Math.min(6, 2 + Math.floor(players / 10)) * 4} squads`, detail: 'Two squads per group at first; escalation can raise that to four. One more active group per 10 players, capped at six. Groups are directed at settled player camps.' },
+    { label: 'Player-focused adversity groups', value: `${Math.min(6, 2 + Math.floor(players / 10))} active groups · ${Math.min(6, 2 + Math.floor(players / 10)) * 2}–${Math.min(6, 2 + Math.floor(players / 10)) * 4} squads`, detail: 'A settled position can draw groups after first contact. Two squads per group at first; escalation can raise that to four. One more active group per 10 players, capped at six.' },
     { label: 'Flamer squads', value: `${cap(1 + Math.floor(players / 20), 3)} assault · ${cap(1 + Math.floor(players / 15), 6)} extraction`, detail: 'Additional squads are capped by the mode.' },
     { label: 'Commando squads', value: `${cap(1 + Math.floor(players / 10), 8)}`, detail: 'Night-raid conditions apply.' },
   ],
   zombies: (players) => [
     { label: 'Assault ambient pool', value: `200 at start · target ${700 + 50 * players}`, detail: 'Maintained ambient population target. The 12-per-chunk limit applies to this pool’s roaming placement.' },
-    { label: 'Extraction ambient pool', value: `Target ${1000 + 100 * players}`, detail: 'Extraction has no scheduled timed-wave rows. Its Very Stressed threshold is 55 (65 in Assault), so player hotspots become ineligible sooner as stress rises.' },
+    { label: 'Extraction ambient pool', value: `Target ${1000 + 100 * players}`, detail: 'Maintained ambient population target. Extraction has no scheduled Assault wave rows.' },
     { label: 'Scheduled Assault waves', value: `${Math.min(Math.max(300, 50 * players), Math.max(150, 20 * players), Math.max(150, 10 * players))}–${Math.max(Math.max(300, 50 * players), Math.max(150, 20 * players), Math.max(150, 10 * players))} per batch`, detail: 'Timed entries at 0, 2, 4, 8, and 12 minutes; some times have more than one batch. Map and wave choose the exact size. Up to 10 zombies enter per second.' },
-    { label: 'Player-focused adversity', value: `Up to ${Math.min(16, 4 + Math.floor(players / 5))} active groups`, detail: '20–30 zombies per group; 4 base groups, +1 per 5 players, up to 16. A 2-minute cooldown applies. The director tracks settled player hotspots and can send groups from unseen tunnel or route origins. These are conditional groups, not a guaranteed total.' },
+    { label: 'Player-focused adversity', value: `Up to ${Math.min(16, 4 + Math.floor(players / 5))} active groups`, detail: 'Successful holds can draw groups after players stay in one area for about 60 seconds. Groups have 20–30 zombies, come from unseen tunnel or route origins, and have a 2-minute cooldown. Four active groups at baseline, +1 per 5 players, up to 16. Stress can clear each player’s hotspot.' },
     { label: 'Awake population cap', value: '12,000 zombies', detail: 'About one-third of the cap is budgeted for each of timed waves, ambient zombies, and adversity groups. At the cap, new wave and adversity births wait; zombies already present are not removed.' },
   ],
   anomalies: (players) => [
     { label: 'Assault populations', value: `Skitters ${150 + 30 * players} · venators ${25 + 5 * players} · archons ${8 + players} · behemoths ${8 + players}`, detail: 'Targets before Containment.' },
     { label: 'Containment populations', value: `Skitters ${200 + 30 * players} · venators ${30 + 5 * players} · archons ${8 + players} · behemoths ${8 + players}`, detail: 'Population targets for Containment.' },
-    { label: 'Assault skitter pressure groups', value: `Up to ${Math.min(6, 2 + Math.floor(players / 10))} active groups · 6–12 skitters each`, detail: 'One additional group per 10 players, capped at six. Groups target settled player hotspots and may pincer from three directions after escalation.' },
-    { label: 'Containment venator groups', value: `Up to ${Math.min(6, 3 + Math.floor(players / 5))} active groups · 4–8 venators each`, detail: 'One additional group per 5 players, capped at six (not eight). Groups target settled player hotspots; the cooldown is 30 seconds.' },
+    { label: 'Assault skitter adversity', value: `Up to ${Math.min(6, 2 + Math.floor(players / 10))} active groups · 6–12 skitters each`, detail: 'A successful hold can draw groups after about 2 minutes in one area. One additional group per 10 players, capped at six; 2-minute cooldown. Stress clears the hotspot at Stressed.' },
+    { label: 'Containment venator adversity', value: `Up to ${Math.min(6, 3 + Math.floor(players / 5))} active groups · 4–8 venators each`, detail: 'A successful hold can draw groups after 10 seconds in one area. One additional group per 5 players, capped at six; 30-second cooldown. Stress clears the hotspot at Extremely Stressed.' },
   ],
   xenos: (players) => [
     { label: 'Preparation', value: `Drones ${30 + 5 * players} · facehuggers ${30 + 4 * players} · queen 1`, detail: 'Population targets.' },
