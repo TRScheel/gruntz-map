@@ -29,11 +29,13 @@ export const enemyGuideGroups = {
   zombies: {
     label: 'Zombies', subtitle: 'Zombie Survival', title: 'Zombies',
     intro: 'Zombies are slow on open ground, relentless around obstacles, and respond to sound. They can climb walls, break objects that block a chase, and keep pursuing targets across floors.',
-    spawnLocations: 'Roaming zombies build up across eligible map areas, limited to 12 in each 16×16-tile map chunk. Timed waves march from named map routes: Hybrisa includes the Lava Wastes, east and south caves, and sewers; LV976 uses caves, Water South, Landing Zone One, and Old Mine; LV376 and BR135 use their marked valleys, caves, lava tubes, and jungle routes. Extraction groups can form near map tunnels.',
+    spawnLocations: 'The maintained ambient population roams eligible map areas; its placement is limited to 12 per 16×16-tile map chunk. Scheduled Assault waves use named map routes: Hybrisa includes the Lava Wastes, east and south caves, and sewers; LV976 uses caves, Water South, Landing Zone One, and Old Mine; LV376 and BR135 use marked valleys, caves, lava tubes, and jungle routes. Adversity groups can approach settled player hotspots from unseen tunnel or route origins.',
     spawning: [
-      ['Roaming population', 'Assault: starts with 200; maintains 700 + 50 per player, capped at 12 per 16×16-tile map chunk. Extraction: 1,000 + 100 per player.'],
-      ['Timed waves', 'Arrive at 0, 2, 4, 8, and 12 minutes. Most spawn at least 300 or 50 per player, whichever is higher; some map variants use smaller groups. They can enter at up to 10 per second.'],
-      ['Extraction groups', 'Groups of 20–30; at least 4 groups, +1 per 5 players, up to 16. New groups have a 2-minute cooldown.'],
+      ['Ambient population', 'Assault starts with 200 and maintains a target of 700 + 50 per player. Extraction targets 1,000 + 100 per player. The 12-per-chunk limit applies to ambient placement, not every zombie source.'],
+      ['Scheduled Assault waves', 'Launch at 0, 2, 4, 8, and 12 minutes; some launch times have multiple waves. Common batches are at least 300 or 50 per player, whichever is higher; smaller rows and map changes can alter the size. Up to 10 zombies enter per second. There are no scheduled Wave rows in Extraction.'],
+      ['Player-focused adversity', 'If players stay around the same area for about 60 seconds, the director can mark that hotspot and send 20–30 zombies from unseen origins 8–60 tiles away, including tunnels. Four groups can be active at baseline, +1 per 5 players up to 16; groups have a 2-minute cooldown. At escalation level 2, they can pincer from 3 origins. This is conditional pressure, not a guaranteed total.'],
+      ['Why Extraction feels lighter', 'The adversity group settings are the same in both phases, but Extraction has no scheduled Assault waves. A hotspot is also cleared at the Very Stressed tier, whose score threshold is lower in Extraction (55) than Assault (65), making settled players eligible for adversity less often as pressure builds.'],
+      ['Awake-population cap', '12,000 zombies, split about equally between timed-wave marchers, ambient zombies, and adversity marchers. At the cap, new wave and adversity births wait; existing zombies are not removed.'],
     ],
     overview: [
       ['How to kill one', 'Aim for the head. At 70 damage the head is severed and the zombie dies. Arm and leg caps are 40 damage; losing those limbs does not kill it. The 100 HP aggregate damage pool is used for overkill and gib checks, not its normal death threshold.'],
@@ -51,7 +53,7 @@ export const enemyGuideGroups = {
     spawnLocations: 'Skitters, venators, archons, and behemoths use the map’s marked spawn points and march routes. Hybrisa routes include the Lava Wastes, east caverns, sewers, and deep caves; other maps use their own marked areas. The Old One starts in a designated haunt zone, roams around it, and can move to another zone.',
     spawning: [
       ['Population targets', 'Assault → Containment: skitters 150/200 + 30 per player; venators 25/30 + 5; archons and behemoths 8 + 1.'],
-      ['Venator groups', 'Containment groups: 4–8; at least 3 groups, +1 per 5 players. 30-second cooldown; can attack from 3 directions.'],
+      ['Player-focused adversity', 'Assault can send 6–12 skitters toward settled player hotspots: 2 active groups at baseline, +1 per 10 players, up to 6. The cooldown is 2 minutes. Containment sends 4–8 venators: 3 baseline groups, +1 per 5 players, also capped at 6, with a 30-second cooldown. These are conditional groups, not fixed waves.'],
       ['The Old One', 'Starts in a map-defined haunt zone and can move between zones. It follows a separate haunt-and-hunt cycle.'],
     ],
     overview: [

@@ -2,6 +2,16 @@
 
 Use one dated entry per review. Record the installed game version/build when a guide depends on runtime or game data.
 
+## 2026-12-13 — Enemy adversity and population counts
+
+- **Installed build:** `2026.12.13.1210`. Checked the installed Zombie Survival, Anomaly, Incursion, and Xeno Survival mode definitions and the shipped `GameModes.md`; checked the current decompiled adversity defaults and validation.
+- **Finding:** Zombie Survival uses three separate population sources: the ambient maintained pool, scheduled Assault waves, and player-focused adversity groups. The guide had mislabeled adversity as “Extraction groups” and implied it was included in the population target. The two phases have the same adversity group size and cooldown settings, but Extraction has no scheduled Wave rows and clears hotspots at the Very Stressed tier at a lower score threshold (55 versus 65 in Assault). Zombie adversity tracks settled player hotspots, can route from unseen tunnel/route origins, and can pincer after escalation.
+- **Other affected pages:** Anomaly Assault also has localized skitter adversity groups; the page omitted them. Containment Venator groups use the C# default cap of six because the XML does not override `MaximumGroups`; the guide incorrectly calculated up to eight. Incursion PAVN pressure groups also inherit the six-group default; both the calculator and individual-troop estimate lacked that cap. Xeno Survival defines no `<Adversity>` group; its seeded nests, maintained populations, and night reinforcements remain separate mechanics.
+- **Changes made:** Split zombie counts into ambient targets, scheduled Assault waves, conditional adversity groups, and the 12,000 awake-body cap. Clarified why Extraction pressure differs. Added Anomaly Assault skitter groups and corrected the Containment Venator and Incursion PAVN caps. Added the enemy-source row to the maintenance register.
+- **Evidence limits:** The installed authoring guide and XML confirm the shown group values, selection thresholds, hotspots, and origins. The C# snapshot confirms the default six-group cap and definition validation, but this pass did not reproduce director pacing in a live round. The team’s performance description is presented through the authored hotspot/stress behavior rather than as a fixed spawn schedule.
+- **Checks:** `npm run build` passed; static export and metadata checks covered 5,854 pages. `git diff --check` passed. Vite emitted its existing large-chunk advisory.
+- **Reviewer:** Codex.
+
 ## 2026-12-08 — Cross-floor stair overlay audit
 
 - **Maps checked:** Khe Suong, Charon’s Crucible, Hybrisa Prospera, and Sorokyne Strata.
