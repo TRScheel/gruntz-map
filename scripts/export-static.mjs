@@ -18,8 +18,8 @@ try {
     getMaps(), getItemCatalog(), getItemDefinitionBuckets(), getGameVersion(), getItemComparisons(), getLoadoutPresets(), getLoadoutSources(), getMedicalInventory(), getPurchaseCatalog(), getEnemySprites(),
   ]);
   await writeFile(path.join(apiRoot, 'maps.json'), JSON.stringify(maps));
-  await writeFile(path.join(apiRoot, 'map-index.json'), JSON.stringify(maps.map(({ id, name, width, height, layers }) =>
-    ({ id, name, width, height, layers }))));
+  await writeFile(path.join(apiRoot, 'map-index.json'), JSON.stringify(maps.map(({ id, name, width, height, layers, enabled }) =>
+    ({ id, name, width, height, layers, enabled }))));
   await writeFile(path.join(apiRoot, 'items.json'), JSON.stringify(catalog));
   await writeFile(path.join(apiRoot, 'loadout-presets.json'), JSON.stringify(loadoutPresets));
   await writeFile(path.join(apiRoot, 'purchases.json'), JSON.stringify(purchases));

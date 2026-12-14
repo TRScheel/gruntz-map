@@ -20,7 +20,7 @@
             <template v-else>
               <label for="start-map">Map</label>
               <select id="start-map" v-model="startMapId" @change="startFloor = defaultFloor(startMap)">
-                <option v-for="map in maps" :key="map.id" :value="map.id">{{ map.name }} ({{ map.id }})</option>
+              <option v-for="map in maps" :key="map.id" :value="map.id">{{ map.enabled === false ? '[DISABLED] ' : '' }}{{ map.name }} ({{ map.id }})</option>
               </select>
               <label for="start-floor">Floor</label>
               <select id="start-floor" v-model.number="startFloor">
@@ -110,7 +110,7 @@
             <span class="brand-word">gruntz<span>mapper</span></span>
           </a>
           <div class="map-page-left-sidebar-title">
-            <span>{{ hasCurrentMapPlan ? activePlanName : (selectedMap?.name || 'Loading map…') }}</span>
+            <span>{{ hasCurrentMapPlan ? activePlanName : `${selectedMap?.enabled === false ? '[DISABLED] ' : ''}${selectedMap?.name || 'Loading map…'}` }}</span>
             <q-btn v-if="hasCurrentMapPlan" flat round dense size="sm" icon="edit" aria-label="Edit plan name" class="plan-title-edit" @click="openPlanNameEditor" />
           </div>
           <q-btn
@@ -268,7 +268,7 @@
               @click="selectMapFromSidebar(map)"
             >
               <span class="map-page-choice-code">{{ map.id }}</span>
-              <span class="map-page-choice-name">{{ map.name }}</span>
+              <span class="map-page-choice-name">{{ map.enabled === false ? '[DISABLED] ' : '' }}{{ map.name }}</span>
               <span class="map-page-choice-size">{{ map.width }} × {{ map.height }}</span>
             </button>
           </section>

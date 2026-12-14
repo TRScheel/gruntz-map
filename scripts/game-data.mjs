@@ -18,7 +18,9 @@ const mapRoot = path.join(gameRoot, 'Content/Core/Maps');
 const defsRoot = path.join(gameRoot, 'Content/Core/Defs');
 const convertedDefsRoot = path.join(gameRoot, 'Content/Core/Converted/Defs');
 const atlasRoot = path.join(gameRoot, 'Content/Core/Atlas');
-const mapIds = ['BR135', 'LV376', 'LV759', 'LV976'];
+const playableMapIds = ['BR135', 'LV376', 'LV759', 'LV976'];
+const disabledMapIds = ['ALMAYER', 'CAPE'];
+const mapIds = [...playableMapIds, ...disabledMapIds];
 const mapCache = new Map();
 let atlasStatesPromise;
 let turfDiggingPromise;
@@ -781,6 +783,7 @@ function parseMapHeader(xml) {
     height: Number(attribute(tag, 'Height')),
     layers: Number(attribute(tag, 'Layers')),
     defaultLayer: Number(attribute(tag, 'DefaultLayer') || 1),
+    enabled: attribute(tag, 'Enabled').toLowerCase() !== 'false',
     grid: attribute(tag, 'Grid'),
   };
 }
@@ -1097,8 +1100,8 @@ export async function getMapIndex() {
       const header = Buffer.alloc(4096);
       const { bytesRead } = await file.read(header, 0, header.length, 0);
       const prefix = header.toString('utf8', 0, bytesRead);
-      const { name, width, height, layers } = parseMapHeader(/<Map\b[^>]*>/.test(prefix) ? prefix : await file.readFile('utf8'));
-      return { id, name, width, height, layers };
+      const { name, width, height, layers, enabled } = parseMapHeader(/<Map\b[^>]*>/.test(prefix) ? prefix : await file.readFile('utf8'));
+      return { id, name, width, height, layers, enabled };
     } finally {
       await file.close();
     }
@@ -1144,7 +1147,7 @@ function itemDisplayName(name) {
 }
 
 async function buildItemCatalog() {
-  const [definitions, maps] = await Promise.all([getEntityDefinitions(), Promise.all(mapIds.map(loadMap))]);
+  const [definitions, maps] = await Promise.all([getEntityDefinitions(), Promise.all(playableMapIds.map(loadMap))]);
   const catalog = new Map();
   const itemInheritance = new Map([['BaseItem', true]]);
   function inheritsItem(id) {
@@ -1257,7 +1260,7 @@ function getSourcingData() {
   loadoutSourcesPromise ??= (async () => {
     const [manifest, catalog, { definitions, sourcesByFile }, maps] = await Promise.all([
       readFile(path.join(gameRoot, 'Content/Core/mod.toml'), 'utf8'),
-      getItemCatalog(), getGameDefinitions(), Promise.all(mapIds.map(loadMap)),
+      getItemCatalog(), getGameDefinitions(), Promise.all(playableMapIds.map(loadMap)),
     ]);
     const sourcing = [...manifest.matchAll(/"([^"]+\.xml)"/g)].flatMap(([, file]) => sourcesByFile.get(file) || []);
     const atmMaps = maps.filter(({ palette }) => palette.some(({ def }) => /^Obj\.Structure\.Machinery\.Atm(?:\.|$)/i.test(def)))
