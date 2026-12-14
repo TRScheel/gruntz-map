@@ -19,6 +19,16 @@
       </article>
     </section>
 
+    <section class="enemy-spawning" aria-labelledby="spawning-title">
+      <div class="spawning-heading"><p class="eyebrow">How enemies arrive</p><h2 id="spawning-title">Spawn mechanics</h2></div>
+      <div class="spawning-grid">
+        <article v-for="(item, index) in group.spawning" :key="item[0]">
+          <span>{{ String(index + 1).padStart(2, '0') }}</span>
+          <div><h3>{{ item[0] }}</h3><p>{{ item[1] }}</p></div>
+        </article>
+      </div>
+    </section>
+
     <section class="enemy-roster" aria-labelledby="roster-title">
       <div class="roster-heading">
         <div><h2 id="roster-title">Unit roster</h2><p>{{ visibleUnits.length }} of {{ group.units.length }} entries</p></div>
@@ -94,6 +104,15 @@ onMounted(async () => {
 .enemy-overview article > span { color: var(--color-positive-outline); font-weight: 800; font-variant-numeric: tabular-nums; }
 .enemy-overview h2 { margin: 0 0 5px; font-size: .98rem; }
 .enemy-overview p { margin: 0; color: var(--color-text-secondary); font-size: .86rem; line-height: 1.45; }
+.enemy-spawning { margin: 0 0 24px; }
+.spawning-heading { margin: 0 0 10px; }
+.spawning-heading .eyebrow { margin-bottom: 3px; }
+.spawning-heading h2 { margin: 0; font-size: 1.45rem; }
+.spawning-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.spawning-grid article { display: flex; gap: 10px; padding: 13px; border: 1px solid var(--color-border-divider); border-radius: var(--radius-card); background: var(--color-surface-panel); }
+.spawning-grid article > span { color: var(--color-positive-outline); font-weight: 800; font-variant-numeric: tabular-nums; }
+.spawning-grid h3 { margin: 0 0 5px; font-size: .98rem; }
+.spawning-grid p { margin: 0; color: var(--color-text-secondary); font-size: .86rem; line-height: 1.45; }
 .enemy-roster { margin-top: 10px; }
 .roster-heading { display: flex; justify-content: space-between; align-items: end; gap: 14px; margin-bottom: 12px; }
 .roster-heading h2 { margin: 0; font-size: 1.45rem; }
@@ -116,6 +135,6 @@ onMounted(async () => {
 .enemy-detail-columns ul { display: grid; gap: 6px; margin: 0; padding-left: 18px; color: var(--color-text-secondary); font-size: .88rem; line-height: 1.45; }
 .unit-callout { margin: 0 0 14px; padding: 11px 12px; border-left: 3px solid var(--color-positive-outline); background: #1b281f; color: var(--color-text-primary); font-size: .88rem; line-height: 1.5; }
 .empty-state { margin: 0; padding: 14px; border: 1px solid var(--color-border-divider); border-radius: var(--radius-control); color: var(--color-text-secondary); }
-@media (max-width: 760px) { .enemy-overview { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 760px) { .enemy-overview, .spawning-grid { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 600px) { .roster-heading { align-items: stretch; flex-direction: column; } .roster-heading label { width: 100%; } .enemy-detail-columns { grid-template-columns: minmax(0, 1fr); } }
 </style>

@@ -4,6 +4,11 @@ export const enemyGuideGroups = {
     subtitle: 'PAVN units',
     title: 'Incursion enemies',
     intro: 'PAVN squads fight as a team: riflemen provide the main fire, specialists change how a squad approaches a position, and corpsmen keep it moving. Leaders coordinate the group and carry grenades.',
+    spawning: [
+      ['Commander deployments', 'Wave Assault: 4 squads + 2 per player. Extraction: 4 + 3 per player. Both use a 1,440-body budget and deploy up to 4 per second.'],
+      ['Pressure groups', 'Each group has 2 squads. At least 2 groups, plus 1 per 10 players; 90-second cooldown in assault, 60 seconds in extraction.'],
+      ['Special squads', 'Flamers: 1 + 1 per 20 players (max 3), rising to 1 + 1 per 15 (max 6) in extraction. Commandos: 1 + 1 per 10 (max 8), with night-raid conditions.'],
+    ],
     overview: [
       ['Shared movement', 'Human baseline: run in 4 simulation ticks per tile and walk in 10. These are internal game ticks, not seconds.'],
       ['Shared rifle behavior', 'Most rifle roles see 16 tiles, engage to 18, prefer 6 tiles of separation, fire every 20 ticks, reload in 60 ticks, and carry 120 reserve rounds.'],
@@ -21,6 +26,11 @@ export const enemyGuideGroups = {
   zombies: {
     label: 'Zombies', subtitle: 'Zombie Survival', title: 'Zombies',
     intro: 'Zombies are slow on open ground, relentless around obstacles, and respond to sound. They can climb walls, break objects that block a chase, and keep pursuing targets across floors.',
+    spawning: [
+      ['Roaming population', 'Assault: starts with 200; maintains 700 + 50 per player, capped at 12 per map chunk. Extraction: 1,000 + 100 per player.'],
+      ['Timed waves', 'Arrive at 0, 2, 4, 8, and 12 minutes. Most target 300 + 50 per player and spawn up to 10 per second; some map variants use smaller groups.'],
+      ['Extraction groups', 'Groups of 20–30; at least 4 groups, +1 per 5 players, up to 16. New groups have a 2-minute cooldown.'],
+    ],
     overview: [
       ['How to kill one', 'Aim for the head. At 70 damage the head is severed and the zombie dies. Arm and leg caps are 40 damage; losing those limbs does not kill it. The 100 HP aggregate damage pool is used for overkill and gib checks, not its normal death threshold.'],
       ['Movement', '8 ticks to run, 16 to walk, and 20 to crawl one tile. Lower tick counts mean faster steps.'],
@@ -34,6 +44,11 @@ export const enemyGuideGroups = {
   anomalies: {
     label: 'Anomalies', subtitle: 'Anomaly mode', title: 'Anomalies',
     intro: 'Anomaly mode combines smaller creatures with the Old One’s haunting and hunt cycles. Watch the environment and equipment as well as the creatures: lights, emitters, doors, and loose items can all become part of the encounter.',
+    spawning: [
+      ['Population targets', 'Assault → Containment: skitters 150/200 + 30 per player; venators 25/30 + 5; archons and behemoths 8 + 1.'],
+      ['Venator groups', 'Containment groups: 4–8; at least 3 groups, +1 per 5 players. 30-second cooldown; can attack from 3 directions.'],
+      ['The Old One', 'Starts in a map-defined haunt zone and can move between zones. It follows a separate haunt-and-hunt cycle.'],
+    ],
     overview: [
       ['Old One cycles', 'The Old One haunts before it manifests. During a hunt it is faster, can rend targets, and stays in its hunt state for 90 seconds.'],
       ['Containment emitters', 'Turning on any one emitter speeds the Old One’s hunt clock to 4×, allows a hunt every cycle, and cuts the hunt lockout to 25%. Catching it inside an active containment field forces a hunt.'],
@@ -50,6 +65,11 @@ export const enemyGuideGroups = {
   xenos: {
     label: 'Xenos', subtitle: 'Xeno Survival', title: 'Xenos',
     intro: 'Xenos spread through nests, vents, and tunnels. Their castes have different jobs: facehuggers and larvae infiltrate, drones and specialist castes hunt and undermine defenses, and queens protect the hive. Drone, guard, and queen deaths splash acid onto structures and trenches on the same tile.',
+    spawning: [
+      ['Eggs and nests', 'Seeds 25 facehuggers and 7 eggs at map-specific sites. Eggs hatch after 5–15 minutes; activity within 3 tiles can stir them.'],
+      ['Hive population', 'Preparation → assault: drones 30/50 + 5 per player; facehuggers 30/40 + 4/5 per player; queen 1.'],
+      ['Reinforcements', 'Each night: 8 drones + 1 per player and 4 facehuggers + 1 per player, with 150% per-night scaling. Extraction scatters 40 lurking huggers + 3 per player.'],
+    ],
     overview: [
       ['Acid blood', 'Drone and guard deaths release 600,000 centi (6,000 HP) of burn damage; queens release 2,400,000 centi (24,000 HP). It affects eligible destructible structures and trenches on the same tile, with damage capped at 25% of each target’s health.'],
       ['Vertical movement', 'Facehuggers and larvae climb instantly. Drones and royal guards climb in one second; queens take two.'],
