@@ -27,7 +27,4 @@ export const pageRoutes = new Map([
   ['/enemies/zombies', sitePage({ enemyGuideGroup: 'zombies' })],
   ['/enemies/anomalies', sitePage({ enemyGuideGroup: 'anomalies' })],
   ['/enemies/xenos', sitePage({ enemyGuideGroup: 'xenos' })],
-  ['/enemies1', sitePage({ enemyGuideVariant: 1 })],
-  ['/enemies2', sitePage({ enemyGuideVariant: 2 })],
-  ['/enemies3', sitePage({ enemyGuideVariant: 3 })],
 ]);

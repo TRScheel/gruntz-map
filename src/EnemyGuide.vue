@@ -6,53 +6,59 @@
       <p>{{ group.intro }}</p>
     </header>
 
-    <nav class="enemy-groups" aria-label="Enemy guide pages">
-      <a v-for="item in groupLinks" :key="item.id" :href="`/enemies/${item.id}`" :aria-current="item.id === groupId ? 'page' : undefined">
-        {{ item.label }}
-      </a>
+    <nav class="enemy-groups" aria-label="Enemy group">
+      <a v-for="item in groupLinks" :key="item.id" :href="`/enemies/${item.id}`" :aria-current="item.id === groupId ? 'page' : undefined">{{ item.label }}</a>
     </nav>
 
-    <section class="enemy-overview" aria-label="Group overview">
-      <article v-for="(item, index) in group.overview" :key="item[0]">
-        <span>{{ String(index + 1).padStart(2, '0') }}</span>
-        <div><h2>{{ item[0] }}</h2><p>{{ item[1] }}</p></div>
+    <section class="overview-strip" aria-label="Group overview">
+      <article v-for="item in group.overview" :key="item[0]">
+        <strong>{{ item[0] }}</strong>
+        <p>{{ item[1] }}</p>
       </article>
     </section>
 
-    <section class="enemy-spawning" aria-labelledby="spawning-title">
-      <div class="spawning-heading"><p class="eyebrow">How enemies arrive</p><h2 id="spawning-title">Spawn mechanics</h2></div>
-      <div class="spawning-grid">
-        <article v-for="(item, index) in group.spawning" :key="item[0]">
-          <span>{{ String(index + 1).padStart(2, '0') }}</span>
-          <div><h3>{{ item[0] }}</h3><p>{{ item[1] }}</p></div>
+    <section class="spawn-board" aria-label="Spawn mechanics">
+      <h2>Spawn mechanics</h2>
+      <article v-for="item in group.spawning" :key="item[0]">
+        <h3>{{ item[0] }}</h3>
+        <p>{{ item[1] }}</p>
+      </article>
+    </section>
+    <p class="spawn-locations"><strong>Where they spawn:</strong> {{ group.spawnLocations }}</p>
+
+    <section class="spawn-counts" aria-label="Spawn counts by player count">
+      <div class="spawn-counts-heading">
+        <div><h2>Spawn counts</h2><p>Estimates use the current number of living players.</p></div>
+        <label>Players <input v-model.number="playerCount" type="number" min="0" max="200" step="1" /></label>
+      </div>
+      <div class="spawn-count-grid">
+        <article v-for="item in projectedSpawns" :key="item.label">
+          <strong>{{ item.label }}</strong><span>{{ item.value }}</span><small>{{ item.detail }}</small>
         </article>
       </div>
-      <p class="spawn-locations"><strong>Where they spawn:</strong> {{ group.spawnLocations }}</p>
     </section>
 
-    <section class="enemy-roster" aria-labelledby="roster-title">
-      <div class="roster-heading">
-        <div><h2 id="roster-title">Unit roster</h2><p>{{ visibleUnits.length }} of {{ group.units.length }} entries</p></div>
-        <label><span>Find a unit or mechanic</span><input v-model.trim="search" type="search" placeholder="Search stats, behavior, mechanics" /></label>
-      </div>
-
-      <div class="enemy-cards">
-        <article v-for="unit in visibleUnits" :key="unit.id" class="enemy-card">
-          <header class="enemy-card-header">
-            <EnemyPortrait :sprite="sprites[unit.id]" />
-            <div class="unit-heading"><p class="unit-type">{{ unit.variants }}</p><h3>{{ unit.name }}</h3><div v-if="unit.roleKind || unit.combinations?.length" class="unit-role"><span v-if="unit.roleKind">{{ unit.roleKind }}</span><span v-if="unit.combinations?.length">Can combine as {{ unit.combinations.join(' · ') }}</span></div></div>
-          </header>
-          <section><h4>Stats</h4><ul class="stat-chips"><li v-for="stat in unit.stats" :key="stat">{{ stat }}</li></ul></section>
-          <aside v-if="unit.note" class="unit-callout">{{ unit.note }}</aside>
-          <div class="enemy-detail-columns">
-            <section><h4>Behavior</h4><ul><li v-for="fact in unit.behaviors" :key="fact">{{ fact }}</li></ul></section>
-            <section><h4>Role details</h4><ul><li v-for="fact in unit.mechanics" :key="fact">{{ fact }}</li></ul></section>
+    <section class="unit-gallery" aria-label="Enemy roster">
+      <article v-for="unit in group.units" :key="unit.id" class="enemy-card">
+        <header class="enemy-card-header">
+          <EnemyPortrait :sprite="sprites[unit.id]" />
+          <div>
+            <p class="unit-type">{{ unit.variants }}</p>
+            <h2>{{ unit.name }}</h2>
+            <div v-if="unit.roleKind || unit.combinations?.length" class="role-tags">
+              <span v-if="unit.roleKind">{{ unit.roleKind }}</span>
+              <span v-for="role in unit.combinations || []" :key="role">{{ role }}</span>
+            </div>
           </div>
-        </article>
-        <p v-if="!visibleUnits.length" class="empty-state">No units match this search.</p>
-      </div>
+        </header>
+        <ul class="stat-list"><li v-for="stat in unit.stats" :key="stat">{{ stat }}</li></ul>
+        <p v-if="unit.note" class="unit-note">{{ unit.note }}</p>
+        <div class="detail-pair">
+          <section><h3>Behavior</h3><p v-for="fact in unit.behaviors" :key="fact">{{ fact }}</p></section>
+          <section><h3>Role details</h3><p v-for="fact in unit.mechanics" :key="fact">{{ fact }}</p></section>
+        </div>
+      </article>
     </section>
-
   </main>
 </template>
 
@@ -70,15 +76,37 @@ const groupLinks = [
 ];
 const groupId = computed(() => props.group);
 const group = computed(() => enemyGuideGroups[props.group] || enemyGuideGroups.incursion);
-const search = ref('');
+const playerCount = ref(10);
+const wholePlayers = computed(() => Math.max(0, Math.floor(Number(playerCount.value) || 0)));
+const cap = (value, maximum) => Math.min(value, maximum);
+const projections = {
+  incursion: (players) => [
+    { label: 'Wave Assault commander', value: `${4 + Math.floor(players / 2)} squads`, detail: '4 base; one more per 2 players.' },
+    { label: 'Extraction commander', value: `${4 + Math.floor(players / 3)} squads`, detail: '4 base; one more per 3 players.' },
+    { label: 'Pressure groups', value: `${2 + Math.floor(players / 10)} groups · ${4 + 2 * Math.floor(players / 10)} squads`, detail: '2 squads per group; new groups per 10 players.' },
+    { label: 'Flamer squads', value: `${cap(1 + Math.floor(players / 20), 3)} assault · ${cap(1 + Math.floor(players / 15), 6)} extraction`, detail: 'Additional squads are capped by the mode.' },
+    { label: 'Commando squads', value: `${cap(1 + Math.floor(players / 10), 8)}`, detail: 'Night-raid conditions apply.' },
+  ],
+  zombies: (players) => [
+    { label: 'Assault population target', value: `${700 + 50 * players}`, detail: 'Starts at 200; target is 700 plus 50 per player.' },
+    { label: 'Extraction population target', value: `${1000 + 100 * players}`, detail: '1,000 plus 100 per player.' },
+    { label: 'Timed wave batches', value: `${Math.min(Math.max(300, 50 * players), Math.max(150, 20 * players), Math.max(150, 10 * players))}–${Math.max(Math.max(300, 50 * players), Math.max(150, 20 * players), Math.max(150, 10 * players))}`, detail: 'Range across configured wave sizes; map and wave determine the batch.' },
+    { label: 'Extraction groups', value: `${Math.min(16, 4 + Math.floor(players / 5)) * 20}–${Math.min(16, 4 + Math.floor(players / 5)) * 30} zombies`, detail: '20–30 per group; 4 base groups, one more per 5 players, capped at 16.' },
+  ],
+  anomalies: (players) => [
+    { label: 'Assault populations', value: `Skitters ${150 + 30 * players} · venators ${25 + 5 * players} · archons ${8 + players} · behemoths ${8 + players}`, detail: 'Targets before Containment.' },
+    { label: 'Containment populations', value: `Skitters ${200 + 30 * players} · venators ${30 + 5 * players} · archons ${8 + players} · behemoths ${8 + players}`, detail: 'Population targets for Containment.' },
+    { label: 'Venator groups', value: `${Math.min(8, 3 + Math.floor(players / 5))} groups · ${Math.min(8, 3 + Math.floor(players / 5)) * 4}–${Math.min(8, 3 + Math.floor(players / 5)) * 8} venators`, detail: 'Containment; 4–8 per group, up to 8 groups.' },
+  ],
+  xenos: (players) => [
+    { label: 'Preparation', value: `Drones ${30 + 5 * players} · facehuggers ${30 + 4 * players} · queen 1`, detail: 'Population targets.' },
+    { label: 'Wave Assault', value: `Drones ${50 + 5 * players} · facehuggers ${40 + 5 * players} · queen 1`, detail: 'Population targets.' },
+    { label: 'Night reinforcements', value: `Drones ${8 + players} · facehuggers ${4 + players}`, detail: 'The configured per-night scaling also applies.' },
+    { label: 'Extraction lurkers', value: `${40 + 3 * players} facehuggers`, detail: 'Scattered around map-defined nest sites.' },
+  ],
+};
+const projectedSpawns = computed(() => (projections[groupId.value] || (() => []))(wholePlayers.value));
 const sprites = ref({});
-const visibleUnits = computed(() => {
-  const query = search.value.toLocaleLowerCase().trim().split(/\s+/).filter(Boolean);
-  return group.value.units.filter((unit) => {
-    const haystack = [unit.name, unit.variants, unit.roleKind, ...(unit.combinations || []), unit.note, ...unit.stats, ...unit.behaviors, ...unit.mechanics].join(' ').toLocaleLowerCase();
-    return query.every((part) => haystack.includes(part));
-  });
-});
 
 onMounted(async () => {
   try {
@@ -92,52 +120,49 @@ onMounted(async () => {
 </script>
 
 <style scoped>
-.enemy-guide { max-width: 1240px; margin: 0 auto; color: var(--color-text-primary); }
-.enemy-hero { margin: 0 0 18px; }
-.enemy-hero h1 { margin: 0 0 8px; font-size: clamp(2rem, 5vw, 3rem); }
+.enemy-guide { max-width: 1360px; margin: 0 auto; color: var(--color-text-primary); }
+.enemy-hero { margin: 0 0 16px; }
+.enemy-hero h1 { margin: 0 0 7px; font-size: clamp(2rem, 5vw, 3rem); }
 .enemy-hero > p:last-child { max-width: 850px; margin: 0; color: var(--color-text-secondary); line-height: 1.5; }
 .eyebrow { margin: 0 0 5px; color: var(--color-positive-outline); font-size: .78rem; font-weight: 750; letter-spacing: .09em; text-transform: uppercase; }
 .enemy-groups { display: flex; gap: 7px; overflow-x: auto; margin-bottom: 14px; }
 .enemy-groups a { flex: 0 0 auto; padding: 7px 10px; border: 1px solid var(--color-border-divider); border-radius: var(--radius-control); color: var(--color-text-primary); text-decoration: none; }
 .enemy-groups a[aria-current="page"] { border-color: var(--color-positive-outline); background: #203829; }
-.enemy-overview { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-bottom: 24px; }
-.enemy-overview article { display: flex; gap: 10px; padding: 13px; border: 1px solid var(--color-border-divider); border-radius: var(--radius-card); background: var(--color-surface-panel); }
-.enemy-overview article > span { color: var(--color-positive-outline); font-weight: 800; font-variant-numeric: tabular-nums; }
-.enemy-overview h2 { margin: 0 0 5px; font-size: .98rem; }
-.enemy-overview p { margin: 0; color: var(--color-text-secondary); font-size: .86rem; line-height: 1.45; }
-.enemy-spawning { margin: 0 0 24px; }
-.spawn-locations { margin: 10px 0 0; padding: 10px 12px; border-left: 3px solid var(--color-positive-outline); background: #18231c; color: var(--color-text-secondary); line-height: 1.45; }
+.overview-strip { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-bottom: 12px; }
+.overview-strip article, .spawn-board article { min-width: 0; padding: 10px; border: 1px solid var(--color-border-divider); border-radius: var(--radius-card); background: var(--color-surface-panel); }
+.overview-strip strong { font-size: .82rem; }
+.overview-strip p, .spawn-board p { margin: 4px 0 0; color: var(--color-text-secondary); font-size: .78rem; line-height: 1.4; }
+.spawn-board { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-bottom: 8px; }
+.spawn-board > h2 { grid-column: 1 / -1; margin: 0; font-size: 1rem; }
+.spawn-board h3 { margin: 0; color: var(--color-positive-outline); font-size: .82rem; }
+.spawn-locations { margin: 0 0 12px; padding: 10px 12px; border-left: 3px solid var(--color-positive-outline); background: #18231c; color: var(--color-text-secondary); font-size: .84rem; line-height: 1.45; }
 .spawn-locations strong { color: var(--color-text-primary); }
-.spawning-heading { margin: 0 0 10px; }
-.spawning-heading .eyebrow { margin-bottom: 3px; }
-.spawning-heading h2 { margin: 0; font-size: 1.45rem; }
-.spawning-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
-.spawning-grid article { display: flex; gap: 10px; padding: 13px; border: 1px solid var(--color-border-divider); border-radius: var(--radius-card); background: var(--color-surface-panel); }
-.spawning-grid article > span { color: var(--color-positive-outline); font-weight: 800; font-variant-numeric: tabular-nums; }
-.spawning-grid h3 { margin: 0 0 5px; font-size: .98rem; }
-.spawning-grid p { margin: 0; color: var(--color-text-secondary); font-size: .86rem; line-height: 1.45; }
-.enemy-roster { margin-top: 10px; }
-.roster-heading { display: flex; justify-content: space-between; align-items: end; gap: 14px; margin-bottom: 12px; }
-.roster-heading h2 { margin: 0; font-size: 1.45rem; }
-.roster-heading p { margin: 3px 0 0; color: var(--color-text-secondary); font-size: .83rem; }
-.roster-heading label { display: grid; gap: 5px; width: min(100%, 360px); font-size: .82rem; font-weight: 650; }
-.roster-heading input { width: 100%; min-width: 0; height: 40px; padding: 0 10px; border: 1px solid var(--color-border-divider); border-radius: var(--radius-control); background: var(--color-surface-panel); color: var(--color-text-primary); }
-.enemy-cards { display: grid; gap: 12px; }
-.enemy-card { padding: 15px; border: 1px solid var(--color-border-divider); border-radius: var(--radius-card); background: var(--color-surface-panel); }
-.enemy-card-header { display: flex; align-items: center; gap: 14px; min-height: 90px; margin-bottom: 12px; }
-.enemy-card-header :deep(.enemy-portrait) { min-width: 88px; min-height: 88px; border: 1px solid var(--color-border-divider); border-radius: var(--radius-control); background: #101711; }
-.enemy-card-header h3 { margin: 0; font-size: 1.25rem; }
-.unit-heading { min-width: 0; }
-.unit-type { margin: 0 0 3px; color: var(--color-text-secondary); font-size: .78rem; }
-.unit-role { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 7px; }
-.unit-role span { padding: 4px 7px; border: 1px solid var(--color-border-divider); border-radius: 999px; color: var(--color-positive-outline); font-size: .75rem; }
-.enemy-card h4 { margin: 0 0 7px; color: var(--color-positive-outline); font-size: .77rem; letter-spacing: .06em; text-transform: uppercase; }
-.stat-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 14px; padding: 0; list-style: none; }
-.stat-chips li { padding: 5px 8px; border: 1px solid var(--color-border-divider); border-radius: var(--radius-control); color: var(--color-text-primary); font-size: .8rem; font-variant-numeric: tabular-nums; }
-.enemy-detail-columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
-.enemy-detail-columns ul { display: grid; gap: 6px; margin: 0; padding-left: 18px; color: var(--color-text-secondary); font-size: .88rem; line-height: 1.45; }
-.unit-callout { margin: 0 0 14px; padding: 11px 12px; border-left: 3px solid var(--color-positive-outline); background: #1b281f; color: var(--color-text-primary); font-size: .88rem; line-height: 1.5; }
-.empty-state { margin: 0; padding: 14px; border: 1px solid var(--color-border-divider); border-radius: var(--radius-control); color: var(--color-text-secondary); }
-@media (max-width: 760px) { .enemy-overview, .spawning-grid { grid-template-columns: minmax(0, 1fr); } }
-@media (max-width: 600px) { .roster-heading { align-items: stretch; flex-direction: column; } .roster-heading label { width: 100%; } .enemy-detail-columns { grid-template-columns: minmax(0, 1fr); } }
+.spawn-counts { margin-bottom: 16px; padding: 12px; border: 1px solid var(--color-border-divider); border-radius: var(--radius-card); background: var(--color-surface-panel); }
+.spawn-counts-heading { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 10px; }
+.spawn-counts-heading h2 { margin: 0; font-size: .95rem; }
+.spawn-counts-heading p { margin: 3px 0 0; color: var(--color-text-secondary); font-size: .8rem; }
+.spawn-counts-heading label { display: flex; align-items: center; gap: 8px; font-size: .82rem; font-weight: 650; }
+.spawn-counts-heading input { width: 88px; min-height: 38px; padding: 6px 8px; border: 1px solid var(--color-border-divider); border-radius: var(--radius-control); background: var(--color-surface-panel); color: var(--color-text-primary); font: inherit; }
+.spawn-count-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.spawn-count-grid article { display: grid; gap: 4px; padding: 10px; border: 1px solid var(--color-border-divider); border-radius: var(--radius-card); }
+.spawn-count-grid strong { font-size: .78rem; }
+.spawn-count-grid span { color: var(--color-positive-outline); font-size: .95rem; font-weight: 750; }
+.spawn-count-grid small { color: var(--color-text-secondary); font-size: .73rem; line-height: 1.35; }
+.unit-gallery { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.enemy-card { min-width: 0; padding: 13px; border: 1px solid var(--color-border-divider); border-radius: var(--radius-card); background: var(--color-surface-panel); }
+.enemy-card-header { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
+.enemy-card-header :deep(.enemy-portrait) { width: 104px; height: 104px; flex: 0 0 auto; border: 1px solid var(--color-border-divider); border-radius: 10px; background: #101711; }
+.enemy-card-header :deep(.enemy-portrait img), .enemy-card-header :deep(.enemy-portrait canvas) { width: 96px; height: 96px; }
+.unit-type { margin: 0; color: var(--color-text-secondary); font-size: .72rem; line-height: 1.3; }
+.enemy-card h2 { margin: 2px 0 0; font-size: 1.1rem; }
+.role-tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 5px; }
+.role-tags span { padding: 3px 6px; border: 1px solid var(--color-border-divider); border-radius: 999px; color: var(--color-positive-outline); font-size: .68rem; }
+.stat-list { display: flex; flex-wrap: wrap; gap: 5px; margin: 0 0 9px; padding: 0; list-style: none; }
+.stat-list li { padding: 4px 7px; border: 1px solid var(--color-border-divider); border-radius: 999px; color: var(--color-text-primary); font-size: .76rem; line-height: 1.3; }
+.unit-note { margin: 8px 0; padding: 8px; border-left: 2px solid var(--color-positive-outline); background: #1b281f; font-size: .8rem; line-height: 1.4; }
+.detail-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; padding-top: 8px; border-top: 1px solid var(--color-border-divider); }
+.detail-pair h3 { margin: 0 0 5px; color: var(--color-positive-outline); font-size: .75rem; text-transform: uppercase; }
+.detail-pair p { margin: 0 0 6px; color: var(--color-text-secondary); font-size: .8rem; line-height: 1.4; }
+@media (max-width: 850px) { .overview-strip, .spawn-count-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 620px) { .overview-strip, .spawn-board, .spawn-count-grid, .unit-gallery, .detail-pair { grid-template-columns: minmax(0, 1fr); } .spawn-counts-heading { align-items: flex-start; } .enemy-card-header :deep(.enemy-portrait) { width: 76px; height: 76px; } .enemy-card-header :deep(.enemy-portrait img), .enemy-card-header :deep(.enemy-portrait canvas) { width: 68px; height: 68px; } }
 </style>
