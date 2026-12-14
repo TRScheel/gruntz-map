@@ -33,12 +33,6 @@
         <div v-show="selectedMap" ref="stage" class="map-stage map-only-stage" :class="{ 'with-thumb-tools': planningMode }" @pointerdown="startPan" @pointermove="movePointer" @pointerup="endPan" @pointercancel="endPan" @contextmenu="preventMiddleContextMenu" @wheel.prevent="wheelZoom" @pointerleave="leaveMap">
           <canvas ref="canvas" aria-label="Map canvas" />
           <canvas ref="markerCanvas" class="marker-canvas" aria-hidden="true" />
-          <div v-if="localLocationEnabled" class="local-player-location" role="status" aria-live="polite" @pointerdown.stop>
-            <span class="local-player-indicator" :class="{ connected: localPlayerLocation }" aria-hidden="true" />
-            <span v-if="localPlayerLocation">Game · {{ localPlayerLocation.mapId }} · F{{ localPlayerLocation.floor }} · {{ localPlayerLocation.x }}, {{ localPlayerLocation.y }}</span>
-            <span v-else>{{ localPlayerStatus }}</span>
-            <button v-if="localPlayerLocation" type="button" @click.stop="focusLocalPlayer">Go to player</button>
-          </div>
           <div v-if="hoverTile" class="tile-highlight" :style="hoverTile" />
           <div v-if="showClearableAircraftNote" class="aircraft-clearable-note" role="status">Clearable assumes blocking props are removed.</div>
         </div>
@@ -87,6 +81,12 @@
               >{{ layer }}</button>
             </nav>
             <q-btn v-if="planningMode" round dense flat icon="redo" class="map-page-history-button" aria-label="Redo planning action" title="Redo" :disable="!canRedoPlanning" @click="redoStroke" />
+          </div>
+          <div v-if="localLocationEnabled" class="local-player-location" role="status" aria-live="polite" @pointerdown.stop>
+            <span class="local-player-indicator" :class="{ connected: localPlayerLocation }" aria-hidden="true" />
+            <span v-if="localPlayerLocation">Game · {{ localPlayerLocation.mapId }} · F{{ localPlayerLocation.floor }} · {{ localPlayerLocation.x }}, {{ localPlayerLocation.y }}</span>
+            <span v-else>{{ localPlayerStatus }}</span>
+            <button v-if="localPlayerLocation" type="button" @click.stop="focusLocalPlayer">Go to player</button>
           </div>
           <div v-if="planningMode" class="map-page-plan-layer-indicator" role="group" aria-label="Plan layer visibility" aria-live="polite">
             <span v-for="planLayer in planDrawingLayers" :key="planLayer" role="img" class="map-page-plan-layer-status" :class="{ selected: selectedPlanDrawingLayer === planLayer, faded: !isPlanLayerVisible(planLayer) }" :aria-current="selectedPlanDrawingLayer === planLayer ? 'true' : undefined" :aria-label="`Plan layer ${planLayer}: ${selectedPlanDrawingLayer === planLayer ? 'selected' : isPlanLayerVisible(planLayer) ? 'visible' : 'hidden'}`" :title="`Plan layer ${planLayer}: ${selectedPlanDrawingLayer === planLayer ? 'selected' : isPlanLayerVisible(planLayer) ? 'visible' : 'hidden'}`">{{ planLayer }}</span>
@@ -5367,7 +5367,7 @@ onBeforeUnmount(() => {
 .map-only-mode { width:100vw; height:100dvh; min-height:100dvh; overflow:hidden; background:var(--color-map-background); }
 .map-only-page { width:100vw; height:100dvh; min-height:100dvh; padding:0; overflow:hidden; background:var(--color-map-background); }
 .map-only-stage { position:fixed; z-index:1; inset:0; width:100vw; height:100dvh; min-height:0; touch-action:none; background:var(--color-map-background); }
-.local-player-location { position:fixed; z-index:5; top:10px; left:50%; transform:translateX(-50%); display:flex; align-items:center; gap:9px; max-width:calc(100vw - 20px); padding:8px 11px; border:1px solid rgba(126, 231, 153, .42); border-radius:8px; background:rgba(13, 21, 15, .94); color:#e4f6e8; box-shadow:0 3px 14px #0008; font-size:12px; line-height:1.2; white-space:nowrap; pointer-events:auto; }
+.local-player-location { position:relative; z-index:8; display:flex; align-items:center; gap:9px; max-width:calc(100vw - 20px); padding:8px 11px; border:1px solid rgba(126, 231, 153, .42); border-radius:8px; background:rgba(13, 21, 15, .96); color:#e4f6e8; box-shadow:0 3px 14px #0008; font-size:12px; line-height:1.2; white-space:nowrap; pointer-events:auto; }
 .local-player-indicator { width:9px; height:9px; flex:0 0 9px; border-radius:50%; background:#89928b; }
 .local-player-indicator.connected { background:#58f17a; box-shadow:0 0 9px #58f17a; }
 .local-player-location button { border:1px solid #64d781; border-radius:5px; padding:4px 7px; background:#1c3925; color:#b8ffc6; font:inherit; cursor:pointer; }
