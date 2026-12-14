@@ -1261,17 +1261,20 @@ export function getFoodGuide() {
         const delta = percent - 100;
         const direction = delta < 0 ? 'reduced' : delta > 0 ? 'increased' : 'unchanged';
         const effectName = attributes.Kind.replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase();
-        return `${effectName}: ${Math.abs(delta)}% ${direction} (${percent}% of normal)`;
+        return {
+          text: `${effectName}: ${Math.abs(delta)}% ${direction} (${percent}% of normal)`,
+          kind: attributes.Kind === 'AlcoholTolerance' && delta < 0 ? 'downside' : 'benefit',
+        };
       });
       for (const { attributes } of meal.children.filter(({ name }) => name === 'Property')) {
         const units = Number(attributes.CentiLevel) / 100;
         const property = attributes.Property;
-        if (property === 'Neogenetic') effects.push(`natural healing: ${units} units`);
-        else if (property === 'Stimulant') effects.push(`movement speed: +${units}%`);
-        else effects.push(`${property.replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase()}: ${units} units`);
+        if (property === 'Neogenetic') effects.push({ text: `natural healing: ${units} units`, kind: 'benefit' });
+        else if (property === 'Stimulant') effects.push({ text: `movement speed: +${units}%`, kind: 'benefit' });
+        else effects.push({ text: `${property.replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase()}: ${units} units`, kind: 'benefit' });
       }
       const raw = meal.children.find(({ name }) => name === 'Meal')?.children.find(({ name }) => name === 'Raw');
-      if (raw) effects.push(raw.attributes.Vomits === 'true' ? 'raw food can cause vomiting' : 'raw food is unpleasant');
+      if (raw) effects.push({ text: raw.attributes.Vomits === 'true' ? 'raw food can cause vomiting' : 'raw food is unpleasant', kind: 'downside' });
       return effects;
     };
     const recipesXml = await readFile(path.join(defsRoot, 'Recipes.xml'), 'utf8');
@@ -1286,7 +1289,7 @@ export function getFoodGuide() {
         return [];
       });
       const station = recipe.children.find(({ name }) => name === 'Station')?.attributes || {};
-      const unlock = recipe.children.filter(({ name }) => name === 'LearnedBy').map(({ attributes }) =>
+      const unlock = recipe.children.filter(({ name, attributes }) => name === 'LearnedBy' && attributes.Set !== 'Chef').map(({ attributes }) =>
         attributes.Rank ? `${attributes.Set} · ${attributes.Rank.replace(/([a-z])([A-Z])/g, '$1 $2')}` : attributes.Set);
       const chefRanks = recipe.children.filter(({ name, attributes }) => name === 'LearnedBy' && attributes.Set === 'Chef')
         .map(({ attributes }) => attributes.Rank?.replace(/([a-z])([A-Z])/g, '$1 $2')).filter(Boolean);
@@ -1298,7 +1301,7 @@ export function getFoodGuide() {
         method: station.Surface
           ? `${station.Surface} · ${station.Heat} heat · ${station.Seconds}s${station.BurnSeconds ? ` (burns after ${station.BurnSeconds}s)` : ''}`
           : `${station.Container || 'Preparation'}`,
-        unlock: unlock.length ? unlock.join(', ') : 'Available without a recipe unlock',
+        unlock: unlock.length ? unlock.join(', ') : chefRanks.length ? '' : 'Available without a recipe unlock',
         rank: chefRanks[0] || 'Any rank',
         meal: mealId ? reagentName(mealId) : '',
         duration: Number(mealNode?.attributes.Minutes || 0),
@@ -1317,16 +1320,20 @@ export function getFoodGuide() {
       if (!payloads.length) continue;
       const recipeList = recipesByResult.get(id) || [];
       const recipe = recipeList[0];
-      const bonuses = new Set(recipeList.flatMap(({ bonus }) => bonus));
+      const effects = new Map(recipeList.flatMap(({ bonus }) => bonus).map((effect) => [effect.text, effect]));
       for (const { attributes } of payloads) {
-        if (/^Reagent\.Meal\./.test(attributes.Id || '')) mealDescriptions(attributes.Id).forEach((effect) => bonuses.add(effect));
+        if (/^Reagent\.Meal\./.test(attributes.Id || '')) mealDescriptions(attributes.Id).forEach((effect) => effects.set(effect.text, effect));
         else {
           const reagent = reagentDefs.get(attributes.Id);
           for (const { attributes: property } of reagent?.children.filter(({ name }) => name === 'Property') || []) {
-            if (property.Property === 'Stimulant') bonuses.add(`movement speed: +${Number(property.CentiLevel) / 100}%`);
+            if (property.Property === 'Stimulant') {
+              const text = `movement speed: +${Number(property.CentiLevel) / 100}%`;
+              effects.set(text, { text, kind: 'benefit' });
+            }
           }
         }
       }
+      const listedEffects = [...effects.values()];
       foods.push({
         id,
         name: itemNames.get(id) || definitions.get(id)?.displayName || definitions.get(id)?.name || itemName(id),
@@ -1339,10 +1346,11 @@ export function getFoodGuide() {
         rank: recipe?.rank || '',
         meal: recipe?.meal || '',
         duration: recipe?.duration || 0,
-        bonus: [...bonuses],
+        benefits: listedEffects.filter(({ kind }) => kind === 'benefit').map(({ text }) => text),
+        downsides: listedEffects.filter(({ kind }) => kind === 'downside').map(({ text }) => text),
         contents: payloads.map(({ attributes }) => `${reagentName(attributes.Id)} · ${Number(attributes.Amount) / 100} U`),
         searchText: [id, itemNames.get(id), ...recipeList.flatMap(({ ingredients, method, unlock, rank, meal }) =>
-          [...ingredients, method, unlock, rank, meal]), ...bonuses,
+          [...ingredients, method, unlock, rank, meal]), ...listedEffects.map(({ text }) => text),
         ...payloads.map(({ attributes }) => `${reagentName(attributes.Id)} ${Number(attributes.Amount) / 100} U`)].filter(Boolean).join(' '),
       });
     }

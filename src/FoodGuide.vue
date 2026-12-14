@@ -10,15 +10,15 @@
     </header>
 
     <div class="food-controls">
-      <q-input v-model="query" outlined dense dark clearable debounce="120" placeholder="Search food, ingredients, bonuses…" aria-label="Search foods">
+      <q-input v-model="query" outlined dense dark clearable debounce="120" placeholder="Search food, ingredients, effects…" aria-label="Search foods">
         <template #prepend><q-icon name="search" /></template>
       </q-input>
       <div class="food-filters" role="group" aria-label="Filter foods">
         <q-btn v-for="option in filters" :key="option.value" dense no-caps :outline="filter !== option.value"
           :unelevated="filter === option.value" :color="filter === option.value ? 'positive' : 'grey-7'"
-          :label="`${option.label} ${counts[option.value]}`" @click="filter = option.value" />
+          :label="`${option.label} ${counts[option.value]}`" @click="setFilter(option.value)" />
       </div>
-      <q-select v-model="rankFilter" outlined dense dark emit-value map-options :options="rankOptions"
+      <q-select v-if="filter === 'craftable'" v-model="rankFilter" outlined dense dark emit-value map-options :options="rankOptions"
         label="Chef rank" aria-label="Filter by chef rank" clearable class="rank-filter" />
     </div>
 
@@ -34,13 +34,17 @@
               :label="food.craftable ? 'Chef recipe' : 'Not a chef recipe'" />
           </div>
 
-          <section v-if="food.bonus.length" class="food-section">
-            <h3>Effects</h3>
-            <ul><li v-for="effect in food.bonus" :key="effect">{{ effect }}</li></ul>
+          <section v-if="food.benefits.length" class="food-section">
+            <h3>Benefits</h3>
+            <ul><li v-for="effect in food.benefits" :key="effect">{{ effect }}</li></ul>
             <p v-if="food.duration" class="food-duration">Meal effect duration: {{ food.duration }} minutes</p>
           </section>
-          <section v-else class="food-section">
-            <h3>Effects</h3><p>No special meal bonus defined.</p>
+          <section v-if="food.downsides.length" class="food-section">
+            <h3>Downsides</h3>
+            <ul><li v-for="effect in food.downsides" :key="effect">{{ effect }}</li></ul>
+          </section>
+          <section v-if="!food.benefits.length && !food.downsides.length" class="food-section">
+            <h3>Effects</h3><p>No listed effects.</p>
           </section>
 
           <section v-for="(recipe, recipeIndex) in food.recipes" :key="recipe.id" class="food-section">
@@ -73,17 +77,23 @@ const loading = ref(true);
 const error = ref('');
 const filters = [
   { value: 'all', label: 'All' },
-  { value: 'craftable', label: 'Chef recipes' },
-  { value: 'other', label: 'Other foods & drinks' },
-  { value: 'bonus', label: 'With effects' },
-  { value: 'no-bonus', label: 'No meal bonus' },
+  { value: 'craftable', label: 'Chef' },
+  { value: 'other', label: 'Other' },
+  { value: 'benefits', label: 'Beneficial' },
+  { value: 'downsides', label: 'Detrimental' },
+  { value: 'no-effects', label: 'None' },
 ];
+const setFilter = (value) => {
+  filter.value = value;
+  if (value !== 'craftable') rankFilter.value = '';
+};
 const counts = computed(() => ({
   all: foods.value.length,
   craftable: foods.value.filter(({ craftable }) => craftable).length,
   other: foods.value.filter(({ craftable }) => !craftable).length,
-  bonus: foods.value.filter(({ bonus }) => bonus.length).length,
-  'no-bonus': foods.value.filter(({ bonus }) => !bonus.length).length,
+  benefits: foods.value.filter(({ benefits }) => benefits.length).length,
+  downsides: foods.value.filter(({ downsides }) => downsides.length).length,
+  'no-effects': foods.value.filter(({ benefits, downsides }) => !benefits.length && !downsides.length).length,
 }));
 const visibleFoods = computed(() => {
   const needle = query.value.trim().toLocaleLowerCase();
@@ -91,8 +101,9 @@ const visibleFoods = computed(() => {
     const matchesFilter = filter.value === 'all'
       || (filter.value === 'craftable' && food.craftable)
       || (filter.value === 'other' && !food.craftable)
-      || (filter.value === 'bonus' && food.bonus.length)
-      || (filter.value === 'no-bonus' && !food.bonus.length);
+      || (filter.value === 'benefits' && food.benefits.length)
+      || (filter.value === 'downsides' && food.downsides.length)
+      || (filter.value === 'no-effects' && !food.benefits.length && !food.downsides.length);
     const matchesRank = !rankFilter.value || food.recipes.some(({ rank }) => rank === rankFilter.value);
     return matchesFilter && matchesRank && (!needle || food.searchText.toLocaleLowerCase().includes(needle));
   });

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Shorten the Food filters and show the chef-rank selector only when Chef is selected. Show each chef recipe's rank once.
+- Explain that the Old One can hunt when attacked or exposed to fire, and show its 25–60-minute haunt interval (42 minutes 30 seconds average). Separate food benefits from downsides, and clarify that iron and swallowed blood do not restore blood volume; transfusion does.
 - Keep the local player marker on the map while riding in a helicopter by converting cabin-layer coordinates back to the helicopter's current map tile and floor.
 - Add a searchable Food guide under Chemistry with sprites, all chef recipes and rank requirements, ingredients, meal effects, and other edible items such as coffee.
 - Add an optional local game hook that writes the player's map, floor, and tile once per second. On localhost only, the map can follow the live position across maps and floors.
