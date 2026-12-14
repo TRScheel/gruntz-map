@@ -107,6 +107,10 @@ export const pageMetadata = new Map([
     title: 'Chemistry Recipe Builder',
     description: 'Write and share step-by-step Gruntz chemistry recipes, track mixtures and yields, and export recipe cards.',
   }],
+  ['/chemistry/food', {
+    title: 'Gruntz Food Guide',
+    description: 'Search Gruntz chef recipes, ingredients, meal effects, coffee, and other food and drink.',
+  }],
   ['/medical', {
     title: 'Medical Reference',
     description: 'Learn Gruntz first aid, surgery alternatives, and revival. Look up medicines, doses, and overdose thresholds in the Medical Reference.',

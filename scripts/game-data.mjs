@@ -29,6 +29,7 @@ let gameDefinitionsPromise;
 let modePointReferencesPromise;
 let aircraftProfilesPromise;
 let itemCatalogPromise;
+let foodGuidePromise;
 let itemDefinitionBucketsPromise;
 let itemComparisonsPromise;
 let loadoutPresetsPromise;
@@ -1232,6 +1233,129 @@ async function buildItemCatalog() {
 export function getItemCatalog() {
   itemCatalogPromise ??= buildItemCatalog();
   return itemCatalogPromise;
+}
+
+export function getFoodGuide() {
+  foodGuidePromise ??= Promise.all([getEntityDefinitions(), getItemCatalog()]).then(async ([definitions, catalog]) => {
+    const coreRoot = path.dirname(defsRoot);
+    const manifest = await readFile(path.join(coreRoot, 'mod.toml'), 'utf8');
+    const definitionFiles = [...manifest.matchAll(/"((?:Converted\/)?Defs\/[^\"]+\.xml)"/g)].map(([, file]) => file);
+    const reagentDefs = new Map();
+    for (const file of definitionFiles) {
+      const xml = await readFile(path.join(coreRoot, file), 'utf8');
+      for (const node of readDefinitionTree(xml, parseAttributes)?.children || []) {
+        if (node.name === 'Reagent' && node.attributes.Id) reagentDefs.set(node.attributes.Id, node);
+      }
+    }
+    const itemNames = new Map(catalog.items.map(({ id, name }) => [id, name]));
+    const reagentName = (id) => reagentDefs.get(id)?.children.find(({ name }) => name === 'Name')?.attributes.Text
+      || id.replace(/^Reagent\./, '').split('.').at(-1).replace(/([a-z])([A-Z])/g, '$1 $2');
+    const itemName = (id) => itemNames.get(id)
+      || itemNames.get([...itemNames.keys()].find((candidate) => candidate.startsWith(`${id}.`)))
+      || id.replace(/^Obj\.Item\.ReagentContainer\.Food\./, '').split('.').at(-1).replace(/([a-z])([A-Z])/g, '$1 $2');
+    const mealDescriptions = (id) => {
+      const meal = reagentDefs.get(id);
+      if (!meal) return [];
+      const effects = meal.children.filter(({ name }) => name === 'Effect').map(({ attributes }) => {
+        const percent = Number(attributes.Percent);
+        const delta = percent - 100;
+        const direction = delta < 0 ? 'reduced' : delta > 0 ? 'increased' : 'unchanged';
+        const effectName = attributes.Kind.replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase();
+        return `${effectName}: ${Math.abs(delta)}% ${direction} (${percent}% of normal)`;
+      });
+      for (const { attributes } of meal.children.filter(({ name }) => name === 'Property')) {
+        const units = Number(attributes.CentiLevel) / 100;
+        const property = attributes.Property;
+        if (property === 'Neogenetic') effects.push(`natural healing: ${units} units`);
+        else if (property === 'Stimulant') effects.push(`movement speed: +${units}%`);
+        else effects.push(`${property.replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase()}: ${units} units`);
+      }
+      const raw = meal.children.find(({ name }) => name === 'Meal')?.children.find(({ name }) => name === 'Raw');
+      if (raw) effects.push(raw.attributes.Vomits === 'true' ? 'raw food can cause vomiting' : 'raw food is unpleasant');
+      return effects;
+    };
+    const recipesXml = await readFile(path.join(defsRoot, 'Recipes.xml'), 'utf8');
+    const recipes = readDefinitionTree(recipesXml, parseAttributes)?.children.filter(({ name }) => name === 'Recipe') || [];
+    const recipesByResult = new Map();
+    for (const recipe of recipes) {
+      const resultId = recipe.attributes.Result;
+      if (!resultId?.startsWith('Obj.Item.ReagentContainer.Food.')) continue;
+      const ingredients = recipe.children.flatMap((node) => {
+        if (node.name === 'Item') return [`${Number(node.attributes.Count || 1)} × ${itemName(node.attributes.Id)}`];
+        if (node.name === 'Reagent') return [`${Number(node.attributes.Amount) / 100} U ${reagentName(node.attributes.Id)}`];
+        return [];
+      });
+      const station = recipe.children.find(({ name }) => name === 'Station')?.attributes || {};
+      const unlock = recipe.children.filter(({ name }) => name === 'LearnedBy').map(({ attributes }) =>
+        attributes.Rank ? `${attributes.Set} · ${attributes.Rank.replace(/([a-z])([A-Z])/g, '$1 $2')}` : attributes.Set);
+      const chefRanks = recipe.children.filter(({ name, attributes }) => name === 'LearnedBy' && attributes.Set === 'Chef')
+        .map(({ attributes }) => attributes.Rank?.replace(/([a-z])([A-Z])/g, '$1 $2')).filter(Boolean);
+      const mealNode = recipe.children.find(({ name }) => name === 'Meal');
+      const mealId = mealNode?.attributes.Id;
+      const recipeEntry = {
+        id: recipe.attributes.Id,
+        ingredients,
+        method: station.Surface
+          ? `${station.Surface} · ${station.Heat} heat · ${station.Seconds}s${station.BurnSeconds ? ` (burns after ${station.BurnSeconds}s)` : ''}`
+          : `${station.Container || 'Preparation'}`,
+        unlock: unlock.length ? unlock.join(', ') : 'Available without a recipe unlock',
+        rank: chefRanks[0] || 'Any rank',
+        meal: mealId ? reagentName(mealId) : '',
+        duration: Number(mealNode?.attributes.Minutes || 0),
+        bonus: mealId ? mealDescriptions(mealId) : [],
+      };
+      recipesByResult.set(resultId, [...(recipesByResult.get(resultId) || []), recipeEntry]);
+    }
+    const resolve = createDefinitionResolver(definitions, parseAttributes);
+    const foods = [];
+    for (const [id] of definitions) {
+      if (!id.startsWith('Obj.Item.ReagentContainer.Food.')) continue;
+      const reagents = resolve(id).find(({ name }) => name === 'Reagents');
+      if (!reagents || !/\b(?:Food|Drinkable)\b/.test(reagents.attributes.Behavior || '')
+        && !(reagents.children || []).some(({ name }) => name === 'Payload')) continue;
+      const payloads = reagents.children.filter(({ name }) => name === 'Payload');
+      if (!payloads.length) continue;
+      const recipeList = recipesByResult.get(id) || [];
+      const recipe = recipeList[0];
+      const bonuses = new Set(recipeList.flatMap(({ bonus }) => bonus));
+      for (const { attributes } of payloads) {
+        if (/^Reagent\.Meal\./.test(attributes.Id || '')) mealDescriptions(attributes.Id).forEach((effect) => bonuses.add(effect));
+        else {
+          const reagent = reagentDefs.get(attributes.Id);
+          for (const { attributes: property } of reagent?.children.filter(({ name }) => name === 'Property') || []) {
+            if (property.Property === 'Stimulant') bonuses.add(`movement speed: +${Number(property.CentiLevel) / 100}%`);
+          }
+        }
+      }
+      foods.push({
+        id,
+        name: itemNames.get(id) || definitions.get(id)?.displayName || definitions.get(id)?.name || itemName(id),
+        kind: id.includes('.Drinks.') ? 'Drink' : 'Food',
+        ingredients: recipe?.ingredients || [],
+        craftable: Boolean(recipe),
+        recipes: recipeList,
+        method: recipe?.method || '',
+        unlock: recipe?.unlock || '',
+        rank: recipe?.rank || '',
+        meal: recipe?.meal || '',
+        duration: recipe?.duration || 0,
+        bonus: [...bonuses],
+        contents: payloads.map(({ attributes }) => `${reagentName(attributes.Id)} · ${Number(attributes.Amount) / 100} U`),
+        searchText: [id, itemNames.get(id), ...recipeList.flatMap(({ ingredients, method, unlock, rank, meal }) =>
+          [...ingredients, method, unlock, rank, meal]), ...bonuses,
+        ...payloads.map(({ attributes }) => `${reagentName(attributes.Id)} ${Number(attributes.Amount) / 100} U`)].filter(Boolean).join(' '),
+      });
+    }
+    const withSprites = await Promise.all(foods.map(async (food) => {
+      const sprite = resolve(food.id).find(({ name }) => name === 'Sprite')?.attributes;
+      const rendered = sprite?.Icon && sprite?.State
+        ? await attachSprite({ icon: sprite.Icon, state: sprite.State, dir: sprite.Dir })
+        : { sprite: null };
+      return { ...food, sprite: rendered.sprite };
+    }));
+    return { atlasScale, foods: withSprites.sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id)) };
+  });
+  return foodGuidePromise;
 }
 
 export function getItemComparisons() {

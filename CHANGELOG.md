@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Keep the local player marker on the map while riding in a helicopter by converting cabin-layer coordinates back to the helicopter's current map tile and floor.
+- Add a searchable Food guide under Chemistry with sprites, all chef recipes and rank requirements, ingredients, meal effects, and other edible items such as coffee.
 - Add an optional local game hook that writes the player's map, floor, and tile once per second. On localhost only, the map can follow the live position across maps and floors.
 - Add the disabled Cape River and USS Almayer map files to the map viewer, marked `[DISABLED]` in map selectors and the map title.
 - Separate zombie ambient targets, scheduled Assault waves, and player-focused adversity groups. Document per-player settle conditions across phases, add omitted skitter adversity groups to Anomaly, and correct the PAVN and Venator active-group caps.

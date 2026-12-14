@@ -13,6 +13,7 @@ public static class StartupHook
     private static readonly string DataDirectory = GetDataDirectory();
     private static LocationSnapshot? _latest;
     private static Harmony? _harmony;
+    private static MethodInfo? _vehicleMapPosition;
     private static bool _serverStarted;
     private static string _status = "Waiting for the game networking client";
     private static long _lastCaptureTicks;
@@ -111,7 +112,24 @@ public static class StartupHook
 
             var authPosition = GetMember(prediction, "AuthRow");
             var tile = GetMember(authPosition, "Tile");
-            if (!TryInt(GetMember(tile, "X"), out var x) || !TryInt(GetMember(tile, "Y"), out var y) || !TryInt(GetMember(authPosition, "Layer"), out var layer)) return;
+            var mapLayer = GetMember(authPosition, "Layer");
+            if (replica is not null && authPosition is not null)
+            {
+                _vehicleMapPosition ??= AccessTools.Method(AccessTools.TypeByName("Core.Net.Replica.VehicleView"), "MapPosition");
+                var clock = GetMember(__instance, "Clock");
+                var renderTick = GetMember(clock, "RenderTick");
+                if (_vehicleMapPosition is not null && renderTick is not null)
+                {
+                    var args = new object?[] { replica, authPosition, renderTick, null, null, null };
+                    _vehicleMapPosition.Invoke(null, args);
+                    if (args[3] is not null && args[4] is not null)
+                    {
+                        tile = args[3];
+                        mapLayer = args[4];
+                    }
+                }
+            }
+            if (!TryInt(GetMember(tile, "X"), out var x) || !TryInt(GetMember(tile, "Y"), out var y) || !TryInt(mapLayer, out var layer)) return;
 
             lock (Gate)
             {

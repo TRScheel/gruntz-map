@@ -1,4 +1,4 @@
-import { getAtlasPagePng, getEnemyPortraitPng, getEnemySprites, getFlightVehicleSprites, getGameVersion, getHealth, getItemCatalog, getItemComparisons, getItemDefinitionBuckets, getLoadoutPresets, getLoadoutSources, getPurchaseCatalog, getMedicalInventory, getMapDetails, getMapIndex, getMaps, getPlacements, getTerrain } from './game-data.mjs';
+import { getAtlasPagePng, getEnemyPortraitPng, getEnemySprites, getFlightVehicleSprites, getFoodGuide, getGameVersion, getHealth, getItemCatalog, getItemComparisons, getItemDefinitionBuckets, getLoadoutPresets, getLoadoutSources, getPurchaseCatalog, getMedicalInventory, getMapDetails, getMapIndex, getMaps, getPlacements, getTerrain } from './game-data.mjs';
 
 export async function handleDevApi(request, response, next) {
   const pathname = request.url.split('?', 1)[0];
@@ -52,6 +52,11 @@ export async function handleDevApi(request, response, next) {
     if (pathname === '/api/items.json') {
       response.setHeader('Content-Type', 'application/json; charset=utf-8');
       response.end(JSON.stringify(await getItemCatalog()));
+      return;
+    }
+    if (pathname === '/api/food-guide.json') {
+      response.setHeader('Content-Type', 'application/json; charset=utf-8');
+      response.end(JSON.stringify(await getFoodGuide()));
       return;
     }
     if (pathname === '/api/loadout-presets.json') {

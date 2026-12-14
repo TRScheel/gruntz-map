@@ -6,6 +6,7 @@
         <p>Build a recipe one step at a time, or plan backward from the product and amount you want.</p>
       </div>
       <q-btn flat no-caps icon="science" href="/chemistry" label="Chemistry Practice" />
+      <q-btn flat no-caps icon="restaurant_menu" href="/chemistry/food" label="Food" />
     </header>
 
     <div class="recipe-tools">

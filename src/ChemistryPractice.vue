@@ -7,6 +7,7 @@
       </div>
       <div class="chem-heading-actions">
         <q-btn flat no-caps icon="menu_book" href="/chemistry/recipes" label="Chemistry Recipes" />
+        <q-btn flat no-caps icon="restaurant_menu" href="/chemistry/food" label="Food" />
         <q-btn outline no-caps icon="restart_alt" label="Reset bench" :disable="!benchUsed" @click="reset" />
       </div>
     </header>

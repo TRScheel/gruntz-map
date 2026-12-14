@@ -1,7 +1,7 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { getAtlasPagePng, getEnemyPortraitPng, getEnemySprites, getFlightVehicleSprites, getGameVersion, getItemCatalog, getItemComparisons, getItemDefinitionBuckets, getLoadoutPresets, getLoadoutSources, getPurchaseCatalog, getMedicalInventory, getMapDetails, getMaps, getPlacements, getTerrain } from './game-data.mjs';
+import { getAtlasPagePng, getEnemyPortraitPng, getEnemySprites, getFlightVehicleSprites, getFoodGuide, getGameVersion, getItemCatalog, getItemComparisons, getItemDefinitionBuckets, getLoadoutPresets, getLoadoutSources, getPurchaseCatalog, getMedicalInventory, getMapDetails, getMaps, getPlacements, getTerrain } from './game-data.mjs';
 import { catalogPageMetadata, pageMetadata, withPageMetadata } from './page-metadata.mjs';
 
 const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -14,8 +14,8 @@ const itemDefinitionsRoot = path.join(apiRoot, 'item-definitions');
 await Promise.all([mapRoot, atlasRoot, itemDefinitionsRoot].map((directory) => mkdir(directory, { recursive: true })));
 
 try {
-  const [maps, catalog, itemDefinitions, gameVersion, comparisons, loadoutPresets, loadoutSources, medicalInventory, purchases, enemySprites] = await Promise.all([
-    getMaps(), getItemCatalog(), getItemDefinitionBuckets(), getGameVersion(), getItemComparisons(), getLoadoutPresets(), getLoadoutSources(), getMedicalInventory(), getPurchaseCatalog(), getEnemySprites(),
+  const [maps, catalog, itemDefinitions, gameVersion, comparisons, loadoutPresets, loadoutSources, medicalInventory, purchases, enemySprites, foodGuide] = await Promise.all([
+    getMaps(), getItemCatalog(), getItemDefinitionBuckets(), getGameVersion(), getItemComparisons(), getLoadoutPresets(), getLoadoutSources(), getMedicalInventory(), getPurchaseCatalog(), getEnemySprites(), getFoodGuide(),
   ]);
   await writeFile(path.join(apiRoot, 'maps.json'), JSON.stringify(maps));
   await writeFile(path.join(apiRoot, 'map-index.json'), JSON.stringify(maps.map(({ id, name, width, height, layers, enabled }) =>
@@ -28,6 +28,7 @@ try {
   await writeFile(path.join(apiRoot, 'health.json'), JSON.stringify({ ok: true, sourceLabel: 'STATIC BUNDLE', gameVersion }));
   await writeFile(path.join(apiRoot, 'flight-vehicle-sprites.json'), JSON.stringify(await getFlightVehicleSprites()));
   await writeFile(path.join(apiRoot, 'enemy-sprites.json'), JSON.stringify(enemySprites));
+  await writeFile(path.join(apiRoot, 'food-guide.json'), JSON.stringify(foodGuide));
   const portraitRoot = path.join(apiRoot, 'enemy-portraits');
   await mkdir(portraitRoot, { recursive: true });
   await Promise.all(Object.keys(enemySprites).map(async (id) => {
