@@ -2,6 +2,14 @@
 
 Use one dated entry per review. Record the installed game version/build when a guide depends on runtime or game data.
 
+## 2026-12-14 — Enemy commander and adversity wording
+
+- **Installed build:** `2026.12.13.1210`. Rechecked Incursion, Zombie Survival, and Anomaly mode definitions and the shipped `GameModes.md`.
+- **Finding:** Regular Incursion Commander squad deployments and player-targeted adversity are separately defined. Incursion Assault adversity waits for the Commander’s first contact; Extraction adversity does not. Zombie adversity has a 60-second settle threshold and 12-tile drift, and one tracked player can qualify; player count changes the concurrent-group cap rather than imposing a minimum number of players. Anomaly uses the same 12-tile drift with 120 seconds in Assault and 10 seconds in Containment.
+- **Change:** Updated the enemy page to state the per-player target, drift allowance, and phase-specific timers, and to distinguish the Commander’s normal squads from adversity groups.
+- **Evidence limits:** XML and `GameModes.md` document the thresholds and player-scaled caps. No live-round reproduction was performed.
+- **Reviewer:** Codex.
+
 ## 2026-12-13 — Enemy adversity and population counts
 
 - **Installed build:** `2026.12.13.1210`. Checked the installed Zombie Survival, Anomaly, Incursion, and Xeno Survival mode definitions and the shipped `GameModes.md`; checked the current decompiled adversity defaults and validation.
