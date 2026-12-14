@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Add three enemy guide layout options for local review: a searchable reference table, portrait-led unit cards, and a single-page field guide with expandable unit details.
+- Add three enemy guide layout options for local review: a searchable reference table, portrait-led unit cards, and a single-page field guide. All unit and group information stays visible without opening panels.
 - Add an Enemies section to the homepage with separate guides for Incursion PAVN, zombies, anomalies, and Xenos. The guides cover unit stats, behaviors, spawn timing, and player-scaled population targets, alongside PAVN role combinations, zombie sound and damage rules, Old One hunt zones, and Xeno acid damage.
 
 - Move packed gear between compatible inventories in a loadout. Moved items retain their source, such as starting gear, and show where they were moved from.

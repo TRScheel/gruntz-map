@@ -24,7 +24,7 @@
         <div><p class="eyebrow">{{ activeGroup.subtitle }}</p><h2>{{ activeGroup.title }}</h2><p>{{ activeGroup.intro }}</p></div>
         <label class="find"><span>Find a unit</span><input v-model.trim="query" type="search" placeholder="Name, stat, behavior" /></label>
       </section>
-      <details class="group-notes"><summary>Group notes <span>{{ activeGroup.overview.length }}</span></summary><div class="note-grid"><p v-for="item in activeGroup.overview" :key="item[0]"><strong>{{ item[0] }}:</strong> {{ item[1] }}</p></div></details>
+      <section class="group-notes"><h2>Group notes</h2><div class="note-grid"><p v-for="item in activeGroup.overview" :key="item[0]"><strong>{{ item[0] }}:</strong> {{ item[1] }}</p></div></section>
       <section class="spawn-table" aria-label="Spawn mechanics">
         <h2>Spawn mechanics</h2>
         <div v-for="item in activeGroup.spawning" :key="item[0]" class="spawn-row"><strong>{{ item[0] }}</strong><span>{{ item[1] }}</span></div>
@@ -36,7 +36,7 @@
             <tr v-for="unit in filteredUnits(activeGroup)" :key="unit.id">
               <td><div class="unit-cell"><EnemyPortrait :sprite="sprites[unit.id]" /><div><small>{{ unit.variants }}</small><strong>{{ unit.name }}</strong><span v-if="unit.roleKind">{{ unit.roleKind }}</span><span v-for="role in unit.combinations || []" :key="role">{{ role }}</span></div></div></td>
               <td><ul class="stat-list"><li v-for="stat in unit.stats" :key="stat">{{ stat }}</li></ul><p v-if="unit.note" class="unit-note">{{ unit.note }}</p></td>
-              <td><details class="unit-details"><summary>Behavior & mechanics</summary><div class="detail-pair"><div><h3>Behavior</h3><p v-for="fact in unit.behaviors" :key="fact">{{ fact }}</p></div><div><h3>Unique mechanics</h3><p v-for="fact in unit.mechanics" :key="fact">{{ fact }}</p></div></div></details></td>
+              <td><div class="detail-pair always-visible"><div><h3>Behavior</h3><p v-for="fact in unit.behaviors" :key="fact">{{ fact }}</p></div><div><h3>Unique mechanics</h3><p v-for="fact in unit.mechanics" :key="fact">{{ fact }}</p></div></div></td>
             </tr>
             <tr v-if="!filteredUnits(activeGroup).length"><td colspan="3" class="empty">No matching units.</td></tr>
           </tbody>
@@ -61,7 +61,7 @@
           <header><EnemyPortrait :sprite="sprites[unit.id]" /><div><small>{{ unit.variants }}</small><h3>{{ unit.name }}</h3><div class="role-tags"><span v-if="unit.roleKind">{{ unit.roleKind }}</span><span v-for="role in unit.combinations || []" :key="role">{{ role }}</span></div></div></header>
           <ul class="stat-list"><li v-for="stat in unit.stats" :key="stat">{{ stat }}</li></ul>
           <p v-if="unit.note" class="unit-note">{{ unit.note }}</p>
-          <details class="unit-details"><summary>Behavior & mechanics</summary><div class="detail-pair"><div><h4>Behavior</h4><p v-for="fact in unit.behaviors" :key="fact">{{ fact }}</p></div><div><h4>Unique mechanics</h4><p v-for="fact in unit.mechanics" :key="fact">{{ fact }}</p></div></div></details>
+          <div class="detail-pair always-visible"><div><h4>Behavior</h4><p v-for="fact in unit.behaviors" :key="fact">{{ fact }}</p></div><div><h4>Unique mechanics</h4><p v-for="fact in unit.mechanics" :key="fact">{{ fact }}</p></div></div>
         </article>
         <p v-if="!filteredUnits(activeGroup).length" class="empty">No matching units.</p>
       </section>
@@ -71,12 +71,12 @@
       <section v-for="(group, id) in groups" :id="`group-${id}`" :key="id" class="briefing-group">
         <header class="briefing-heading"><div><p class="eyebrow">{{ group.subtitle }}</p><h2>{{ group.title }}</h2><p>{{ group.intro }}</p></div><label class="find"><span>Find a unit</span><input v-model.trim="queries[id]" type="search" placeholder="Name or stat" /></label></header>
         <div class="briefing-spawn"><strong>Spawn</strong><span v-for="item in group.spawning" :key="item[0]"><b>{{ item[0] }}:</b> {{ item[1] }}</span></div>
-        <details class="briefing-notes"><summary>Group notes</summary><div><p v-for="item in group.overview" :key="item[0]"><strong>{{ item[0] }}:</strong> {{ item[1] }}</p></div></details>
+        <div class="briefing-notes"><strong>Group notes</strong><div><p v-for="item in group.overview" :key="item[0]"><b>{{ item[0] }}:</b> {{ item[1] }}</p></div></div>
         <div class="briefing-roster">
-          <details v-for="unit in filteredUnits(group, queries[id])" :key="unit.id" class="briefing-unit">
-            <summary><EnemyPortrait :sprite="sprites[unit.id]" /><span><small>{{ unit.variants }}</small><strong>{{ unit.name }}</strong></span><span class="summary-stats">{{ unit.stats.join(' · ') }}</span><span class="expand-mark" aria-hidden="true">+</span></summary>
-            <div class="briefing-detail"><p v-if="unit.roleKind" class="role-tags"><span>{{ unit.roleKind }}</span><span v-for="role in unit.combinations || []" :key="role">{{ role }}</span></p><p v-if="unit.note" class="unit-note">{{ unit.note }}</p><div class="detail-pair"><div><h3>Behavior</h3><p v-for="fact in unit.behaviors" :key="fact">{{ fact }}</p></div><div><h3>Unique mechanics</h3><p v-for="fact in unit.mechanics" :key="fact">{{ fact }}</p></div></div></div>
-          </details>
+          <article v-for="unit in filteredUnits(group, queries[id])" :key="unit.id" class="briefing-unit">
+            <header><EnemyPortrait :sprite="sprites[unit.id]" /><span class="briefing-name"><small>{{ unit.variants }}</small><strong>{{ unit.name }}</strong><span v-if="unit.roleKind">{{ unit.roleKind }}</span><span v-for="role in unit.combinations || []" :key="role">{{ role }}</span></span><span class="summary-stats">{{ unit.stats.join(' · ') }}</span></header>
+            <div class="briefing-detail"><p v-if="unit.note" class="unit-note">{{ unit.note }}</p><div class="detail-pair"><div><h3>Behavior</h3><p v-for="fact in unit.behaviors" :key="fact">{{ fact }}</p></div><div><h3>Unique mechanics</h3><p v-for="fact in unit.mechanics" :key="fact">{{ fact }}</p></div></div></div>
+          </article>
           <p v-if="!filteredUnits(group, queries[id]).length" class="empty">No matching units.</p>
         </div>
       </section>
@@ -145,8 +145,8 @@ onMounted(async () => {
 .find { display: grid; flex: 0 0 min(100%, 300px); gap: 4px; font-size: .78rem; font-weight: 650; }
 .find input { width: 100%; height: 40px; padding: 0 10px; border: 1px solid var(--color-border-divider); border-radius: var(--radius-control); background: var(--color-surface-panel); color: var(--color-text-primary); }
 .group-notes, .briefing-notes { margin-bottom: 12px; padding: 10px 12px; border: 1px solid var(--color-border-divider); border-radius: var(--radius-card); background: var(--color-surface-panel); }
-.group-notes summary, .briefing-notes summary, .unit-details summary { cursor: pointer; color: var(--color-positive-outline); font-weight: 700; }
-.group-notes summary span { margin-left: 6px; color: var(--color-text-secondary); font-weight: 500; }
+.group-notes h2 { margin: 0; color: var(--color-positive-outline); font-size: .9rem; }
+.briefing-notes > strong { color: var(--color-positive-outline); font-size: .82rem; }
 .note-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; padding-top: 10px; }
 .note-grid p, .briefing-notes p { margin: 0; color: var(--color-text-secondary); font-size: .84rem; line-height: 1.4; }
 .note-grid strong, .briefing-notes strong { color: var(--color-text-primary); }
@@ -164,14 +164,12 @@ td:first-child { width: 24%; } td:nth-child(2) { width: 31%; }
 .unit-cell :deep(.enemy-portrait) { width: 54px; height: 54px; border: 1px solid var(--color-border-divider); border-radius: 8px; background: #101711; }
 .unit-cell :deep(.enemy-portrait img), .unit-cell :deep(.enemy-portrait canvas) { width: 50px; height: 50px; }
 .unit-cell div { display: grid; gap: 2px; }
-.unit-cell small, .gallery-card small, .briefing-unit summary small { color: var(--color-text-secondary); font-size: .72rem; line-height: 1.3; }
+.unit-cell small, .gallery-card small, .briefing-unit small { color: var(--color-text-secondary); font-size: .72rem; line-height: 1.3; }
 .unit-cell strong { font-size: .95rem; }
 .unit-cell span { color: var(--color-positive-outline); font-size: .72rem; }
 .stat-list { display: flex; flex-wrap: wrap; gap: 5px; margin: 0; padding: 0; list-style: none; }
 .stat-list li { padding: 4px 7px; border: 1px solid var(--color-border-divider); border-radius: 999px; color: var(--color-text-primary); font-size: .76rem; line-height: 1.3; }
 .unit-note { margin: 8px 0 0; padding: 8px; border-left: 2px solid var(--color-positive-outline); background: #1b281f; font-size: .8rem; line-height: 1.4; }
-.unit-details { min-width: 180px; }
-.unit-details summary { font-size: .8rem; }
 .detail-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; padding-top: 9px; }
 .detail-pair h3, .detail-pair h4 { margin: 0 0 5px; color: var(--color-positive-outline); font-size: .75rem; text-transform: uppercase; }
 .detail-pair p { margin: 0 0 6px; color: var(--color-text-secondary); font-size: .8rem; line-height: 1.4; }
@@ -196,7 +194,7 @@ td:first-child { width: 24%; } td:nth-child(2) { width: 31%; }
 .role-tags { display: flex; flex-wrap: wrap; gap: 4px; margin: 5px 0 0; }
 .role-tags span { padding: 3px 6px; border: 1px solid var(--color-border-divider); border-radius: 999px; color: var(--color-positive-outline); font-size: .68rem; }
 .gallery-card > .stat-list { margin-bottom: 9px; }
-.gallery-card .unit-details { padding-top: 8px; border-top: 1px solid var(--color-border-divider); }
+.gallery-card .always-visible { padding-top: 8px; border-top: 1px solid var(--color-border-divider); }
 .gallery-card .detail-pair { grid-template-columns: minmax(0, 1fr); gap: 7px; }
 
 /* Option 3: one page, short section headers, and expandable unit entries. */
@@ -211,19 +209,17 @@ td:first-child { width: 24%; } td:nth-child(2) { width: 31%; }
 .briefing-notes > div { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; padding-top: 8px; }
 .briefing-roster { display: grid; gap: 5px; }
 .briefing-unit { overflow: hidden; border: 1px solid var(--color-border-divider); border-radius: var(--radius-control); background: var(--color-surface-panel); }
-.briefing-unit > summary { display: grid; grid-template-columns: 52px minmax(150px, .6fr) minmax(0, 1.4fr) 22px; align-items: center; gap: 9px; padding: 6px 9px; list-style: none; cursor: pointer; }
-.briefing-unit > summary::-webkit-details-marker { display: none; }
-.briefing-unit summary :deep(.enemy-portrait) { width: 48px; height: 48px; border: 1px solid var(--color-border-divider); border-radius: 7px; background: #101711; }
-.briefing-unit summary :deep(.enemy-portrait img), .briefing-unit summary :deep(.enemy-portrait canvas) { width: 44px; height: 44px; }
-.briefing-unit summary > span:nth-child(2) { display: grid; gap: 2px; }
-.briefing-unit summary strong { font-size: .88rem; }
+.briefing-unit > header { display: grid; grid-template-columns: 52px minmax(150px, .6fr) minmax(0, 1.4fr); align-items: center; gap: 9px; padding: 6px 9px; }
+.briefing-unit header :deep(.enemy-portrait) { width: 48px; height: 48px; border: 1px solid var(--color-border-divider); border-radius: 7px; background: #101711; }
+.briefing-unit header :deep(.enemy-portrait img), .briefing-unit header :deep(.enemy-portrait canvas) { width: 44px; height: 44px; }
+.briefing-name { display: grid; gap: 2px; }
+.briefing-name strong { font-size: .88rem; }
+.briefing-name > span:not(:first-child) { color: var(--color-positive-outline); font-size: .7rem; }
 .summary-stats { color: var(--color-text-secondary); font-size: .74rem; line-height: 1.35; }
-.expand-mark { color: var(--color-positive-outline); font-size: 1.2rem; text-align: center; }
-.briefing-unit[open] .expand-mark { transform: rotate(45deg); }
 .briefing-detail { padding: 5px 14px 12px 70px; border-top: 1px solid var(--color-border-divider); }
 .briefing-detail .detail-pair { padding-top: 8px; }
 .briefing-detail .role-tags { margin: 7px 0 0; }
 .anchor-switch { position: sticky; top: 0; z-index: 3; padding: 6px 0; background: var(--color-app-background); }
 @media (max-width: 850px) { .spawn-board, .overview-strip, .note-grid, .briefing-notes > div { grid-template-columns: repeat(2, minmax(0, 1fr)); } .briefing-spawn { grid-template-columns: 85px repeat(2, minmax(0, 1fr)); } .briefing-spawn > span:last-child { grid-column: 2 / -1; } }
-@media (max-width: 620px) { .options-head, .group-intro, .briefing-heading { align-items: stretch; flex-direction: column; } .layout-switch { margin-top: 4px; } .find { flex-basis: auto; width: 100%; } .overview-strip, .spawn-board, .note-grid, .briefing-notes > div { grid-template-columns: minmax(0, 1fr); } .briefing-spawn { grid-template-columns: 1fr; } .briefing-spawn > span:last-child { grid-column: auto; } .unit-gallery { grid-template-columns: minmax(0, 1fr); } .detail-pair { grid-template-columns: minmax(0, 1fr); } .briefing-unit > summary { grid-template-columns: 46px minmax(0, 1fr) 20px; } .briefing-unit summary :deep(.enemy-portrait) { width: 42px; height: 42px; } .briefing-unit summary :deep(.enemy-portrait img), .briefing-unit summary :deep(.enemy-portrait canvas) { width: 40px; height: 40px; } .summary-stats { grid-column: 2 / 3; } .expand-mark { grid-column: 3; grid-row: 1 / 3; } .briefing-detail { padding-left: 14px; } }
+@media (max-width: 620px) { .options-head, .group-intro, .briefing-heading { align-items: stretch; flex-direction: column; } .layout-switch { margin-top: 4px; } .find { flex-basis: auto; width: 100%; } .overview-strip, .spawn-board, .note-grid, .briefing-notes > div { grid-template-columns: minmax(0, 1fr); } .briefing-spawn { grid-template-columns: 1fr; } .briefing-spawn > span:last-child { grid-column: auto; } .unit-gallery { grid-template-columns: minmax(0, 1fr); } .detail-pair { grid-template-columns: minmax(0, 1fr); } .briefing-unit > header { grid-template-columns: 46px minmax(0, 1fr); } .briefing-unit header :deep(.enemy-portrait) { width: 42px; height: 42px; } .briefing-unit header :deep(.enemy-portrait img), .briefing-unit header :deep(.enemy-portrait canvas) { width: 40px; height: 40px; } .summary-stats { grid-column: 2; } .briefing-detail { padding-left: 14px; } }
 </style>
