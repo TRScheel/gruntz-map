@@ -147,7 +147,7 @@
                       <q-icon v-if="planningIcon(structure).icon" :name="planningIcon(structure).icon" />
                       <span>{{ planningIcon(structure).letters }}</span>
                     </span></q-item-section>
-                    <q-item-section><q-item-label>{{ structure.label }}</q-item-label><q-item-label caption>{{ structure.kind === 'emplacement' ? `${structure.range}-tile range · ${structure.arc}° arc` : `${structure.width} × ${structure.height} tiles` }}</q-item-label></q-item-section>
+                    <q-item-section><q-item-label>{{ structure.label }}</q-item-label><q-item-label caption>{{ structure.kind === 'emplacement' ? `${structure.range}-tile range · ${structure.arc}° arc` : structure.kind === 'airdrop-zone' ? '16-tile square clearance · diagonals count' : `${structure.width} × ${structure.height} tiles` }}</q-item-label></q-item-section>
                   </q-item>
                 </q-list>
               </q-btn-dropdown>
@@ -891,6 +891,7 @@ const structures = [
   { id: 'bunker', label: 'Hardened bunker', width: 3, height: 4, kind: 'bunker', color: '#f28c5b' },
   { id: 'bunker-large', label: 'Large hardened bunker', width: 5, height: 4, kind: 'bunker', color: '#f28c5b' },
   { id: 'pillbox', label: 'Pillbox', width: 2, height: 2, kind: 'pillbox', color: '#ffb15e' },
+  { id: 'pavn-airdrop-zone', label: 'PAVN airdrop exclusion zone', width: 1, height: 1, kind: 'airdrop-zone', color: '#85e87d' },
   { id: 'helipad', label: 'Helipad', width: 6, height: 6, kind: 'helipad', color: '#e7ca72' },
   { id: 'helipad-long', label: 'Long helipad', width: 4, height: 11, kind: 'helipad', color: '#e7ca72' },
   { id: 'helipad-long-turned', label: 'Long helipad, turned', width: 12, height: 4, kind: 'helipad', color: '#e7ca72' },
@@ -915,6 +916,7 @@ const planningIcons = {
   bunker: { icon: 'fort', letters: 'B' },
   'bunker-large': { icon: 'fort', letters: 'LB' },
   pillbox: { icon: 'security', letters: 'PB' },
+  'pavn-airdrop-zone': { icon: 'radio_button_unchecked', letters: '16' },
   'tent-command': { icon: 'flag', letters: 'CT' },
   'tent-medical': { icon: 'medical_services', letters: 'MT' },
   'tent-engineering': { icon: 'construction', letters: 'ET' },
@@ -3090,6 +3092,29 @@ function drawPlanningAnnotation(ctx, annotation, left, top, tile, map = selected
     const x = centerX - structure.width * tile / 2;
     const y = centerY - structure.height * tile / 2;
     const width = structure.width * tile, height = structure.height * tile;
+    if (structure.kind === 'airdrop-zone') {
+      const mapLeft = left, mapTop = top, mapRight = left + map.width * tile, mapBottom = top + map.height * tile;
+      ctx.beginPath(); ctx.rect(mapLeft, mapTop, mapRight - mapLeft, mapBottom - mapTop); ctx.clip();
+      const extent = 16.5 * tile;
+      ctx.globalAlpha = annotation.preview ? 0.07 : 0.1;
+      ctx.fillStyle = structureColor;
+      ctx.fillRect(centerX - extent, centerY - extent, extent * 2, extent * 2);
+      ctx.globalAlpha = annotation.preview ? 0.55 : 0.85;
+      ctx.strokeStyle = structureColor;
+      ctx.lineWidth = Math.max(2, Math.min(4, tile * 0.12));
+      ctx.setLineDash([Math.max(4, tile * 0.42), Math.max(3, tile * 0.28)]);
+      ctx.strokeRect(centerX - extent, centerY - extent, extent * 2, extent * 2);
+      ctx.setLineDash([]);
+      ctx.globalAlpha = annotation.preview ? 0.8 : 1;
+      ctx.fillStyle = structureColor;
+      ctx.strokeStyle = '#111812';
+      ctx.lineWidth = Math.max(1.5, Math.min(3, tile * 0.12));
+      ctx.beginPath(); ctx.arc(centerX, centerY, Math.max(5, tile * 0.34), 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      drawPlanningMark(ctx, mark, { x: centerX, y: centerY, iconSize: tile * 0.48, labelSize: Math.max(minimumLabelSize, tile * 0.28), labelLimit: tile * 0.52, color: '#111812', badgeTextColor: structureColor });
+      ctx.restore();
+      ctx.restore();
+      return;
+    }
     if (structure.kind === 'emplacement') {
       const centerX = x + tile / 2, centerY = y + tile / 2;
       const directions = { east: 0, south: Math.PI / 2, west: Math.PI, north: -Math.PI / 2 };

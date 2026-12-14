@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Add a PAVN airdrop tent-clearance overlay to planning mode. Mark a point to show the 16-tile exclusion area as a square; diagonal tiles count toward the distance.
 - Clarify enemy arrival points and map-specific spawn areas. Add a player-count calculator to the visual enemy guide, describe PAVN airdrops and their configured hidden landing zones, explain the banzai charge, and show that zombie population limits apply to 16×16-tile map chunks.
 - Rewrite confusing enemy movement and corpsman distance figures in seconds and player-facing terms, and rename “Unique mechanics” to “Role details.”
 - Use the portrait-led enemy cards as the regular enemy guides. Remove the temporary layout comparison pages and unit search; keep spawn estimates and all unit details visible.
