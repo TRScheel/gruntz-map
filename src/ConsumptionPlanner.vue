@@ -31,9 +31,12 @@
           </header>
 
           <div class="dose-add-row">
-            <q-select v-model="event.candidate" outlined dense dark clearable use-input emit-value map-options
-              :options="options" option-label="label" option-value="key" label="Consumable or saved recipe output"
-              aria-label="Choose a game consumable, food, drink, or saved recipe output" />
+            <q-select v-model="event.candidate" outlined dense dark clearable use-input emit-value map-options input-debounce="0"
+              :options="event.filteredOptions ?? options" option-label="label" option-value="key"
+              label="Consumable or saved recipe output" aria-label="Choose a game consumable, food, drink, or saved recipe output"
+              @filter="(value, update) => filterOptions(event, value, update)">
+              <template #no-option><q-item><q-item-section class="no-match">No matching consumables.</q-item-section></q-item></template>
+            </q-select>
             <q-btn unelevated no-caps color="positive" icon="add" label="Add" :disable="!event.candidate" @click="addDose(event)" />
           </div>
 
@@ -119,7 +122,7 @@ import { readLoadoutRecipeOutputs } from './loadout-recipe-output.js';
 import { buildConsumptionTimeline, foodConsumptionOptions, gameConsumptionOptions, formatPlanTime, recipeConsumptionOptions, timelineTicks } from './consumption-planner.js';
 
 let nextId = 0;
-const newEvent = (minutes = 0) => ({ id: ++nextId, minutes, candidate: null, doses: [] });
+const newEvent = (minutes = 0) => ({ id: ++nextId, minutes, candidate: null, filteredOptions: null, doses: [] });
 const events = ref([newEvent()]);
 const foods = ref([]);
 const reagents = ref([]);
@@ -159,6 +162,14 @@ const markers = computed(() => events.value.filter(({ doses }) => doses.length).
 
 function itemFor(key) { return itemIndex.value.get(key); }
 function itemDetails(key) { return itemFor(key)?.contents.join(' · ') || 'No reagent contents listed'; }
+function filterOptions(event, value, update) {
+  const query = String(value || '').trim().toLocaleLowerCase();
+  update(() => {
+    event.filteredOptions = query
+      ? options.value.filter((item) => `${item.label} ${item.name} ${item.contents.join(' ')}`.toLocaleLowerCase().includes(query))
+      : null;
+  });
+}
 function addEvent() {
   const latest = Math.max(0, ...events.value.map(({ minutes }) => Number(minutes) || 0));
   events.value.push(newEvent(latest + 1));
@@ -233,6 +244,7 @@ onMounted(async () => {
 .time-entry-controls :deep(.q-field) { width:145px; }
 .dose-add-row { align-items:stretch; }
 .dose-add-row :deep(.q-select) { flex:1; min-width:0; }
+.no-match { color:var(--color-text-soft); }
 .dose-add-row > .q-btn { align-self:stretch; }
 .planned-doses { display:grid; gap:var(--space-1); margin:0; padding:0; list-style:none; }
 .planned-dose { display:grid; grid-template-columns:minmax(160px,1fr) 125px 150px auto; padding:var(--space-1); border-radius:var(--radius-control); background:var(--color-surface-card); }
