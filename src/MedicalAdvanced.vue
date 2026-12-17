@@ -57,7 +57,7 @@
               <p v-else class="advanced-muted">No other active effects are defined.</p>
             </div>
           </div>
-          <p class="advanced-muted">Estimated active duration: {{ result ? `${result.seconds} seconds` : 'enter an amount above' }}. Effects can change as the bloodstream level falls.</p>
+          <p class="advanced-muted">Estimated active duration: {{ result ? formatDuration(result.seconds) : 'enter an amount above' }}. Effects can change as the bloodstream level falls.</p>
         </section>
         <p v-if="stock" class="advanced-muted">Stock reference · {{ units(stock[0]) }} per {{ stock[1] }}</p>
         <p v-if="!result" role="status">Enter an amount from 0 to 1,000, with up to two decimal places.</p>
@@ -65,7 +65,7 @@
           <dl class="advanced-results" aria-live="polite">
             <div><dt>Combined amount</dt><dd>{{ units(result.amount) }}</dd></div>
             <div><dt>Metabolism</dt><dd>{{ units(reagent.metabolism) }} every {{ medicineCycleSeconds }} s</dd></div>
-            <div><dt>Effect duration</dt><dd>{{ result.cycles }} {{ result.cycles === 1 ? 'cycle' : 'cycles' }} · {{ result.seconds }} s</dd></div>
+            <div><dt>Effect duration</dt><dd>{{ result.cycles }} {{ result.cycles === 1 ? 'cycle' : 'cycles' }} · {{ formatDuration(result.seconds) }}</dd></div>
             <div v-if="effect"><dt>{{ tracks[track] }} healing per cycle</dt><dd>{{ effect === Infinity ? 'Clears current damage' : points(effect) }}</dd></div>
             <div v-if="effect && result.neededCycles">
               <dt>Additional dose for this target</dt>
@@ -253,6 +253,7 @@ const fractures = computed(() => {
 });
 
 function formatDuration(seconds) {
+  if (seconds < 60) return `${seconds} s`;
   const minutes = Math.floor(seconds / 60);
   const remainder = seconds % 60;
   return remainder ? `${minutes} min ${remainder} s` : `${minutes} min`;
