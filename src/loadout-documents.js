@@ -87,6 +87,7 @@ export function validateLoadoutDocument(document, slots) {
       sourceId: shortText(item.sourceId, 160) || undefined,
       includedFrom: shortText(item.includedFrom, 160) || undefined,
       movedFrom: shortText(item.movedFrom, 160) || undefined,
+      hideFromWeaponSummary: item.hideFromWeaponSummary === true || undefined,
       movedSource: readMovedSource(item.movedSource),
       recipe: readRecipeOutput(item.recipe),
       variantSlugs: variants.length > 1 ? variants : undefined,

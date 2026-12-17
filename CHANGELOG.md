@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Hide weapon-capable tools, such as a medic’s surgical instruments, from the loadout weapon summary without removing them from the kit. Restore them later, and retain the choice in saved or shared loadouts and exports.
 - Treat saved recipe-made pill bottles and reagent containers as crafted loadout sources. Show their ATM/QM ingredient and container costs, and count shared purchase packages and ATM delivery only once across the selected recipe outputs.
 - Add soda-fountain and booze-dispenser reagents as recipe ingredients and direct-source outputs. Coffee, soft drinks, juices, and alcoholic reagents can now be selected in written recipes or reverse-built into containers, with the machine recorded as their source.
 - Show chemistry recipe costs as an itemized receipt with separate ATM, delivery, and QM totals. In the recipe library, overwrite a selected saved recipe without matching its name, or delete a recipe or folder with confirmation. Start a fresh recipe from the editor, with a prompt before discarding a non-empty draft. Remove redundant Chemistry Practice and Food links from the recipe header. Improve contrast for positive toast messages.

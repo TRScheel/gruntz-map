@@ -49,7 +49,7 @@
         <p v-else-if="activePresetName" role="status">Based on {{ activePresetName }}</p>
       </div>
     </form>
-    <LoadoutStats v-if="ready && started" :draft="draft" :slots="slots" :catalog="bySlug" :source-plan="sourcePlan" />
+    <LoadoutStats v-if="ready && started" :draft="draft" :slots="slots" :catalog="bySlug" :source-plan="sourcePlan" @toggle-weapon="toggleWeaponSummary" />
     <div v-if="ready && started" class="loadout-groups">
       <section v-for="group in slotGroups" :key="group.title" class="loadout-group">
         <h2><q-icon :name="group.icon" aria-hidden="true" />{{ group.title }}</h2>
@@ -390,6 +390,12 @@ function selectSource(item, id) {
   fillLoadoutSource(item, choice, bySlug.value);
   const slot = Object.keys(draft.value).find((slotId) => draft.value[slotId] === item);
   if (slot && choice.includes?.length) contentsOpen.value[slot] = true;
+}
+
+function toggleWeaponSummary(weapon) {
+  const hidden = !weapon.hidden;
+  for (const item of weapon.gearItems || []) item.hideFromWeaponSummary = hidden || undefined;
+  draft.value = { ...draft.value };
 }
 
 function gearDefinition(item) {
