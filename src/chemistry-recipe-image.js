@@ -51,14 +51,20 @@ function stepSections(step, result, number, recipe) {
   }
   if (step.action === 'transfer') {
     const from = recipe.containers?.[step.vessel]?.label || source;
-    const to = recipe.containers?.[step.vessel === 'batch' ? 'reserve' : 'batch']?.label || target;
+    const to = recipe.containers?.[step.targetVessel]?.label || 'Choose another container';
     sections.push({ text: `${from} → ${to}` });
   }
   if (step.action === 'thermal') sections.push({ text: `Set ${source} to ${step.temperature} °C` });
   if (step.action === 'grind') sections.push({ text: `${grinderSamples[step.sample].action === 'juice' ? 'Juice' : 'Grind'} ${step.sample} ×${step.count} into ${source}` });
   if (step.action === 'pills' || step.action === 'bottles') {
     const dose = step.amount ? `${units(Math.round(step.amount * 100))} each` : 'split evenly';
-    sections.push({ text: `From ${source}  ·  ${step.count} ${step.count === 1 ? step.action.slice(0, -1) : step.action}  ·  ${dose}` });
+    sections.push({ text: step.action === 'pills' && step.bottlePills
+      ? `From ${source} · ${step.count} pill bottles × ${step.pillsPerBottle} pills · ${dose} per pill`
+      : `From ${source} · ${step.count} ${step.count === 1 ? step.action.slice(0, -1) : step.action} · ${dose}` });
+    if (step.action === 'pills' && step.bottlePills) {
+      sections.push({ text: `Keep ${step.keep} for yourself · leave ${step.count - step.keep}` });
+      sections.push({ text: `Pill bottles · ${step.source === 'sourced' ? 'Sourced in game' : step.source.toUpperCase()}` });
+    }
   }
   if (step.action === 'fill') {
     sections.push({ text: `From ${source}  ·  ${step.count} ${formulationContainers[step.container]?.label || step.container}  ·  ${units(Math.round(step.amount * 100))} each` });
@@ -69,12 +75,12 @@ function stepSections(step, result, number, recipe) {
     sections.push({ text: `Pill bottles · ${step.source === 'sourced' ? 'Sourced in game' : step.source.toUpperCase()}` });
   }
   if (step.note) sections.push({ text: step.note });
-  sections.push(
-    { text: `${recipeVesselName('batch', recipe.containers)} after step · ${describeRecipeVessel(result, 'batch')}`, tone: 'result' },
-    { text: `${recipeVesselName('reserve', recipe.containers)} after step · ${describeRecipeVessel(result, 'reserve')}`, tone: 'result' },
-  );
+  sections.push(...Object.keys(recipe.containers || {}).map((vessel) => ({
+    text: `${recipeVesselName(vessel, recipe.containers)} after step · ${describeRecipeVessel(result, vessel)}`, tone: 'result',
+  })));
   if (result.packed) {
-    sections.push({ text: `Packaged · ${step.count} × ${units(result.dose)} · ${describeMixture(result.packed)} total`, tone: 'result' });
+    const packedCount = step.action === 'pills' && step.bottlePills ? step.count * step.pillsPerBottle : step.count;
+    sections.push({ text: `Packaged · ${packedCount} ${step.action === 'pills' ? 'pills' : 'containers'} × ${units(result.dose)} · ${describeMixture(result.packed)} total`, tone: 'result' });
   }
   if (result.bottled) sections.push({ text: `Finished · keep ${result.bottled.keep} bottle${result.bottled.keep === 1 ? '' : 's'} · leave ${result.bottled.left}`, tone: 'result' });
   if (result.issue) sections.push({ text: result.issue, tone: 'warning' });

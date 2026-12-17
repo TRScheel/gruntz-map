@@ -21,9 +21,9 @@
     <section v-if="!shared" class="recipe-container-setup" aria-labelledby="recipe-container-title">
       <div>
         <h2 id="recipe-container-title">Lab containers</h2>
-        <p>Name the beakers and flasks used at each step. Choose a 500 U ATM beaker, 120 U or 60 U lab beaker, or 60 U chemistry flask, then mark where you got it.</p>
+        <p>Start with a 120 U lab beaker, available in chemistry labs except on Khe. Add containers as needed; the 500 U ATM beaker, 60 U beaker, and 60 U flask are options too.</p>
       </div>
-      <div v-for="vessel in ['batch', 'reserve']" :key="vessel" class="recipe-container-row">
+      <div v-for="(container, vessel) in draft.containers" :key="vessel" class="recipe-container-row">
         <label>Label<input v-model="draft.containers[vessel].label" maxlength="40" /></label>
         <label>Container
           <select v-model="draft.containers[vessel].type" @change="updateVesselType(vessel)">
@@ -35,7 +35,9 @@
             <option v-for="option in vesselSourceOptions(draft.containers[vessel].type)" :key="option.value" :value="option.value">{{ option.label }}</option>
           </select>
         </label>
+        <q-btn flat round dense icon="delete_outline" :aria-label="`Remove ${container.label}`" :disable="Object.keys(draft.containers).length <= 1" @click="removeContainer(vessel)" />
       </div>
+      <q-btn flat dense no-caps icon="add" label="Add container" :disable="Object.keys(draft.containers).length >= 8" @click="addContainer" />
     </section>
     <q-btn-toggle v-if="!shared" v-model="recipeMode" spread no-caps unelevated color="dark" text-color="primary"
       toggle-color="positive" toggle-text-color="dark" class="recipe-mode-toggle"
@@ -134,14 +136,20 @@
         <template v-if="!shared">
           <div class="recipe-fields">
             <label>Action
-              <select v-model="step.action" :aria-label="`Step ${index + 1} action`">
-                <option v-for="(label, value) in recipeActions" :key="value" :value="value">{{ label }}</option>
+              <select v-model="step.action" :aria-label="`Step ${index + 1} action`" @change="updateStepAction(step)">
+                <option v-if="step.action === 'pillBottles'" value="pillBottles">{{ recipeActions.pillBottles }}</option>
+                <option v-for="option in recipeActionOptions" :key="option.value" :value="option.value"
+                  :disabled="option.value === 'transfer' && Object.keys(draft.containers).length < 2">{{ option.label }}</option>
               </select>
             </label>
             <label v-if="step.action !== 'note'">{{ step.action === 'transfer' ? 'Move contents from' : step.action === 'mix' ? 'Put into container' : 'Container' }}
               <select v-model="step.vessel" :aria-label="`Step ${index + 1} mixture`">
-                <option value="batch">{{ vesselDescription('batch') }}</option>
-                <option value="reserve">{{ vesselDescription('reserve') }}</option>
+                <option v-for="(container, vessel) in draft.containers" :key="vessel" :value="vessel">{{ vesselDescription(vessel) }}</option>
+              </select>
+            </label>
+            <label v-if="step.action === 'transfer'">Move into
+              <select v-model="step.targetVessel" :aria-label="`Step ${index + 1} transfer destination`">
+                <option v-for="(container, vessel) in draft.containers" :key="vessel" :value="vessel" :disabled="vessel === step.vessel">{{ vesselDescription(vessel) }}</option>
               </select>
             </label>
           </div>
@@ -197,12 +205,21 @@
                 <option v-for="(container, key) in formulationContainers" :key="key" :value="key">{{ container.label }} · {{ units(container.capacity) }} max</option>
               </select>
             </label>
-            <label>{{ step.action === 'pills' || step.container === 'pill' || step.container === 'pillBottle' ? 'Pills' : step.action === 'fill' ? 'Containers' : 'Bottles' }}
+            <label>{{ step.action === 'pills' ? (step.bottlePills ? 'Pill bottles' : 'Pills') : step.container === 'pill' || step.container === 'pillBottle' ? 'Pills' : step.action === 'fill' ? 'Containers' : 'Bottles' }}
               <input v-model.number="step.count" type="number" inputmode="numeric" min="1" :max="step.action === 'fill' ? formulationContainers[step.container]?.maxCount : 160" />
             </label>
-            <label>{{ step.container === 'pillBottle' ? 'Units per pill' : 'Units per container' }}
+            <label>{{ step.action === 'pills' || step.container === 'pillBottle' ? 'Units per pill' : 'Units per container' }}
               <input v-model.number="step.amount" type="number" inputmode="decimal" min="0.01" :max="step.action === 'fill' ? formulationContainers[step.container]?.capacity / 100 : 60" step="0.01" placeholder="Auto-split" />
             </label>
+            <template v-if="step.action === 'pills' && step.bottlePills">
+              <label>Pills per bottle<input v-model.number="step.pillsPerBottle" type="number" inputmode="numeric" min="1" max="16" /></label>
+              <label>Keep for yourself<input v-model.number="step.keep" type="number" inputmode="numeric" min="0" :max="step.count" /></label>
+              <label>Get pill bottles from
+                <select v-model="step.source">
+                  <option v-for="option in pillBottleSourceOptions" :key="option.value" :value="option.value">{{ option.label }}</option>
+                </select>
+              </label>
+            </template>
           </div>
           <div v-else-if="step.action === 'pillBottles'" class="recipe-fields">
             <label>Number of pill bottles<input v-model.number="step.count" type="number" inputmode="numeric" min="1" max="160" /></label>
@@ -217,7 +234,7 @@
           <q-input v-model="step.note" :label="step.action === 'note' ? 'Instruction' : 'Step note (optional)'" maxlength="500" type="textarea" autogrow outlined dense dark />
         </template>
         <template v-else>
-          <p v-if="step.action === 'transfer'">{{ vesselDescription(step.vessel) }} → {{ vesselDescription(step.vessel === 'batch' ? 'reserve' : 'batch') }}</p>
+          <p v-if="step.action === 'transfer'">{{ vesselDescription(step.vessel) }} → {{ vesselDescription(step.targetVessel) }}</p>
           <p v-else-if="step.action !== 'note'">
             {{ vesselDescription(step.vessel) }}<template v-if="isPackaging(step)"> · {{ step.count }} {{ step.action }}<template v-if="step.amount"> × {{ units(Math.round(step.amount * 100)) }}</template></template>
             <template v-if="step.action === 'fill'"> · {{ formulationContainers[step.container]?.label }}</template>
@@ -232,9 +249,8 @@
         </template>
 
         <dl class="recipe-result" aria-label="After this step">
-          <div><dt>{{ active.containers?.batch?.label || 'Container A' }} after step</dt><dd>{{ describeRecipeVessel(results[index], 'batch') }}</dd></div>
-          <div><dt>{{ active.containers?.reserve?.label || 'Container B' }} after step</dt><dd>{{ describeRecipeVessel(results[index], 'reserve') }}</dd></div>
-          <div v-if="results[index].packed"><dt>Packaged</dt><dd>{{ step.count }} {{ step.action }} × {{ units(results[index].dose) }} · {{ describe(results[index].packed) }} total</dd></div>
+          <div v-for="(container, vessel) in active.containers" :key="vessel"><dt>{{ container.label }} after step</dt><dd>{{ describeRecipeVessel(results[index], vessel) }}</dd></div>
+          <div v-if="results[index].packed"><dt>{{ step.action === 'pills' ? (step.bottlePills ? 'Pills made' : 'Packaged') : 'Packaged' }}</dt><dd>{{ step.action === 'pills' && step.bottlePills ? `${step.count * step.pillsPerBottle} pills · ${step.count} bottles × ${step.pillsPerBottle} · ${units(results[index].dose)} each` : `${step.count} ${step.action} × ${units(results[index].dose)}` }} · {{ describe(results[index].packed) }} total</dd></div>
           <div v-if="results[index].bottled"><dt>Finished bottles</dt><dd>{{ results[index].bottled.count }} × {{ results[index].bottled.pillsPerBottle }} pills · keep {{ results[index].bottled.keep }}, leave {{ results[index].bottled.left }}</dd></div>
         </dl>
         <p v-for="pending in pendingReactions(results[index], step.vessel)" :key="pending.name" class="recipe-thermal-hint">
@@ -300,7 +316,7 @@ import { grinderSamples, roomTemperature, thermalLimits, units } from './chemist
 import { reactions } from './chemistry-medicines.js';
 import {
   buildFormulationSteps, canSourceReagentDirectly, chemistryVessels, defaultRecipeVessels, formulationContainers, makeRecipeLink, materialSources, maxRecipeSteps, maxStepIngredients,
-  pendingReactions, planReverseRecipe, readRecipeLink, reagentOptions, reverseRecipeProducts, recipeActions,
+  pendingReactions, planReverseRecipe, readRecipeLink, reagentOptions, reverseRecipeProducts, recipeActionOptions, recipeActions,
   describeMixture as describe, describeRecipeVessel, sourceContainers, summarizeRecipe, validateRecipe,
 } from './chemistry-recipes.js';
 import { chemistrySourceOptions, chemistryVesselOptions, quoteChemistryRecipe, chemistryVesselSourceOptions, chemistryPillBottleSourceOptions } from './chemistry-sourcing.js';
@@ -308,10 +324,11 @@ import { chemistrySourceOptions, chemistryVesselOptions, quoteChemistryRecipe, c
 const $q = useQuasar();
 const draftKey = 'gruntzmapper-chemistry-recipe-draft-v1';
 let nextId = 0;
+let nextContainerId = 2;
 const newReagent = () => ({ name: '', amount: '', source: 'sourced', sourceContainer: sourceContainers[0] });
 const newStep = () => ({
   id: ++nextId, action: 'mix', vessel: 'batch', reagents: [newReagent(), newReagent()],
-  count: 1, amount: '', pillsPerBottle: 16, keep: 1, source: 'sourced', sourceContainer: sourceContainers[0],
+  count: 1, amount: '', bottlePills: true, pillsPerBottle: 16, keep: 1, source: 'sourced', sourceContainer: sourceContainers[0], targetVessel: 'reserve',
   temperature: roomTemperature, sample: '', note: '',
 });
 const buildDraft = (name, steps, containers = structuredClone(defaultRecipeVessels)) => ({ kind: 'gruntzmapper-chemistry-recipe', version: 1, name, steps, containers });
@@ -322,16 +339,23 @@ function readDraft() {
   try {
     const saved = JSON.parse(localStorage.getItem(draftKey));
     if (saved?.version === 1 && Array.isArray(saved.steps) && typeof saved.name === 'string') {
-      const steps = saved.steps.slice(0, maxRecipeSteps).map((step) => {
+      const containers = { ...structuredClone(defaultRecipeVessels), ...saved.containers };
+      if (saved.steps.some((step) => step?.vessel === 'reserve' || step?.targetVessel === 'reserve') && !containers.reserve) {
+        containers.reserve = { label: 'Container B', type: 'beaker120', source: 'sourced' };
+      }
+      const steps = saved.steps.slice(0, maxRecipeSteps).map((step, index) => {
         const initial = newStep();
         return {
           ...initial, ...step, id: initial.id,
           action: Object.hasOwn(recipeActions, step?.action) ? step.action : initial.action,
-          vessel: step?.vessel === 'reserve' ? 'reserve' : 'batch',
+          vessel: Object.hasOwn(containers, step?.vessel) ? step.vessel : Object.keys(containers)[0],
+          targetVessel: step?.targetVessel || Object.keys(containers).find((id) => id !== step?.vessel) || '',
+          bottlePills: typeof step?.bottlePills === 'boolean' ? step.bottlePills
+            : !saved.steps.slice(index + 1).some((entry) => entry?.action === 'pillBottles'),
           reagents: Array.isArray(step?.reagents) ? step.reagents.filter(Boolean).slice(0, maxStepIngredients).map((reagent) => ({ ...newReagent(), ...reagent })) : initial.reagents,
         };
       });
-      return buildDraft(saved.name, steps, { ...structuredClone(defaultRecipeVessels), ...saved.containers });
+      return buildDraft(saved.name, steps, containers);
     }
   } catch {
     // The editor can start with a fresh recipe if storage is unavailable.
@@ -372,7 +396,8 @@ const formulationBlockReason = computed(() => {
     || containerCount.value > formulationContainers[containerKey.value].maxCount
     || formulationVolume.value > formulationContainers[containerKey.value].capacity / 100) return '';
   try {
-    buildFormulationSteps(formulationItems.value, containerKey.value, containerCount.value, formulationPreferences.value);
+    buildFormulationSteps(formulationItems.value, containerKey.value, containerCount.value, formulationPreferences.value,
+      {}, {}, draft.value.containers);
     return '';
   } catch (error) {
     return error.message;
@@ -397,17 +422,49 @@ const recipeCost = computed(() => current.value && purchaseCatalog.value
 const pillBottleSourceOptions = computed(() => chemistryPillBottleSourceOptions(purchaseCatalog.value));
 function vesselSourceOptions(type) { return chemistryVesselSourceOptions(type, purchaseCatalog.value); }
 function vesselDescription(id) {
-  const vessel = active.value.containers[id];
+  const vessel = active.value.containers?.[id];
+  if (!vessel) return 'Choose another container';
   return `${vessel.label} · ${chemistryVessels[vessel.type].label} · ${sourceLabel(vessel.source)}`;
 }
 function updateVesselType(id) {
   const vessel = draft.value.containers[id];
   if (!vesselSourceOptions(vessel.type).some(({ value }) => value === vessel.source)) vessel.source = 'sourced';
 }
+function updateStepAction(step) {
+  if (step.action === 'transfer' && (!Object.hasOwn(draft.value.containers, step.targetVessel) || step.targetVessel === step.vessel)) {
+    step.targetVessel = Object.keys(draft.value.containers).find((id) => id !== step.vessel) || '';
+  }
+}
 function sourceLabel(source) { return materialSources[source] || 'Sourced in game'; }
 function money(cents) { return new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format((cents || 0) / 100); }
 function updateReagentName(reagent) {
   if (!chemistrySourceOptions(reagent.name, purchaseCatalog.value).some(({ value }) => value === reagent.source)) reagent.source = 'sourced';
+}
+function addContainer() {
+  let id = `container-${nextContainerId++}`;
+  while (Object.hasOwn(draft.value.containers, id)) id = `container-${nextContainerId++}`;
+  let ordinal = Object.keys(draft.value.containers).length + 1;
+  let label = `Container ${String.fromCharCode(64 + ordinal)}`;
+  while (Object.values(draft.value.containers).some((container) => container.label === label)) {
+    ordinal += 1;
+    label = `Container ${String.fromCharCode(64 + ordinal)}`;
+  }
+  draft.value.containers[id] = { label, type: 'beaker60', source: 'sourced' };
+  for (const step of draft.value.steps) {
+    if (step.action === 'transfer' && !step.targetVessel) step.targetVessel = id;
+  }
+}
+function removeContainer(id) {
+  const remaining = Object.keys(draft.value.containers).filter((vessel) => vessel !== id);
+  if (!remaining.length) return;
+  const replacement = remaining[0];
+  delete draft.value.containers[id];
+  for (const step of draft.value.steps) {
+    if (step.vessel === id) step.vessel = replacement;
+    if (step.targetVessel === id || step.targetVessel === step.vessel) {
+      step.targetVessel = remaining.find((vessel) => vessel !== step.vessel) || '';
+    }
+  }
 }
 const imageOpen = ref(false);
 const libraryOpen = ref(false);
@@ -435,7 +492,8 @@ function sourceOptions(product, amount, sourceName, preferences) {
   for (const value of ['stock', 'synthesize']) {
     if (value === 'stock' && !canSourceReagentDirectly(sourceName)) continue;
     try {
-      buildFormulationSteps([{ product, amount }], containerKey.value, containerCount.value, { ...preferences, [sourceName]: value });
+      buildFormulationSteps([{ product, amount }], containerKey.value, containerCount.value, { ...preferences, [sourceName]: value },
+        {}, {}, draft.value.containers);
       options.push({ value, label: value === 'stock' ? `Use ${sourceName} stock` : `Make ${sourceName}` });
     } catch {
       // Keep only source choices that produce the requested mixture in the game reaction simulator.
@@ -463,7 +521,7 @@ function generateFormulation() {
   formulationError.value = '';
   try {
     pendingFormulationSteps = buildFormulationSteps(formulationItems.value, containerKey.value, containerCount.value,
-      formulationPreferences.value, formulationMaterialSources.value, formulationSourceContainers.value);
+      formulationPreferences.value, formulationMaterialSources.value, formulationSourceContainers.value, draft.value.containers);
     const hasContent = draft.value.name.trim() || draft.value.steps.some((step) =>
       step.action !== 'mix' || step.note.trim() || step.reagents.some(({ name, amount }) => name || amount !== ''));
     if (hasContent) formulationReplaceOpen.value = true;
@@ -562,7 +620,7 @@ p,.recipe-result dt { color:var(--color-text-soft); }
 .recipe-step { display:grid; gap:var(--space-3); min-width:0; padding:var(--space-3); border:1px solid var(--color-border-subtle); border-radius:var(--radius-control); background:var(--color-surface-panel); overflow-wrap:anywhere; }
 .recipe-fields,.recipe-reagent { display:grid; align-items:end; gap:var(--space-2); grid-template-columns:repeat(2,minmax(0,1fr)); }
 .recipe-container-setup,.recipe-cost { display:grid; gap:var(--space-2); padding:var(--space-3); border:1px solid var(--color-border-subtle); border-radius:var(--radius-control); background:var(--color-surface-panel); }
-.recipe-container-row { display:grid; align-items:end; gap:var(--space-2); grid-template-columns:minmax(0,.8fr) minmax(0,1fr) minmax(0,1fr); }
+.recipe-container-row { display:grid; align-items:end; gap:var(--space-2); grid-template-columns:minmax(0,.8fr) minmax(0,1fr) minmax(0,1fr) auto; }
 .recipe-container-row :is(input,select) { box-sizing:border-box; width:100%; min-width:0; min-height:var(--height-toolbar); padding:var(--space-1) var(--space-2); font:inherit; color:var(--color-text-primary); color-scheme:dark; background:var(--color-surface-control); border:1px solid var(--color-border-control); border-radius:var(--radius-control); }
 .recipe-container-row :is(input,select):focus-visible { outline:2px solid var(--color-positive-outline); outline-offset:2px; }
 .recipe-mode-toggle { width:100%; }
@@ -595,5 +653,5 @@ p,.recipe-result dt { color:var(--color-text-soft); }
 .recipe-warning { color:#ffbc87; }
 .recipe-builder > .q-btn { justify-self:start; }
 .recipe-share { width:min(520px,100%); background:var(--color-surface-dialog); }
-@media (max-width:760px) { .recipe-container-row,.recipe-reagent { grid-template-columns:minmax(0,1fr) minmax(0,1fr); } .formulation-product { grid-template-columns:minmax(0,1fr) minmax(100px,.7fr) auto; } .formulation-product label:first-child { grid-column:1 / -1; } }
+@media (max-width:760px) { .recipe-container-row,.recipe-reagent { grid-template-columns:minmax(0,1fr) minmax(0,1fr); } .recipe-container-row > .q-btn { justify-self:end; } .formulation-product { grid-template-columns:minmax(0,1fr) minmax(100px,.7fr) auto; } .formulation-product label:first-child { grid-column:1 / -1; } }
 </style>

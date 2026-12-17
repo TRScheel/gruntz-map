@@ -9,7 +9,7 @@ export function readLoadoutRecipeOutputs() {
       const pillResult = [...steps.keys()].reverse().find((step) => steps[step].action === 'pills');
       return results.flatMap(({ packed, dose, bottled }, step) => {
         if (bottled && pillResult !== undefined) {
-          const pillData = results[pillResult];
+          const pillData = steps[step].action === 'pills' && steps[step].bottlePills ? results[step] : results[pillResult];
           const pillDose = pillData.dose;
           if (!pillData.packed || !pillDose) return [];
           const pillMixture = withdraw({ ...pillData.packed }, pillDose);

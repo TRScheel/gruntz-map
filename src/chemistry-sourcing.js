@@ -105,7 +105,7 @@ export function quoteChemistryRecipe(recipe, catalog) {
       const offer = vesselOffer(type, vendor, catalog);
       if (type === 'beaker500' || type === 'beaker60') addCountedItems(packages, `vessel-${vendor}-${type}`, count, offer, vendor);
     }
-    const pillBottles = (recipe.steps || []).filter((step) => step.action === 'pillBottles' && step.source === vendor)
+    const pillBottles = (recipe.steps || []).filter((step) => (step.action === 'pillBottles' || (step.action === 'pills' && step.bottlePills)) && step.source === vendor)
       .reduce((total, step) => total + step.count, 0);
     addCountedItems(packages, `pill-bottles-${vendor}`, pillBottles, pillBottleOffer(vendor, catalog), vendor);
   }
@@ -116,7 +116,7 @@ export function quoteChemistryRecipe(recipe, catalog) {
     selectedCount: (recipe.steps || []).reduce((total, step) => total
       + (step.action === 'mix' ? (step.reagents || []).filter(({ source }) => source !== 'sourced').length : 0), 0)
       + Object.values(recipe.containers || {}).filter(({ source }) => source !== 'sourced').length
-      + (recipe.steps || []).filter((step) => step.action === 'pillBottles' && step.source !== 'sourced').length,
+      + (recipe.steps || []).filter((step) => (step.action === 'pillBottles' || (step.action === 'pills' && step.bottlePills)) && step.source !== 'sourced').length,
   };
 }
 
