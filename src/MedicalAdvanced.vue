@@ -295,7 +295,7 @@ onMounted(loadRules);
 .advanced-inputs label { display:grid; gap:var(--space-1); align-content:end; }
 .substance-field { min-width:0; }
 .substance-picker { position:relative; display:block; }
-.substance-picker input { box-sizing:border-box; width:100%; min-height:var(--height-control-action); color-scheme:dark; }
+.substance-picker input { box-sizing:border-box; width:100%; color-scheme:dark; }
 .substance-picker input:focus-visible { outline:2px solid var(--color-positive-outline); outline-offset:2px; }
 .substance-options { position:absolute; z-index:30; inset:calc(100% + 4px) 0 auto; max-height:min(55vh,320px); overflow:auto; margin:0; padding:4px; list-style:none; border:1px solid var(--color-border-control); border-radius:var(--radius-control); background:var(--color-surface-control); box-shadow:0 8px 20px #0008; }
 .substance-options li { margin:0; border-radius:calc(var(--radius-control) - 2px); color:var(--color-text-primary); padding:var(--space-1) var(--space-2); cursor:pointer; }
