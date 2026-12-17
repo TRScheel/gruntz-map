@@ -360,9 +360,9 @@ onMounted(loadRules);
 .effect-columns { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%, 230px),1fr)); gap:var(--space-2); }
 .reagent-profile ul { margin:var(--space-1) 0 0; padding-left:1.25rem; }
 .effect-columns li+li { margin-top:.25rem; }
-.effect-estimate,.effect-notes { padding:var(--space-2); border-radius:var(--radius-control); background:var(--color-surface-card); }
+.effect-estimate { padding:var(--space-2); border-radius:var(--radius-control); background:var(--color-surface-card); }
 .effect-estimate ul,.effect-notes ul { margin:var(--space-1) 0 0; padding-left:1.25rem; }
-.effect-notes { color:var(--color-text-soft); font-size:.9rem; }
+.effect-notes { padding:0; color:var(--color-text-soft); font-size:.875rem; font-style:italic; }
 .effect-side-note { margin:0; padding-inline-start:var(--space-1); color:var(--color-text-soft); font-size:.875rem; }
 .effect-side-note strong { color:inherit; font-weight:600; }
 .overdose-profile { border-inline-start:3px solid #ffb68c; }
