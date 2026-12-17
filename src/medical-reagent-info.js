@@ -1,18 +1,20 @@
+import { medicineCycleSeconds, medicineHealing } from './medical-dosing.js';
+
 const effectDescriptions = {
-  Neogenetic: { good: 'Heals brute damage.' },
-  Anticorrosive: { good: 'Heals burn damage.' },
-  Antitoxic: { good: 'Heals toxin damage.' },
-  Oxygenating: { good: 'Heals oxygen damage; strong doses can clear it in one cycle.' },
+  Neogenetic: { healingTrack: 'brute' },
+  Anticorrosive: { healingTrack: 'burn' },
+  Antitoxic: { healingTrack: 'toxin' },
+  Oxygenating: { healingTrack: 'oxygen' },
   Cardiostabilizing: { good: 'Reduces pain and protects against oxygen damage caused by pain.' },
   Painkilling: { good: 'Reduces pain.' },
   Organstabilize: { good: 'Suppresses complications from organ damage while active.' },
   Antihallucinogenic: { good: 'Reduces hallucinations.' },
   Thermostabilizing: { good: 'Treats frostbite while the affected limb is warm.' },
-  Neuropeutic: { good: 'Heals brain damage.' },
-  Oculopeutic: { good: 'Heals eye damage.' },
-  Hemostatic: { good: 'Reduces bleeding.' },
+  Neuropeutic: { healingTrack: 'brain' },
+  Oculopeutic: { healingTrack: 'eyes' },
+  Hemostatic: { good: 'Prevents blood loss from external bleeding while active (0 blood lost from those wounds).' },
+  Veinmending: { good: 'Does not replace lost blood. A new internal bleed starts at 1.00 rate units per limb; repeat applications add 0.50. Coagulex removes 2.68 per limb every 2 seconds, so a fresh single bleed clears in one cycle. The stored rate caps at 655.35 per limb.' },
   Bonemending: { good: 'Heals fractures; splinting improves its rate.' },
-  Veinmending: { good: 'Restores blood.' },
   Antiradiation: { good: 'Reduces new radiation damage.' },
   Focusing: { good: 'Breaks down alcoholic reagents and reduces intoxication.' },
   Stimulant: { good: 'Increases movement speed while active.' },
@@ -26,6 +28,8 @@ const effectDescriptions = {
   Hydrating: { good: 'Provides hydration.' },
   Warming: { good: 'Raises body warmth while active.' },
 };
+const healingTrackNames = { brute: 'brute', burn: 'burn', toxin: 'toxin', oxygen: 'oxygen', brain: 'brain', eyes: 'eye' };
+const damageHealingProperties = new Set(['Neogenetic', 'Anticorrosive', 'Antitoxic', 'Oxygenating', 'Neuropeutic', 'Oculopeutic']);
 
 const legitimateUseProperties = new Set([
   'Neogenetic', 'Anticorrosive', 'Antitoxic', 'Oxygenating', 'Cardiostabilizing', 'Painkilling',
@@ -36,17 +40,28 @@ const legitimateUseProperties = new Set([
 export function reagentEffects(reagent) {
   const good = [];
   const bad = [];
+  const specialConditions = [];
+  const cryometabolizing = reagent.properties?.Cryometabolizing || 0;
+  if (cryometabolizing) specialConditions.push('Works only while the patient is inside a powered, operating cryo cell. The cell boosts its healing effects.');
   for (const [property, centiLevel] of Object.entries(reagent.properties || {})) {
     if (!centiLevel) continue;
+    if (property === 'Cryometabolizing') continue;
     if (property === 'Sedative') {
       bad.push(`Can knock the patient out at ${((centiLevel / 100).toLocaleString('en-US', { maximumFractionDigits: 2 }))} U in the bloodstream.`);
       continue;
     }
     if (!effectDescriptions[property]) continue;
-    const { good: positive, bad: negative } = effectDescriptions[property];
+    const { good: positive, bad: negative, healingTrack } = effectDescriptions[property];
     const skipGeneric = (reagent.name === 'Ketamine' && ['Dissociative', 'Stimulant'].includes(property))
       || (['Coffee', 'Cafe Latte', 'Soy Latte', 'Iced Coffee'].includes(reagent.name) && ['Stimulant', 'Warming'].includes(property));
-    if (positive && !skipGeneric && !good.includes(positive)) good.push(positive);
+    if (healingTrack && damageHealingProperties.has(property)) {
+      const effectiveLevel = centiLevel + Math.floor(cryometabolizing / 2);
+      const healedCentiPerCycle = medicineHealing({ [property]: effectiveLevel })[healingTrack];
+      const rate = healedCentiPerCycle === Infinity
+        ? `Clears current oxygen damage once per ${medicineCycleSeconds}-second metabolism cycle.`
+        : `Heals ${healingTrackNames[healingTrack]} damage at ${(healedCentiPerCycle / 100 / medicineCycleSeconds).toLocaleString('en-US', { maximumFractionDigits: 2 })} points per second.`;
+      if (!good.includes(rate)) good.push(rate);
+    } else if (positive && !skipGeneric && !good.includes(positive)) good.push(positive);
     if (negative && !(reagent.name === 'Ketamine' && property === 'Narcotic') && !bad.includes(negative)) bad.push(negative);
   }
   if (reagent.name === 'Ketamine') {
@@ -67,6 +82,7 @@ export function reagentEffects(reagent) {
   return {
     good,
     bad,
+    specialConditions,
     medicinal: reagent.medical || Object.keys(reagent.properties || {}).some((property) => legitimateUseProperties.has(property)),
   };
 }

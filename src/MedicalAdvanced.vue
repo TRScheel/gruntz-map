@@ -9,6 +9,7 @@
     <section class="advanced-card" aria-labelledby="dose-calculator-title">
       <h3 id="dose-calculator-title">Dose calculator</h3>
       <p>Use the current bloodstream amount from Chemical Contents. Include any pills still awaiting absorption and each dose of the same reagent in a mix.</p>
+      <p class="advanced-muted">A human can hold up to 600 U total in the bloodstream and another 600 U in the stomach awaiting absorption. These limits are shared across all chemicals; only bloodstream contents are active.</p>
       <p v-if="loading" role="status">Loading substance values…</p>
       <p v-else-if="!reagent" role="status">
         Substance values are unavailable. <button type="button" @click="loadRules">Retry</button>
@@ -56,6 +57,10 @@
               <ul v-if="reagentUse.bad.length"><li v-for="item in reagentUse.bad" :key="item">{{ item }}</li></ul>
               <p v-else class="advanced-muted">No other active effects are defined.</p>
             </div>
+          </div>
+          <div v-if="reagentUse.specialConditions.length">
+            <strong>Special conditions</strong>
+            <ul><li v-for="item in reagentUse.specialConditions" :key="item">{{ item }}</li></ul>
           </div>
           <p class="advanced-muted">Estimated active duration: {{ result ? formatDuration(result.seconds) : 'enter an amount above' }}. Effects can change as the bloodstream level falls.</p>
         </section>
@@ -129,7 +134,7 @@
     <section class="advanced-card" aria-labelledby="special-dose-title">
       <h3 id="special-dose-title">Dose rules that depend on the finding</h3>
       <dl class="advanced-notes">
-        <div><dt>Internal bleeding</dt><dd>Coagulex lowers each internal bleed rate by 2.68 in-game rate units per active cycle. At 0.20 U per cycle, 1 U covers five cycles and can reduce the rate by up to 13.40 per affected limb. The HF2 flags internal bleeding. Rescan to confirm it has closed.</dd></div>
+        <div><dt>Internal bleeding</dt><dd>A new internal bleed starts at 1.00 rate units per limb; repeat applications add 0.50. Coagulex lowers each affected limb by 2.68 every 2 seconds, so a fresh single bleed clears in one cycle. The stored rate caps at 655.35 per limb. Coagulex uses 0.20 U per cycle, so 1 U covers five cycles. Check the HF2 again to confirm the bleed has closed.</dd></div>
         <div><dt>Revival</dt><dd>An eligible shock can consume 1 U of Epinephrine already in the blood to add 20 points of healing each to brute, burn, and toxin. A stock autoinjector delivers 5.25 U. The shock also clears oxygen damage and then checks effective health.</dd></div>
         <div><dt>Oxygen damage</dt><dd>Dexalin heals 2 points per cycle. Dexalin Plus clears current oxygen damage in one cycle. Inaprovaline suppresses the extra oxygen damage from severe pain. Monitor injuries and blood loss that can cause oxygen damage to return.</dd></div>
         <div><dt>Organ damage</dt><dd>Read Brain and Eyes separately. One unit of Alkysine can heal up to 60 brain damage over 20 cycles. One unit of Imidazoline can heal up to 5 eye damage over five cycles. Peridaxon suppresses organ complications while present.</dd></div>
@@ -176,12 +181,20 @@ const filteredMedicines = computed(() => {
 });
 const activeSubstanceId = computed(() => substanceOpen.value && filteredMedicines.value.length
   ? `substance-option-${Math.min(highlightedSubstance.value, filteredMedicines.value.length - 1)}` : undefined);
-const reagentUse = computed(() => reagent.value ? reagentEffects(reagent.value) : { good: [], bad: [], medicinal: false });
+const reagentUse = computed(() => reagent.value ? reagentEffects(reagent.value) : { good: [], bad: [], specialConditions: [], medicinal: false });
 const overdose = computed(() => reagent.value ? overdoseEffects(reagent.value) : { overdose: '', critical: '' });
 const stock = computed(() => doseFor(selected.value)?.stock);
-const effects = computed(() => reagent.value
-  ? Object.fromEntries(Object.entries(medicineHealing(reagent.value.properties)).filter(([, amount]) => amount > 0))
-  : {});
+const effects = computed(() => {
+  if (!reagent.value) return {};
+  const properties = { ...reagent.value.properties };
+  const cryoBoost = Math.floor((properties.Cryometabolizing || 0) / 2);
+  if (cryoBoost) {
+    for (const property of Object.keys(properties)) {
+      if (property !== 'Cryometabolizing') properties[property] += cryoBoost;
+    }
+  }
+  return Object.fromEntries(Object.entries(medicineHealing(properties)).filter(([, amount]) => amount > 0));
+});
 const effect = computed(() => effects.value[track.value] || 0);
 watch(effects, (available) => {
   if (!available[track.value]) track.value = Object.keys(available)[0];
@@ -310,7 +323,7 @@ onMounted(loadRules);
 .reagent-profile h4,.overdose-profile h4,.reagent-profile p,.overdose-profile p { margin:0; }
 .reagent-profile h4,.overdose-profile h4 { font-size:1rem; }
 .effect-columns { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%, 230px),1fr)); gap:var(--space-2); }
-.effect-columns ul { margin:var(--space-1) 0 0; padding-left:1.25rem; }
+.reagent-profile ul { margin:var(--space-1) 0 0; padding-left:1.25rem; }
 .effect-columns li+li { margin-top:.25rem; }
 .overdose-profile { border-inline-start:3px solid #ffb68c; }
 .advanced-table-wrap { overflow-x:auto; }

@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Search the Advanced Medical Reference's substance picker by any part of a name. Include every overdose-threshold chemical and medical reagent, describe beneficial and harmful effects, and show per-cycle overdose damage, affected body areas, and the overall human injury death threshold. Format longer active durations in minutes and seconds. Add Doctor's Delight and other omitted medical reaction outputs to Chemistry Recipes.
+- Search the Advanced Medical Reference's substance picker by any part of a name. Include every overdose-threshold chemical and medical reagent, describe beneficial and harmful effects, and show healing rates, special treatment conditions, per-cycle overdose damage, affected body areas, the human blood and stomach chemical capacities, and the overall injury death threshold. Format longer active durations in minutes and seconds. Add Doctor's Delight and other omitted medical reaction outputs to Chemistry Recipes.
 - Overwrite a selected saved loadout with the current build, or delete a loadout or folder from the Loadout Library.
 - Group identical recipe-filled pills in loadout exports (for example, “IB pill ×16”) instead of listing every pill separately.
 - Hide weapon-capable tools, such as a medic’s surgical instruments, from the loadout weapon summary without removing them from the kit. Restore them from a separate section below the table, and retain the choice in saved or shared loadouts and exports.
