@@ -37,7 +37,8 @@
         </label>
       </div>
     </section>
-    <q-btn-toggle v-if="!shared" v-model="recipeMode" spread no-caps unelevated class="recipe-mode-toggle"
+    <q-btn-toggle v-if="!shared" v-model="recipeMode" spread no-caps unelevated color="dark" text-color="primary"
+      toggle-color="positive-outline" toggle-text-color="dark" class="recipe-mode-toggle"
       :options="[{ label: 'Write steps', value: 'steps', icon: 'format_list_numbered' }, { label: 'Build from a filled container', value: 'formulation', icon: 'science' }]" />
 
     <section v-if="!shared && recipeMode === 'formulation'" class="reverse-planner" aria-labelledby="reverse-planner-title">
@@ -565,8 +566,8 @@ p,.recipe-result dt { color:var(--color-text-soft); }
 .recipe-container-row :is(input,select) { box-sizing:border-box; width:100%; min-width:0; min-height:var(--height-toolbar); padding:var(--space-1) var(--space-2); font:inherit; color:var(--color-text-primary); color-scheme:dark; background:var(--color-surface-control); border:1px solid var(--color-border-control); border-radius:var(--radius-control); }
 .recipe-container-row :is(input,select):focus-visible { outline:2px solid var(--color-positive-outline); outline-offset:2px; }
 .recipe-mode-toggle { width:100%; }
-.recipe-mode-toggle :deep(.q-btn) { color:var(--color-text-primary); background:var(--color-surface-control); border:1px solid var(--color-border-control); }
-.recipe-mode-toggle :deep(.q-btn--active) { color:var(--color-app-background); background:var(--color-positive-outline); }
+.recipe-mode-toggle :deep(.q-btn) { color:var(--color-text-primary) !important; background:var(--color-surface-control) !important; border:1px solid var(--color-border-control); }
+.recipe-mode-toggle :deep(.q-btn.q-btn--active) { color:var(--color-app-background) !important; background:var(--color-positive-outline) !important; }
 .recipe-mode-toggle :deep(.q-btn:focus-visible) { outline:2px solid var(--color-positive-outline); outline-offset:2px; }
 .recipe-cost h2 { margin:0; }
 .recipe-cost ul { margin:0; padding-inline-start:var(--space-4); }
