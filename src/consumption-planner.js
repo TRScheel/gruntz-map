@@ -3,6 +3,10 @@ import { reagentEffects } from './medical-reagent-info.js';
 
 const oralAbsorptionSeconds = 10;
 const normalName = (value) => String(value || '').trim().toLocaleLowerCase().replace(/\s+/g, ' ');
+const needsStatus = {
+  hunger: (value) => value < 50 ? 'Starving' : value < 250 ? 'Hungry' : value < 350 ? 'Peckish' : 'Sated',
+  hydration: (value) => value < 50 ? 'Dehydrated' : value < 150 ? 'Parched' : value < 300 ? 'Thirsty' : 'Hydrated',
+};
 
 export function recipeConsumptionOptions(outputs) {
   return outputs.map((output) => {
@@ -61,7 +65,7 @@ export function gameConsumptionOptions(items, foods = []) {
 }
 
 /** Build an estimated active-effect timeline using the game's two-second reagent cycles. */
-export function buildConsumptionTimeline(events, availableItems, reagentCatalog, needsRules = {}) {
+export function buildConsumptionTimeline(events, availableItems, reagentCatalog, needsRules = {}, planDurationSeconds = 0) {
   const itemByKey = new Map(availableItems.map((item) => [item.key, item]));
   const reagentById = new Map(reagentCatalog.map((entry) => [entry.id, entry]));
   const reagentByName = new Map(reagentCatalog.map((entry) => [normalName(entry.name), entry]));
@@ -166,7 +170,8 @@ export function buildConsumptionTimeline(events, availableItems, reagentCatalog,
   })));
   tracks.sort((a, b) => a.segments[0].start - b.segments[0].start || a.name.localeCompare(b.name));
   const latestEvent = Math.max(0, ...events.map(({ minutes }) => (Number(minutes) || 0) * 60));
-  const duration = Math.max(60, ...tracks.flatMap(({ segments }) => segments.map(({ end }) => end)), latestEvent + 60);
+  const duration = Number(planDurationSeconds) > 0 ? Number(planDurationSeconds)
+    : Math.max(60, ...tracks.flatMap(({ segments }) => segments.map(({ end }) => end)), latestEvent + 60);
   const hungerGain = (reagent) => Math.floor(Number(reagent.properties?.Nutritious || 0) / 2)
     * Number(needsRules.nutritionPerPotency || 0) / 100;
   const hydrationGain = (reagent) => Math.floor(Number(reagent.properties?.Hydrating || 0) / 2)
@@ -177,6 +182,10 @@ export function buildConsumptionTimeline(events, availableItems, reagentCatalog,
   ].map((need) => {
     let value = need.start;
     const points = [{ time: 0, value }];
+    const transitions = [];
+    let state = needsStatus[need.key](value);
+    const baseline = need.key === 'hunger' ? 'Sated' : 'Hydrated';
+    if (state !== baseline) transitions.push({ time: 0, value, state, from: baseline });
     for (let time = medicineCycleSeconds; time <= duration; time += medicineCycleSeconds) {
       value -= need.decay;
       for (const track of tracks) {
@@ -185,12 +194,15 @@ export function buildConsumptionTimeline(events, availableItems, reagentCatalog,
         if (track.segments.some(({ start, end }) => time > start && time <= end)) value += need.gain(reagent);
       }
       value = Math.max(0, Math.min(need.max, value));
+      const nextState = needsStatus[need.key](value);
+      if (nextState !== state) transitions.push({ time, value, state: nextState, from: state });
+      state = nextState;
       points.push({ time, value });
     }
     const stride = Math.max(1, Math.ceil(points.length / 160));
     const sampled = points.filter((_, index) => index % stride === 0);
     if (sampled.at(-1) !== points.at(-1)) sampled.push(points.at(-1));
-    return { key: need.key, label: need.label, current: Math.round(value), max: need.max, points: sampled };
+    return { key: need.key, label: need.label, current: Math.round(value), max: need.max, points: sampled, transitions };
   });
   return { tracks, duration, oralAbsorptionSeconds, cycleSeconds: medicineCycleSeconds, needs };
 }

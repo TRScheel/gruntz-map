@@ -17,15 +17,23 @@
     <template v-else>
       <section class="planner-schedule" aria-labelledby="schedule-title">
         <div class="section-heading">
-          <div><h2 id="schedule-title">Your schedule</h2><p>Time is measured in game minutes from the start of your plan.</p></div>
-          <q-btn unelevated no-caps color="positive" icon="add" label="Add time" @click="addEvent" />
+          <div><h2 id="schedule-title">Your schedule</h2><p>Place each consumption in a phase and use that phase’s countdown clock.</p></div>
+          <div class="schedule-actions">
+            <q-input v-model.number="phaseDurations.prep" outlined dense dark type="number" min="1" max="1440" label="Prep" suffix="min" />
+            <q-input v-model.number="phaseDurations.round" outlined dense dark type="number" min="1" max="1440" label="Round" suffix="min" />
+            <q-input v-model.number="phaseDurations.evac" outlined dense dark type="number" min="1" max="1440" label="Evac" suffix="min" />
+            <q-btn unelevated no-caps color="positive" icon="add" label="Add step" @click="addEvent" />
+          </div>
         </div>
+        <p class="phase-plan-note">{{ formatPlanTime(planDurationSeconds) }} total · Each step uses the countdown shown in its selected phase.</p>
 
         <article v-for="(event, eventIndex) in events" :key="event.id" class="time-entry">
           <header class="time-entry-heading">
-            <h3>Time {{ eventIndex + 1 }}</h3>
+            <div><h3>Consumption {{ eventIndex + 1 }}</h3><small>{{ phaseLabel(event.phase) }} · {{ formatClock(event.clockMinutes) }} on the clock</small></div>
             <div class="time-entry-controls">
-              <q-input v-model.number="event.minutes" outlined dense dark type="number" min="0" step="0.5" suffix="min" :aria-label="`Time for entry ${eventIndex + 1}`" />
+              <q-select :model-value="event.phase" outlined dense dark emit-value map-options :options="phaseOptions" label="Phase"
+                @update:model-value="changeEventPhase(event, $event)" />
+              <q-input :model-value="event.clockMinutes" outlined dense dark type="number" min="0" :max="phaseDuration(event.phase)" step="0.5" suffix="min left" label="Clock" :aria-label="`Clock time for consumption ${eventIndex + 1}`" @update:model-value="changeEventClock(event, $event)" />
               <q-btn v-if="events.length > 1" flat round dense icon="delete_outline" :aria-label="`Remove time entry ${eventIndex + 1}`" @click="removeEvent(event.id)" />
             </div>
           </header>
@@ -68,9 +76,11 @@
           <div class="timeline-layout">
             <div class="timeline-row timeline-axis">
               <div class="timeline-label">Active substance or meal effect</div>
-              <div class="timeline-plot">
-                <span v-for="tick in ticks" :key="tick" class="axis-tick" :style="positionStyle(tick)">{{ formatPlanTime(tick) }}</span>
-                <i v-for="marker in markers" :key="marker.id" class="intake-marker" :style="positionStyle(marker.time)" :title="`Consumed at ${formatPlanTime(marker.time)}`" />
+              <div class="timeline-plot timeline-axis-plot">
+                <div class="timeline-phase-axis"><span v-for="phase in phaseAxis.bands" :key="phase.id" :style="{ left: `${phase.left}%`, width: `${phase.width}%` }">{{ phase.label }}</span></div>
+                <span v-for="tick in phaseAxis.ticks" :key="tick.key" class="axis-tick" :style="{ left: `${tick.left}%` }">{{ tick.label }}</span>
+                <i v-for="phase in phaseAxis.boundaries" :key="phase.id" class="phase-boundary" :style="{ left: `${phase.left}%` }" aria-hidden="true" />
+                <i v-for="marker in markers" :key="marker.id" class="intake-marker" :style="positionStyle(marker.time)" :title="`Consumed during ${marker.phase} at ${marker.clock} on the clock`" />
               </div>
             </div>
             <div v-for="track in timeline.tracks" :key="track.id" class="timeline-row">
@@ -81,7 +91,7 @@
               <div class="timeline-plot">
                 <i v-for="marker in markers" :key="marker.id" class="intake-marker" :style="positionStyle(marker.time)" aria-hidden="true" />
                 <span v-for="(segment, index) in track.segments" :key="index" class="active-segment" :class="`segment-${track.tone}`"
-                  :style="segmentStyle(segment)" :title="`${track.name}: ${formatPlanTime(segment.start)}–${formatPlanTime(segment.end)}`" />
+                  :style="segmentStyle(segment)" :title="`${track.name}: ${formatTimelineAt(segment.start)}–${formatTimelineAt(segment.end)}`" />
               </div>
             </div>
           </div>
@@ -90,7 +100,7 @@
       </section>
       <section class="needs-section" aria-labelledby="needs-title">
         <div class="needs-heading">
-          <div><h2 id="needs-title">Hunger and hydration</h2><p>Estimate how scheduled food and drink change your character’s needs.</p></div>
+          <div><h2 id="needs-title">Hunger and hydration</h2><p>Estimate how scheduled food and drink change your character’s needs over {{ formatPlanTime(timeline.duration) }}.</p></div>
           <q-toggle v-model="showNeeds" dark color="positive" label="Show needs timeline" />
         </div>
         <template v-if="showNeeds">
@@ -99,16 +109,31 @@
             <q-input v-model.number="startingHydration" outlined dense dark type="number" min="0" :max="needsRules.hydrationMax" label="Starting hydration" suffix="points" />
             <p>Fresh characters start at {{ needsRules.startHunger }} hunger and {{ needsRules.startHydration }} hydration points.</p>
           </div>
-          <div class="needs-chart" aria-label="Estimated hunger and hydration over the schedule">
-            <div class="needs-axis"><span>0</span><span>{{ formatPlanTime(timeline.duration) }}</span></div>
-            <svg class="needs-plot" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
-              <polyline v-for="series in needsTimeline" :key="series.key" :class="`needs-line-${series.key}`" :points="series.line" />
-            </svg>
-            <div v-for="series in needsTimeline" :key="series.key" class="needs-series">
-              <div class="needs-series-heading"><strong>{{ series.label }}</strong><span>{{ series.current }} / {{ series.max }} points at end</span></div>
-              <div class="needs-track"><span class="needs-fill" :class="`needs-${series.key}`" :style="{ width: `${series.percent}%` }" /></div>
-            </div>
-            <p class="timeline-note">Needs decrease over time and recover while nutritious or hydrating reagents are metabolized.</p>
+          <div class="needs-chart-list" aria-label="Estimated hunger and hydration over the schedule">
+            <article v-for="series in needsTimeline" :key="series.key" class="needs-chart">
+              <div class="needs-series-heading"><strong>{{ series.label }}</strong></div>
+              <div class="phase-axis">
+                <span v-for="phase in phaseAxis.bands" :key="phase.id" :style="{ left: `${phase.left}%`, width: `${phase.width}%` }">{{ phase.label }}</span>
+              </div>
+              <div class="needs-axis"><span v-for="tick in phaseAxis.ticks" :key="tick.key" :style="{ left: `${tick.left}%` }">{{ tick.label }}</span></div>
+              <div class="needs-plot-wrap">
+                <div class="needs-range"><span>{{ series.max }}</span><span>0</span></div>
+                <svg class="needs-plot" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+                  <polyline :class="`needs-line-${series.key}`" :points="series.line" />
+                </svg>
+                <i v-for="phase in phaseAxis.boundaries" :key="phase.id" class="phase-boundary" :style="{ left: `${phase.left}%` }" aria-hidden="true" />
+                <template v-for="(transition, index) in series.transitions" :key="`${transition.time}-${transition.state}`">
+                  <i class="needs-transition-dot" :class="`state-${transition.state.toLowerCase()}`"
+                    :style="{ left: `${transition.x}%`, top: `${transition.y}%` }"
+                    :title="`${transition.state} at ${transition.phase} ${transition.clock}`" />
+                  <span class="needs-transition-label" :class="[`state-${transition.state.toLowerCase()}`, transition.anchor]"
+                    :style="{ left: `${transition.x}%`, top: `${transition.y}%`, '--label-offset': `${(index % 3) * 1.3}em` }">
+                    {{ transition.state }} at {{ transition.phase }} {{ transition.clock }}
+                  </span>
+                </template>
+              </div>
+            </article>
+            <p class="timeline-note">Dots mark when a planned schedule changes hunger or hydration status. The estimate uses resting decay; activity can change those rates.</p>
           </div>
         </template>
       </section>
@@ -117,13 +142,53 @@
 </template>
 
 <script setup>
-import { computed, onMounted, ref } from 'vue';
+import { computed, onMounted, reactive, ref, watch } from 'vue';
 import { readLoadoutRecipeOutputs } from './loadout-recipe-output.js';
-import { buildConsumptionTimeline, foodConsumptionOptions, gameConsumptionOptions, formatPlanTime, recipeConsumptionOptions, timelineTicks } from './consumption-planner.js';
+import { buildConsumptionTimeline, foodConsumptionOptions, gameConsumptionOptions, formatPlanTime, recipeConsumptionOptions } from './consumption-planner.js';
 
 let nextId = 0;
-const newEvent = (minutes = 0) => ({ id: ++nextId, minutes, candidate: null, filteredOptions: null, doses: [] });
+const phaseOptions = [
+  { label: 'Preparation', value: 'prep' },
+  { label: 'Round', value: 'round' },
+  { label: 'Evacuation', value: 'evac' },
+];
+const phaseDurations = reactive({ prep: 15, round: 60, evac: 15 });
+const phaseOrder = ['prep', 'round', 'evac'];
+function phaseDuration(phase) { return Math.min(1440, Math.max(1, Number(phaseDurations[phase]) || 1)); }
+const planDurationSeconds = computed(() => phaseOrder.reduce((sum, phase) => sum + phaseDuration(phase), 0) * 60);
+function phaseLabel(phase) { return phaseOptions.find(({ value }) => value === phase)?.label || 'Preparation'; }
+function formatClock(minutes) {
+  const seconds = Math.round(Math.max(0, Number(minutes) || 0) * 60);
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+}
+function eventTimeMinutes(event) {
+  const offset = phaseOrder.slice(0, phaseOrder.indexOf(event.phase)).reduce((sum, phase) => sum + phaseDuration(phase), 0);
+  const remaining = Math.min(phaseDuration(event.phase), Math.max(0, Number(event.clockMinutes) || 0));
+  return offset + phaseDuration(event.phase) - remaining;
+}
+function phaseTimeAtElapsed(seconds) {
+  let elapsed = Math.max(0, Number(seconds) || 0) / 60;
+  for (const phase of phaseOrder) {
+    const duration = phaseDuration(phase);
+    if (elapsed < duration || phase === phaseOrder.at(-1)) {
+      return { phase: phaseLabel(phase), clock: formatClock(duration - Math.min(elapsed, duration)) };
+    }
+    elapsed -= duration;
+  }
+  return { phase: phaseLabel('evac'), clock: '0:00' };
+}
+function formatTimelineAt(seconds) {
+  const { phase, clock } = phaseTimeAtElapsed(seconds);
+  return `${phase} ${clock}`;
+}
+const newEvent = (phase = 'prep', clockMinutes = phaseDuration(phase)) => ({
+  id: ++nextId, phase, clockMinutes, candidate: null, filteredOptions: null, doses: [],
+});
 const events = ref([newEvent()]);
+watch(phaseDurations, () => {
+  for (const phase of phaseOrder) phaseDurations[phase] = phaseDuration(phase);
+  for (const event of events.value) event.clockMinutes = Math.min(Number(event.clockMinutes) || 0, phaseDuration(event.phase));
+}, { deep: true });
 const foods = ref([]);
 const reagents = ref([]);
 const builtInItems = ref([]);
@@ -144,20 +209,47 @@ const options = computed(() => [
   ...foodConsumptionOptions(foods.value),
 ]);
 const itemIndex = computed(() => new Map(options.value.map((item) => [item.key, item])));
-const timeline = computed(() => buildConsumptionTimeline(events.value, options.value, reagents.value, {
+const eventsForTimeline = computed(() => events.value.map((event) => ({ ...event, minutes: eventTimeMinutes(event) })));
+const timeline = computed(() => buildConsumptionTimeline(eventsForTimeline.value, options.value, reagents.value, {
   ...needsRules.value,
   startHunger: Number(startingHunger.value) || 0,
   startHydration: Number(startingHydration.value) || 0,
-}));
+}, planDurationSeconds.value));
 const needsTimeline = computed(() => timeline.value.needs.map((series) => ({
   ...series,
-  percent: series.current / series.max * 100,
+  transitions: series.transitions.map((transition) => {
+    const x = transition.time / timeline.value.duration * 100;
+    return { ...transition, ...phaseTimeAtElapsed(transition.time), x, y: 100 - transition.value / series.max * 100,
+      anchor: x < 12 ? 'anchor-start' : x > 88 ? 'anchor-end' : '' };
+  }),
   line: series.points.map(({ time, value }) => `${time / timeline.value.duration * 100},${100 - value / series.max * 100}`).join(' '),
 })));
-const ticks = computed(() => timelineTicks(timeline.value.duration));
-const markers = computed(() => events.value.filter(({ doses }) => doses.length).map((event) => ({
+const phaseAxis = computed(() => {
+  const bands = [];
+  const ticks = [];
+  const boundaries = [];
+  let offset = 0;
+  for (const phase of phaseOrder) {
+    const minutes = phaseDuration(phase);
+    const duration = minutes * 60;
+    bands.push({ id: phase, label: phaseLabel(phase), left: offset / timeline.value.duration * 100,
+      width: duration / timeline.value.duration * 100 });
+    const step = minutes > 30 ? 15 : 5;
+    for (let clock = minutes; clock > 0; clock -= step) {
+      const elapsed = offset + (minutes - clock) * 60;
+      ticks.push({ key: `${phase}-${clock}`, left: elapsed / timeline.value.duration * 100, label: formatClock(clock) });
+    }
+    offset += duration;
+    if (phase !== phaseOrder.at(-1)) boundaries.push({ id: phase, left: offset / timeline.value.duration * 100 });
+  }
+  ticks.push({ key: 'evac-zero', left: 100, label: '0:00' });
+  return { bands, ticks, boundaries };
+});
+const markers = computed(() => eventsForTimeline.value.filter(({ doses }) => doses.length).map((event) => ({
   id: event.id,
-  time: Math.max(0, Number(event.minutes) || 0) * 60,
+  time: event.minutes * 60,
+  phase: phaseLabel(event.phase),
+  clock: formatClock(event.clockMinutes),
 })));
 
 function itemFor(key) { return itemIndex.value.get(key); }
@@ -171,9 +263,24 @@ function filterOptions(event, value, update) {
   });
 }
 function addEvent() {
-  const latest = Math.max(0, ...events.value.map(({ minutes }) => Number(minutes) || 0));
-  events.value.push(newEvent(latest + 1));
+  const latest = Math.max(0, ...eventsForTimeline.value.map(({ minutes }) => Number(minutes) || 0));
+  const next = Math.min(planDurationSeconds.value / 60, latest + 1);
+  let elapsed = next;
+  let phase = 'evac';
+  let clockMinutes = 0;
+  for (const candidate of phaseOrder) {
+    const duration = phaseDuration(candidate);
+    if (elapsed < duration || candidate === phaseOrder.at(-1)) {
+      phase = candidate;
+      clockMinutes = duration - Math.min(elapsed, duration);
+      break;
+    }
+    elapsed -= duration;
+  }
+  events.value.push(newEvent(phase, clockMinutes));
 }
+function changeEventPhase(event, phase) { event.phase = phase; event.clockMinutes = phaseDuration(phase); }
+function changeEventClock(event, minutes) { event.clockMinutes = Math.min(phaseDuration(event.phase), Math.max(0, Number(minutes) || 0)); }
 function removeEvent(id) { events.value = events.value.filter((event) => event.id !== id); }
 function addDose(event) {
   const item = itemFor(event.candidate);
@@ -238,10 +345,14 @@ onMounted(async () => {
 .section-heading { align-items:flex-end; margin-bottom:var(--space-1); }
 .section-heading h2 { margin:0; font-size:1.25rem; }
 .section-heading p { margin:var(--space-1) 0 0; color:var(--color-text-soft); }
+.schedule-actions { display:flex; align-items:flex-end; flex-wrap:wrap; gap:var(--space-1); }
+.schedule-actions :deep(.q-field) { width:112px; }
+.phase-plan-note { margin:0; color:var(--color-text-soft); font-size:.85rem; }
 .time-entry { display:grid; gap:var(--space-2); padding:var(--space-2); border:1px solid var(--color-border-divider); border-radius:var(--radius-card); background:var(--color-surface-panel); }
 .time-entry-heading h3 { margin:0; font-size:1rem; }
-.time-entry-controls { justify-content:flex-end; }
-.time-entry-controls :deep(.q-field) { width:145px; }
+.time-entry-controls { justify-content:flex-end; flex-wrap:wrap; }
+.time-entry-controls :deep(.q-select) { width:145px; }
+.time-entry-controls :deep(.q-input) { width:132px; }
 .dose-add-row { align-items:stretch; }
 .dose-add-row :deep(.q-select) { flex:1; min-width:0; }
 .no-match { color:var(--color-text-soft); }
@@ -263,10 +374,13 @@ onMounted(async () => {
 .tone-bad strong { color:var(--color-warning-text, #ffb68c); }
 .tone-good strong { color:var(--color-positive-outline); }
 .timeline-plot { position:relative; min-height:52px; background-image:linear-gradient(to right, var(--color-border-divider) 1px, transparent 1px); background-size:10% 100%; }
-.timeline-axis { min-height:38px; }
+.timeline-axis,.timeline-axis-plot { min-height:62px; }
+.timeline-phase-axis,.phase-axis { position:absolute; inset:0 0 auto; height:21px; display:flex; overflow:hidden; border-bottom:1px solid var(--color-border-divider); }
+.timeline-phase-axis span,.phase-axis span { position:absolute; display:flex; align-items:center; justify-content:center; height:100%; overflow:hidden; border-inline-end:1px solid var(--color-border-divider); background:color-mix(in srgb, var(--color-positive-outline) 12%, var(--color-surface-panel)); color:var(--color-text-primary); font-size:.72rem; font-weight:700; white-space:nowrap; }
 .timeline-axis .timeline-label { color:var(--color-text-soft); font-size:.85rem; }
-.axis-tick { position:absolute; top:0; transform:translateX(-50%); color:var(--color-text-soft); font-size:.74rem; white-space:nowrap; }
+.axis-tick { position:absolute; top:25px; transform:translateX(-50%); color:var(--color-text-soft); font-size:.74rem; white-space:nowrap; }
 .axis-tick:first-child { transform:none; }
+.phase-boundary { position:absolute; z-index:1; top:0; bottom:0; width:1px; border-left:1px dashed var(--color-text-muted); opacity:.75; pointer-events:none; }
 .intake-marker { position:absolute; z-index:1; top:0; bottom:0; width:1px; background:repeating-linear-gradient(to bottom, var(--color-positive-outline) 0 3px, transparent 3px 6px); opacity:.75; }
 .active-segment { position:absolute; top:50%; height:18px; min-width:3px; transform:translateY(-50%); border:1px solid transparent; border-radius:999px; }
 .segment-good { border-color:var(--color-positive-outline); background:color-mix(in srgb, var(--color-positive-outline) 62%, transparent); }
@@ -279,20 +393,33 @@ onMounted(async () => {
 .needs-controls { display:flex; align-items:flex-end; gap:var(--space-2); flex-wrap:wrap; }
 .needs-controls :deep(.q-field) { width:min(100%,220px); }
 .needs-controls p { flex:1 1 240px; }
-.needs-chart { display:grid; gap:var(--space-2); padding:var(--space-2); border:1px solid var(--color-border-divider); border-radius:var(--radius-card); background:var(--color-surface-panel); }
-.needs-axis { display:flex; justify-content:space-between; color:var(--color-text-muted); font-size:.75rem; }
-.needs-plot { display:block; width:100%; height:135px; overflow:visible; border-bottom:1px solid var(--color-border-divider); background:repeating-linear-gradient(to bottom, transparent 0 calc(25% - 1px), var(--color-border-divider) calc(25% - 1px) 25%); }
+.needs-chart-list { display:grid; gap:var(--space-2); }
+.needs-chart { display:grid; gap:var(--space-1); padding:var(--space-2); border:1px solid var(--color-border-divider); border-radius:var(--radius-card); background:var(--color-surface-panel); }
+.needs-series-heading { color:var(--color-text-primary); }
+.phase-axis { position:relative; inset:auto; height:22px; }
+.needs-axis { position:relative; height:20px; color:var(--color-text-muted); font-size:.72rem; }
+.needs-axis span { position:absolute; top:0; transform:translateX(-50%); white-space:nowrap; }
+.needs-axis span:first-child { transform:none; }
+.needs-plot-wrap { position:relative; height:280px; margin-left:2.3rem; background:repeating-linear-gradient(to bottom, transparent 0 calc(25% - 1px), var(--color-border-divider) calc(25% - 1px) 25%); }
+.needs-range { position:absolute; z-index:2; inset:0 auto 0 -2.3rem; display:flex; flex-direction:column; justify-content:space-between; width:2rem; color:var(--color-text-muted); font-size:.7rem; text-align:right; }
+.needs-plot { position:absolute; inset:0; display:block; width:100%; height:100%; overflow:visible; }
 .needs-plot polyline { fill:none; stroke-width:1.5; vector-effect:non-scaling-stroke; }
 .needs-line-hunger { stroke:#e5b960; }.needs-line-hydration { stroke:#70bed7; }
-.needs-series { display:grid; gap:var(--space-1); }
-.needs-series-heading { display:flex; justify-content:space-between; gap:var(--space-2); color:var(--color-text-soft); font-size:.85rem; }
-.needs-track { height:12px; overflow:hidden; border-radius:999px; background:var(--color-surface-control); }
-.needs-fill { display:block; height:100%; border-radius:inherit; }
-.needs-hunger { background:#e5b960; }.needs-hydration { background:#70bed7; }
+.needs-transition-dot { position:absolute; z-index:3; width:11px; height:11px; transform:translate(-50%,-50%); border:2px solid var(--color-surface-panel); border-radius:50%; background:var(--color-text-primary); box-shadow:0 0 0 1px #121a15; }
+.needs-transition-label { --label-offset:0em; position:absolute; z-index:4; max-width:190px; transform:translate(-50%,calc(-100% - var(--label-offset))); padding:3px 6px; border:1px solid var(--color-border-divider); border-radius:5px; background:#101713; color:var(--color-text-primary); font-size:.72rem; font-weight:700; line-height:1.2; white-space:nowrap; box-shadow:0 1px 4px #0009; pointer-events:none; }
+.needs-transition-label.anchor-start { transform:translate(0,calc(-100% - var(--label-offset))); }
+.needs-transition-label.anchor-end { transform:translate(-100%,calc(-100% - var(--label-offset))); }
+.state-peckish,.state-thirsty { border-color:#e5b960; }
+.state-hungry,.state-parched { border-color:#ffad66; }
+.state-starving,.state-dehydrated { border-color:#ff7777; color:#ffd3d3; }
+.state-sated,.state-hydrated { border-color:#70bed7; }
 @media (max-width:700px) {
   .planner-heading { display:grid; }
   .needs-heading { align-items:flex-start; flex-direction:column; }
-  .section-heading { align-items:flex-start; }
+  .section-heading { align-items:flex-start; flex-direction:column; }
+  .schedule-actions { width:100%; }
+  .time-entry-heading { align-items:flex-start; }
+  .time-entry-controls { justify-content:flex-start; }
   .planned-dose { grid-template-columns:minmax(0,1fr) auto auto; }
   .dose-name { grid-column:1 / -1; }
   .planned-dose :deep(.q-select) { min-width:115px; }
