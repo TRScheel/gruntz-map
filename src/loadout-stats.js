@@ -54,6 +54,7 @@ export function loadoutWeapons(draft, slots, catalog, sources) {
         .reduce((sum, part) => sum + (catalog.get(sources?.get(part)?.slug || part.slug)?.attachmentMove || 0), 0);
       const weapon = {
         name: gear.name, slug,
+        hidden: gear.hideFromWeaponSummary === true,
         melee: item.meleeForce, thrown: item.throwDamage, ranged: rangedEstimate(item.ranged, gear, catalog, sources),
         meleeDps: damagePerSecond(item.meleeForce, item.swingTicks),
         swingTime: attackTime(item.swingTicks),
@@ -64,8 +65,8 @@ export function loadoutWeapons(draft, slots, catalog, sources) {
       };
       const key = JSON.stringify(weapon);
       const existing = weapons.get(key);
-      if (existing) existing.count++;
-      else weapons.set(key, { ...weapon, count: 1 });
+      if (existing) { existing.count++; existing.gearItems.push(gear); }
+      else weapons.set(key, { ...weapon, count: 1, gearItems: [gear] });
     }
     for (const child of gear.children || []) {
       if (child.kind === 'With' || child.kind === 'Attach') visit(child);

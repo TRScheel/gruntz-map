@@ -44,9 +44,9 @@
       </section>
       <section>
         <h3>Weapons</h3>
-        <p v-if="!weapons.length">Add a weapon to your loadout to see its stats.</p>
-        <template v-else>
-          <table class="loadout-weapon-list">
+        <div class="loadout-weapon-content">
+          <p v-if="!visibleWeapons.length">Add a weapon to your loadout to see its stats.</p>
+          <table v-else class="loadout-weapon-list">
             <thead><tr>
               <th scope="col">Weapon</th>
               <th scope="col" title="Melee force">Melee</th>
@@ -58,11 +58,12 @@
               <th scope="col" title="Move penalty while wielding">Wield</th>
             </tr></thead>
             <tbody>
-              <tr v-for="(weapon, index) in weapons" :key="`${index}-${weapon.slug}`">
+              <tr v-for="(weapon, index) in visibleWeapons" :key="`${index}-${weapon.slug}`">
                 <th scope="row" class="loadout-weapon-heading">
                   <a :href="`/item/${weapon.slug}`" :data-source="weapon.source">{{ weapon.name }}</a>
                   <span v-if="weapon.count > 1"> ×{{ weapon.count }}</span>
                   <small v-if="weapon.effects?.length">{{ weapon.effects.join(', ') }}</small>
+                  <q-btn flat dense no-caps size="sm" class="loadout-weapon-hide" label="Hide" :aria-label="`Hide ${weapon.name} from weapon summary`" @click="$emit('toggle-weapon', weapon)" />
                 </th>
                 <td data-label="Melee" :class="{ 'weapon-empty': weapon.melee == null }">
                   {{ formatDamage(weapon.melee, weapon.meleeDps) }}
@@ -83,7 +84,13 @@
               </tr>
             </tbody>
           </table>
-        </template>
+          <div v-if="hiddenWeapons.length" class="loadout-hidden-weapons">
+            <strong>Hidden from summary</strong>
+            <q-btn v-for="(weapon, index) in hiddenWeapons" :key="`${index}-${weapon.slug}`" flat dense no-caps size="sm"
+              :label="`${weapon.name}${weapon.count > 1 ? ` ×${weapon.count}` : ''} · Show`"
+              :aria-label="`Show ${weapon.name} in weapon summary`" @click="$emit('toggle-weapon', weapon)" />
+          </div>
+        </div>
       </section>
     </div>
     <p class="loadout-stats-notes">
@@ -108,10 +115,13 @@ const props = defineProps({
   catalog: { type: Map, required: true },
   sourcePlan: { type: Object, required: true },
 });
+defineEmits(['toggle-weapon']);
 const legend = ['spawn', 'craft', 'atm', 'qm', 'map', 'unavailable'];
 const costs = computed(() => props.sourcePlan.costs);
 const armor = computed(() => loadoutArmor(props.draft, props.catalog, props.sourcePlan.byItem));
 const weapons = computed(() => loadoutWeapons(props.draft, props.slots, props.catalog, props.sourcePlan.byItem));
+const visibleWeapons = computed(() => weapons.value.filter(({ hidden }) => !hidden));
+const hiddenWeapons = computed(() => weapons.value.filter(({ hidden }) => hidden));
 const movement = computed(() => loadoutMovement(props.draft, props.slots, props.catalog, props.sourcePlan.byItem));
 </script>
 
@@ -139,6 +149,9 @@ p,small { color:var(--color-text-soft); font-size:.8125rem; }
 .loadout-weapon-list small { display:block; font-weight:400; }
 .loadout-weapon-heading { overflow-wrap:anywhere; }
 .loadout-weapon-heading a { color:var(--loadout-source-color, var(--color-positive-outline)); text-underline-offset:.16em; }
+.loadout-weapon-hide { margin-left:var(--space-2); color:var(--color-text-soft); border:1px solid var(--color-border-subtle); }
+.loadout-hidden-weapons { display:flex; flex-wrap:wrap; align-items:center; gap:var(--space-1) var(--space-2); margin-top:var(--space-3); padding-top:var(--space-2); border-top:1px solid var(--color-border-subtle); color:var(--color-text-soft); font-size:.8125rem; }
+.loadout-hidden-weapons .q-btn { color:var(--color-positive-outline); border:1px solid var(--color-border-subtle); }
 .loadout-stats-notes { display:flex; flex-wrap:wrap; gap:var(--space-1) var(--space-3); margin:var(--space-3) 0 0; font-size:.75rem; }
 dl { display:flex; flex-wrap:wrap; gap:var(--space-2) var(--space-3); margin:var(--space-1) 0 0; font-size:.8125rem; }
 dt { color:var(--color-text-soft); }

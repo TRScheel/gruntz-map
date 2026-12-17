@@ -35,7 +35,7 @@ export function turnRateDegreesPerSecond(frame, speed) {
 export function createFlightState(aircraftId = 'huey') {
   const frame = aircraft[aircraftId];
   return {
-    aircraftId, seconds: 0, battery: false, pump: false, generator: false, cabinLights: true, navLights: true,
+    aircraftId, seconds: 0, battery: false, pump: false, generator: false, cabinLights: true, navLights: true, heaterOn: false,
     starterHeld: false, starterSeconds: 0, engine: false, n1: 0, throttle: 84, throttleCommand: 0, throttleTarget: null,
     rotor: 0, egt: 20, pressure: 0, fuel: frame.fuel, altitude: 0, altitudeLimit: 0,
     verticalSpeed: 0, speed: 0, velocityX: 0, velocityY: 0, heading: 180, headingStep: 16, turnRemainder: 0, turnCommand: 0, moveX: 0, moveY: 0, x: 287, y: 186, airborne: false,
@@ -256,6 +256,7 @@ export function stepFlight(state, dt) {
   next.generator = state.generator;
   next.cabinLights = state.cabinLights;
   next.navLights = state.navLights;
+  next.heaterOn = state.heaterOn;
   next.throttleCommand = state.throttleCommand;
   next.throttleTarget = state.throttleTarget;
   next.starterHeld = state.starterHeld;

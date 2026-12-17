@@ -1257,6 +1257,9 @@ export function getFoodGuide() {
       const meal = reagentDefs.get(id);
       if (!meal) return [];
       const effects = meal.children.filter(({ name }) => name === 'Effect').map(({ attributes }) => {
+        if (attributes.Kind === 'BodyWarmth') {
+          return { text: `body warmth: +${Number(attributes.Flat)} °C`, kind: 'benefit' };
+        }
         const percent = Number(attributes.Percent);
         const delta = percent - 100;
         const direction = delta < 0 ? 'reduced' : delta > 0 ? 'increased' : 'unchanged';
@@ -1271,6 +1274,7 @@ export function getFoodGuide() {
         const property = attributes.Property;
         if (property === 'Neogenetic') effects.push({ text: `natural healing: ${units} units`, kind: 'benefit' });
         else if (property === 'Stimulant') effects.push({ text: `movement speed: +${units}%`, kind: 'benefit' });
+        else if (property === 'Warming') effects.push({ text: `every body area feels ${units} °C warmer while it is in the bloodstream`, kind: 'benefit' });
         else effects.push({ text: `${property.replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase()}: ${units} units`, kind: 'benefit' });
       }
       const raw = meal.children.find(({ name }) => name === 'Meal')?.children.find(({ name }) => name === 'Raw');
@@ -1328,6 +1332,9 @@ export function getFoodGuide() {
           for (const { attributes: property } of reagent?.children.filter(({ name }) => name === 'Property') || []) {
             if (property.Property === 'Stimulant') {
               const text = `movement speed: +${Number(property.CentiLevel) / 100}%`;
+              effects.set(text, { text, kind: 'benefit' });
+            } else if (property.Property === 'Warming') {
+              const text = `every body area feels ${Number(property.CentiLevel) / 100} °C warmer while it is in the bloodstream`;
               effects.set(text, { text, kind: 'benefit' });
             }
           }

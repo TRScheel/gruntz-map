@@ -7,6 +7,11 @@ export const stockedMedicines = ['Bicaridine', 'Dylovene', 'Dexalin', 'Inaproval
 export const dispenserReagents = ['Aluminum', 'Carbon', 'Carbon Dioxide', 'Chlorine', 'Copper', 'Ethanol', 'Fluorine',
   'Hydrogen', 'Iodine', 'Iron', 'Lithium', 'Mercury', 'Nitrogen', 'Oxygen', 'Phosphorus', 'Potassium', 'Radium',
   'Silicon', 'Sodium', 'Sugar', 'Sulfur', 'Acid', 'Water'];
+export const sodaDispenserReagents = ['Banana Juice', 'Berry Juice', 'Carrot juice', 'Chocolate Syrup', 'Coffee', 'Dr. Gibb',
+  'Ice', 'Lemon Lime', 'Space Cola', 'Space-Up', 'Mountain Wind', 'Soda Water', 'Tonic Water', 'Grape Juice',
+  'Lemon Juice', 'Lime Juice', 'Cream', 'Orange juice', 'Tea', 'Tomato Juice', 'Watermelon Juice', 'Sugar', 'Water'];
+export const boozeDispenserReagents = ['Ice', 'Soda Water', 'Tonic Water', 'Ale', 'Beer', 'Cognac', 'Deadrum', 'Gin',
+  'Kahlua', 'Mead', 'Sake', 'Tequila', 'Thirteen Loko', 'Vermouth', 'Vodka', 'Whiskey', 'Wine', 'Sugar', 'Water'];
 export const practiceReagents = ['Phoron', 'Carpotoxin', 'Silver'];
 export const roomTemperature = 20;
 export const thermalLimits = { min: 0, max: 500 };
@@ -41,6 +46,8 @@ export const startingExercise = exercises.find(({ name }) => name === 'Inaproval
 export function medicineSource(name) {
   if (atmReagents.includes(name)) return 'ATM bottle';
   if (dispenserReagents.includes(name)) return 'Chemical Dispenser';
+  if (sodaDispenserReagents.includes(name)) return 'Soda fountain';
+  if (boozeDispenserReagents.includes(name)) return 'Booze dispenser';
   if (name === 'Phoron') return 'Grind Phoron sheets in game';
   if (name === 'Carpotoxin') return 'Extract from carp fillets in game';
   if (name === 'Silver') return 'Practice stock';

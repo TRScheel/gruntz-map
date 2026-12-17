@@ -43,7 +43,7 @@
               <div><dt>Start engine</dt><dd>Hold <kbd>I</kbd></dd></div>
               <div><dt>Fire / safety / weapon toggle</dt><dd><kbd>Space</kbd> / <kbd>B</kbd> / <kbd>V</kbd></dd></div>
             </dl>
-            <p>Hold <kbd>A</kbd> or <kbd>D</kbd> to steer. The aircraft advances through 32 headings in 11.25° steps; at low speed, the UH-1H turns at 60°/s, the AH-1G at 90°/s, and the Little Birds at 120°/s. The turn rate falls with speed and is 80% of its low-speed rate at top speed. <kbd>Space</kbd> fires mounted hardpoints. <kbd>B</kbd> toggles weapon safety; <kbd>V</kbd> alternates which mounted hardpoints are active. For example, with an XM27 and Hydra mounted, switch off the Hydras in the console, then press <kbd>V</kbd> to swap between the two sets. Use the Flight Console for electrical power, hover settle, doors, lights, and individual hardpoint controls. Check its <strong>Controls</strong> tab if your bindings differ. <a href="https://forums.ahwoo.com/forums/gruntz/news/changelog-summary-5e886af7d.2095/">Read the vehicle controls update</a>.</p>
+            <p>Hold <kbd>A</kbd> or <kbd>D</kbd> to steer. The aircraft advances through 32 headings in 11.25° steps; at low speed, the UH-1H turns at 60°/s, the AH-1G at 90°/s, and the Little Birds at 120°/s. The turn rate falls with speed and is 80% of its low-speed rate at top speed. <kbd>Space</kbd> fires mounted hardpoints. <kbd>B</kbd> toggles weapon safety; <kbd>V</kbd> alternates which mounted hardpoints are active. For example, with an XM27 and Hydra mounted, switch off the Hydras in the console, then press <kbd>V</kbd> to swap between the two sets. Use the Flight Console for electrical power, hover settle, doors, lights, the cabin heater, and individual hardpoint controls. HEAT warms the cabin while the electrical bus is live and uses battery charge. Check its <strong>Controls</strong> tab if your bindings differ. <a href="https://forums.ahwoo.com/forums/gruntz/news/changelog-summary-5e886af7d.2095/">Read the vehicle controls update</a>.</p>
           </div>
         </div>
       </section>
@@ -64,8 +64,12 @@
             <a href="/guides/flight-school/flight-console.jpg" aria-label="Open the full-size Flight Console screenshot">
               <img src="/guides/flight-school/flight-console.jpg" width="1146" height="1280" loading="lazy" alt="Huey M60 Flight Console open to Main, showing the aircraft at zero feet in Idle with 83 percent throttle and hover settle on." />
             </a>
-            <figcaption><strong>Flight Console.</strong> The Main tab shows flight status, power switches, climb and descend controls, throttle, hover settle, and door and light controls. Tap either screenshot to open it at full size.</figcaption>
+            <figcaption><strong>Flight Console.</strong> The Main tab shows flight status, power switches, climb and descend controls, throttle, hover settle, and door and light controls. Tap either screenshot to open it at full size. The current game build also has a HEAT switch for the cabin heater; the reference screenshot predates it.</figcaption>
           </figure>
+        </div>
+        <div class="flight-panel flight-note">
+          <h3>Inspect and load a helicopter</h3>
+          <p>Right-click a helicopter, hardpoint, bare pylon, or your cabin to open the vehicle Examine window. It shows each weapon mount and ammunition feed alongside hull damage, fuel, battery, engine, tail, crew, and weapon-switch states. If you can reach the mount, click or drag a weapon or ammunition onto its slot. Load a rocket into a pod from either hand; keep the rocket stack in a hand until loading finishes.</p>
         </div>
       </section>
 

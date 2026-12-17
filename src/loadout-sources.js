@@ -32,7 +32,16 @@ export function restoreStartingSources(item, original) {
 
 export function loadoutSourceOptions(item, catalog, mapId, mapNames) {
   const availableOnMap = (maps) => mapId ? maps?.includes(mapId) : maps?.length > 0;
-  if (item.recipe && !item.recipe.fill) return [{ id: 'recipe', kind: 'craft', slug: item.slug, label: 'Crafted from saved recipe' }];
+  if (item.recipe?.fill) return [{ id: 'recipe-fill', kind: 'craft', slug: item.slug, label: 'Filled from saved recipe' }];
+  if (item.recipe && !item.recipe.fill) {
+    const costing = item.recipe.costing;
+    const parts = costing ? [
+      costing.atm ? `ATM ${formatPurchaseCost(costing.atm / 100)}` : '',
+      costing.qm ? `QM ${formatPurchaseCost(costing.qm / 100)}` : '',
+      costing.fee ? `delivery ${formatPurchaseCost(costing.fee / 100)}` : '',
+    ].filter(Boolean) : [];
+    return [{ id: 'recipe', kind: 'craft', slug: item.slug, costing, label: `Crafted from saved recipe${parts.length ? ` · ${parts.join(' + ')}` : ''}` }];
+  }
   const slugs = [...new Set([item.slug, ...(item.variantSlugs || [])])];
   const variants = slugs.flatMap((slug) => Object.hasOwn(catalog.items, slug) ? [{ slug, ...catalog.items[slug] }] : []);
   const options = [];
@@ -70,6 +79,7 @@ export function planLoadoutSources(draft, catalog, mapId, mapNames) {
   const byItem = new Map();
   const costs = { atm: 0, qm: 0, pending: 0, unavailable: 0 };
   const atmOrders = new Map();
+  const recipeBatches = new Map();
 
   function visit(item, included) {
     const options = loadoutSourceOptions(item, catalog, mapId, mapNames);
@@ -82,6 +92,11 @@ export function planLoadoutSources(draft, catalog, mapId, mapNames) {
     const slug = choice?.slug || (options.some((option) => option.slug === item.slug) ? item.slug : options[0]?.slug) || item.slug;
     byItem.set(item, { slug, kind, selected: choice?.id || '', label: choice?.label || sourceLabels[kind], options });
     if (choice?.cost != null) costs[kind] += choice.cost;
+    if (choice?.costing) {
+      const { costing } = choice;
+      const batchId = costing.batchId || `recipe:${item.recipe?.name || item.name}:${JSON.stringify(costing.packages || [])}`;
+      recipeBatches.set(batchId, costing);
+    }
     if (choice?.order) {
       const { packId, id, price, stock } = choice.order;
       if (!atmOrders.has(packId)) atmOrders.set(packId, { price, items: new Map() });
@@ -107,6 +122,18 @@ export function planLoadoutSources(draft, catalog, mapId, mapNames) {
   for (const { price, items } of atmOrders.values()) {
     costs.atm += price * Math.max(...[...items.values()].map(({ stock, used }) => Math.ceil(used / stock)));
   }
+  const recipePackages = new Map();
+  let recipeAtmFee = 0;
+  for (const costing of recipeBatches.values()) {
+    recipeAtmFee = Math.max(recipeAtmFee, costing.fee || 0);
+    for (const item of costing.packages || []) {
+      const key = `${item.vendor}:${item.id}`;
+      const existing = recipePackages.get(key);
+      if (!existing || item.count > existing.count) recipePackages.set(key, item);
+    }
+  }
+  for (const item of recipePackages.values()) costs[item.vendor] += item.total / 100;
+  costs.atm += recipeAtmFee / 100;
   return { byItem, costs };
 }
 
