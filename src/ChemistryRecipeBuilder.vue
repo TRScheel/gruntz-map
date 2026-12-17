@@ -231,8 +231,8 @@
         </template>
 
         <dl class="recipe-result" aria-label="After this step">
-          <div><dt>{{ draft.containers?.batch?.label || 'Container A' }} after step</dt><dd>{{ describeRecipeVessel(results[index], 'batch') }}</dd></div>
-          <div><dt>{{ draft.containers?.reserve?.label || 'Container B' }} after step</dt><dd>{{ describeRecipeVessel(results[index], 'reserve') }}</dd></div>
+          <div><dt>{{ active.containers?.batch?.label || 'Container A' }} after step</dt><dd>{{ describeRecipeVessel(results[index], 'batch') }}</dd></div>
+          <div><dt>{{ active.containers?.reserve?.label || 'Container B' }} after step</dt><dd>{{ describeRecipeVessel(results[index], 'reserve') }}</dd></div>
           <div v-if="results[index].packed"><dt>Packaged</dt><dd>{{ step.count }} {{ step.action }} × {{ units(results[index].dose) }} · {{ describe(results[index].packed) }} total</dd></div>
           <div v-if="results[index].bottled"><dt>Finished bottles</dt><dd>{{ results[index].bottled.count }} × {{ results[index].bottled.pillsPerBottle }} pills · keep {{ results[index].bottled.keep }}, leave {{ results[index].bottled.left }}</dd></div>
         </dl>
@@ -396,7 +396,7 @@ const recipeCost = computed(() => current.value && purchaseCatalog.value
 const pillBottleSourceOptions = computed(() => chemistryPillBottleSourceOptions(purchaseCatalog.value));
 function vesselSourceOptions(type) { return chemistryVesselSourceOptions(type, purchaseCatalog.value); }
 function vesselDescription(id) {
-  const vessel = draft.value.containers[id];
+  const vessel = active.value.containers[id];
   return `${vessel.label} · ${chemistryVessels[vessel.type].label} · ${sourceLabel(vessel.source)}`;
 }
 function updateVesselType(id) {
