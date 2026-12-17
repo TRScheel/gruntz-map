@@ -5,9 +5,9 @@ const effectDescriptions = {
   Anticorrosive: { healingTrack: 'burn' },
   Antitoxic: { healingTrack: 'toxin' },
   Oxygenating: { healingTrack: 'oxygen' },
-  Cardiostabilizing: { good: 'Reduces pain and protects against oxygen damage caused by pain.' },
-  Painkilling: { good: 'Reduces pain.' },
-  Organstabilize: { good: 'Suppresses complications from organ damage while active.' },
+  Cardiostabilizing: { good: 'Stops severe or horrible pain from adding oxygen damage, which can slow the decline of someone in critical condition.' },
+  Painkilling: {},
+  Organstabilize: { good: 'Temporarily prevents complications from damaged organs.' },
   Antihallucinogenic: { good: 'Reduces hallucinations.' },
   Thermostabilizing: { good: 'Treats frostbite while the affected limb is warm.' },
   Neuropeutic: { healingTrack: 'brain' },
@@ -17,15 +17,15 @@ const effectDescriptions = {
   Bonemending: { good: 'Heals fractures; splinting improves its rate.' },
   Antiradiation: { good: 'Reduces new radiation damage.' },
   Focusing: { good: 'Breaks down alcoholic reagents and reduces intoxication.' },
-  Stimulant: { good: 'Increases movement speed while active.' },
-  Dissociative: { good: 'Reduces suppression from incoming fire.' },
-  Narcotic: { bad: 'Can impair accuracy, movement, vision, hearing, and speech as the combined narcotic level rises.' },
+  Stimulant: {},
+  Dissociative: {},
+  Narcotic: { bad: 'Can reduce movement and accuracy, distort vision, and muffle hearing as the combined narcotic level rises.' },
   Toxic: { bad: 'Causes toxin damage.' },
   Corrosive: { bad: 'Causes burn damage.' },
   Hypoxemic: { bad: 'Causes oxygen damage.' },
   Alcoholic: { bad: 'Causes intoxication, which impairs movement and other actions.' },
-  Nutritious: { good: 'Provides nutrition.' },
-  Hydrating: { good: 'Provides hydration.' },
+  Nutritious: {},
+  Hydrating: {},
   Warming: { good: 'Raises body warmth while active.' },
 };
 const healingTrackNames = { brute: 'brute', burn: 'burn', toxin: 'toxin', oxygen: 'oxygen', brain: 'brain', eyes: 'eye' };
@@ -40,6 +40,7 @@ const legitimateUseProperties = new Set([
 export function reagentEffects(reagent) {
   const good = [];
   const bad = [];
+  const notes = [];
   const specialConditions = [];
   const cryometabolizing = reagent.properties?.Cryometabolizing || 0;
   if (cryometabolizing) specialConditions.push('Works only while the patient is inside a powered, operating cryo cell. The cell boosts its healing effects.');
@@ -62,7 +63,22 @@ export function reagentEffects(reagent) {
         : `Heals ${healingTrackNames[healingTrack]} damage at ${(healedCentiPerCycle / 100 / medicineCycleSeconds).toLocaleString('en-US', { maximumFractionDigits: 2 })} points per second.`;
       if (!good.includes(rate)) good.push(rate);
     } else if (positive && !skipGeneric && !good.includes(positive)) good.push(positive);
+    if (property === 'Dissociative') {
+      const reduction = Math.min(100, Math.floor(centiLevel / 100));
+      good.push(`Reduces incoming suppression by ${reduction}% while active.`);
+      notes.push('When multiple dissociative reagents are active, their remaining suppression percentages multiply. For example, two 40% reductions leave 36% of the original suppression (a 64% total reduction).');
+    }
+    if (property === 'Organstabilize') notes.push('This suppresses recurring effects of damaged lungs, liver, kidneys, and brain, but does not repair them or remove pain. At 10+ brain damage, the brain otherwise has a 10% chance each organ cycle to make you drop both hands; at 30+ it has a separate 10% chance to knock you out for 3 seconds. At 10+ lung damage, there is a 2% chance per cycle to lose 10 U of blood and a 4% chance to take 15 oxygen damage. Damaged liver and kidneys can cause toxin damage.');
     if (negative && !(reagent.name === 'Ketamine' && property === 'Narcotic') && !bad.includes(negative)) bad.push(negative);
+    if (property === 'Stimulant') {
+      good.push(`Increases movement speed by ${Math.floor(centiLevel / 100)}% while active. If multiple stimulant reagents are active, only the strongest speed bonus applies.`);
+    }
+    if (property === 'Nutritious' || property === 'Hydrating') {
+      const potency = Math.floor(centiLevel / 2);
+      const perCycle = potency * 6;
+      const points = perCycle / 100;
+      good.push(`${property === 'Nutritious' ? 'Restores hunger' : 'Restores hydration'} by ${points.toLocaleString('en-US')} points per active cycle.`);
+    }
   }
   if (reagent.name === 'Ketamine') {
     good.unshift('Cuts incoming suppression by 80% when used alone.');
@@ -72,16 +88,36 @@ export function reagentEffects(reagent) {
     good.unshift('Coffee stimulant effect increases movement speed by 6%; warmth raises body warmth by 12°C.');
   }
   if (reagent.name === 'Iced Coffee') good.unshift('Coffee stimulant effect increases movement speed by 6%.');
-  if (reagent.name === 'Ketamine' && reagent.properties.Narcotic) {
-    const factor = reagent.properties.Narcotic / 100;
-    const amountAt = (effectiveCenti) => `${(effectiveCenti / factor / 100).toLocaleString('en-US', { maximumFractionDigits: 2 })} U`;
-    bad.push(`Its narcotic effect is additive with other narcotics: woozy at about ${amountAt(500)}, doped at about ${amountAt(1010)}, and narcotic overdose above ${amountAt(2000)} when ketamine is the only narcotic.`);
-    bad.push('Doped narcotic levels reduce movement to 85% and accuracy to 85%; narcotic overdose reduces movement to 70% and accuracy to 60%, with stronger vision, hearing, and speech effects.');
-    bad.push('After five consecutive narcotic-overdose cycles, an upright patient has a 15% chance per cycle to pass out.');
+  const painStrength = Math.max(
+    (reagent.properties?.Painkilling || 0) * 20,
+    (reagent.properties?.Cardiostabilizing || 0) * 10,
+  ) / 100;
+  if (reagent.properties?.Painkilling || reagent.properties?.Cardiostabilizing) {
+    good.push(painStrength >= 250
+      ? 'Suppresses pain completely while active.'
+      : `Reduces pain (strength ${painStrength.toLocaleString('en-US')} points).`);
+    notes.push('The game uses the strongest active pain medicine; strengths do not add together. Pain reduction is scaled by the current pain: it subtracts max(0, strength − 25% of current pain). So at 200 pain, strength 80 removes only 30 and leaves 170; at 30 pain, that same strength removes all 30.');
+  }
+  if (reagent.properties?.Cardiostabilizing) notes.push('The game describes this as “holds a critical patient’s heart.” In the code, it prevents the extra 0.2 oxygen damage per 2-second health cycle from Severe pain or 1 point per cycle from Horrible pain. It does not stop the separate 1-point-per-cycle oxygen loss caused by being in critical condition; Oxygenating reagents do that.');
+  if (reagent.properties?.Narcotic) {
+    const amountAt = (effectiveCenti, strict = false) => {
+      const target = effectiveCenti + (strict ? 1 : 0);
+      const centiUnits = Math.ceil(target * 100 / reagent.properties.Narcotic);
+      return `${(centiUnits / 100).toLocaleString('en-US', { maximumFractionDigits: 2 })} U`;
+    };
+    bad.push(`This reagent adds to the shared narcotic level. If it were the only narcotic: woozy starts at ${amountAt(500)}, doped at ${amountAt(1010)}, and overdose starts at ${amountAt(2000, true)}. Other narcotics add to the same level.`);
+    bad.push('At high combined levels, accuracy and movement fall; vision blurs and dims, hearing is muffled, and overdose can cause blackouts.');
+    notes.push('Combined narcotic level: accuracy is 90% at woozy, 85% at doped, and 60% at overdose. Doped movement is 85%; overdose movement is 70%. Vision blur is 1/2/3 px at woozy/doped/overdose; sight range is capped at 10 tiles doped and 6 tiles overdosed. Hearing is muffled above 8,000 Hz doped and 4,000 Hz overdosed. After five consecutive metabolism cycles overdosed, a standing, unbuckled patient who is not performing an action has a 15% chance each cycle to pass out; lying down prevents that check.');
+  }
+  if (reagent.name === 'Epinephrine') {
+    good.push('During a defibrillator revival attempt, 1 U already in the bloodstream adds up to 20 healing points each to brute, burn, and toxin damage.');
+    notes.push('The standard defibrillator heals up to 12 points per brute, burn, and toxin track; the upgraded one heals up to 35. Epinephrine adds up to 20 to each of those three amounts, reducing the post-shock injury total by as much as 60 more points. A revival requires less than 200 combined brute, burn, toxin, and oxygen damage after treatment; oxygen damage is cleared by the shock. The extra 60 only applies when all three other tracks have at least 20 damage to heal.');
+    notes.push('The game consumes the 1 U after the initial revival checks pass but before it checks the remaining injury total, so Epinephrine can be consumed even if the shock still fails. It does not bypass a missing head, blood at or below 122 U, an expired revive window, a burst chest, a broken heart, or a chest surgery blocker.');
   }
   return {
     good,
     bad,
+    notes: [...new Set(notes)],
     specialConditions,
     medicinal: reagent.medical || Object.keys(reagent.properties || {}).some((property) => legitimateUseProperties.has(property)),
   };

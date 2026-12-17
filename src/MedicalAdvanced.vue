@@ -9,7 +9,7 @@
     <section class="advanced-card" aria-labelledby="dose-calculator-title">
       <h3 id="dose-calculator-title">Dose calculator</h3>
       <p>Use the current bloodstream amount from Chemical Contents. Include any pills still awaiting absorption and each dose of the same reagent in a mix.</p>
-      <p class="advanced-muted">A human can hold up to 600 U total in the bloodstream and another 600 U in the stomach awaiting absorption. These limits are shared across all chemicals; only bloodstream contents are active.</p>
+      <p class="advanced-muted">The bloodstream holds up to 600 U, and the stomach can stage another 600 U. Swallowed reagents join one mixed stomach batch, not a FIFO queue; each new swallow restarts its 10-second absorption timer. When the timer expires, the game moves the batch into the bloodstream. Swallowing while the stomach is full transfers nothing and leaves the dose in its container. If the bloodstream is too full when absorption happens, the portion that does not fit is lost; it does not wait for space to open.</p>
       <p v-if="loading" role="status">Loading substance values…</p>
       <p v-else-if="!reagent" role="status">
         Substance values are unavailable. <button type="button" @click="loadRules">Retry</button>
@@ -61,6 +61,18 @@
           <div v-if="reagentUse.specialConditions.length">
             <strong>Special conditions</strong>
             <ul><li v-for="item in reagentUse.specialConditions" :key="item">{{ item }}</li></ul>
+          </div>
+          <div v-if="nutritionEstimate" class="effect-estimate">
+            <strong>From the amount entered above</strong>
+            <ul>
+            <li v-if="nutritionEstimate.hunger">Adds up to {{ points(nutritionEstimate.hunger) }} hunger points over {{ result.cycles }} cycles. From empty, about {{ units(nutritionEstimate.toStuffed) }} reaches Stuffed (500 of 550 hunger points; a standard character starts at 450).</li>
+              <li v-if="nutritionEstimate.hydration">Adds up to {{ points(nutritionEstimate.hydration) }} hydration points over {{ result.cycles }} cycles. From an empty hydration meter, about {{ units(nutritionEstimate.toQuenched) }} reaches the quenched level.</li>
+            </ul>
+            <p v-if="nutritionEstimate.hunger" class="advanced-muted">The Stuffed moodle means additional hunger nutrition is wasted while you are full. It does not cancel a meal’s separate bonuses, and your hunger meter continues to fall over time, so you can become hungry again.</p>
+          </div>
+          <div v-if="reagentUse.notes.length" class="effect-notes">
+            <strong>Notes</strong>
+            <ul><li v-for="item in reagentUse.notes" :key="item">{{ item }}</li></ul>
           </div>
           <p class="advanced-muted">Estimated active duration: {{ result ? formatDuration(result.seconds) : 'enter an amount above' }}. Effects can change as the bloodstream level falls.</p>
         </section>
@@ -181,7 +193,7 @@ const filteredMedicines = computed(() => {
 });
 const activeSubstanceId = computed(() => substanceOpen.value && filteredMedicines.value.length
   ? `substance-option-${Math.min(highlightedSubstance.value, filteredMedicines.value.length - 1)}` : undefined);
-const reagentUse = computed(() => reagent.value ? reagentEffects(reagent.value) : { good: [], bad: [], specialConditions: [], medicinal: false });
+const reagentUse = computed(() => reagent.value ? reagentEffects(reagent.value) : { good: [], bad: [], notes: [], specialConditions: [], medicinal: false });
 const overdose = computed(() => reagent.value ? overdoseEffects(reagent.value) : { overdose: '', critical: '' });
 const stock = computed(() => doseFor(selected.value)?.stock);
 const effects = computed(() => {
@@ -248,6 +260,29 @@ const result = computed(() => {
   if (!reagent.value) return null;
   const values = [current.value, pending.value, proposed.value, effect.value ? damage.value : 0].map(toCenti);
   return values.includes(null) ? null : planDose(reagent.value, ...values, effect.value);
+});
+
+const nutritionEstimate = computed(() => {
+  if (!reagent.value || !result.value) return null;
+  const properties = reagent.value.properties || {};
+  const hungerPotency = Object.entries(properties).filter(([key]) => key === 'Nutritious')
+    .reduce((sum, [, level]) => sum + Math.floor(level / 2), 0);
+  const hydrationPotency = Object.entries(properties).filter(([key]) => key === 'Hydrating')
+    .reduce((sum, [, level]) => sum + Math.floor(level / 2), 0);
+  if (!hungerPotency && !hydrationPotency) return null;
+  const hungerPerCycle = Math.min(55000, hungerPotency * 6);
+  const hydrationPerCycle = Math.min(60000, hydrationPotency * 6);
+  const volumeFor = (target, perCycle) => {
+    if (!perCycle) return 0;
+    const cycles = Math.ceil(target / perCycle);
+    return (cycles - 1) * reagent.value.metabolism + 10;
+  };
+  return {
+    hunger: Math.min(55000, hungerPerCycle * result.value.cycles),
+    hydration: Math.min(60000, hydrationPerCycle * result.value.cycles),
+    toStuffed: volumeFor(50000, hungerPerCycle),
+    toQuenched: volumeFor(54000, hydrationPerCycle),
+  };
 });
 
 const fractures = computed(() => {
@@ -325,6 +360,9 @@ onMounted(loadRules);
 .effect-columns { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%, 230px),1fr)); gap:var(--space-2); }
 .reagent-profile ul { margin:var(--space-1) 0 0; padding-left:1.25rem; }
 .effect-columns li+li { margin-top:.25rem; }
+.effect-estimate,.effect-notes { padding:var(--space-2); border-radius:var(--radius-control); background:var(--color-surface-card); }
+.effect-estimate ul,.effect-notes ul { margin:var(--space-1) 0 0; padding-left:1.25rem; }
+.effect-notes { color:var(--color-text-soft); font-size:.9rem; }
 .overdose-profile { border-inline-start:3px solid #ffb68c; }
 .advanced-table-wrap { overflow-x:auto; }
 .advanced-table-wrap table { width:100%; border-collapse:collapse; }

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Explain Epinephrine's defibrillator bonus and revival health check, Inaprovaline's effect on pain-driven oxygen loss in critical patients, per-drug narcotic impairments, numeric pain relief, and hunger and hydration restored by ingested chemicals. Clarify the shared stomach batch timer and capacity limits, and explain the Stuffed threshold and which meal effects still count.
 - Search the Advanced Medical Reference's substance picker by any part of a name. Include every overdose-threshold chemical and medical reagent, describe beneficial and harmful effects, and show healing rates, special treatment conditions, per-cycle overdose damage, affected body areas, the human blood and stomach chemical capacities, and the overall injury death threshold. Format longer active durations in minutes and seconds. Add Doctor's Delight and other omitted medical reaction outputs to Chemistry Recipes.
 - Overwrite a selected saved loadout with the current build, or delete a loadout or folder from the Loadout Library.
 - Group identical recipe-filled pills in loadout exports (for example, “IB pill ×16”) instead of listing every pill separately.

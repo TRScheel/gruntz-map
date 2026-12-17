@@ -31,10 +31,10 @@ export function planDose(reagent, current, pending, proposed, target, effect) {
   const { metabolism, properties } = reagent;
   const available = current + pending;
   const amount = available + proposed;
-  const cycles = Math.ceil(amount / metabolism);
+  const cycles = amount > 0 ? Math.floor(Math.max(0, amount - 10) / metabolism) + 1 : 0;
   const neededCycles = target > 0 && effect > 0 ? Math.max(1, Math.ceil(target / effect)) : 0;
   const cycleBudget = neededCycles * metabolism;
-  const minimum = neededCycles ? cycleBudget - metabolism + 1 : 0;
+  const minimum = neededCycles ? (neededCycles - 1) * metabolism + 10 : 0;
   return {
     amount, cycles, seconds: cycles * medicineCycleSeconds, neededCycles,
     additional: Math.max(0, cycleBudget - available),
