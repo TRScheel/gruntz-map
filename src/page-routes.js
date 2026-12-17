@@ -17,6 +17,7 @@ export const pageRoutes = new Map([
   ['/atm-qm', sitePage({ purchasePage: true })],
   ['/chemistry', sitePage({ chemistryPage: true })],
   ['/chemistry/recipes', sitePage({ recipePage: true })],
+  ['/chemistry/consumption', sitePage({ consumptionPage: true })],
   ['/chemistry/food', sitePage({ foodPage: true })],
   ['/medical', sitePage({ medicalPage: true })],
   ['/fortifications', sitePage({ fortificationsPage: true })],

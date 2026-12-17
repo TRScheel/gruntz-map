@@ -18,6 +18,7 @@ export const homeLinks = [
   { href: '/atm-qm', icon: 'shopping_cart', label: 'ATM / QM' },
   { href: '/chemistry', icon: 'science', label: 'Chemistry Practice' },
   { href: '/chemistry/recipes', icon: 'menu_book', label: 'Chemistry Recipes' },
+  { href: '/chemistry/consumption', icon: 'timeline', label: 'Consumption Planner' },
   { href: '/chemistry/food', icon: 'restaurant_menu', label: 'Food' },
   { href: '/medical', icon: 'medical_services', label: 'Medical Reference' },
   { href: '/triage', icon: 'monitor_heart', label: 'Triage Training' },

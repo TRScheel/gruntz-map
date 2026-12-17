@@ -1,4 +1,4 @@
-import { describeMixture, readRecipeFolders, summarizeRecipe, validateRecipe } from './chemistry-recipes.js';
+import { describeMixture, formulationContainers, readRecipeFolders, summarizeRecipe, validateRecipe } from './chemistry-recipes.js';
 import { withdraw } from './chemistry-practice.js';
 import { quoteChemistryRecipe } from './chemistry-sourcing.js';
 
@@ -36,12 +36,16 @@ export function readLoadoutRecipeOutputs(purchaseCatalog) {
         }
         if (!packed || !dose) return [];
         const form = steps[step].action === 'pills' ? 'pill' : 'bottle';
+        const quantity = steps[step].count || 1;
+        const container = steps[step].action === 'fill' ? steps[step].container : '';
         return [{
           id: `recipe-${folderIndex}-${recipeIndex}-${step}`,
           slug: form === 'pill' ? 'reagentcontainer-pill-custom1' : 'reagentcontainer-glass-bottle',
-          name: `${name} ${form}`,
+          name: `${name} ${container ? formulationContainers[container]?.label || container : form}`,
           folder: folder.name,
           recipe: { name, form, mixture: withdraw({ ...packed }, dose), costing },
+          quantity,
+          container,
         }];
       });
     } catch {

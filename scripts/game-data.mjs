@@ -1356,6 +1356,7 @@ export function getFoodGuide() {
         benefits: listedEffects.filter(({ kind }) => kind === 'benefit').map(({ text }) => text),
         downsides: listedEffects.filter(({ kind }) => kind === 'downside').map(({ text }) => text),
         contents: payloads.map(({ attributes }) => `${reagentName(attributes.Id)} · ${Number(attributes.Amount) / 100} U`),
+        payloads: payloads.map(({ attributes }) => ({ id: attributes.Id, amount: Number(attributes.Amount) })),
         searchText: [id, itemNames.get(id), ...recipeList.flatMap(({ ingredients, method, unlock, rank, meal }) =>
           [...ingredients, method, unlock, rank, meal]), ...listedEffects.map(({ text }) => text),
         ...payloads.map(({ attributes }) => `${reagentName(attributes.Id)} ${Number(attributes.Amount) / 100} U`)].filter(Boolean).join(' '),
@@ -1515,7 +1516,7 @@ async function getReagentEffects() {
     const flags = (attributes.Flags || '').split(/\s+/).filter(Boolean);
     const overdose = Number(attributes.Overdose || 0);
     const medical = flags.includes('Medical');
-    if (overdose > 0 || medical) {
+    if (overdose > 0 || medical || Object.keys(properties).length) {
       reagentCatalog.set(attributes.Id, {
         id: attributes.Id,
         name: reagent,

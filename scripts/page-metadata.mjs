@@ -107,6 +107,10 @@ export const pageMetadata = new Map([
     title: 'Chemistry Recipe Builder',
     description: 'Write and share step-by-step Gruntz chemistry recipes, track mixtures and yields, and export recipe cards.',
   }],
+  ['/chemistry/consumption', {
+    title: 'Consumption Planner',
+    description: 'Plan when to take saved chemistry recipes, food, and drinks, then see when their effects are expected to be active in Gruntz.',
+  }],
   ['/chemistry/food', {
     title: 'Gruntz Food Guide',
     description: 'Search Gruntz chef recipes, ingredients, meal effects, coffee, and other food and drink.',

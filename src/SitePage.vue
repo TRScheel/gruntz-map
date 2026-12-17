@@ -20,6 +20,7 @@
           <PurchasePlanner v-else-if="purchasePage" />
           <ChemistryPractice v-else-if="chemistryPage" />
           <ChemistryRecipeBuilder v-else-if="recipePage" />
+          <ConsumptionPlanner v-else-if="consumptionPage" />
           <FoodGuide v-else-if="foodPage" />
           <MedicalTraining v-else-if="medicalPage" />
           <Fortifications v-else-if="fortificationsPage" />
@@ -48,6 +49,7 @@ import HomeNavigation from './HomeNavigation.vue';
 
 const ChemistryPractice = defineAsyncComponent(() => import('./ChemistryPractice.vue'));
 const ChemistryRecipeBuilder = defineAsyncComponent(() => import('./ChemistryRecipeBuilder.vue'));
+const ConsumptionPlanner = defineAsyncComponent(() => import('./ConsumptionPlanner.vue'));
 const FoodGuide = defineAsyncComponent(() => import('./FoodGuide.vue'));
 const MedicalTraining = defineAsyncComponent(() => import('./MedicalTraining.vue'));
 const MapSearchGuide = defineAsyncComponent(() => import('./MapSearchGuide.vue'));
@@ -60,8 +62,8 @@ const DefenseGuide = defineAsyncComponent(() => import('./DefenseGuide.vue'));
 const NewPlayerGuide = defineAsyncComponent(() => import('./NewPlayerGuide.vue'));
 const LoadoutComparison = defineAsyncComponent(() => import('./LoadoutComparison.vue'));
 const EnemyGuide = defineAsyncComponent(() => import('./EnemyGuide.vue'));
-const props = defineProps({ mapSearchPage: Boolean, itemsPage: Boolean, itemSlug: String, comparisonPage: String, loadoutPage: Boolean, loadoutComparisonPage: Boolean, classesPage: Boolean, purchasePage: Boolean, chemistryPage: Boolean, recipePage: Boolean, foodPage: Boolean, medicalPage: Boolean, fortificationsPage: Boolean, traitsPage: Boolean, defenseGuidePage: Boolean, newPlayerGuidePage: Boolean, flightSchoolPage: Boolean, enemyGuideGroup: String });
-const showTopbar = computed(() => props.mapSearchPage || props.itemsPage || props.itemSlug || props.comparisonPage || props.loadoutPage || props.loadoutComparisonPage || props.classesPage || props.purchasePage || props.chemistryPage || props.recipePage || props.foodPage || props.medicalPage || props.fortificationsPage || props.traitsPage || props.defenseGuidePage || props.newPlayerGuidePage || props.flightSchoolPage || props.enemyGuideGroup);
+const props = defineProps({ mapSearchPage: Boolean, itemsPage: Boolean, itemSlug: String, comparisonPage: String, loadoutPage: Boolean, loadoutComparisonPage: Boolean, classesPage: Boolean, purchasePage: Boolean, chemistryPage: Boolean, recipePage: Boolean, consumptionPage: Boolean, foodPage: Boolean, medicalPage: Boolean, fortificationsPage: Boolean, traitsPage: Boolean, defenseGuidePage: Boolean, newPlayerGuidePage: Boolean, flightSchoolPage: Boolean, enemyGuideGroup: String });
+const showTopbar = computed(() => props.mapSearchPage || props.itemsPage || props.itemSlug || props.comparisonPage || props.loadoutPage || props.loadoutComparisonPage || props.classesPage || props.purchasePage || props.chemistryPage || props.recipePage || props.consumptionPage || props.foodPage || props.medicalPage || props.fortificationsPage || props.traitsPage || props.defenseGuidePage || props.newPlayerGuidePage || props.flightSchoolPage || props.enemyGuideGroup);
 </script>
 
 <style scoped>

@@ -34,7 +34,7 @@ const [map] = linksFor('/map');
 const groups = [
   { label: 'Gear Reference', links: linksFor('/items', '/equipment', '/weapons') },
   { label: 'Supply Planning', links: linksFor('/loadout', '/classes', '/atm-qm') },
-  { label: 'Chemistry', links: linksFor('/chemistry', '/chemistry/recipes', '/chemistry/food') },
+  { label: 'Chemistry', links: linksFor('/chemistry', '/chemistry/recipes', '/chemistry/consumption', '/chemistry/food') },
   { label: 'Medical', links: linksFor('/medical', '/triage', '/triage?mode=trials') },
   { label: 'Enemies', links: linksFor('/enemies/incursion', '/enemies/zombies', '/enemies/anomalies', '/enemies/xenos') },
   { label: 'Flight Training', links: linksFor('/flight-school', '/flight-simulator') },

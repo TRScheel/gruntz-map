@@ -1,0 +1,229 @@
+<template>
+  <main class="consumption-planner">
+    <header class="planner-heading">
+      <div>
+        <p class="eyebrow">Chemistry</p>
+        <h1>Consumption Planner</h1>
+        <p>Schedule your saved recipe products, food, and drinks to see when their effects are active.</p>
+      </div>
+      <nav class="planner-links" aria-label="Chemistry pages">
+        <q-btn flat no-caps icon="menu_book" href="/chemistry/recipes" label="Chemistry Recipes" />
+        <q-btn flat no-caps icon="restaurant_menu" href="/chemistry/food" label="Food" />
+      </nav>
+    </header>
+
+    <q-banner rounded class="planner-intro">
+      Add everything used at the same time to one entry. Add another time entry for later doses. Swallowed items share the game's 10-second absorption timer; injections start immediately.
+    </q-banner>
+
+    <div v-if="loading" class="planner-state" role="status"><q-spinner-dots size="24px" /> Loading food and reagent data…</div>
+    <q-banner v-else-if="error" rounded class="planner-error" role="alert">{{ error }}</q-banner>
+    <template v-else>
+      <section class="planner-schedule" aria-labelledby="schedule-title">
+        <div class="section-heading">
+          <div><h2 id="schedule-title">Your schedule</h2><p>Time is measured in game minutes from the start of your plan.</p></div>
+          <q-btn unelevated no-caps color="positive" icon="add" label="Add time" @click="addEvent" />
+        </div>
+
+        <article v-for="(event, eventIndex) in events" :key="event.id" class="time-entry">
+          <header class="time-entry-heading">
+            <h3>Time {{ eventIndex + 1 }}</h3>
+            <div class="time-entry-controls">
+              <q-input v-model.number="event.minutes" outlined dense dark type="number" min="0" step="0.5" suffix="min" :aria-label="`Time for entry ${eventIndex + 1}`" />
+              <q-btn v-if="events.length > 1" flat round dense icon="delete_outline" :aria-label="`Remove time entry ${eventIndex + 1}`" @click="removeEvent(event.id)" />
+            </div>
+          </header>
+
+          <div class="dose-add-row">
+            <q-select v-model="event.candidate" outlined dense dark clearable use-input emit-value map-options
+              :options="options" option-label="label" option-value="key" label="Food, drink, or saved chemistry output"
+              aria-label="Choose a food, drink, or saved chemistry output" />
+            <q-btn unelevated no-caps color="positive" icon="add" label="Add" :disable="!event.candidate" @click="addDose(event)" />
+          </div>
+
+          <ul v-if="event.doses.length" class="planned-doses">
+            <li v-for="dose in event.doses" :key="dose.id" class="planned-dose">
+              <div class="dose-name"><strong>{{ itemFor(dose.itemKey)?.name }}</strong><small>{{ itemDetails(dose.itemKey) }}</small></div>
+              <q-input v-model.number="dose.count" outlined dense dark type="number" min="1" :max="itemFor(dose.itemKey)?.quantity || 20" :label="itemFor(dose.itemKey)?.unit || 'Count'" />
+              <q-select v-if="itemFor(dose.itemKey)?.kind === 'recipe'" v-model="dose.route" outlined dense dark emit-value map-options
+                :options="routeOptions" label="Use by" />
+              <span v-else class="route-label">Swallowed</span>
+              <q-btn flat round dense icon="remove_circle_outline" :aria-label="`Remove ${itemFor(dose.itemKey)?.name || 'item'} from time entry`" @click="removeDose(event, dose.id)" />
+            </li>
+          </ul>
+          <p v-else class="empty-entry">Nothing added at this time yet.</p>
+        </article>
+      </section>
+
+      <section class="planner-timeline" aria-labelledby="timeline-title">
+        <div class="section-heading">
+          <div>
+            <h2 id="timeline-title">Estimated active effects</h2>
+            <p>Reagent activity is shown across {{ formatPlanTime(timeline.duration) }}. Each row shows when that substance remains in your bloodstream.</p>
+          </div>
+          <q-btn flat no-caps icon="refresh" label="Refresh saved recipes" @click="refreshRecipes" />
+        </div>
+
+        <div v-if="!timeline.tracks.length" class="empty-timeline">Add a saved recipe output or food/drink to see its effect timeline.</div>
+        <div v-else class="timeline-scroll" tabindex="0" aria-label="Scrollable active effect timeline">
+          <div class="timeline-layout">
+            <div class="timeline-row timeline-axis">
+              <div class="timeline-label">Active substance or meal effect</div>
+              <div class="timeline-plot">
+                <span v-for="tick in ticks" :key="tick" class="axis-tick" :style="positionStyle(tick)">{{ formatPlanTime(tick) }}</span>
+                <i v-for="marker in markers" :key="marker.id" class="intake-marker" :style="positionStyle(marker.time)" :title="`Consumed at ${formatPlanTime(marker.time)}`" />
+              </div>
+            </div>
+            <div v-for="track in timeline.tracks" :key="track.id" class="timeline-row">
+              <div class="timeline-label" :class="`tone-${track.tone}`">
+                <strong>{{ track.name }}</strong>
+                <small>{{ track.description || (track.kind === 'food' ? 'Meal bonus' : 'Active reagent effects') }}</small>
+              </div>
+              <div class="timeline-plot">
+                <i v-for="marker in markers" :key="marker.id" class="intake-marker" :style="positionStyle(marker.time)" aria-hidden="true" />
+                <span v-for="(segment, index) in track.segments" :key="index" class="active-segment" :class="`segment-${track.tone}`"
+                  :style="segmentStyle(segment)" :title="`${track.name}: ${formatPlanTime(segment.start)}–${formatPlanTime(segment.end)}`" />
+              </div>
+            </div>
+          </div>
+        </div>
+        <p v-if="timeline.tracks.length" class="timeline-note">Each metabolism cycle is {{ timeline.cycleSeconds }} seconds. The estimate assumes planned doses are absorbed and does not simulate current chemical levels, injury state, overdose limits, or blood and stomach capacity. Some effects have additional conditions.</p>
+      </section>
+    </template>
+  </main>
+</template>
+
+<script setup>
+import { computed, onMounted, ref } from 'vue';
+import { readLoadoutRecipeOutputs } from './loadout-recipe-output.js';
+import { buildConsumptionTimeline, foodConsumptionOptions, formatPlanTime, recipeConsumptionOptions, timelineTicks } from './consumption-planner.js';
+
+let nextId = 0;
+const newEvent = (minutes = 0) => ({ id: ++nextId, minutes, candidate: null, doses: [] });
+const events = ref([newEvent()]);
+const foods = ref([]);
+const reagents = ref([]);
+const savedOutputs = ref([]);
+const loading = ref(true);
+const error = ref('');
+const routeOptions = [
+  { label: 'Swallow', value: 'oral' },
+  { label: 'Inject', value: 'injection' },
+];
+const options = computed(() => [
+  ...recipeConsumptionOptions(savedOutputs.value),
+  ...foodConsumptionOptions(foods.value),
+]);
+const itemIndex = computed(() => new Map(options.value.map((item) => [item.key, item])));
+const timeline = computed(() => buildConsumptionTimeline(events.value, options.value, reagents.value));
+const ticks = computed(() => timelineTicks(timeline.value.duration));
+const markers = computed(() => events.value.filter(({ doses }) => doses.length).map((event) => ({
+  id: event.id,
+  time: Math.max(0, Number(event.minutes) || 0) * 60,
+})));
+
+function itemFor(key) { return itemIndex.value.get(key); }
+function itemDetails(key) { return itemFor(key)?.contents.join(' · ') || 'No reagent contents listed'; }
+function addEvent() {
+  const latest = Math.max(0, ...events.value.map(({ minutes }) => Number(minutes) || 0));
+  events.value.push(newEvent(latest + 1));
+}
+function removeEvent(id) { events.value = events.value.filter((event) => event.id !== id); }
+function addDose(event) {
+  const item = itemFor(event.candidate);
+  if (!item) return;
+  event.doses.push({ id: ++nextId, itemKey: item.key, count: 1, route: item.route });
+  event.candidate = null;
+}
+function removeDose(event, id) { event.doses = event.doses.filter((dose) => dose.id !== id); }
+function refreshRecipes() {
+  try {
+    savedOutputs.value = readLoadoutRecipeOutputs(null);
+  } catch {
+    savedOutputs.value = [];
+  }
+}
+function positionStyle(time) { return { left: `${Math.min(100, Math.max(0, time / timeline.value.duration * 100))}%` }; }
+function segmentStyle(segment) {
+  const left = Math.min(100, Math.max(0, segment.start / timeline.value.duration * 100));
+  const right = Math.min(100, Math.max(left, segment.end / timeline.value.duration * 100));
+  return { left: `${left}%`, width: `${Math.max(0.25, right - left)}%` };
+}
+
+onMounted(async () => {
+  refreshRecipes();
+  try {
+    const [foodResponse, medicalResponse] = await Promise.all([
+      fetch('/api/food-guide.json'),
+      fetch('/api/medical-inventory.json'),
+    ]);
+    if (!foodResponse.ok || !medicalResponse.ok) throw new Error('Food or reagent game data could not be loaded.');
+    const [foodData, medicalData] = await Promise.all([foodResponse.json(), medicalResponse.json()]);
+    foods.value = foodData.foods || [];
+    reagents.value = medicalData.reagentCatalog || [];
+  } catch (cause) {
+    error.value = cause instanceof Error ? cause.message : 'Food and reagent game data could not be loaded.';
+  } finally {
+    loading.value = false;
+  }
+});
+</script>
+
+<style scoped>
+.consumption-planner { width:min(100%, 1100px); margin-inline:auto; }
+.planner-heading,.section-heading,.time-entry-heading,.time-entry-controls,.dose-add-row,.planned-dose { display:flex; align-items:center; gap:var(--space-2); }
+.planner-heading,.section-heading,.time-entry-heading { justify-content:space-between; }
+.planner-heading { align-items:flex-start; margin-bottom:var(--space-3); }
+.planner-heading h1 { margin:0; }
+.planner-heading p:not(.eyebrow) { margin:var(--space-1) 0 0; color:var(--color-text-soft); }
+.eyebrow { margin:0 0 var(--space-1); color:var(--color-positive-outline); font-size:.85rem; font-weight:700; }
+.planner-links { display:flex; flex-wrap:wrap; }
+.planner-intro { margin-bottom:var(--space-3); border:1px solid var(--color-border-divider); background:var(--color-surface-card); color:var(--color-text-soft); }
+.planner-state,.empty-timeline { display:flex; align-items:center; gap:var(--space-2); padding:var(--space-3); color:var(--color-text-soft); }
+.planner-error { border:1px solid var(--color-border-divider); border-inline-start:3px solid #ffb68c; background:var(--color-surface-card); color:var(--color-text-primary); }
+.planner-schedule,.planner-timeline { display:grid; gap:var(--space-2); }
+.planner-schedule { margin-bottom:var(--space-4); }
+.section-heading { align-items:flex-end; margin-bottom:var(--space-1); }
+.section-heading h2 { margin:0; font-size:1.25rem; }
+.section-heading p { margin:var(--space-1) 0 0; color:var(--color-text-soft); }
+.time-entry { display:grid; gap:var(--space-2); padding:var(--space-2); border:1px solid var(--color-border-divider); border-radius:var(--radius-card); background:var(--color-surface-panel); }
+.time-entry-heading h3 { margin:0; font-size:1rem; }
+.time-entry-controls { justify-content:flex-end; }
+.time-entry-controls :deep(.q-field) { width:145px; }
+.dose-add-row { align-items:stretch; }
+.dose-add-row :deep(.q-select) { flex:1; min-width:0; }
+.dose-add-row > .q-btn { align-self:stretch; }
+.planned-doses { display:grid; gap:var(--space-1); margin:0; padding:0; list-style:none; }
+.planned-dose { display:grid; grid-template-columns:minmax(160px,1fr) 125px 150px auto; padding:var(--space-1); border-radius:var(--radius-control); background:var(--color-surface-card); }
+.dose-name { min-width:0; display:grid; gap:2px; }
+.dose-name strong,.dose-name small { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.dose-name small { color:var(--color-text-soft); font-size:.8rem; }
+.route-label { justify-self:center; color:var(--color-text-soft); }
+.empty-entry { margin:0; color:var(--color-text-soft); font-size:.9rem; }
+.timeline-scroll { max-width:100%; overflow:auto; border:1px solid var(--color-border-divider); border-radius:var(--radius-card); background:var(--color-surface-panel); }
+.timeline-layout { min-width:980px; padding:var(--space-1) var(--space-2); }
+.timeline-row { display:grid; grid-template-columns:300px minmax(650px,1fr); align-items:stretch; min-height:70px; border-bottom:1px solid var(--color-border-divider); }
+.timeline-row:last-child { border-bottom:0; }
+.timeline-label { display:grid; align-content:center; gap:3px; min-width:0; padding:var(--space-1) var(--space-2) var(--space-1) 0; }
+.timeline-label strong { font-size:.95rem; }
+.timeline-label small { color:var(--color-text-soft); font-size:.78rem; line-height:1.3; }
+.tone-bad strong { color:var(--color-warning-text, #ffb68c); }
+.tone-good strong { color:var(--color-positive-outline); }
+.timeline-plot { position:relative; min-height:52px; background-image:linear-gradient(to right, var(--color-border-divider) 1px, transparent 1px); background-size:10% 100%; }
+.timeline-axis { min-height:38px; }
+.timeline-axis .timeline-label { color:var(--color-text-soft); font-size:.85rem; }
+.axis-tick { position:absolute; top:0; transform:translateX(-50%); color:var(--color-text-soft); font-size:.74rem; white-space:nowrap; }
+.axis-tick:first-child { transform:none; }
+.intake-marker { position:absolute; z-index:1; top:0; bottom:0; width:1px; background:repeating-linear-gradient(to bottom, var(--color-positive-outline) 0 3px, transparent 3px 6px); opacity:.75; }
+.active-segment { position:absolute; top:50%; height:18px; min-width:3px; transform:translateY(-50%); border:1px solid transparent; border-radius:999px; }
+.segment-good { border-color:var(--color-positive-outline); background:color-mix(in srgb, var(--color-positive-outline) 62%, transparent); }
+.segment-bad { border-color:#ffb68c; background:color-mix(in srgb, #ffb68c 58%, transparent); }
+.timeline-note { margin:var(--space-1) 0 0; color:var(--color-text-soft); font-size:.84rem; }
+@media (max-width:700px) {
+  .planner-heading { display:grid; }
+  .section-heading { align-items:flex-start; }
+  .planned-dose { grid-template-columns:minmax(0,1fr) auto auto; }
+  .dose-name { grid-column:1 / -1; }
+  .planned-dose :deep(.q-select) { min-width:115px; }
+}
+</style>
