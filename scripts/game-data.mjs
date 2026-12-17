@@ -1596,6 +1596,63 @@ export function getMedicalInventory() {
         getSurgeryOperations(definitions, resolve),
       ]);
       const itemId = (gear) => gear.id || items.get(gear.slug);
+      const spawnedIds = new Set();
+      const traversedSpawnIds = new Set();
+      function collectSpawned(gear) {
+        if (!gear) return;
+        const id = itemId(gear);
+        if (id) {
+          spawnedIds.add(id);
+          if (!traversedSpawnIds.has(id)) {
+            traversedSpawnIds.add(id);
+            for (const child of definitions.get(id)?.inventory?.Storage?.children || []) collectSpawned({ id: child });
+          }
+        }
+        for (const child of gear.children || []) collectSpawned(child);
+      }
+      for (const preset of presets) for (const gear of Object.values(preset.equipment || {})) collectSpawned(gear);
+      const consumptionItems = [];
+      for (const item of catalog.items) {
+        if (item.id.startsWith('Obj.Item.ReagentContainer.Food.')) continue;
+        const components = resolve(item.id);
+        const reagents = components.find(({ name }) => name === 'Reagents');
+        if (!reagents) continue;
+        const behavior = reagents.attributes.Behavior?.split(/\s+/) || [];
+        if (!behavior.some((name) => ['Swallowable', 'InstantInject'].includes(name))) continue;
+        const sourceMaps = Object.entries(item.mapCounts || {}).filter(([, count]) => count > 0).map(([id]) => id);
+        const spawned = spawnedIds.has(item.id);
+        if (!spawned && !sourceMaps.length) continue;
+        const injection = behavior.includes('InstantInject') && !behavior.includes('Swallowable');
+        const defaultTransfer = Number(reagents.attributes.DefaultTransfer || 0);
+        const payloads = reagents.children.filter(({ name }) => name === 'Payload').map(({ attributes }) => ({
+          id: attributes.Id,
+          amount: injection && defaultTransfer > 0 ? Math.min(Number(attributes.Amount), defaultTransfer) : Number(attributes.Amount),
+        })).filter(({ id, amount }) => id && amount > 0);
+        if (!payloads.length) continue;
+        consumptionItems.push({
+          id: item.id,
+          name: item.name,
+          route: injection ? 'injection' : 'oral',
+          payloads,
+          contents: payloads.map(({ id, amount }) => `${reagentData?.catalog.find((reagent) => reagent.id === id)?.name || id.split('.').at(-1)} · ${amount / 100} U`),
+          source: [spawned ? 'Starting gear' : '', sourceMaps.length ? 'Found on map' : ''].filter(Boolean).join(' · '),
+          mapCount: Object.values(item.mapCounts || {}).reduce((sum, count) => sum + count, 0),
+          quantity: components.find(({ name }) => name === 'Stack') ? Number(components.find(({ name }) => name === 'Stack').attributes.Count || 1) : 20,
+        });
+      }
+      const humanNeeds = resolve('Character.Human').find(({ name }) => name === 'Needs')?.attributes || {};
+      const tuning = readDefinitionTree(await readFile(path.join(defsRoot, 'HealthTuning.xml'), 'utf8'), parseAttributes)
+        .children.find(({ name }) => name === 'HealthTuning')?.attributes || {};
+      const needs = {
+        startHunger: Number(humanNeeds.SpawnHungerCenti) / 100,
+        startHydration: Number(humanNeeds.SpawnHydrationCenti) / 100,
+        hungerMax: 550,
+        hydrationMax: 600,
+        hungerDecay: Number(humanNeeds.HungerDecayCenti) / 100,
+        hydrationDecay: Number(humanNeeds.HydrationDecayCenti) / 100,
+        nutritionPerPotency: Number(tuning.NutritionPerPotency),
+        hydrationPerPotency: Number(tuning.HydrationPerPotency || 6),
+      };
       function storageRules(gear) {
         const storage = resolve(itemId(gear)).find(({ name }) => name === 'Storage');
         if (!storage) return null;
@@ -1731,6 +1788,8 @@ export function getMedicalInventory() {
         simulationRules,
         reagentEffects: reagentData?.effects,
         reagentCatalog: reagentData?.catalog,
+        consumptionItems: consumptionItems.sort((a, b) => a.name.localeCompare(b.name)),
+        needs,
         gameVersion,
         simulationSupplies: simulationSupplies.filter(({ trainingDose }) => trainingDose),
         surgeryOperations,

@@ -6,10 +6,6 @@
         <h1>Consumption Planner</h1>
         <p>Schedule your saved recipe products, food, and drinks to see when their effects are active.</p>
       </div>
-      <nav class="planner-links" aria-label="Chemistry pages">
-        <q-btn flat no-caps icon="menu_book" href="/chemistry/recipes" label="Chemistry Recipes" />
-        <q-btn flat no-caps icon="restaurant_menu" href="/chemistry/food" label="Food" />
-      </nav>
     </header>
 
     <q-banner rounded class="planner-intro">
@@ -36,8 +32,8 @@
 
           <div class="dose-add-row">
             <q-select v-model="event.candidate" outlined dense dark clearable use-input emit-value map-options
-              :options="options" option-label="label" option-value="key" label="Food, drink, or saved chemistry output"
-              aria-label="Choose a food, drink, or saved chemistry output" />
+              :options="options" option-label="label" option-value="key" label="Consumable or saved recipe output"
+              aria-label="Choose a game consumable, food, drink, or saved recipe output" />
             <q-btn unelevated no-caps color="positive" icon="add" label="Add" :disable="!event.candidate" @click="addDose(event)" />
           </div>
 
@@ -47,7 +43,7 @@
               <q-input v-model.number="dose.count" outlined dense dark type="number" min="1" :max="itemFor(dose.itemKey)?.quantity || 20" :label="itemFor(dose.itemKey)?.unit || 'Count'" />
               <q-select v-if="itemFor(dose.itemKey)?.kind === 'recipe'" v-model="dose.route" outlined dense dark emit-value map-options
                 :options="routeOptions" label="Use by" />
-              <span v-else class="route-label">Swallowed</span>
+              <span v-else class="route-label">{{ itemFor(dose.itemKey)?.route === 'injection' ? 'Injected' : 'Swallowed' }}</span>
               <q-btn flat round dense icon="remove_circle_outline" :aria-label="`Remove ${itemFor(dose.itemKey)?.name || 'item'} from time entry`" @click="removeDose(event, dose.id)" />
             </li>
           </ul>
@@ -64,7 +60,7 @@
           <q-btn flat no-caps icon="refresh" label="Refresh saved recipes" @click="refreshRecipes" />
         </div>
 
-        <div v-if="!timeline.tracks.length" class="empty-timeline">Add a saved recipe output or food/drink to see its effect timeline.</div>
+        <div v-if="!timeline.tracks.length" class="empty-timeline">Add a game consumable, food, drink, or saved recipe output to see its effect timeline.</div>
         <div v-else class="timeline-scroll" tabindex="0" aria-label="Scrollable active effect timeline">
           <div class="timeline-layout">
             <div class="timeline-row timeline-axis">
@@ -89,6 +85,26 @@
         </div>
         <p v-if="timeline.tracks.length" class="timeline-note">Each metabolism cycle is {{ timeline.cycleSeconds }} seconds. The estimate assumes planned doses are absorbed and does not simulate current chemical levels, injury state, overdose limits, or blood and stomach capacity. Some effects have additional conditions.</p>
       </section>
+      <section class="needs-section" aria-labelledby="needs-title">
+        <div class="needs-heading">
+          <div><h2 id="needs-title">Hunger and hydration</h2><p>Estimate how scheduled food and drink change your character’s needs.</p></div>
+          <q-toggle v-model="showNeeds" dark color="positive" label="Show needs timeline" />
+        </div>
+        <template v-if="showNeeds">
+          <div class="needs-controls">
+            <q-input v-model.number="startingHunger" outlined dense dark type="number" min="0" :max="needsRules.hungerMax" label="Starting hunger" suffix="points" />
+            <q-input v-model.number="startingHydration" outlined dense dark type="number" min="0" :max="needsRules.hydrationMax" label="Starting hydration" suffix="points" />
+            <p>Fresh characters start at {{ needsRules.startHunger }} hunger and {{ needsRules.startHydration }} hydration points.</p>
+          </div>
+          <div class="needs-chart" aria-label="Estimated hunger and hydration at the end of the schedule">
+            <div v-for="series in needsTimeline" :key="series.key" class="needs-series">
+              <div class="needs-series-heading"><strong>{{ series.label }}</strong><span>{{ series.current }} / {{ series.max }} points after {{ formatPlanTime(timeline.duration) }}</span></div>
+              <div class="needs-track"><span class="needs-fill" :class="`needs-${series.key}`" :style="{ width: `${series.percent}%` }" /></div>
+            </div>
+            <p class="timeline-note">Needs decrease over time and recover while nutritious or hydrating reagents are metabolized.</p>
+          </div>
+        </template>
+      </section>
     </template>
   </main>
 </template>
@@ -96,14 +112,19 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue';
 import { readLoadoutRecipeOutputs } from './loadout-recipe-output.js';
-import { buildConsumptionTimeline, foodConsumptionOptions, formatPlanTime, recipeConsumptionOptions, timelineTicks } from './consumption-planner.js';
+import { buildConsumptionTimeline, foodConsumptionOptions, gameConsumptionOptions, formatPlanTime, recipeConsumptionOptions, timelineTicks } from './consumption-planner.js';
 
 let nextId = 0;
 const newEvent = (minutes = 0) => ({ id: ++nextId, minutes, candidate: null, doses: [] });
 const events = ref([newEvent()]);
 const foods = ref([]);
 const reagents = ref([]);
+const builtInItems = ref([]);
 const savedOutputs = ref([]);
+const showNeeds = ref(false);
+const needsRules = ref({ startHunger: 450, startHydration: 500, hungerMax: 550, hydrationMax: 600 });
+const startingHunger = ref(450);
+const startingHydration = ref(500);
 const loading = ref(true);
 const error = ref('');
 const routeOptions = [
@@ -111,11 +132,18 @@ const routeOptions = [
   { label: 'Inject', value: 'injection' },
 ];
 const options = computed(() => [
+  ...gameConsumptionOptions(builtInItems.value, foods.value),
   ...recipeConsumptionOptions(savedOutputs.value),
   ...foodConsumptionOptions(foods.value),
 ]);
 const itemIndex = computed(() => new Map(options.value.map((item) => [item.key, item])));
-const timeline = computed(() => buildConsumptionTimeline(events.value, options.value, reagents.value));
+const timeline = computed(() => buildConsumptionTimeline(events.value, options.value, reagents.value, needsRules.value));
+const needsTimeline = computed(() => timeline.value.needs.map((series) => {
+  const max = series.key === 'hunger' ? needsRules.value.hungerMax : needsRules.value.hydrationMax;
+  const start = series.key === 'hunger' ? startingHunger.value : startingHydration.value;
+  const current = Math.max(0, Math.min(max, Number(start) + series.delta));
+  return { ...series, max, current: Math.round(current), percent: current / max * 100 };
+}));
 const ticks = computed(() => timelineTicks(timeline.value.duration));
 const markers = computed(() => events.value.filter(({ doses }) => doses.length).map((event) => ({
   id: event.id,
@@ -161,6 +189,12 @@ onMounted(async () => {
     const [foodData, medicalData] = await Promise.all([foodResponse.json(), medicalResponse.json()]);
     foods.value = foodData.foods || [];
     reagents.value = medicalData.reagentCatalog || [];
+    builtInItems.value = medicalData.consumptionItems || [];
+    if (medicalData.needs) {
+      needsRules.value = medicalData.needs;
+      startingHunger.value = medicalData.needs.startHunger;
+      startingHydration.value = medicalData.needs.startHydration;
+    }
   } catch (cause) {
     error.value = cause instanceof Error ? cause.message : 'Food and reagent game data could not be loaded.';
   } finally {
@@ -175,9 +209,9 @@ onMounted(async () => {
 .planner-heading,.section-heading,.time-entry-heading { justify-content:space-between; }
 .planner-heading { align-items:flex-start; margin-bottom:var(--space-3); }
 .planner-heading h1 { margin:0; }
+.consumption-planner .planner-heading h1 { font-size:clamp(1.7rem,3.5vw,2.15rem); line-height:1.1; }
 .planner-heading p:not(.eyebrow) { margin:var(--space-1) 0 0; color:var(--color-text-soft); }
 .eyebrow { margin:0 0 var(--space-1); color:var(--color-positive-outline); font-size:.85rem; font-weight:700; }
-.planner-links { display:flex; flex-wrap:wrap; }
 .planner-intro { margin-bottom:var(--space-3); border:1px solid var(--color-border-divider); background:var(--color-surface-card); color:var(--color-text-soft); }
 .planner-state,.empty-timeline { display:flex; align-items:center; gap:var(--space-2); padding:var(--space-3); color:var(--color-text-soft); }
 .planner-error { border:1px solid var(--color-border-divider); border-inline-start:3px solid #ffb68c; background:var(--color-surface-card); color:var(--color-text-primary); }
@@ -219,8 +253,22 @@ onMounted(async () => {
 .segment-good { border-color:var(--color-positive-outline); background:color-mix(in srgb, var(--color-positive-outline) 62%, transparent); }
 .segment-bad { border-color:#ffb68c; background:color-mix(in srgb, #ffb68c 58%, transparent); }
 .timeline-note { margin:var(--space-1) 0 0; color:var(--color-text-soft); font-size:.84rem; }
+.needs-section { display:grid; gap:var(--space-2); margin-top:var(--space-4); }
+.needs-heading { display:flex; justify-content:space-between; align-items:center; gap:var(--space-2); }
+.needs-heading h2 { margin:0; font-size:1.25rem; }
+.needs-heading p,.needs-controls p { margin:var(--space-1) 0 0; color:var(--color-text-soft); }
+.needs-controls { display:flex; align-items:flex-end; gap:var(--space-2); flex-wrap:wrap; }
+.needs-controls :deep(.q-field) { width:min(100%,220px); }
+.needs-controls p { flex:1 1 240px; }
+.needs-chart { display:grid; gap:var(--space-2); padding:var(--space-2); border:1px solid var(--color-border-divider); border-radius:var(--radius-card); background:var(--color-surface-panel); }
+.needs-series { display:grid; gap:var(--space-1); }
+.needs-series-heading { display:flex; justify-content:space-between; gap:var(--space-2); color:var(--color-text-soft); font-size:.85rem; }
+.needs-track { height:12px; overflow:hidden; border-radius:999px; background:var(--color-surface-control); }
+.needs-fill { display:block; height:100%; border-radius:inherit; }
+.needs-hunger { background:#e5b960; }.needs-hydration { background:#70bed7; }
 @media (max-width:700px) {
   .planner-heading { display:grid; }
+  .needs-heading { align-items:flex-start; flex-direction:column; }
   .section-heading { align-items:flex-start; }
   .planned-dose { grid-template-columns:minmax(0,1fr) auto auto; }
   .dose-name { grid-column:1 / -1; }

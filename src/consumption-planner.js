@@ -38,8 +38,30 @@ export function foodConsumptionOptions(foods) {
   }));
 }
 
+export function gameConsumptionOptions(items, foods = []) {
+  const foodIds = new Set(foods.map(({ id }) => id));
+  return items.filter(({ id }) => !foodIds.has(id)).map((item) => {
+    const contents = item.contents || [];
+    const reagentNames = contents.map((content) => content.split(' · ')[0]);
+    const name = /^pill$/i.test(item.name) && reagentNames.length
+      ? `${reagentNames.join(' + ')} pill`
+      : item.name;
+    return {
+      key: `game:${item.id}`,
+      label: `Game item · ${name} (${contents.join(', ')}) · ${item.source}`,
+      kind: 'stock',
+      name,
+      payloads: item.payloads || [],
+      contents,
+      route: item.route || 'oral',
+      quantity: item.quantity || 20,
+      unit: item.route === 'injection' ? 'dose' : 'item',
+    };
+  });
+}
+
 /** Build an estimated active-effect timeline using the game's two-second reagent cycles. */
-export function buildConsumptionTimeline(events, availableItems, reagentCatalog) {
+export function buildConsumptionTimeline(events, availableItems, reagentCatalog, needsRules = {}) {
   const itemByKey = new Map(availableItems.map((item) => [item.key, item]));
   const reagentById = new Map(reagentCatalog.map((entry) => [entry.id, entry]));
   const reagentByName = new Map(reagentCatalog.map((entry) => [normalName(entry.name), entry]));
@@ -54,9 +76,9 @@ export function buildConsumptionTimeline(events, availableItems, reagentCatalog)
       if (!item) continue;
       const count = Math.max(1, Math.floor(Number(dose.count) || 1));
       const route = item.kind === 'food' ? 'oral' : dose.route || item.route || 'oral';
-      const entries = item.kind === 'food'
-        ? item.payloads.map(({ id, amount }) => [reagentById.get(id), Number(amount) * count])
-        : Object.entries(item.mixture || {}).map(([name, amount]) => [reagentByName.get(normalName(name)), Number(amount) * count]);
+      const entries = item.mixture
+        ? Object.entries(item.mixture).map(([name, amount]) => [reagentByName.get(normalName(name)), Number(amount) * count])
+        : (item.payloads || []).map(({ id, amount }) => [reagentById.get(id), Number(amount) * count]);
 
       for (const [reagent, amount] of entries) {
         if (!reagent || !Number.isFinite(amount) || amount <= 0 || !Object.keys(reagent.properties || {}).length) continue;
@@ -145,7 +167,25 @@ export function buildConsumptionTimeline(events, availableItems, reagentCatalog)
   tracks.sort((a, b) => a.segments[0].start - b.segments[0].start || a.name.localeCompare(b.name));
   const latestEvent = Math.max(0, ...events.map(({ minutes }) => (Number(minutes) || 0) * 60));
   const duration = Math.max(60, ...tracks.flatMap(({ segments }) => segments.map(({ end }) => end)), latestEvent + 60);
-  return { tracks, duration, oralAbsorptionSeconds, cycleSeconds: medicineCycleSeconds };
+  const hungerGain = (reagent) => Math.floor(Number(reagent.properties?.Nutritious || 0) / 2)
+    * Number(needsRules.nutritionPerPotency || 0) / 100;
+  const hydrationGain = (reagent) => Math.floor(Number(reagent.properties?.Hydrating || 0) / 2)
+    * Number(needsRules.hydrationPerPotency || 0) / 100;
+  const cycles = duration / medicineCycleSeconds;
+  const needs = [
+    { key: 'hunger', label: 'Hunger', delta: -cycles * Number(needsRules.hungerDecay || 0) },
+    { key: 'hydration', label: 'Hydration', delta: -cycles * Number(needsRules.hydrationDecay || 0) },
+  ];
+  for (const track of tracks) {
+    const reagent = reagentById.get(track.id);
+    if (!reagent) continue;
+    for (const segment of track.segments) {
+      const activeCycles = Math.max(0, segment.end - segment.start) / medicineCycleSeconds;
+      needs[0].delta += activeCycles * hungerGain(reagent);
+      needs[1].delta += activeCycles * hydrationGain(reagent);
+    }
+  }
+  return { tracks, duration, oralAbsorptionSeconds, cycleSeconds: medicineCycleSeconds, needs };
 }
 
 export function timelineTicks(duration) {
