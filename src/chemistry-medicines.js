@@ -2,6 +2,13 @@
 // Recipe amounts use hundredths of an in-game unit, matching the game data.
 // Keep these in the Core definition load order for mixtures with competing reactions.
 export const reactions = {
+  "The Doctor's Delight": { amount: 500, ingredients: { "Lime Juice": 100, "Tomato Juice": 100, "Orange juice": 100, Cream: 100, Tricordrazine: 100 } },
+  Citalopram: { amount: 300, ingredients: { "Mindbreaker Toxin": 100, Carbon: 100 } },
+  Methylphenidate: { amount: 300, ingredients: { "Mindbreaker Toxin": 100, Hydrogen: 100 } },
+  Paroxetine: { amount: 300, ingredients: { "Mindbreaker Toxin": 100, Oxygen: 100, Inaprovaline: 100 } },
+  Ryetalyn: { amount: 200, ingredients: { Arithrazine: 100, Carbon: 100 } },
+  Spaceacillin: { amount: 200, ingredients: { Cryptobiolin: 100, Inaprovaline: 100 } },
+  Sterilizine: { amount: 300, ingredients: { Ethanol: 100, Dylovene: 100, Chlorine: 100 } },
   "Firefighting Foam": { amount: 300, ingredients: {"Carbon": 100, "Chlorine": 100, "Sulfur": 100}, maxTemperature: 1 },
   "Epinephrine": { amount: 200, ingredients: {"Carbon": 100, "Nitrogen": 100, "Oxygen": 100} },
   "Alkysine": { amount: 200, ingredients: {"Chlorine": 100, "Nitrogen": 100, "Dylovene": 100} },
@@ -39,6 +46,7 @@ export const reactions = {
 };
 
 export const medicineEffects = {
+  "The Doctor's Delight": "A drink that provides small, steady healing to brute, burn, toxin, and oxygen damage while it is in the bloodstream.",
   "Alkysine": "Treats brain damage.",
   "Arithrazine": "Treats toxin damage. Potassium Iodide is the reagent that blunts new radiation exposure.",
   "Bicaridine": "Treats brute damage.",
@@ -87,6 +95,7 @@ export const doseReferences = {
   Inaprovaline: { stock: [3000, 'pill'], overdose: 6000, criticalOverdose: 10000 },
   Ketamine: { overdose: 1500, criticalOverdose: 2500 },
   Coffee: { overdose: 3000, criticalOverdose: 0 },
+  "The Doctor's Delight": { overdose: 3000, criticalOverdose: 5000 },
   Iron: { overdose: 3000, criticalOverdose: 5000 },
   Kelotane: { stock: [1500, 'pill'], overdose: 3000, criticalOverdose: 5000 },
   Leporazine: { overdose: 3000, criticalOverdose: 5000 },
@@ -105,6 +114,7 @@ export const doseReferences = {
 };
 
 export const reagentColors = {
+  "The Doctor's Delight": "#ffff80",
   "Alkysine": "#91d1e9",
   "Arithrazine": "#29853c",
   "Bicaridine": "#4a55e7",

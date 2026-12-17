@@ -9,16 +9,25 @@
     <section class="advanced-card" aria-labelledby="dose-calculator-title">
       <h3 id="dose-calculator-title">Dose calculator</h3>
       <p>Use the current bloodstream amount from Chemical Contents. Include any pills still awaiting absorption and each dose of the same reagent in a mix.</p>
-      <p v-if="loading" role="status">Loading medicine values…</p>
+      <p v-if="loading" role="status">Loading substance values…</p>
       <p v-else-if="!reagent" role="status">
-        Medicine values are unavailable. <button type="button" @click="loadRules">Retry</button>
+        Substance values are unavailable. <button type="button" @click="loadRules">Retry</button>
       </p>
       <template v-else>
         <div class="advanced-inputs">
-          <label>Medicine
-            <select v-model="selected">
-              <option v-for="entry in medicines" :key="entry.name" :value="entry.name">{{ entry.name }}</option>
-            </select>
+          <label class="substance-field">Substance
+            <span class="substance-picker">
+              <input ref="substanceInput" v-model="medicineSearch" type="text" role="combobox" autocomplete="off"
+                aria-autocomplete="list" aria-controls="substance-options" :aria-expanded="substanceOpen"
+                :aria-activedescendant="activeSubstanceId" placeholder="Search substances…"
+                @focus="focusSubstancePicker" @input="openSubstancePicker" @keydown="handleSubstanceKeydown" @blur="closeSubstancePicker" />
+              <ul v-if="substanceOpen" id="substance-options" class="substance-options" role="listbox">
+                <li v-for="(entry, index) in filteredMedicines" :id="`substance-option-${index}`" :key="entry.id || entry.name" role="option"
+                  :aria-selected="entry.name === selected" :class="{ active: index === highlightedSubstance }"
+                  @mousedown.prevent @click="chooseSubstance(entry)">{{ entry.name }}</li>
+                <li v-if="!filteredMedicines.length" class="no-substance-match" role="presentation">No matching substances</li>
+              </ul>
+            </span>
           </label>
           <label>Already in bloodstream (U)<input v-model="current" type="number" min="0" max="1000" step="0.01" inputmode="decimal" /></label>
           <label>Awaiting absorption (U)<input v-model="pending" type="number" min="0" max="1000" step="0.01" inputmode="decimal" /></label>
@@ -30,6 +39,26 @@
           </label>
           <label v-if="effect">Damage to heal (points)<input v-model="damage" type="number" min="0" max="1000" step="0.01" inputmode="decimal" /></label>
         </div>
+        <section class="reagent-profile" aria-labelledby="reagent-profile-title">
+          <h4 id="reagent-profile-title">{{ reagent.name }} effects</h4>
+          <p v-if="!reagentUse.medicinal" class="advanced-warning" role="note">
+            This chemical has no medical treatment use. It is listed here for its effects and overdose reference.
+          </p>
+          <p v-if="reagent.advice" class="advanced-muted">{{ sentence(reagent.advice) }}</p>
+          <div class="effect-columns">
+            <div>
+              <strong>Benefits and uses</strong>
+              <ul v-if="reagentUse.good.length"><li v-for="item in reagentUse.good" :key="item">{{ item }}</li></ul>
+              <p v-else class="advanced-muted">No beneficial use is defined.</p>
+            </div>
+            <div>
+              <strong>Other effects</strong>
+              <ul v-if="reagentUse.bad.length"><li v-for="item in reagentUse.bad" :key="item">{{ item }}</li></ul>
+              <p v-else class="advanced-muted">No other active effects are defined.</p>
+            </div>
+          </div>
+          <p class="advanced-muted">Estimated active duration: {{ result ? `${result.seconds} seconds` : 'enter an amount above' }}. Effects can change as the bloodstream level falls.</p>
+        </section>
         <p v-if="stock" class="advanced-muted">Stock reference · {{ units(stock[0]) }} per {{ stock[1] }}</p>
         <p v-if="!result" role="status">Enter an amount from 0 to 1,000, with up to two decimal places.</p>
         <template v-else>
@@ -46,14 +75,24 @@
               <dt>Minimum with a partial last cycle</dt><dd>{{ units(result.minimumAdditional) }}</dd>
             </div>
             <div v-if="effect && effect !== Infinity"><dt>Healing from the combined amount</dt><dd>Up to {{ points(result.healing) }}</dd></div>
-            <div><dt>OD / critical OD above</dt><dd>{{ threshold(reagent.overdose) }} / {{ threshold(reagent.critical) }}</dd></div>
+            <div><dt>OD / critical OD above</dt><dd>{{ threshold(reagent.overdose, reagent) }} / {{ threshold(reagent.critical, reagent) }}</dd></div>
             <div v-if="result.headroom !== null"><dt>Room before OD, before proposed dose</dt><dd>{{ units(result.headroom) }}</dd></div>
           </dl>
           <p v-if="result.overdose || result.knockout" class="advanced-warning" role="status">
             <strong v-if="result.overdose">{{ result.overdose }} at {{ units(result.amount) }}.</strong>
             <span v-if="result.knockout"> This amount meets the knockout threshold of {{ units(reagent.properties.Sedative) }}.</span>
-            Healing estimates use normal effects and exclude overdose damage.
+            The overdose effects below are applied each active metabolism cycle.
           </p>
+          <section class="overdose-profile" aria-labelledby="overdose-profile-title">
+            <h4 id="overdose-profile-title">Overdose effects</h4>
+            <p v-if="reagent.cannotOverdose || !reagent.overdose">This reagent has no overdose threshold.</p>
+            <template v-else>
+              <p><strong>Above {{ threshold(reagent.overdose, reagent) }}:</strong> {{ overdose.overdose }}</p>
+              <p v-if="reagent.critical"><strong>Critical overdose above {{ threshold(reagent.critical, reagent) }}:</strong> {{ overdose.critical }}</p>
+              <p v-else class="advanced-muted">No critical overdose threshold.</p>
+            </template>
+            <p v-if="overdose.targetsTorso" class="advanced-muted">Torso-targeted brute and burn damage lands there first, then spills through other limbs if that track fills. Toxin and oxygen values above apply to shared whole-body tracks. For a human, 200 combined points of brute, burn, toxin, and oxygen damage is the accumulated-damage death limit; blood loss or losing the head can kill sooner.</p>
+          </section>
           <p v-if="result.headroom !== null && result.minimumAdditional > result.headroom" class="advanced-warning">
             Reaching this target in one dose would cross the OD threshold. Recheck damage and bloodstream levels between doses.
           </p>
@@ -100,14 +139,19 @@
 </template>
 
 <script setup>
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import { doseFor, units } from './chemistry-practice.js';
 import { fractureProgressPerCycle, fractureTargets, medicineCycleSeconds, medicineHealing, planDose, splintedFractureProgress } from './medical-dosing.js';
+import { overdoseEffects, reagentEffects } from './medical-reagent-info.js';
 
 const tracks = { brute: 'Brute', burn: 'Burn', toxin: 'Toxin', oxygen: 'Oxygen', brain: 'Brain', eyes: 'Eyes' };
 const medicines = ref([]);
 const version = ref('');
 const loading = ref(true);
+const substanceInput = ref(null);
+const substanceOpen = ref(false);
+const highlightedSubstance = ref(0);
+const medicineSearch = ref('');
 const selected = ref('Meralyne');
 const track = ref('brute');
 const current = ref(0);
@@ -122,7 +166,18 @@ const medicineNote = {
   Peridaxon: 'Suppresses organ complications during its active cycles.',
   Ketamine: 'The knockout check uses Ketamine’s own bloodstream amount at the start of treatment cycles.',
 };
-const reagent = computed(() => medicines.value.find(({ name }) => name === selected.value));
+const selectedMedicine = computed(() => medicines.value.find(({ name }) => name === selected.value));
+const reagent = selectedMedicine;
+const filteredMedicines = computed(() => {
+  const query = medicineSearch.value.trim().toLocaleLowerCase();
+  const selectedName = selectedMedicine.value?.name.toLocaleLowerCase();
+  const search = query === selectedName ? '' : query;
+  return medicines.value.filter(({ name }) => !search || name.toLocaleLowerCase().includes(search));
+});
+const activeSubstanceId = computed(() => substanceOpen.value && filteredMedicines.value.length
+  ? `substance-option-${Math.min(highlightedSubstance.value, filteredMedicines.value.length - 1)}` : undefined);
+const reagentUse = computed(() => reagent.value ? reagentEffects(reagent.value) : { good: [], bad: [], medicinal: false });
+const overdose = computed(() => reagent.value ? overdoseEffects(reagent.value) : { overdose: '', critical: '' });
 const stock = computed(() => doseFor(selected.value)?.stock);
 const effects = computed(() => reagent.value
   ? Object.fromEntries(Object.entries(medicineHealing(reagent.value.properties)).filter(([, amount]) => amount > 0))
@@ -131,7 +186,46 @@ const effect = computed(() => effects.value[track.value] || 0);
 watch(effects, (available) => {
   if (!available[track.value]) track.value = Object.keys(available)[0];
 });
-const threshold = (value) => value ? units(value) : 'None defined';
+const threshold = (value, selectedReagent) => value && !selectedReagent?.cannotOverdose ? units(value) : 'None defined';
+const sentence = (text) => text ? text.charAt(0).toLocaleUpperCase() + (text.endsWith('.') ? text.slice(1) : text.slice(1) + '.') : '';
+function openSubstancePicker() {
+  substanceOpen.value = true;
+  highlightedSubstance.value = Math.max(0, filteredMedicines.value.findIndex(({ name }) => name === selected.value));
+}
+
+function focusSubstancePicker() {
+  openSubstancePicker();
+  nextTick(() => substanceInput.value?.select());
+}
+
+function chooseSubstance(entry) {
+  selected.value = entry.name;
+  medicineSearch.value = entry.name;
+  substanceOpen.value = false;
+}
+
+function closeSubstancePicker() {
+  window.setTimeout(() => {
+    substanceOpen.value = false;
+    medicineSearch.value = selectedMedicine.value?.name || '';
+  }, 0);
+}
+
+function handleSubstanceKeydown(event) {
+  if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+    event.preventDefault();
+    if (!substanceOpen.value) openSubstancePicker();
+    if (!filteredMedicines.value.length) return;
+    const direction = event.key === 'ArrowDown' ? 1 : -1;
+    highlightedSubstance.value = (highlightedSubstance.value + direction + filteredMedicines.value.length) % filteredMedicines.value.length;
+  } else if (event.key === 'Enter' && substanceOpen.value && filteredMedicines.value.length) {
+    event.preventDefault();
+    chooseSubstance(filteredMedicines.value[highlightedSubstance.value]);
+  } else if (event.key === 'Escape' && substanceOpen.value) {
+    substanceOpen.value = false;
+    medicineSearch.value = selectedMedicine.value?.name || '';
+  }
+}
 const points = (centi) => (centi / 100).toLocaleString('en-US', { maximumFractionDigits: 2 });
 const toCenti = (value) => /^\d{1,4}(?:\.\d{1,2})?$/.test(String(value)) && Number(value) <= 1000
   ? Math.round(Number(value) * 100)
@@ -170,8 +264,12 @@ async function loadRules() {
     const response = await fetch('/api/medical-inventory.json');
     if (!response.ok) return;
     const data = await response.json();
-    medicines.value = Object.values(data.simulationRules?.reagents || {})
-      .filter(({ metabolism }) => metabolism > 0).sort((a, b) => a.name.localeCompare(b.name));
+    const catalog = data.reagentCatalog || [];
+    const medical = Object.values(data.simulationRules?.reagents || {});
+    medicines.value = (catalog.length ? catalog : medical.map((entry) => ({ ...entry, medical: true })))
+      .filter(({ metabolism, overdose, medical: isMedical }) => metabolism > 0 && (overdose > 0 || isMedical))
+      .sort((a, b) => a.name.localeCompare(b.name));
+    medicineSearch.value = selectedMedicine.value?.name || '';
     version.value = data.gameVersion;
   } catch {
     medicines.value = [];
@@ -195,10 +293,25 @@ onMounted(loadRules);
 .advanced-inputs,.advanced-results { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%, 190px),1fr)); gap:var(--space-2); }
 .advanced-inputs { margin-block:var(--space-1); }
 .advanced-inputs label { display:grid; gap:var(--space-1); align-content:end; }
+.substance-field { min-width:0; }
+.substance-picker { position:relative; display:block; }
+.substance-picker input { box-sizing:border-box; width:100%; min-height:var(--height-control-action); color-scheme:dark; }
+.substance-picker input:focus-visible { outline:2px solid var(--color-positive-outline); outline-offset:2px; }
+.substance-options { position:absolute; z-index:30; inset:calc(100% + 4px) 0 auto; max-height:min(55vh,320px); overflow:auto; margin:0; padding:4px; list-style:none; border:1px solid var(--color-border-control); border-radius:var(--radius-control); background:var(--color-surface-control); box-shadow:0 8px 20px #0008; }
+.substance-options li { margin:0; border-radius:calc(var(--radius-control) - 2px); color:var(--color-text-primary); padding:var(--space-1) var(--space-2); cursor:pointer; }
+.substance-options li.active,.substance-options li:hover { background:var(--color-surface-card); }
+.no-substance-match { padding:var(--space-2); color:var(--color-text-soft); }
 .advanced-results { padding:var(--space-2); background:var(--color-surface-control); border-radius:var(--radius-control); }
 .advanced-results dt { color:var(--color-text-soft); font-size:.875rem; }
 .advanced-results dd { font-weight:650; }
 .advanced-warning { color:#ffb68c; }
+.reagent-profile,.overdose-profile { display:grid; gap:var(--space-1); padding:var(--space-2); border-radius:var(--radius-control); background:var(--color-surface-control); }
+.reagent-profile h4,.overdose-profile h4,.reagent-profile p,.overdose-profile p { margin:0; }
+.reagent-profile h4,.overdose-profile h4 { font-size:1rem; }
+.effect-columns { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%, 230px),1fr)); gap:var(--space-2); }
+.effect-columns ul { margin:var(--space-1) 0 0; padding-left:1.25rem; }
+.effect-columns li+li { margin-top:.25rem; }
+.overdose-profile { border-inline-start:3px solid #ffb68c; }
 .advanced-table-wrap { overflow-x:auto; }
 .advanced-table-wrap table { width:100%; border-collapse:collapse; }
 .advanced-table-wrap :is(th,td) { padding:var(--space-1) var(--space-2); border-block-end:1px solid var(--color-border-subtle); text-align:left; }

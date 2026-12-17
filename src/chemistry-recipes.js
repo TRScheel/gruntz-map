@@ -10,6 +10,7 @@ export const maxStepIngredients = 12;
 const grinderReagents = Object.values(grinderSamples).flatMap(({ yields }) => Object.keys(yields));
 export const reagentOptions = [...new Set([...dispenserReagents, ...sodaDispenserReagents, ...boozeDispenserReagents,
   ...atmReagents, ...practiceReagents, ...grinderReagents,
+  ...Object.values(reactions).flatMap(({ ingredients, catalysts = {} }) => [...Object.keys(ingredients), ...Object.keys(catalysts)]),
   ...exercises.map(({ name }) => name)])].sort();
 const knownReagents = new Set(reagentOptions);
 export const recipeActions = {

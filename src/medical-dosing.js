@@ -10,7 +10,7 @@ export const fractureProgressPerCycle = (splinted, potency) =>
   Math.floor(Math.max(0, potency - (splinted ? 0 : 100)) / 10);
 
 export function overdoseLevel(reagent, amount) {
-  if (!reagent.overdose || amount <= reagent.overdose) return '';
+  if (reagent.cannotOverdose || !reagent.overdose || amount <= reagent.overdose) return '';
   return reagent.critical && amount > reagent.critical ? 'Critical overdose' : 'Overdose';
 }
 
@@ -41,7 +41,7 @@ export function planDose(reagent, current, pending, proposed, target, effect) {
     minimumAdditional: Math.max(0, minimum - available),
     healing: cycles > 0 ? cycles * effect : 0,
     overdose: overdoseLevel(reagent, amount),
-    headroom: reagent.overdose ? Math.max(0, reagent.overdose - available) : null,
+    headroom: reagent.overdose && !reagent.cannotOverdose ? Math.max(0, reagent.overdose - available) : null,
     knockout: properties.Sedative > 0 && amount >= properties.Sedative,
   };
 }

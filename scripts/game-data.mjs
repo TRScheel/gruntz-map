@@ -1506,9 +1506,28 @@ async function getReagentEffects() {
     return /<Reagent\s/.test(xml) ? readDefinitionTree(xml, parseAttributes).children : [];
   }));
   const reagentsByEffect = new Map();
+  const reagentCatalog = new Map();
   for (const { name, attributes, children } of definitions.flat()) {
     if (name !== 'Reagent' || !attributes.Id) continue;
     const reagent = children.find((node) => node.name === 'Name')?.attributes.Text || attributes.Id.split('.').at(-1);
+    const properties = Object.fromEntries(children.filter((node) => node.name === 'Property')
+      .map(({ attributes: property }) => [property.Property, Number(property.CentiLevel)]));
+    const flags = (attributes.Flags || '').split(/\s+/).filter(Boolean);
+    const overdose = Number(attributes.Overdose || 0);
+    const medical = flags.includes('Medical');
+    if (overdose > 0 || medical) {
+      reagentCatalog.set(attributes.Id, {
+        id: attributes.Id,
+        name: reagent,
+        metabolism: Number(attributes.MetabolismRate || 0),
+        overdose,
+        critical: Number(attributes.OverdoseCritical || 0),
+        cannotOverdose: flags.includes('CannotOverdose'),
+        medical,
+        advice: children.find((node) => node.name === 'Advice')?.attributes.Text || '',
+        properties,
+      });
+    }
     for (const property of children) {
       const { Property: effect, CentiLevel } = property.attributes;
       if (property.name !== 'Property' || !effect || !Number(CentiLevel)) continue;
@@ -1516,8 +1535,11 @@ async function getReagentEffects() {
       reagentsByEffect.get(effect).add(reagent);
     }
   }
-  return Object.fromEntries([...reagentsByEffect].map(([effect, reagents]) =>
-    [effect, [...reagents].sort((a, b) => a.localeCompare(b))]));
+  return {
+    effects: Object.fromEntries([...reagentsByEffect].map(([effect, reagents]) =>
+      [effect, [...reagents].sort((a, b) => a.localeCompare(b))])),
+    catalog: [...reagentCatalog.values()].sort((a, b) => a.name.localeCompare(b.name)),
+  };
 }
 
 let medicalInventoryPromise;
@@ -1566,7 +1588,7 @@ export function getMedicalInventory() {
       const nurse = presets.find(({ id }) => id === 'Loadout.Nurse')?.equipment;
       const items = new Map(catalog.items.map(({ slug, id }) => [slug, id]));
       const resolve = createDefinitionResolver(definitions, parseAttributes);
-      const [simulationRules, reagentEffects, gameVersion, surgeryOperations] = await Promise.all([
+      const [simulationRules, reagentData, gameVersion, surgeryOperations] = await Promise.all([
         getMedicalSimulationRules(resolve).catch(() => null),
         getReagentEffects().catch(() => null),
         getGameVersion(),
@@ -1706,7 +1728,8 @@ export function getMedicalInventory() {
           .map(async ([slot, gear]) => [slot, await entry(gear)]))),
         lessonSupplies,
         simulationRules,
-        reagentEffects,
+        reagentEffects: reagentData?.effects,
+        reagentCatalog: reagentData?.catalog,
         gameVersion,
         simulationSupplies: simulationSupplies.filter(({ trainingDose }) => trainingDose),
         surgeryOperations,
