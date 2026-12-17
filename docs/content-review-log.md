@@ -1,5 +1,15 @@
 # Content review log
 
+## 2026-12-17 — PAVN sight and gunfire detection
+
+- **Installed build:** `2026.12.18.0042`. Checked current installed `EastCharacters.xml` and `AnomalyCreatures.xml`, plus the local C# review snapshot and official EAST sight changelogs. The snapshot predates the installed build, so it was not treated as definitive for the current reveal-range formula.
+- **Finding:** EAST riflemen have a 16-tile normal sight radius, matching the player sight mask’s 16 tiles. Standard PAVN sight is reduced to 8 in darkness; commando night sight remains 16. A still prone target has half visibility, while a lit crawling target has 75% visibility. Recent gunfire overrides the prone reduction. The official notes describe a revealed shooter’s muzzle flash being detectable up to 24 tiles away in darkness, which explains the report that EAST can see farther than players.
+- **Current definitions:** Rifle range is 18 tiles, reveal duration is 4 seconds, and the drill perception field is 24 tiles. The available C# snapshot associates reveal reach with weapon range, but it is older than the installed executable; the exact current runtime maximum was not re-derived from the new executable in this review. The guide uses the official 24-tile sight note and avoids presenting the stale decompile’s formula as current.
+- **Change:** Updated the PAVN sight overview and rifleman details to distinguish ordinary vision from gunfire reveal, night reduction, and prone visibility. Added the official sight notes as evidence in the guide text and this log.
+- **Sources:** [User-referenced report](https://forums.ahwoo.com/forums/gruntz/bug-reports/east-soldiers-and-maybe-other-ais-see-farther-than-players.1530/); [EAST sight and firing reveal notes](https://forums.ahwoo.com/forums/gruntz/news/changelog-summary-c32e51008.1502/); [follow-up prone and muzzle-flash fix](https://forums.ahwoo.com/forums/gruntz/news/changelog-summary-d80513a23.1503/).
+- **Limits:** The report page itself was not accessible to the web reader; the official changelogs and installed files supplied the corroborating mechanics. The current executable’s exact reveal-range calculation should be checked after refreshing the local C# decompile.
+- **Reviewer:** Codex.
+
 Use one dated entry per review. Record the installed game version/build when a guide depends on runtime or game data.
 
 ## 2026-12-17 — Current build patch review
