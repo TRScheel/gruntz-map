@@ -68,8 +68,8 @@
             <li v-if="nutritionEstimate.hunger">Adds up to {{ points(nutritionEstimate.hunger) }} hunger points over {{ result.cycles }} cycles. From empty, about {{ units(nutritionEstimate.toStuffed) }} reaches Stuffed (500 of 550 hunger points; a standard character starts at 450).</li>
               <li v-if="nutritionEstimate.hydration">Adds up to {{ points(nutritionEstimate.hydration) }} hydration points over {{ result.cycles }} cycles. From an empty hydration meter, about {{ units(nutritionEstimate.toQuenched) }} reaches the quenched level.</li>
             </ul>
-            <p v-if="nutritionEstimate.hunger" class="advanced-muted">The Stuffed moodle means additional hunger nutrition is wasted while you are full. It does not cancel a meal’s separate bonuses, and your hunger meter continues to fall over time, so you can become hungry again.</p>
           </div>
+          <p v-if="nutritionEstimate && nutritionEstimate.hunger" class="effect-side-note"><strong>Good to know:</strong> While you are Stuffed, extra hunger nutrition is wasted. Meal bonuses still count, and hunger falls over time.</p>
           <div v-if="reagentUse.notes.length" class="effect-notes">
             <strong>Notes</strong>
             <ul><li v-for="item in reagentUse.notes" :key="item">{{ item }}</li></ul>
@@ -363,6 +363,8 @@ onMounted(loadRules);
 .effect-estimate,.effect-notes { padding:var(--space-2); border-radius:var(--radius-control); background:var(--color-surface-card); }
 .effect-estimate ul,.effect-notes ul { margin:var(--space-1) 0 0; padding-left:1.25rem; }
 .effect-notes { color:var(--color-text-soft); font-size:.9rem; }
+.effect-side-note { margin:0; padding-inline-start:var(--space-1); color:var(--color-text-soft); font-size:.875rem; }
+.effect-side-note strong { color:inherit; font-weight:600; }
 .overdose-profile { border-inline-start:3px solid #ffb68c; }
 .advanced-table-wrap { overflow-x:auto; }
 .advanced-table-wrap table { width:100%; border-collapse:collapse; }
