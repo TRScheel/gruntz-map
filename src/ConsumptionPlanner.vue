@@ -96,9 +96,13 @@
             <q-input v-model.number="startingHydration" outlined dense dark type="number" min="0" :max="needsRules.hydrationMax" label="Starting hydration" suffix="points" />
             <p>Fresh characters start at {{ needsRules.startHunger }} hunger and {{ needsRules.startHydration }} hydration points.</p>
           </div>
-          <div class="needs-chart" aria-label="Estimated hunger and hydration at the end of the schedule">
+          <div class="needs-chart" aria-label="Estimated hunger and hydration over the schedule">
+            <div class="needs-axis"><span>0</span><span>{{ formatPlanTime(timeline.duration) }}</span></div>
+            <svg class="needs-plot" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+              <polyline v-for="series in needsTimeline" :key="series.key" :class="`needs-line-${series.key}`" :points="series.line" />
+            </svg>
             <div v-for="series in needsTimeline" :key="series.key" class="needs-series">
-              <div class="needs-series-heading"><strong>{{ series.label }}</strong><span>{{ series.current }} / {{ series.max }} points after {{ formatPlanTime(timeline.duration) }}</span></div>
+              <div class="needs-series-heading"><strong>{{ series.label }}</strong><span>{{ series.current }} / {{ series.max }} points at end</span></div>
               <div class="needs-track"><span class="needs-fill" :class="`needs-${series.key}`" :style="{ width: `${series.percent}%` }" /></div>
             </div>
             <p class="timeline-note">Needs decrease over time and recover while nutritious or hydrating reagents are metabolized.</p>
@@ -137,13 +141,16 @@ const options = computed(() => [
   ...foodConsumptionOptions(foods.value),
 ]);
 const itemIndex = computed(() => new Map(options.value.map((item) => [item.key, item])));
-const timeline = computed(() => buildConsumptionTimeline(events.value, options.value, reagents.value, needsRules.value));
-const needsTimeline = computed(() => timeline.value.needs.map((series) => {
-  const max = series.key === 'hunger' ? needsRules.value.hungerMax : needsRules.value.hydrationMax;
-  const start = series.key === 'hunger' ? startingHunger.value : startingHydration.value;
-  const current = Math.max(0, Math.min(max, Number(start) + series.delta));
-  return { ...series, max, current: Math.round(current), percent: current / max * 100 };
+const timeline = computed(() => buildConsumptionTimeline(events.value, options.value, reagents.value, {
+  ...needsRules.value,
+  startHunger: Number(startingHunger.value) || 0,
+  startHydration: Number(startingHydration.value) || 0,
 }));
+const needsTimeline = computed(() => timeline.value.needs.map((series) => ({
+  ...series,
+  percent: series.current / series.max * 100,
+  line: series.points.map(({ time, value }) => `${time / timeline.value.duration * 100},${100 - value / series.max * 100}`).join(' '),
+})));
 const ticks = computed(() => timelineTicks(timeline.value.duration));
 const markers = computed(() => events.value.filter(({ doses }) => doses.length).map((event) => ({
   id: event.id,
@@ -261,6 +268,10 @@ onMounted(async () => {
 .needs-controls :deep(.q-field) { width:min(100%,220px); }
 .needs-controls p { flex:1 1 240px; }
 .needs-chart { display:grid; gap:var(--space-2); padding:var(--space-2); border:1px solid var(--color-border-divider); border-radius:var(--radius-card); background:var(--color-surface-panel); }
+.needs-axis { display:flex; justify-content:space-between; color:var(--color-text-muted); font-size:.75rem; }
+.needs-plot { display:block; width:100%; height:135px; overflow:visible; border-bottom:1px solid var(--color-border-divider); background:repeating-linear-gradient(to bottom, transparent 0 calc(25% - 1px), var(--color-border-divider) calc(25% - 1px) 25%); }
+.needs-plot polyline { fill:none; stroke-width:1.5; vector-effect:non-scaling-stroke; }
+.needs-line-hunger { stroke:#e5b960; }.needs-line-hydration { stroke:#70bed7; }
 .needs-series { display:grid; gap:var(--space-1); }
 .needs-series-heading { display:flex; justify-content:space-between; gap:var(--space-2); color:var(--color-text-soft); font-size:.85rem; }
 .needs-track { height:12px; overflow:hidden; border-radius:999px; background:var(--color-surface-control); }

@@ -171,20 +171,27 @@ export function buildConsumptionTimeline(events, availableItems, reagentCatalog,
     * Number(needsRules.nutritionPerPotency || 0) / 100;
   const hydrationGain = (reagent) => Math.floor(Number(reagent.properties?.Hydrating || 0) / 2)
     * Number(needsRules.hydrationPerPotency || 0) / 100;
-  const cycles = duration / medicineCycleSeconds;
   const needs = [
-    { key: 'hunger', label: 'Hunger', delta: -cycles * Number(needsRules.hungerDecay || 0) },
-    { key: 'hydration', label: 'Hydration', delta: -cycles * Number(needsRules.hydrationDecay || 0) },
-  ];
-  for (const track of tracks) {
-    const reagent = reagentById.get(track.id);
-    if (!reagent) continue;
-    for (const segment of track.segments) {
-      const activeCycles = Math.max(0, segment.end - segment.start) / medicineCycleSeconds;
-      needs[0].delta += activeCycles * hungerGain(reagent);
-      needs[1].delta += activeCycles * hydrationGain(reagent);
+    { key: 'hunger', label: 'Hunger', gain: hungerGain, decay: Number(needsRules.hungerDecay || 0), start: Number(needsRules.startHunger || 0), max: Number(needsRules.hungerMax || 550) },
+    { key: 'hydration', label: 'Hydration', gain: hydrationGain, decay: Number(needsRules.hydrationDecay || 0), start: Number(needsRules.startHydration || 0), max: Number(needsRules.hydrationMax || 600) },
+  ].map((need) => {
+    let value = need.start;
+    const points = [{ time: 0, value }];
+    for (let time = medicineCycleSeconds; time <= duration; time += medicineCycleSeconds) {
+      value -= need.decay;
+      for (const track of tracks) {
+        const reagent = reagentById.get(track.id);
+        if (!reagent || !need.gain(reagent)) continue;
+        if (track.segments.some(({ start, end }) => time > start && time <= end)) value += need.gain(reagent);
+      }
+      value = Math.max(0, Math.min(need.max, value));
+      points.push({ time, value });
     }
-  }
+    const stride = Math.max(1, Math.ceil(points.length / 160));
+    const sampled = points.filter((_, index) => index % stride === 0);
+    if (sampled.at(-1) !== points.at(-1)) sampled.push(points.at(-1));
+    return { key: need.key, label: need.label, current: Math.round(value), max: need.max, points: sampled };
+  });
   return { tracks, duration, oralAbsorptionSeconds, cycleSeconds: medicineCycleSeconds, needs };
 }
 
