@@ -73,6 +73,7 @@
                 <LoadoutSourceChoice :source="sourcePlan.byItem.get(draft[slot.id])" :name="draft[slot.id].name"
                   :data-source="sourcePlan.byItem.get(draft[slot.id]).kind" @select="selectSource(draft[slot.id], $event)" />
               </div>
+              <small v-if="draft[slot.id].movedFrom" class="gear-moved-note">Moved from {{ draft[slot.id].movedFrom }}</small>
               <template v-if="equipped[slot.id].storage">
                 <div class="loadout-packing-heading">
                   <span class="loadout-capacity">{{ storageCapacityLabel(equipped[slot.id].storage, draft[slot.id].children) }}</span>
@@ -161,7 +162,7 @@
             @click="movePackedItem(destination)">
             <q-item-section>
               <q-item-label>{{ destination.label }}</q-item-label>
-              <q-item-label caption>{{ storageCapacityLabel(gearDefinition(destination.container)?.storage, destination.container.children) }}</q-item-label>
+              <q-item-label caption>{{ destination.kind === 'slot' ? 'Equip in this empty slot' : storageCapacityLabel(gearDefinition(destination.container)?.storage, destination.container.children) }}</q-item-label>
             </q-item-section>
           </q-item>
         </q-list>
@@ -414,9 +415,14 @@ function containsItem(item, target) {
 function moveTargets(sourceParent, item) {
   const destinations = [];
   const definition = gearDefinition(item);
+  for (const slot of slots) {
+    if (!draft.value[slot.id] && definition?.slots?.includes(slot.fits)) {
+      destinations.push({ id: `slot-${slot.id}`, kind: 'slot', slot, label: `${slot.label}: Empty` });
+    }
+  }
   function visit(container, path, id) {
     if (container !== sourceParent && !containsItem(item, container) && canPack(container, definition)) {
-      destinations.push({ id, container, label: path.join(' › ') });
+      destinations.push({ id, kind: 'container', container, label: path.join(' › ') });
     }
     (container.children || []).forEach((child, index) => {
       if (child.kind === 'With' && gearDefinition(child)?.storage) {
@@ -442,15 +448,21 @@ function movePackedItem(destination) {
   const item = movingItem.value;
   const parent = movingParent.value;
   const index = parent?.children?.indexOf(item) ?? -1;
-  if (!item || index < 0 || !moveTargets(parent, item).some(({ container }) => container === destination.container)) return;
+  const stillAvailable = moveTargets(parent, item).some((candidate) => candidate.kind === destination.kind
+    && (candidate.kind === 'slot' ? candidate.slot.id === destination.slot?.id : candidate.container === destination.container));
+  if (!item || index < 0 || !stillAvailable) return;
   const source = sourcePlan.value.byItem.get(item);
   const chosen = source?.options.find(({ id }) => id === source.selected);
   if (chosen?.id.startsWith('included:') && !item.movedSource) item.movedSource = structuredClone(chosen);
   item.movedFrom ||= parent.name;
   parent.children.splice(index, 1);
-  destination.container.children = [...(destination.container.children || []), item];
-  const slot = slots.find(({ id }) => draft.value[id] === destination.container);
-  if (slot) contentsOpen.value[slot.id] = true;
+  if (destination.kind === 'slot') {
+    draft.value[destination.slot.id] = item;
+  } else {
+    destination.container.children = [...(destination.container.children || []), item];
+    const slot = slots.find(({ id }) => draft.value[id] === destination.container);
+    if (slot) contentsOpen.value[slot.id] = true;
+  }
   moveOpen.value = false;
   movingItem.value = null;
   movingParent.value = null;
@@ -846,6 +858,7 @@ onBeforeUnmount(() => {
 .loadout-slot-button strong { display:block; font-size:.9375rem; font-weight:650; overflow-wrap:anywhere; }
 .loadout-slot-details { padding:0 var(--space-4) var(--space-2); font-size:.8125rem; }
 .loadout-slot-source { display:flex; flex-wrap:wrap; align-items:center; gap:var(--space-1) var(--space-2); }
+.gear-moved-note { display:block; color:var(--color-text-soft); }
 .loadout-slot-details :deep(a) { color:var(--loadout-source-color, var(--color-positive-outline)); text-underline-offset:.16em; overflow-wrap:anywhere; }
 .loadout-packing-heading { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:var(--space-1) var(--space-2); }
 .loadout-packing-heading { margin-top:var(--space-1); color:var(--color-text-soft); }
@@ -856,6 +869,11 @@ onBeforeUnmount(() => {
 .loadout-move-dialog { max-height:min(82vh,720px); overflow:auto; }
 .loadout-move-dialog p { margin:0; color:var(--color-text-soft); }
 .loadout-move-destinations { max-height:min(52vh,440px); overflow:auto; }
+.loadout-move-destinations :deep(.q-item) { min-height:var(--height-toolbar); margin:var(--space-1) var(--space-2); border:1px solid var(--color-border-control); border-radius:var(--radius-control); color:var(--color-text-primary); background:var(--color-surface-control); }
+.loadout-move-destinations :deep(.q-item__label) { color:var(--color-text-primary); }
+.loadout-move-destinations :deep(.q-item__label--caption) { color:var(--color-text-soft); }
+.loadout-move-destinations :deep(.q-item:hover),.loadout-move-destinations :deep(.q-item:focus-visible) { border-color:var(--color-positive-outline); background:var(--color-surface-card); }
+.loadout-move-destinations :deep(.q-item:focus-visible) { outline:2px solid var(--color-positive-outline); outline-offset:1px; }
 .loadout-recipe-filter { margin-top:var(--space-2); }
 .loadout-picker-heading { display:flex; justify-content:space-between; align-items:center; gap:var(--space-2); }
 .loadout-picker-body { padding-top:0; }
