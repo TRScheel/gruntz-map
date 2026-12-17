@@ -44,9 +44,9 @@
       </section>
       <section>
         <h3>Weapons</h3>
-        <p v-if="!visibleWeapons.length">Add a weapon to your loadout to see its stats.</p>
-        <template v-else>
-          <table class="loadout-weapon-list">
+        <div class="loadout-weapon-content">
+          <p v-if="!visibleWeapons.length">Add a weapon to your loadout to see its stats.</p>
+          <table v-else class="loadout-weapon-list">
             <thead><tr>
               <th scope="col">Weapon</th>
               <th scope="col" title="Melee force">Melee</th>
@@ -84,12 +84,12 @@
               </tr>
             </tbody>
           </table>
-        </template>
-        <div v-if="hiddenWeapons.length" class="loadout-hidden-weapons">
-          <span>Hidden from weapon summary:</span>
-          <q-btn v-for="(weapon, index) in hiddenWeapons" :key="`${index}-${weapon.slug}`" flat dense no-caps size="sm"
-            :label="`${weapon.name}${weapon.count > 1 ? ` ×${weapon.count}` : ''} · Show`"
-            :aria-label="`Show ${weapon.name} in weapon summary`" @click="$emit('toggle-weapon', weapon)" />
+          <div v-if="hiddenWeapons.length" class="loadout-hidden-weapons">
+            <strong>Hidden from summary</strong>
+            <q-btn v-for="(weapon, index) in hiddenWeapons" :key="`${index}-${weapon.slug}`" flat dense no-caps size="sm"
+              :label="`${weapon.name}${weapon.count > 1 ? ` ×${weapon.count}` : ''} · Show`"
+              :aria-label="`Show ${weapon.name} in weapon summary`" @click="$emit('toggle-weapon', weapon)" />
+          </div>
         </div>
       </section>
     </div>
@@ -150,7 +150,7 @@ p,small { color:var(--color-text-soft); font-size:.8125rem; }
 .loadout-weapon-heading { overflow-wrap:anywhere; }
 .loadout-weapon-heading a { color:var(--loadout-source-color, var(--color-positive-outline)); text-underline-offset:.16em; }
 .loadout-weapon-hide { margin-left:var(--space-2); color:var(--color-text-soft); border:1px solid var(--color-border-subtle); }
-.loadout-hidden-weapons { display:flex; flex-wrap:wrap; align-items:center; gap:var(--space-1) var(--space-2); margin-top:var(--space-3); color:var(--color-text-soft); font-size:.8125rem; }
+.loadout-hidden-weapons { display:flex; flex-wrap:wrap; align-items:center; gap:var(--space-1) var(--space-2); margin-top:var(--space-3); padding-top:var(--space-2); border-top:1px solid var(--color-border-subtle); color:var(--color-text-soft); font-size:.8125rem; }
 .loadout-hidden-weapons .q-btn { color:var(--color-positive-outline); border:1px solid var(--color-border-subtle); }
 .loadout-stats-notes { display:flex; flex-wrap:wrap; gap:var(--space-1) var(--space-3); margin:var(--space-3) 0 0; font-size:.75rem; }
 dl { display:flex; flex-wrap:wrap; gap:var(--space-2) var(--space-3); margin:var(--space-1) 0 0; font-size:.8125rem; }
