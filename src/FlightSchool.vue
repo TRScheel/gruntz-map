@@ -67,6 +67,10 @@
             <figcaption><strong>Flight Console.</strong> The Main tab shows flight status, power switches, climb and descend controls, throttle, hover settle, and door and light controls. Tap either screenshot to open it at full size. The current game build also has a HEAT switch for the cabin heater; the reference screenshot predates it.</figcaption>
           </figure>
         </div>
+        <div class="flight-panel flight-note">
+          <h3>Inspect and load a helicopter</h3>
+          <p>Right-click a helicopter, hardpoint, bare pylon, or your cabin to open the vehicle Examine window. It shows each weapon mount and ammunition feed alongside hull damage, fuel, battery, engine, tail, crew, and weapon-switch states. If you can reach the mount, click or drag a weapon or ammunition onto its slot. Load a rocket into a pod from either hand; keep the rocket stack in a hand until loading finishes.</p>
+        </div>
       </section>
 
       <section id="land-and-refuel" class="flight-section" aria-labelledby="landing-title">

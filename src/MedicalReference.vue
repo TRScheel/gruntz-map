@@ -22,11 +22,13 @@
 
     <section class="reference-callout" aria-labelledby="cold-injury-title">
       <h3 id="cold-injury-title">Cold injuries</h3>
+      <p>Read the body temperature and limb flags in the examine window or health analyzer. The cold bands begin below 36.4°C (chilly), 35.2°C (cold), 33.4°C (freezing), and 31°C (hypothermic). Cold cuts movement and accuracy by 10%; freezing cuts both by 25%. Hypothermia leaves movement at 55% and accuracy at 50%, blurs vision, builds toward a knockout, and can make the patient drop items. Below 28°C, the heart stops.</p>
       <ul>
         <li><strong>Hypothermia.</strong> Get the patient out of wind and wet clothing, add warm gear, and move them beside a fire, heater, or warm-air source. A cold core only warms from environmental heat; coffee and hearty meals slow cooling but do not warm a hypothermic core.</li>
         <li><strong>Frostnip.</strong> Cover or warm the affected area first. Once it is warm, the small burn heals on its own; ointment or a burn kit speeds it up. Treat the exposure too, or the burn can return and progress to frostbite.</li>
-        <li><strong>Frostbite.</strong> Warm the limb before treatment. Then either open the skin and debride it, or give Leporazine through the bloodstream; a short course mends all warm frostbitten limbs together.</li>
+        <li><strong>Frostbite.</strong> It remains after warming and can impair the limb. Warm it first, then either open the skin and debride it, or give Leporazine through the bloodstream; a short course mends all warm frostbitten limbs together.</li>
       </ul>
+      <p>On yourself, right-click and choose Examine to inspect the paper doll. The TEMPERATURE tab shows how each area feels against the warmth of the clothing that covers it.</p>
     </section>
 
     <section aria-labelledby="drug-reference-title">

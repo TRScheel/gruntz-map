@@ -17,6 +17,57 @@
       </ul>
     </section>
 
+    <section class="guide-section winter-survival">
+      <h2>Surviving the cold on LV759</h2>
+      <p class="section-intro">LV759 (Hybrisa Prospera) starts in clear winter weather and can cycle through snow and blizzards. Cold affects movement, aim, and eventually your ability to stay conscious.</p>
+      <div class="tip-grid">
+        <article>
+          <h3>Get out of the storm</h3>
+          <p>During a blizzard, the BLIZZARD status cuts movement to 60%, accuracy to 75%, and vision to 67%. A roof blocks the storm effect. Wind, water, and wet clothing also speed up body cooling; damp clothing keeps 85% of its warmth, wet keeps 50%, and soaked keeps 20%.</p>
+          <p>Use the examine window’s <strong>WARMTH</strong> and <strong>TEMPERATURE</strong> tabs to check your clothing and body. Item tooltips show garment warmth, wind protection, and covered areas.</p>
+        </article>
+        <article>
+          <h3>Take cold status seriously</h3>
+          <p>Chilly makes you hungrier. Cold reduces movement and accuracy by 10%; freezing reduces them by 25%. Hypothermia cuts movement nearly in half, halves accuracy, blurs vision, and can make you pass out or drop items. Below 28°C, your heart stops.</p>
+          <p>Warm clothing helps prevent exposure, but a hypothermic core needs real heat: a fire, heated room, or warm vehicle cabin. Coffee and hearty meals only slow cooling; they cannot rewarm hypothermia.</p>
+        </article>
+        <article>
+          <h3>Prevent frostbite</h3>
+          <p>Cold skin can develop frostnip, then frostbite if it stays exposed. Cover the area or get to heat. Frostnip heals once the skin is warm; ointment or a burn kit speeds it up. Frostbite remains after warming, affects limb use, and must be treated after the limb is warm.</p>
+          <p>Medic treatment is either surgery (open the skin, then debride) or Leporazine in the bloodstream, which treats all warm frostbitten limbs over a short course.</p>
+        </article>
+        <article>
+          <h3>Use nearby heat</h3>
+          <p>Build a fireplace from 5 wood planks; it warms people within 3 tiles unless a wall, closed door, or window blocks it. A full load burns about 30 minutes. Fire barrels unlock with the hedgehog, use 10 metal sheets, and burn for about 25 minutes on a full fuel load. Radiators heat powered, roofed rooms. Helicopters and the M113 have a HEAT switch that holds cabin air at 24°C and adds 10°C of warmth.</p>
+          <p>Warm meals and drinks help while you travel. See <a href="/food">Food</a> for their effects. Snow clothing does not come with class loadouts; order it from the supply console’s CLOTHING list. See <a href="/atm-qm">Supply Planning</a>. Parkas and snow suits close their pockets while worn and provide only 5% bullet and blast protection. Snow boots have a slot for a bayonet. Compare insulation in <a href="/items">Gear Reference</a>.</p>
+        </article>
+        <article>
+          <h3>Clear snow before digging</h3>
+          <p>With Help intent, use a shovel, spade, or open entrenching tool once to clear snow from a tile; use it again to dig. A folded tool or pick will not clear snow. Snow can cover the bare tile again. Fire also clears snow, but do not light fires near ammunition or other flammables.</p>
+        </article>
+      </div>
+    </section>
+
+    <section class="guide-section round-conduct">
+      <h2>Examine teammates and commend them</h2>
+      <div class="tip-grid">
+        <article>
+          <h3>Check a body with Examine</h3>
+          <p>Right-click a character and choose <strong>Examine</strong> to inspect their equipment and condition. On yourself, use the <strong>DAMAGE</strong>, <strong>WARMTH</strong>, and <strong>TEMPERATURE</strong> tabs to check injuries, clothing coverage, and cold exposure. For aircraft, examine the helicopter, a hardpoint, or your cabin to inspect weapons and vehicle status.</p>
+          <p>For aircraft weapon loading and controls, see <a href="/flight-school">Ground School</a>.</p>
+        </article>
+        <article>
+          <h3>Commend helpful players</h3>
+          <p>Right-click a player’s body, living or dead, and choose <strong>Commend</strong>. You get three per round, one per person; the recipient sees a chat notice, but your name stays hidden. Commendations count toward the end-of-round board and player showcase.</p>
+          <p>In Incursion, Anomaly, Xeno Survival, and Zombie Survival, a citation vote starts after a round with at least 50 participants if at least 25% of them commended and one player received commends from eight different people. The 15-second ballot lists players with at least two commends. The winner earns the Meritorious Conduct Citation.</p>
+        </article>
+        <article>
+          <h3>Service ribbons track more than combat</h3>
+          <p>New ribbons recognize supply spending, time hidden in darkness, fractures set, internal bleeding cured, and organs repaired. Their first milestones are $1,000,000 spent, 10 hours hidden, 150 fractures, 100 internal bleeds, and 100 repaired organs. Each ribbon can earn stars as you reach later milestones. Legendary Commendations now have distinct named designs, and the ribbon rack expands instead of hiding ribbons after 24.</p>
+        </article>
+      </div>
+    </section>
+
     <hr class="guide-divider" />
 
     <section class="guide-section review-suggestions">
@@ -55,15 +106,6 @@
           </ul>
         </article>
         <article>
-          <h3>Cold weather</h3>
-          <ul class="tip-list">
-            <li><strong>Stay warm and dry.</strong> Wind, snow, wet clothes, and deep water cool you faster. Wear insulating gear, get under cover, and use a fire or heater when you start getting cold.</li>
-            <li><strong>Watch for frostnip and frostbite.</strong> Cold exposed skin can develop frostnip, which can progress to frostbite if it stays cold. A frozen limb must be warmed before a medic can treat its frostbite.</li>
-            <li><strong>Know what food and drinks can do.</strong> Hearty meals and warm drinks slow body cooling. They cannot warm a hypothermic core; get to an actual heat source.</li>
-            <li><strong>On Hybrisa Prospera, plan for winter.</strong> Snow and blizzards can make exposure dangerous. Check your temperature status and find shelter or a vehicle with its cabin heater on.</li>
-          </ul>
-        </article>
-        <article>
           <h3>Teamwork, map, and movement</h3>
           <ul class="tip-list">
             <li><strong>Check the map and listen to team chat.</strong> Learn where your team is holding and which floor or route you need before moving out.</li>
@@ -86,6 +128,7 @@
         <article>
           <h3>Positioning and communication</h3>
           <ul class="tip-list">
+            <li><strong>Remember that shotguns carry far.</strong> Other players can hear shotgun fire up to 128 tiles away. The longer sound range does not make AI hear it from farther away.</li>
             <li><strong>Stay out of teammates’ firing lanes.</strong> Ask where a weapon is aimed before crossing in front of it.</li>
             <li><strong>Keep clear of mounted weapons and turrets.</strong> Their targeting and projectile behavior varies; treat the lane in front as dangerous.</li>
             <li><strong>Call out problems early.</strong> Say what you saw, where it is, and whether you need fire, engineering, or medical help.</li>
@@ -163,6 +206,8 @@
 .tip-list li { padding-left: 5px; }
 .tip-list strong, .tip-grid h3 { color: var(--color-text-primary); }
 .guide-divider { margin: clamp(30px, 6vw, 56px) 0; border: 0; border-top: 1px solid var(--color-border-divider); }
+.winter-survival, .round-conduct { margin-top: 30px; }
+.winter-survival a, .round-conduct a { color: var(--color-positive-outline); text-underline-offset: 3px; }
 .tip-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
 .tip-grid article { padding: 18px; border: 1px solid var(--color-border-divider); border-radius: var(--radius-card); background: var(--color-surface-panel); }
 .tip-grid h3 { margin: 0 0 8px; font-size: 1.05rem; }

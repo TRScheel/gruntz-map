@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Update the New Player Guide for LV759 winter survival, snow gear, cold injuries, Examine, commends and citation votes. Add current cold-temperature thresholds to Medical Reference, helicopter Examine and rocket loading to Ground School, and clarify the new shotgun sound range.
 - Clarify PAVN sight: their normal 16-tile range matches player sight, but darkness and a target’s posture change detection. Gunfire can reveal a prone shooter beyond normal sight; official notes describe muzzle-flash detection up to 24 tiles in darkness.
 - Add cold-weather survival and medical guidance for hypothermia, frostnip, and frostbite. Show clothing insulation, display warmth effects correctly on the Food page, and add the cabin heater to the flight simulator and ground school.
 - Shorten the Food filters and show the chef-rank selector only when Chef is selected. Show each chef recipe's rank once.
