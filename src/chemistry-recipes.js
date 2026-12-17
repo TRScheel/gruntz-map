@@ -1,4 +1,4 @@
-import { atmReagents, blendTemperature, combine, dispenserReagents, exercises, grinderSamples, practiceReagents, react, roomTemperature, stockedMedicines, units,
+import { atmReagents, blendTemperature, boozeDispenserReagents, combine, dispenserReagents, exercises, grinderSamples, practiceReagents, react, roomTemperature, sodaDispenserReagents, stockedMedicines, units,
   reactDuringTemperatureChange, validTemperature, volume, withdraw } from './chemistry-practice.js';
 import { reactions } from './chemistry-medicines.js';
 import { downloadDocumentJson, makeDocumentLink, readDocumentLink } from './shared-document.js';
@@ -8,7 +8,8 @@ const storageKey = 'gruntzmapper-chemistry-recipes-v1';
 export const maxRecipeSteps = 60;
 export const maxStepIngredients = 12;
 const grinderReagents = Object.values(grinderSamples).flatMap(({ yields }) => Object.keys(yields));
-export const reagentOptions = [...new Set([...dispenserReagents, ...atmReagents, ...practiceReagents, ...grinderReagents,
+export const reagentOptions = [...new Set([...dispenserReagents, ...sodaDispenserReagents, ...boozeDispenserReagents,
+  ...atmReagents, ...practiceReagents, ...grinderReagents,
   ...exercises.map(({ name }) => name)])].sort();
 const knownReagents = new Set(reagentOptions);
 export const recipeActions = {
@@ -28,10 +29,12 @@ export const chemistryVessels = {
 export const defaultRecipeVessels = {
   batch: { label: 'Container A', type: 'beaker120', source: 'sourced' },
 };
-export const materialSources = { sourced: 'Sourced in game', atm: 'ATM', qm: 'QM' };
-export const sourceContainers = ['60 U reagent bottle', 'Pressurized reagent canister', 'Chemical dispenser'];
+export const materialSources = { sourced: 'Sourced in game', atm: 'ATM', qm: 'QM', chemDispenser: 'Chemical dispenser',
+  sodaDispenser: 'Soda fountain', boozeDispenser: 'Booze dispenser' };
+export const sourceContainers = ['60 U reagent bottle', 'Pressurized reagent canister', 'Chemical dispenser', 'Soda fountain', 'Booze dispenser'];
 
-const availableWithoutSynthesis = new Set([...dispenserReagents, ...atmReagents, ...practiceReagents, ...stockedMedicines]);
+const availableWithoutSynthesis = new Set([...dispenserReagents, ...sodaDispenserReagents, ...boozeDispenserReagents,
+  ...atmReagents, ...practiceReagents, ...stockedMedicines]);
 export const reverseRecipeProducts = [...new Set([...Object.keys(reactions), ...availableWithoutSynthesis])].sort((a, b) => a.localeCompare(b));
 export const canSourceReagentDirectly = (name) => availableWithoutSynthesis.has(name);
 export const formulationContainers = {

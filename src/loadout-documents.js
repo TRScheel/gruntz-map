@@ -47,7 +47,22 @@ function readRecipeOutput(recipe) {
     || mixture.reduce((total, [, amount]) => total + amount, 0) > 6000) {
     throw new Error('The loadout contains an invalid recipe dose.');
   }
-  return { name, form: recipe.form, fill: recipe.fill === true || undefined, mixture: Object.fromEntries(mixture) };
+  let costing;
+  if (recipe.costing && typeof recipe.costing === 'object') {
+    const packages = Array.isArray(recipe.costing.packages) ? recipe.costing.packages.slice(0, 200).flatMap((item) => {
+      if (!item || !['atm', 'qm'].includes(item.vendor) || !Number.isInteger(item.count) || item.count < 1
+        || !Number.isFinite(item.total) || item.total < 0) return [];
+      return [{ id: shortText(item.id, 160), vendor: item.vendor, name: shortText(item.name, 160), count: item.count, total: Math.round(item.total) }];
+    }) : [];
+    costing = {
+      batchId: shortText(recipe.costing.batchId, 200) || undefined,
+      packages,
+      atm: Number.isFinite(recipe.costing.atm) && recipe.costing.atm >= 0 ? Math.round(recipe.costing.atm) : 0,
+      qm: Number.isFinite(recipe.costing.qm) && recipe.costing.qm >= 0 ? Math.round(recipe.costing.qm) : 0,
+      fee: Number.isFinite(recipe.costing.fee) && recipe.costing.fee >= 0 ? Math.round(recipe.costing.fee) : 0,
+    };
+  }
+  return { name, form: recipe.form, fill: recipe.fill === true || undefined, mixture: Object.fromEntries(mixture), costing };
 }
 
 

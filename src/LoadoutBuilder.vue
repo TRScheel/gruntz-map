@@ -229,6 +229,7 @@ const moveDestinations = shallowRef([]);
 const search = ref('');
 const recipeOnly = ref(false);
 const recipeOutputs = shallowRef([]);
+const purchaseCatalog = shallowRef(null);
 const loadoutName = ref('');
 const libraryOpen = ref(false);
 const shareOpen = ref(false);
@@ -425,14 +426,14 @@ function moveTargets(sourceParent, item) {
       destinations.push({ id, kind: 'container', container, label: path.join(' › ') });
     }
     (container.children || []).forEach((child, index) => {
-      if (child.kind === 'With' && gearDefinition(child)?.storage) {
+      if (['With', 'Attach'].includes(child.kind)) {
         visit(child, [...path, child.name], `${id}-${index}`);
       }
     });
   }
   for (const slot of slots) {
     const root = draft.value[slot.id];
-    if (root && gearDefinition(root)?.storage) visit(root, [`${slot.label}: ${root.name}`], slot.id);
+    if (root) visit(root, [`${slot.label}: ${root.name}`], slot.id);
   }
   return destinations;
 }
@@ -460,7 +461,7 @@ function movePackedItem(destination) {
     draft.value[destination.slot.id] = item;
   } else {
     destination.container.children = [...(destination.container.children || []), item];
-    const slot = slots.find(({ id }) => draft.value[id] === destination.container);
+    const slot = slots.find(({ id }) => containsItem(draft.value[id], destination.container));
     if (slot) contentsOpen.value[slot.id] = true;
   }
   moveOpen.value = false;
@@ -533,7 +534,7 @@ function addContents(container, item, kind) {
 function showPicker() {
   search.value = '';
   recipeOnly.value = false;
-  recipeOutputs.value = pickerAction.value === 'pack' || pickerAction.value === 'fill' ? readLoadoutRecipeOutputs() : [];
+  recipeOutputs.value = pickerAction.value === 'pack' || pickerAction.value === 'fill' ? readLoadoutRecipeOutputs(purchaseCatalog.value) : [];
   pickerOpen.value = true;
 }
 
@@ -754,10 +755,10 @@ onMounted(async () => {
   document.title = 'Loadout Builder | Gruntz Mapper';
   window.addEventListener('keydown', keyboardHistory);
   try {
-    const responses = await Promise.all(['/api/loadout.json', '/api/loadout-presets.json', '/api/loadout-sources.json']
+    const responses = await Promise.all(['/api/loadout.json', '/api/loadout-presets.json', '/api/loadout-sources.json', '/api/purchases.json']
       .map((url) => fetch(url)));
-    if (responses.some((response) => !response.ok)) throw new Error('Loadout gear is unavailable');
-    [catalog.value, startingGear.value, sourcing.value] = await Promise.all(responses.map((response) => response.json()));
+    if (responses.slice(0, 3).some((response) => !response.ok)) throw new Error('Loadout gear is unavailable');
+    [catalog.value, startingGear.value, sourcing.value, purchaseCatalog.value] = await Promise.all(responses.map((response) => response.ok ? response.json() : null));
     const query = new URLSearchParams(window.location.search);
     const requestedMode = query.get('mode') || '';
     const requestedMap = query.get('map') || '';

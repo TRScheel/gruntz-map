@@ -2,7 +2,10 @@
 
 ## Unreleased
 
-- Allow items that fit an equipment slot to be moved directly from an inventory into an empty slot, including Crew Monitors into Suit Storage. Improve contrast and focus visibility for Move dialog destinations, and show moved-from information on equipped items.
+- Treat saved recipe-made pill bottles and reagent containers as crafted loadout sources. Show their ATM/QM ingredient and container costs, and count shared purchase packages and ATM delivery only once across the selected recipe outputs.
+- Add soda-fountain and booze-dispenser reagents as recipe ingredients and direct-source outputs. Coffee, soft drinks, juices, and alcoholic reagents can now be selected in written recipes or reverse-built into containers, with the machine recorded as their source.
+- Show chemistry recipe costs as an itemized receipt with separate ATM, delivery, and QM totals. In the recipe library, overwrite a selected saved recipe without matching its name, or delete a recipe or folder with confirmation. Start a fresh recipe from the editor, with a prompt before discarding a non-empty draft. Remove redundant Chemistry Practice and Food links from the recipe header. Improve contrast for positive toast messages.
+- Allow items that fit an equipment slot to be moved directly from an inventory into an empty slot, including Crew Monitors into Suit Storage. Move destinations now include storage nested inside attached gear, such as trauma kits into surgical webbing. Improve contrast and focus visibility for Move dialog destinations, and show moved-from information on equipped items.
 - Update the New Player Guide for LV759 winter survival, snow gear, cold injuries, Examine, commends and citation votes. Add current cold-temperature thresholds to Medical Reference, helicopter Examine and rocket loading to Ground School, and clarify the new shotgun sound range.
 - Clarify PAVN sight: their normal 16-tile range matches player sight, but darkness and a target’s posture change detection. Gunfire can reveal a prone shooter beyond normal sight; official notes describe muzzle-flash detection up to 24 tiles in darkness.
 - Add cold-weather survival and medical guidance for hypothermia, frostnip, and frostbite. Show clothing insulation, display warmth effects correctly on the Food page, and add the cabin heater to the flight simulator and ground school.

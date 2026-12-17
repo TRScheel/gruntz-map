@@ -93,6 +93,9 @@ button, input { font: inherit; }
 
 /* Quasar's text color utilities are important, including the default white on solid buttons. */
 .q-btn.bg-positive { color: var(--color-on-positive) !important; }
+.q-notification.bg-positive,
+.q-notification.bg-positive .q-notification__message,
+.q-notification.bg-positive .q-notification__actions { color: var(--color-on-positive) !important; }
 
 .loadout-page, .loadout-picker {
   [data-source='spawn'] { --loadout-source-color:#a8e59a; }

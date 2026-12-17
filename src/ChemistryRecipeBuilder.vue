@@ -5,11 +5,10 @@
         <h1>Chemistry Recipes</h1>
         <p>Build a recipe one step at a time, or plan backward from the product and amount you want.</p>
       </div>
-      <q-btn flat no-caps icon="science" href="/chemistry" label="Chemistry Practice" />
-      <q-btn flat no-caps icon="restaurant_menu" href="/chemistry/food" label="Food" />
     </header>
 
     <div class="recipe-tools">
+      <q-btn outline no-caps icon="note_add" label="New recipe" @click="startNewRecipe" />
       <q-btn outline no-caps icon="folder_open" label="Load / Save" @click="libraryOpen = true" />
       <q-btn outline no-caps icon="link" label="Share link" :disable="!current" @click="share(current)" />
       <q-btn outline no-caps icon="image" label="Image export" :disable="!current" @click="imageOpen = true" />
@@ -263,9 +262,15 @@
       <h2>Estimated material cost</h2>
       <p v-if="!purchaseCatalog">Purchase prices are loading.</p>
       <p v-else-if="!recipeCost.selectedCount">All ingredients and containers are marked as sourced in game.</p>
-      <p v-else>ATM {{ money(recipeCost.atm + recipeCost.fee) }}<template v-if="recipeCost.fee"> (includes {{ money(recipeCost.fee) }} delivery)</template>
-        · QM {{ money(recipeCost.qm) }} · Total {{ money(recipeCost.total) }}</p>
-      <ul v-if="recipeCost.packages.length"><li v-for="entry in recipeCost.packages" :key="entry.id">{{ entry.vendor.toUpperCase() }} · {{ entry.name }} × {{ entry.count }} · {{ money(entry.total) }}</li></ul>
+      <div v-else class="recipe-cost-receipt">
+        <ul class="recipe-cost-items"><li v-for="entry in recipeCost.packages" :key="entry.id"><span>{{ entry.vendor.toUpperCase() }} · {{ entry.name }} × {{ entry.count }}</span><strong>{{ money(entry.total) }}</strong></li></ul>
+        <dl class="recipe-cost-totals">
+          <div><dt>ATM purchases</dt><dd>{{ money(recipeCost.atm) }}</dd></div>
+          <div><dt>ATM delivery</dt><dd>{{ money(recipeCost.fee) }}</dd></div>
+          <div><dt>QM purchases</dt><dd>{{ money(recipeCost.qm) }}</dd></div>
+          <div class="recipe-cost-total"><dt>Total</dt><dd>{{ money(recipeCost.total) }}</dd></div>
+        </dl>
+      </div>
     </section>
     <q-btn v-if="!shared" color="positive" unelevated no-caps icon="add" label="Add step" :disable="draft.steps.length >= maxRecipeSteps" @click="draft.steps.push(newStep())" />
     <p v-if="!shared && !current && draft.steps.length" class="recipe-hint">Complete each step to save or share the recipe.</p>
@@ -291,6 +296,16 @@
         <q-card-actions align="right">
           <q-btn flat no-caps label="Cancel" v-close-popup />
           <q-btn color="positive" unelevated no-caps label="Replace draft" @click="replaceDraft" />
+        </q-card-actions>
+      </q-card>
+    </q-dialog>
+    <q-dialog v-model="newRecipeOpen">
+      <q-card dark class="recipe-share">
+        <q-card-section><h2>Start a new recipe?</h2></q-card-section>
+        <q-card-section>This will replace the current draft with a blank recipe. Your saved recipes will not be affected.</q-card-section>
+        <q-card-actions align="right">
+          <q-btn flat no-caps label="Cancel" v-close-popup />
+          <q-btn color="positive" unelevated no-caps label="New recipe" @click="resetToNewRecipe" />
         </q-card-actions>
       </q-card>
     </q-dialog>
@@ -471,6 +486,7 @@ const libraryOpen = ref(false);
 const shareOpen = ref(false);
 const shareUrl = ref('');
 const replaceOpen = ref(false);
+const newRecipeOpen = ref(false);
 let copyToEdit;
 watch(draft, (value) => {
   try { localStorage.setItem(draftKey, JSON.stringify(value)); } catch { /* JSON and links remain available. */ }
@@ -550,10 +566,30 @@ function renameDraft(name) {
 
 function openForEditing(document, confirmReplace = false) {
   copyToEdit = document;
-  const hasDraft = draft.value.name.trim() || draft.value.steps.some((step) =>
-    step.action !== 'mix' || step.note.trim() || step.reagents.some(({ name, amount }) => name || amount !== ''));
-  if (confirmReplace && hasDraft) replaceOpen.value = true;
+  if (confirmReplace && draftHasContent()) replaceOpen.value = true;
   else replaceDraft();
+}
+
+function draftHasContent() {
+  return Boolean(draft.value.name.trim())
+    || JSON.stringify(draft.value.containers) !== JSON.stringify(defaultRecipeVessels)
+    || draft.value.steps.length > 1 || draft.value.steps.some((step) =>
+    step.action !== 'mix' || step.note.trim() || step.reagents.some(({ name, amount }) => name || amount !== ''));
+}
+
+function startNewRecipe() {
+  if (draftHasContent()) newRecipeOpen.value = true;
+  else resetToNewRecipe();
+}
+
+function resetToNewRecipe() {
+  draft.value = buildDraft('', [newStep()]);
+  shared.value = null;
+  recipeMode.value = 'steps';
+  formulationError.value = '';
+  formulationReplaceOpen.value = false;
+  newRecipeOpen.value = false;
+  if (location.hash.startsWith('#recipe=')) history.replaceState(history.state, '', location.pathname + location.search);
 }
 
 function replaceDraft() {
@@ -629,6 +665,16 @@ p,.recipe-result dt { color:var(--color-text-soft); }
 .recipe-mode-toggle :deep(.q-btn:focus-visible) { outline:2px solid var(--color-positive-outline); outline-offset:2px; }
 .recipe-cost h2 { margin:0; }
 .recipe-cost ul { margin:0; padding-inline-start:var(--space-4); }
+.recipe-cost-receipt { display:grid; gap:var(--space-2); padding:var(--space-2) var(--space-3); background:var(--color-surface-control); border:1px solid var(--color-border-divider); border-radius:var(--radius-control); }
+.recipe-cost-items { display:grid; gap:0; padding:0 !important; list-style:none; }
+.recipe-cost-items li,.recipe-cost-totals > div { display:flex; justify-content:space-between; gap:var(--space-3); padding:var(--space-1) 0; border-bottom:1px solid var(--color-border-divider); }
+.recipe-cost-items li span { min-width:0; overflow-wrap:anywhere; }
+.recipe-cost-items strong,.recipe-cost-totals dd { flex:0 0 auto; color:var(--color-text-primary); font-weight:600; }
+.recipe-cost-totals { margin:0; }
+.recipe-cost-totals dt { color:var(--color-text-soft); }
+.recipe-cost-totals dd { margin:0; }
+.recipe-cost-totals .recipe-cost-total { margin-top:var(--space-1); padding-top:var(--space-2); border-top:2px solid var(--color-border-control); border-bottom:0; font-size:1.05rem; font-weight:750; }
+.recipe-cost-total dt,.recipe-cost-total dd { color:var(--color-positive-outline); }
 .formulation-products { display:grid; gap:var(--space-2); }
 .formulation-product { display:grid; align-items:end; gap:var(--space-2); grid-template-columns:minmax(0,1fr) minmax(120px,.6fr) minmax(150px,.8fr) auto; }
 .formulation-product label,.reverse-plan label { display:grid; gap:var(--space-1); }

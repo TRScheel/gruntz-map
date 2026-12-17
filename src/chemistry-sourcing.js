@@ -1,4 +1,5 @@
 import { chemistryVessels } from './chemistry-recipes.js';
+import { boozeDispenserReagents, dispenserReagents, sodaDispenserReagents } from './chemistry-practice.js';
 
 const materialBottleName = {
   Acid: 'Sulphuric acid',
@@ -19,8 +20,14 @@ function bottleOffers(name, vendor, catalog) {
 }
 
 export function chemistrySourceOptions(name, catalog) {
+  const dispenserSources = [
+    [dispenserReagents, 'chemDispenser', 'Chemical dispenser'],
+    [sodaDispenserReagents, 'sodaDispenser', 'Soda fountain'],
+    [boozeDispenserReagents, 'boozeDispenser', 'Booze dispenser'],
+  ].filter(([reagents]) => reagents.includes(name)).map(([, value, label]) => ({ value, label }));
   return [
     { value: 'sourced', label: 'Sourced in game' },
+    ...dispenserSources,
     ...['atm', 'qm'].filter((vendor) => bottleOffers(name, vendor, catalog).length)
       .map((vendor) => ({ value: vendor, label: vendor.toUpperCase() })),
   ];

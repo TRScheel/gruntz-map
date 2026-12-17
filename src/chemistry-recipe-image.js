@@ -107,6 +107,19 @@ export function layoutRecipeImage(canvas, recipe, catalog) {
     const lineHeight = Math.ceil(size * 1.28);
     return { font, lines, fill, lineHeight, height: lines.length * lineHeight };
   };
+  const layoutReceiptLine = ({ label, amount, tone = 'result' }) => {
+    const style = tone === 'total'
+      ? [26, 700, color('positive-outline')]
+      : [22, 500, color('text-primary')];
+    const [size, weight, fill] = style;
+    const font = `${weight} ${size}px ${mono}`;
+    ctx.font = font;
+    const amountWidth = 156;
+    const lines = wrapText(ctx, label, textWidth - amountWidth);
+    const lineHeight = Math.ceil(size * 1.28);
+    return { receipt: true, font, lines, fill, lineHeight, height: Math.max(1, lines.length) * lineHeight,
+      amount: money(amount), amountFill: fill, amountFont: font, separator: tone !== 'total' };
+  };
   const title = layoutText({ text: recipe.name, tone: 'title' }, cardWidth);
   const brand = layoutText({ text: 'GRUNTZ MAPPER / CHEMISTRY RECIPE', tone: 'result' }, cardWidth);
   const vessels = Object.entries(recipe.containers || {}).map(([id, vessel]) => `${vessel.label || recipeVesselName(id)} · ${chemistryVessels[vessel.type]?.label || vessel.type || 'container'} · ${vessel.source === 'sourced' ? 'Sourced in game' : vessel.source?.toUpperCase()}`).join('   |   ');
@@ -129,10 +142,16 @@ export function layoutRecipeImage(canvas, recipe, catalog) {
 
   const quote = catalog ? quoteChemistryRecipe(recipe, catalog) : null;
   const costLines = quote
-    ? [{ text: `Estimated materials · ATM ${money(quote.atm + quote.fee)}${quote.fee ? ` (includes ${money(quote.fee)} delivery)` : ''} · QM ${money(quote.qm)} · Total ${money(quote.total)}`, tone: 'heading' },
-      ...quote.packages.map(({ vendor, name, count, total }) => ({ text: `${vendor.toUpperCase()} · ${name} × ${count} · ${money(total)}`, tone: 'result' }))]
+    ? [{ text: 'Purchase receipt', tone: 'heading' },
+      ...(quote.packages.length
+        ? quote.packages.map(({ vendor, name, count, total }) => ({ receipt: true, label: `${vendor.toUpperCase()} · ${name} × ${count}`, amount: total }))
+        : [{ text: 'All ingredients and containers are sourced in game.', tone: 'result' }]),
+      { receipt: true, label: 'ATM purchases', amount: quote.atm },
+      { receipt: true, label: 'ATM delivery fee', amount: quote.fee },
+      { receipt: true, label: 'QM purchases', amount: quote.qm },
+      { receipt: true, label: 'TOTAL', amount: quote.total, tone: 'total' }]
     : [{ text: 'Purchase cost unavailable · open the recipe online to load the supply catalog.', tone: 'result' }];
-  const costRows = costLines.map((section) => layoutText(section, textWidth));
+  const costRows = costLines.map((section) => section.receipt ? layoutReceiptLine(section) : layoutText(section, textWidth));
   const costHeight = 2 * inset + costRows.reduce((sum, row) => sum + row.height, 0) + (costRows.length - 1) * 8;
   let lastPage = pages.at(-1);
   if (lastPage.cards.length && lastPage.endY + costHeight + cardGap + footer > maxHeight) {
@@ -146,6 +165,22 @@ export function layoutRecipeImage(canvas, recipe, catalog) {
     ctx.font = row.font;
     ctx.fillStyle = row.fill;
     row.lines.forEach((line, index) => ctx.fillText(line, x, y + row.lineHeight * index));
+  }
+  function drawReceiptRow(row, x, y) {
+    drawRow(row, x, y);
+    ctx.font = row.amountFont;
+    ctx.fillStyle = row.amountFill;
+    ctx.textAlign = 'right';
+    ctx.fillText(row.amount, x + textWidth, y);
+    ctx.textAlign = 'left';
+    if (row.separator) {
+      ctx.strokeStyle = color('border-divider');
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(x, y + row.height + 3);
+      ctx.lineTo(x + textWidth, y + row.height + 3);
+      ctx.stroke();
+    }
   }
 
   return {
@@ -163,13 +198,21 @@ export function layoutRecipeImage(canvas, recipe, catalog) {
       drawRow(title, margin, margin + brand.height + 8);
       if (vesselSummary) drawRow(vesselSummary, margin, margin + brand.height + title.height + 16);
       for (const { y, height, rows } of page.cards) {
-        ctx.fillStyle = color('surface-control');
+        const isReceipt = rows.some((row) => row.receipt);
+        ctx.fillStyle = color(isReceipt ? 'surface-card' : 'surface-control');
         ctx.fillRect(margin, y, cardWidth, height);
-        ctx.fillStyle = color('positive-selected');
-        ctx.fillRect(margin, y, 4, height);
+        if (isReceipt) {
+          ctx.strokeStyle = color('border-section');
+          ctx.lineWidth = 1;
+          ctx.strokeRect(margin + 0.5, y + 0.5, cardWidth - 1, height - 1);
+        } else {
+          ctx.fillStyle = color('positive-selected');
+          ctx.fillRect(margin, y, 4, height);
+        }
         let rowY = y + inset;
         for (const row of rows) {
-          drawRow(row, margin + inset, rowY);
+          if (row.receipt) drawReceiptRow(row, margin + inset, rowY);
+          else drawRow(row, margin + inset, rowY);
           rowY += row.height + 8;
         }
       }

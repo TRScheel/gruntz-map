@@ -7,10 +7,12 @@
           <h3>Folders</h3>
           <q-list dense>
             <q-item clickable tag="button" type="button" :active="!folderId" @click="folderId = ''">All folders</q-item>
-            <q-item v-for="folder in folders" :key="folder.id" clickable tag="button" type="button"
-              :active="folderId === folder.id" @click="folderId = folder.id">
-              <q-item-section>{{ folder.name }}</q-item-section><q-item-section side>{{ folder.loadouts.length }}</q-item-section>
-            </q-item>
+            <div v-for="folder in folders" :key="folder.id" class="loadout-library-folder-row">
+              <q-item clickable tag="button" type="button" :active="folderId === folder.id" @click="folderId = folder.id">
+                <q-item-section>{{ folder.name }}</q-item-section><q-item-section side>{{ folder.loadouts.length }}</q-item-section>
+              </q-item>
+              <q-btn v-if="recipes" flat dense round icon="delete_outline" :aria-label="`Delete folder ${folder.name}`" @click="deleteFolderTarget = folder" />
+            </div>
           </q-list>
           <q-input v-model="newFolder" label="New folder name" maxlength="120" dense dark outlined @keyup.enter="createFolder" />
           <q-btn flat no-caps icon="create_new_folder" label="Create folder" :disable="!newFolder.trim()" @click="createFolder" />
@@ -23,8 +25,12 @@
               <div><strong>{{ entry.document.name }}</strong><small v-if="!selectedFolder">{{ folder.name }}</small></div>
               <div class="loadout-library-actions">
                 <q-btn color="positive" unelevated dense no-caps label="Load" :aria-label="`Load ${entry.document.name}`" @click="load(entry.document)" />
+                <q-btn v-if="recipes" outline dense no-caps label="Overwrite" :aria-label="`Overwrite ${entry.document.name} with current recipe`"
+                  :disable="!current" @click="overwriteTarget = { folderId: folder.id, entryId: entry.id, entry }" />
                 <q-btn flat dense round icon="link" :aria-label="`Share ${entry.document.name}`" @click="$emit('share', entry.document)" />
                 <q-btn flat dense round icon="download" :aria-label="`Export ${entry.document.name}`" @click="downloadJson(entry.document, entry.document.name)" />
+                <q-btn v-if="recipes" flat dense round icon="delete_outline" :aria-label="`Delete recipe ${entry.document.name}`"
+                  @click="deleteRecipeTarget = { folderId: folder.id, entryId: entry.id, entry }" />
               </div>
             </li>
           </ul>
@@ -41,6 +47,33 @@
         </section>
       </q-card-section>
       <q-card-actions align="right"><q-btn v-close-popup flat no-caps label="Close" /></q-card-actions>
+    </q-card>
+  </q-dialog>
+  <q-dialog v-if="recipes" :model-value="Boolean(overwriteTarget)" @update:model-value="value => { if (!value) overwriteTarget = null; }">
+    <q-card dark class="loadout-library-confirm">
+      <q-card-section><h2>Overwrite {{ overwriteTarget?.entry.document.name }}?</h2><p>Replace its saved steps and containers with the current recipe. The saved recipe keeps its existing name.</p></q-card-section>
+      <q-card-actions align="right">
+        <q-btn flat no-caps label="Cancel" @click="overwriteTarget = null" />
+        <q-btn color="positive" unelevated no-caps label="Overwrite recipe" @click="overwriteCurrent" />
+      </q-card-actions>
+    </q-card>
+  </q-dialog>
+  <q-dialog v-if="recipes" :model-value="Boolean(deleteRecipeTarget)" @update:model-value="value => { if (!value) deleteRecipeTarget = null; }">
+    <q-card dark class="loadout-library-confirm">
+      <q-card-section><h2>Delete {{ deleteRecipeTarget?.entry.document.name }}?</h2><p>This saved recipe will be removed from its folder.</p></q-card-section>
+      <q-card-actions align="right">
+        <q-btn flat no-caps label="Cancel" @click="deleteRecipeTarget = null" />
+        <q-btn color="negative" unelevated no-caps label="Delete recipe" @click="deleteRecipe" />
+      </q-card-actions>
+    </q-card>
+  </q-dialog>
+  <q-dialog v-if="recipes" :model-value="Boolean(deleteFolderTarget)" @update:model-value="value => { if (!value) deleteFolderTarget = null; }">
+    <q-card dark class="loadout-library-confirm">
+      <q-card-section><h2>Delete folder {{ deleteFolderTarget?.name }}?</h2><p>This also removes {{ deleteFolderTarget?.loadouts.length || 0 }} saved {{ deleteFolderTarget?.loadouts.length === 1 ? 'recipe' : 'recipes' }} in the folder.</p></q-card-section>
+      <q-card-actions align="right">
+        <q-btn flat no-caps label="Cancel" @click="deleteFolderTarget = null" />
+        <q-btn color="negative" unelevated no-caps label="Delete folder" @click="deleteFolder" />
+      </q-card-actions>
     </q-card>
   </q-dialog>
 </template>
@@ -74,6 +107,9 @@ const folderId = ref('');
 const newFolder = ref('');
 const name = ref('');
 const fileInput = ref(null);
+const overwriteTarget = ref(null);
+const deleteRecipeTarget = ref(null);
+const deleteFolderTarget = ref(null);
 const selectedFolder = computed(() => folders.value.find((folder) => folder.id === folderId.value));
 const entries = computed(() => (selectedFolder.value ? [selectedFolder.value] : folders.value)
   .flatMap((folder) => folder.loadouts.map((entry) => ({ entry, folder }))));
@@ -123,6 +159,41 @@ function saveCurrent() {
   } catch (error) { reportError(error); }
 }
 
+function overwriteCurrent() {
+  const target = overwriteTarget.value;
+  if (!target || !props.current) return;
+  try {
+    const document = validate({ ...props.current, name: target.entry.document.name });
+    persist(folders.value.map((folder) => folder.id === target.folderId ? {
+      ...folder,
+      loadouts: folder.loadouts.map((entry) => entry.id === target.entryId ? { ...entry, document } : entry),
+    } : folder));
+    overwriteTarget.value = null;
+    $q.notify({ message: `Overwrote ${document.name}.`, color: 'positive', position: 'bottom' });
+  } catch (error) { reportError(error); }
+}
+
+function deleteRecipe() {
+  const target = deleteRecipeTarget.value;
+  if (!target) return;
+  const folder = folders.value.find(({ id }) => id === target.folderId);
+  if (!folder) return;
+  const next = folders.value.map((entry) => entry.id === target.folderId
+    ? { ...entry, loadouts: entry.loadouts.filter(({ id }) => id !== target.entryId) } : entry);
+  persist(next);
+  deleteRecipeTarget.value = null;
+  $q.notify({ message: `Deleted ${target.entry.document.name}.`, color: 'positive', position: 'bottom' });
+}
+
+function deleteFolder() {
+  const target = deleteFolderTarget.value;
+  if (!target) return;
+  persist(folders.value.filter(({ id }) => id !== target.id));
+  if (folderId.value === target.id) folderId.value = '';
+  deleteFolderTarget.value = null;
+  $q.notify({ message: `Deleted folder ${target.name}.`, color: 'positive', position: 'bottom' });
+}
+
 function load(document) {
   try {
     emit('load', validate(document));
@@ -167,6 +238,10 @@ h2 { font-size:1.25rem; }
 h3 { font-size:1rem; }
 .loadout-library-columns { display:grid; grid-template-columns:minmax(140px,1fr) minmax(0,2.5fr); gap:var(--space-4); }
 .loadout-library-folders .q-item { width:100%; font:inherit; color:inherit; background:transparent; border:0; cursor:pointer; text-align:left; }
+.loadout-library-folder-row { display:flex; align-items:center; }
+.loadout-library-folder-row .q-item { flex:1; min-width:0; }
+.loadout-library-confirm { width:min(100%, 520px); max-width:calc(100vw - 32px); background:var(--color-surface-dialog); }
+.loadout-library-confirm p { color:var(--color-text-soft); }
 .loadout-library-folders .q-item--active { color:var(--color-positive-outline); background:var(--color-surface-control); }
 .loadout-library-folders .q-field { margin-top:var(--space-3); }
 .loadout-library-entries { display:grid; gap:var(--space-2); margin:0; padding:0; list-style:none; }
