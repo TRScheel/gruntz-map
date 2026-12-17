@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Group identical recipe-filled pills in loadout exports (for example, “IB pill ×16”) instead of listing every pill separately.
 - Hide weapon-capable tools, such as a medic’s surgical instruments, from the loadout weapon summary without removing them from the kit. Restore them from a separate section below the table, and retain the choice in saved or shared loadouts and exports.
 - Treat saved recipe-made pill bottles and reagent containers as crafted loadout sources. Show their ATM/QM ingredient and container costs, and count shared purchase packages and ATM delivery only once across the selected recipe outputs.
 - Add soda-fountain and booze-dispenser reagents as recipe ingredients and direct-source outputs. Coffee, soft drinks, juices, and alcoholic reagents can now be selected in written recipes or reverse-built into containers, with the machine recorded as their source.

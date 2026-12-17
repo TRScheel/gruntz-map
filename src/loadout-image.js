@@ -44,13 +44,14 @@ function packLines(item, sources, depth = 0) {
   const groups = new Map();
   for (const child of item.children || []) {
     const kind = sources.get(child)?.kind;
-    const key = JSON.stringify([child.name, kind, child.kind, child.rounds, child.recipe, child.children]);
+    const name = child.recipe?.fill ? `${child.recipe.name} ${child.recipe.form}` : child.name;
+    const key = JSON.stringify([name, kind, child.kind, child.rounds, child.recipe, child.children]);
     if (groups.has(key)) groups.get(key).count++;
-    else groups.set(key, { child, kind, count: 1 });
+    else groups.set(key, { child, name, kind, count: 1 });
   }
-  return [...groups.values()].flatMap(({ child, kind, count }) => {
+  return [...groups.values()].flatMap(({ child, name, kind, count }) => {
     const prefix = { Attach: 'Attached', Load: 'Loaded', Cell: 'Cell' }[child.kind];
-    const label = [prefix, child.name, child.rounds === undefined ? '' : `(${child.rounds} rounds)`, count > 1 ? `×${count}` : '', recipeMixtureLabel(child)].filter(Boolean).join(' ');
+    const label = [prefix, name, child.rounds === undefined ? '' : `(${child.rounds} rounds)`, count > 1 ? `×${count}` : '', recipeMixtureLabel(child)].filter(Boolean).join(' ');
     return [{ label, depth, kind }, ...packLines(child, sources, depth + 1)];
   });
 }
