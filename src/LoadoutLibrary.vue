@@ -11,7 +11,7 @@
               <q-item clickable tag="button" type="button" :active="folderId === folder.id" @click="folderId = folder.id">
                 <q-item-section>{{ folder.name }}</q-item-section><q-item-section side>{{ folder.loadouts.length }}</q-item-section>
               </q-item>
-              <q-btn v-if="recipes" flat dense round icon="delete_outline" :aria-label="`Delete folder ${folder.name}`" @click="deleteFolderTarget = folder" />
+              <q-btn flat dense round icon="delete_outline" :aria-label="`Delete folder ${folder.name}`" @click="deleteFolderTarget = folder" />
             </div>
           </q-list>
           <q-input v-model="newFolder" label="New folder name" maxlength="120" dense dark outlined @keyup.enter="createFolder" />
@@ -25,11 +25,11 @@
               <div><strong>{{ entry.document.name }}</strong><small v-if="!selectedFolder">{{ folder.name }}</small></div>
               <div class="loadout-library-actions">
                 <q-btn color="positive" unelevated dense no-caps label="Load" :aria-label="`Load ${entry.document.name}`" @click="load(entry.document)" />
-                <q-btn v-if="recipes" outline dense no-caps label="Overwrite" :aria-label="`Overwrite ${entry.document.name} with current recipe`"
+                <q-btn outline dense no-caps label="Overwrite" :aria-label="`Overwrite ${entry.document.name} with current ${singular}`"
                   :disable="!current" @click="overwriteTarget = { folderId: folder.id, entryId: entry.id, entry }" />
                 <q-btn flat dense round icon="link" :aria-label="`Share ${entry.document.name}`" @click="$emit('share', entry.document)" />
                 <q-btn flat dense round icon="download" :aria-label="`Export ${entry.document.name}`" @click="downloadJson(entry.document, entry.document.name)" />
-                <q-btn v-if="recipes" flat dense round icon="delete_outline" :aria-label="`Delete recipe ${entry.document.name}`"
+                <q-btn flat dense round icon="delete_outline" :aria-label="`Delete ${singular} ${entry.document.name}`"
                   @click="deleteRecipeTarget = { folderId: folder.id, entryId: entry.id, entry }" />
               </div>
             </li>
@@ -49,27 +49,27 @@
       <q-card-actions align="right"><q-btn v-close-popup flat no-caps label="Close" /></q-card-actions>
     </q-card>
   </q-dialog>
-  <q-dialog v-if="recipes" :model-value="Boolean(overwriteTarget)" @update:model-value="value => { if (!value) overwriteTarget = null; }">
+  <q-dialog :model-value="Boolean(overwriteTarget)" @update:model-value="value => { if (!value) overwriteTarget = null; }">
     <q-card dark class="loadout-library-confirm">
-      <q-card-section><h2>Overwrite {{ overwriteTarget?.entry.document.name }}?</h2><p>Replace its saved steps and containers with the current recipe. The saved recipe keeps its existing name.</p></q-card-section>
+      <q-card-section><h2>Overwrite {{ overwriteTarget?.entry.document.name }}?</h2><p>Replace this saved {{ singular }} with the current one. It keeps its existing name and folder.</p></q-card-section>
       <q-card-actions align="right">
         <q-btn flat no-caps label="Cancel" @click="overwriteTarget = null" />
-        <q-btn color="positive" unelevated no-caps label="Overwrite recipe" @click="overwriteCurrent" />
+        <q-btn color="positive" unelevated no-caps :label="`Overwrite ${singular}`" @click="overwriteCurrent" />
       </q-card-actions>
     </q-card>
   </q-dialog>
-  <q-dialog v-if="recipes" :model-value="Boolean(deleteRecipeTarget)" @update:model-value="value => { if (!value) deleteRecipeTarget = null; }">
+  <q-dialog :model-value="Boolean(deleteRecipeTarget)" @update:model-value="value => { if (!value) deleteRecipeTarget = null; }">
     <q-card dark class="loadout-library-confirm">
-      <q-card-section><h2>Delete {{ deleteRecipeTarget?.entry.document.name }}?</h2><p>This saved recipe will be removed from its folder.</p></q-card-section>
+      <q-card-section><h2>Delete {{ deleteRecipeTarget?.entry.document.name }}?</h2><p>This saved {{ singular }} will be removed from its folder.</p></q-card-section>
       <q-card-actions align="right">
         <q-btn flat no-caps label="Cancel" @click="deleteRecipeTarget = null" />
-        <q-btn color="negative" unelevated no-caps label="Delete recipe" @click="deleteRecipe" />
+        <q-btn color="negative" unelevated no-caps :label="`Delete ${singular}`" @click="deleteRecipe" />
       </q-card-actions>
     </q-card>
   </q-dialog>
-  <q-dialog v-if="recipes" :model-value="Boolean(deleteFolderTarget)" @update:model-value="value => { if (!value) deleteFolderTarget = null; }">
+  <q-dialog :model-value="Boolean(deleteFolderTarget)" @update:model-value="value => { if (!value) deleteFolderTarget = null; }">
     <q-card dark class="loadout-library-confirm">
-      <q-card-section><h2>Delete folder {{ deleteFolderTarget?.name }}?</h2><p>This also removes {{ deleteFolderTarget?.loadouts.length || 0 }} saved {{ deleteFolderTarget?.loadouts.length === 1 ? 'recipe' : 'recipes' }} in the folder.</p></q-card-section>
+      <q-card-section><h2>Delete folder {{ deleteFolderTarget?.name }}?</h2><p>This also removes {{ deleteFolderTarget?.loadouts.length || 0 }} saved {{ deleteFolderTarget?.loadouts.length === 1 ? singular : plural }} in the folder.</p></q-card-section>
       <q-card-actions align="right">
         <q-btn flat no-caps label="Cancel" @click="deleteFolderTarget = null" />
         <q-btn color="negative" unelevated no-caps label="Delete folder" @click="deleteFolder" />

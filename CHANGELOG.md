@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Overwrite a selected saved loadout with the current build, or delete a loadout or folder from the Loadout Library.
 - Group identical recipe-filled pills in loadout exports (for example, “IB pill ×16”) instead of listing every pill separately.
 - Hide weapon-capable tools, such as a medic’s surgical instruments, from the loadout weapon summary without removing them from the kit. Restore them from a separate section below the table, and retain the choice in saved or shared loadouts and exports.
 - Treat saved recipe-made pill bottles and reagent containers as crafted loadout sources. Show their ATM/QM ingredient and container costs, and count shared purchase packages and ATM delivery only once across the selected recipe outputs.
