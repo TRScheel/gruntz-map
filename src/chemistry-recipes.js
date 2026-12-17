@@ -14,8 +14,21 @@ const knownReagents = new Set(reagentOptions);
 export const recipeActions = {
   mix: 'Mix reagents', remove: 'Remove reagents', transfer: 'Transfer mixture',
   thermal: 'Heat or chill', grind: 'Grind or juice', fill: 'Fill container',
-  pills: 'Make pills', bottles: 'Fill bottles', note: 'Instruction',
+  pills: 'Make pills', bottles: 'Fill bottles', pillBottles: 'Put pills in bottles', note: 'Instruction',
 };
+
+export const chemistryVessels = {
+  beaker500: { label: '500 U beaker', capacity: 50000 },
+  beaker120: { label: '120 U beaker', capacity: 12000 },
+  beaker60: { label: '60 U beaker', capacity: 6000 },
+  flask60: { label: '60 U flask', capacity: 6000 },
+};
+export const defaultRecipeVessels = {
+  batch: { label: 'Container A', type: 'beaker500', source: 'atm' },
+  reserve: { label: 'Container B', type: 'beaker120', source: 'sourced' },
+};
+export const materialSources = { sourced: 'Sourced in game', atm: 'ATM', qm: 'QM' };
+export const sourceContainers = ['60 U reagent bottle', 'Pressurized reagent canister', 'Chemical dispenser'];
 
 const availableWithoutSynthesis = new Set([...dispenserReagents, ...atmReagents, ...practiceReagents, ...stockedMedicines]);
 export const reverseRecipeProducts = [...new Set([...Object.keys(reactions), ...availableWithoutSynthesis])].sort((a, b) => a.localeCompare(b));
@@ -112,11 +125,12 @@ export function planReverseRecipe(product, requestedUnits, sourcePreferences = {
 }
 
 const step = (action, vessel, extra = {}) => ({
-  action, vessel, note: '', reagents: [], count: 1, amount: '', temperature: roomTemperature, sample: '', ...extra,
+  action, vessel, note: '', reagents: [], count: 1, amount: '', temperature: roomTemperature, sample: '',
+  pillsPerBottle: 16, keep: 1, source: 'sourced', sourceContainer: sourceContainers[0], ...extra,
 });
 
 /** Build editable recipe steps for a multi-product container request. */
-export function buildFormulationSteps(requests, containerKey, count, sourcePreferences = {}) {
+export function buildFormulationSteps(requests, containerKey, count, sourcePreferences = {}, materialSourcePreferences = {}, materialContainers = {}) {
   const container = formulationContainers[containerKey];
   if (!container || !Number.isInteger(count) || count < 1 || count > container.maxCount || !Array.isArray(requests) || !requests.length) {
     throw new Error('Choose a valid container, quantity, and at least one product.');
@@ -141,10 +155,14 @@ export function buildFormulationSteps(requests, containerKey, count, sourcePrefe
     if (entries.length) {
       for (let offset = 0; offset < entries.length; offset += maxStepIngredients) {
         steps.push(step('mix', 'batch', { reagents: entries.slice(offset, offset + maxStepIngredients)
-          .map(([name, value]) => ({ name, amount: value / 100 })) }));
+          .map(([name, value]) => ({ name, amount: value / 100,
+            source: Object.hasOwn(materialSources, materialSourcePreferences[name]) ? materialSourcePreferences[name] : 'sourced',
+            sourceContainer: sourceContainers.includes(materialContainers[name]) ? materialContainers[name] : sourceContainers[0] })) }));
       }
     } else {
-      steps.push(step('mix', 'batch', { reagents: [{ name: product, amount: needed / 100 }] }));
+      steps.push(step('mix', 'batch', { reagents: [{ name: product, amount: needed / 100,
+        source: Object.hasOwn(materialSources, materialSourcePreferences[product]) ? materialSourcePreferences[product] : 'sourced',
+        sourceContainer: sourceContainers.includes(materialContainers[product]) ? materialContainers[product] : sourceContainers[0] }] }));
     }
 
     const temperatureTargets = [...new Set(plan.route.flatMap(({ minTemperature, maxTemperature }) =>
@@ -190,7 +208,7 @@ export function pendingReactions(result, vessel) {
   });
 }
 
-export const recipeVesselName = (vessel) => vessel === 'batch' ? 'Batch' : 'Reserve';
+export const recipeVesselName = (vessel, containers = defaultRecipeVessels) => containers?.[vessel]?.label || defaultRecipeVessels[vessel]?.label || 'Container';
 export const describeMixture = (composition) => Object.entries(composition).map(([name, amount]) => `${units(amount)} ${name}`).join(' · ') || 'Empty';
 export const describeRecipeVessel = (result, vessel) => volume(result[vessel])
   ? `${result.temperatures[vessel]} °C · ${describeMixture(result[vessel])}` : 'Empty';
@@ -204,8 +222,15 @@ const validGrind = ({ sample, count }) => Object.hasOwn(grinderSamples, sample) 
 export function validateRecipe(document) {
   if (document?.kind !== 'gruntzmapper-chemistry-recipe' || document.version !== 1 || !Array.isArray(document.steps)
     || !document.steps.length || document.steps.length > maxRecipeSteps) throw new Error('This is not a supported chemistry recipe.');
+  const containers = Object.fromEntries(['batch', 'reserve'].map((id) => {
+    const vessel = document.containers?.[id] || defaultRecipeVessels[id];
+    const type = Object.hasOwn(chemistryVessels, vessel.type) ? vessel.type : defaultRecipeVessels[id].type;
+    return [id, { label: text(vessel.label, 40) || defaultRecipeVessels[id].label, type,
+      source: Object.hasOwn(materialSources, vessel.source) ? vessel.source : 'sourced' }];
+  }));
   return {
     kind: document.kind, version: 1, name: text(document.name, 120) || 'Chemistry recipe',
+    containers,
     steps: document.steps.map((step) => {
       if (!step || !Object.hasOwn(recipeActions, step.action)) throw new Error('This recipe has an unsupported step.');
       const { action, reagents, count, amount, temperature, sample } = step;
@@ -215,7 +240,9 @@ export function validateRecipe(document) {
           || reagents.some((entry) => !entry || !knownReagents.has(entry.name) || !validAmount(entry.amount))) {
           throw new Error('Each mix or removal step needs a valid reagent and quantity.');
         }
-        return { ...common, reagents: reagents.map(({ name, amount }) => ({ name, amount: centi(amount) / 100 })) };
+        return { ...common, reagents: reagents.map(({ name, amount, source, sourceContainer }) => ({ name,
+          amount: centi(amount) / 100, source: Object.hasOwn(materialSources, source) ? source : 'sourced',
+          sourceContainer: sourceContainers.includes(sourceContainer) ? sourceContainer : sourceContainers[0] })) };
       }
       if (action === 'thermal') {
         if (!validTemperature(temperature)) throw new Error('Set a target from 0 to 500 °C.');
@@ -239,30 +266,42 @@ export function validateRecipe(document) {
         }
         return { ...common, count, amount: amount ? centi(amount) / 100 : '' };
       }
+      if (action === 'pillBottles') {
+        const pillsPerBottle = step.pillsPerBottle;
+        const keep = step.keep;
+        if (!validCount(count) || !Number.isInteger(pillsPerBottle) || pillsPerBottle < 1 || pillsPerBottle > 16
+          || !Number.isInteger(keep) || keep < 0 || keep > count
+          || !Object.hasOwn(materialSources, step.source)) throw new Error('Choose a valid pill-bottle count, pills per bottle, keep amount, and source.');
+        return { ...common, count, pillsPerBottle, keep, source: step.source };
+      }
       if (action === 'note' && !common.note) throw new Error('Add text to each instruction step.');
       return common;
     }),
   };
 }
 
-export function summarizeRecipe(steps) {
+export function summarizeRecipe(steps, containers = defaultRecipeVessels) {
   const vessels = { batch: {}, reserve: {} };
   const temperatures = { batch: roomTemperature, reserve: roomTemperature };
   function addMixture(vessel, incoming, temperature = roomTemperature) {
     const current = vessels[vessel];
     const added = volume(incoming);
-    if (!added) return;
+    if (!added) return '';
+    const capacity = chemistryVessels[containers?.[vessel]?.type]?.capacity
+      || chemistryVessels[defaultRecipeVessels[vessel].type].capacity;
+    if (volume(current) + added > capacity) return `${containers?.[vessel]?.label || defaultRecipeVessels[vessel].label} exceeds its ${capacity / 100} U capacity.`;
     temperatures[vessel] = blendTemperature(volume(current), temperatures[vessel], added, temperature);
     combine(current, incoming);
     react(current, temperatures[vessel]);
+    return '';
   }
-  return steps.map((step) => {
+  return steps.map((step, index) => {
     const current = vessels[step.vessel];
     const otherVessel = step.vessel === 'batch' ? 'reserve' : 'batch';
     const output = { issue: '', packed: null, dose: 0 };
     if (step.action === 'mix') {
       for (const { name, amount } of step.reagents) {
-        if (knownReagents.has(name) && validAmount(amount)) addMixture(step.vessel, { [name]: centi(amount) });
+        if (knownReagents.has(name) && validAmount(amount)) output.issue ||= addMixture(step.vessel, { [name]: centi(amount) });
       }
     } else if (step.action === 'remove') {
       const change = {};
@@ -286,13 +325,29 @@ export function summarizeRecipe(steps) {
       if (!validGrind(step)) output.issue = 'Choose a grinder sample and a count from 1 to 16.';
       else {
         const incoming = Object.fromEntries(Object.entries(grinderSamples[step.sample].yields).map(([name, amount]) => [name, amount * step.count]));
-        addMixture(step.vessel, incoming);
+        output.issue ||= addMixture(step.vessel, incoming);
       }
     } else if (step.action === 'transfer') {
       if (!volume(current)) output.issue = 'This mixture is empty.';
       else {
-        addMixture(otherVessel, withdraw(current, volume(current)), temperatures[step.vessel]);
+        const capacity = chemistryVessels[containers?.[otherVessel]?.type]?.capacity
+          || chemistryVessels[defaultRecipeVessels[otherVessel].type].capacity;
+        if (volume(vessels[otherVessel]) + volume(current) > capacity) {
+          output.issue = `${containers?.[otherVessel]?.label || defaultRecipeVessels[otherVessel].label} exceeds its ${capacity / 100} U capacity.`;
+        } else output.issue ||= addMixture(otherVessel, withdraw(current, volume(current)), temperatures[step.vessel]);
       }
+    } else if (step.action === 'pillBottles') {
+      const pillsMade = steps.slice(0, index + 1).reduce((total, entry) => total
+        + (entry.action === 'pills' ? entry.count : 0), 0);
+      const pillsUsed = steps.slice(0, index).reduce((total, entry) => total
+        + (entry.action === 'pillBottles' ? entry.count * entry.pillsPerBottle : 0), 0);
+      if (!Number.isInteger(step.count) || step.count < 1 || step.count > 160
+        || !Number.isInteger(step.pillsPerBottle) || step.pillsPerBottle < 1 || step.pillsPerBottle > 16
+        || step.count * step.pillsPerBottle > pillsMade - pillsUsed
+        || !Number.isInteger(step.keep) || step.keep < 0 || step.keep > step.count) {
+        output.issue = 'There are not enough pills for that many bottles, or the kept amount is invalid.';
+      } else output.bottled = { count: step.count, pillsPerBottle: step.pillsPerBottle, keep: step.keep,
+        left: step.count - step.keep, source: step.source };
     } else if (step.action === 'pills' || step.action === 'bottles' || step.action === 'fill') {
       const available = volume(current);
       const capacity = step.action === 'fill' ? formulationContainers[step.container]?.capacity : 6000;

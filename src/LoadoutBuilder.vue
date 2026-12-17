@@ -575,6 +575,7 @@ function choose(item) {
   }
   const gear = item && {
     slug: item.slug, name: item.name, spawned: false, recipe: item.recipe,
+    children: item.children ? structuredClone(item.children) : undefined,
     variantSlugs: item.variantSlugs?.length > 1 ? item.variantSlugs : undefined,
   };
   if (gear) {
@@ -602,6 +603,7 @@ function assignSlotItem(slotId, item) {
   if (variants.includes(draft.value[slotId]?.slug)) return true;
   const gear = {
     slug: item.slug, name: item.name, spawned: false, recipe: item.recipe,
+    children: item.children ? structuredClone(item.children) : undefined,
     variantSlugs: variants.length > 1 ? variants : undefined,
   };
   const options = loadoutSourceOptions(gear, sourcing.value, selectedMap.value, mapNames.value);

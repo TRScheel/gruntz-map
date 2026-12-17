@@ -382,4 +382,5 @@
 - Removed the map-preview and coordinate-validation prompts from the viewer.
 - Highlight the tile under the pointer and ignore map inspection clicks after a drag.
 - Decode the native GMAP turf grid and show it as the map base, with placement overlays off by default for a clearer view.
+- Chemistry recipes now track named lab containers, reagent sources and source containers, ATM/QM package costs, pill bottle counts, and the bottles kept for a loadout.
 

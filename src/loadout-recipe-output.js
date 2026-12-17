@@ -5,7 +5,25 @@ export function readLoadoutRecipeOutputs() {
   return readRecipeFolders().flatMap((folder, folderIndex) => folder.loadouts.flatMap((entry, recipeIndex) => {
     try {
       const { name, steps } = validateRecipe(entry?.document);
-      return summarizeRecipe(steps).flatMap(({ packed, dose }, step) => {
+      const results = summarizeRecipe(steps, entry.document.containers);
+      const pillResult = [...steps.keys()].reverse().find((step) => steps[step].action === 'pills');
+      return results.flatMap(({ packed, dose, bottled }, step) => {
+        if (bottled && pillResult !== undefined) {
+          const pillData = results[pillResult];
+          const pillDose = pillData.dose;
+          if (!pillData.packed || !pillDose) return [];
+          const pillMixture = withdraw({ ...pillData.packed }, pillDose);
+          return Array.from({ length: bottled.keep }, (_, bottleIndex) => ({
+            id: `recipe-${folderIndex}-${recipeIndex}-${step}-pill-bottle-${bottleIndex}`,
+            slug: 'storage-pillbottle',
+            name: `${name} pill bottle ${bottleIndex + 1}`,
+            folder: folder.name,
+            children: Array.from({ length: bottled.pillsPerBottle }, (_, pillIndex) => ({
+              slug: 'reagentcontainer-pill-custom1', name: `${name} pill ${pillIndex + 1}`, kind: 'With',
+              spawned: false, recipe: { name, form: 'pill', mixture: { ...pillMixture } },
+            })),
+          }));
+        }
         if (!packed || !dose) return [];
         const form = steps[step].action === 'pills' ? 'pill' : 'bottle';
         return [{

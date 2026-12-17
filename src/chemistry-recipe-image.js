@@ -1,5 +1,6 @@
 import { grinderSamples, units } from './chemistry-practice.js';
-import { describeMixture, describeRecipeVessel, formulationContainers, recipeActions, recipeVesselName, summarizeRecipe } from './chemistry-recipes.js';
+import { chemistryVessels, describeMixture, describeRecipeVessel, formulationContainers, recipeActions, recipeVesselName, summarizeRecipe } from './chemistry-recipes.js';
+import { quoteChemistryRecipe } from './chemistry-sourcing.js';
 
 const width = 960;
 const maxHeight = 4096;
@@ -9,6 +10,7 @@ const inset = 22;
 const cardWidth = width - 2 * margin;
 const textWidth = cardWidth - 2 * inset;
 const mono = '"Courier New", monospace';
+const money = (cents) => new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(cents / 100);
 
 function wrapText(ctx, text, availableWidth) {
   return text.split(/\r\n?|\n/).flatMap((paragraph) => {
@@ -35,16 +37,23 @@ function wrapText(ctx, text, availableWidth) {
   });
 }
 
-function stepSections(step, result, number) {
-  const source = recipeVesselName(step.vessel);
-  const target = recipeVesselName(step.vessel === 'batch' ? 'reserve' : 'batch');
+function stepSections(step, result, number, recipe) {
+  const source = recipeVesselName(step.vessel, recipe.containers);
   const sections = [{ text: `${String(number).padStart(2, '0')}  ${recipeActions[step.action]}`, tone: 'heading' }];
   if (step.reagents) {
-    const direction = step.action === 'mix' ? `Add to ${source}` : `Remove from ${source}`;
-    const items = step.reagents.map(({ name, amount }) => `${units(Math.round(amount * 100))} ${name}`);
-    sections.push({ text: `${direction}  ·  ${items.join(' · ')}` });
+    const vessel = recipe.containers?.[step.vessel];
+    const name = vessel?.label || source;
+    const type = vessel?.type ? ` · ${chemistryVessels[vessel.type]?.label || vessel.type}` : '';
+    sections.push({ text: `${step.action === 'mix' ? 'Add to' : 'Remove from'} ${name}${type}` });
+    sections.push(...step.reagents.map(({ name: reagent, amount, source: origin, sourceContainer }) => ({
+      text: `• ${units(Math.round(amount * 100))} ${reagent} · ${origin === 'sourced' ? 'Sourced in game' : origin.toUpperCase()} · ${sourceContainer || 'reagent bottle'}`,
+    })));
   }
-  if (step.action === 'transfer') sections.push({ text: `${source} → ${target}` });
+  if (step.action === 'transfer') {
+    const from = recipe.containers?.[step.vessel]?.label || source;
+    const to = recipe.containers?.[step.vessel === 'batch' ? 'reserve' : 'batch']?.label || target;
+    sections.push({ text: `${from} → ${to}` });
+  }
   if (step.action === 'thermal') sections.push({ text: `Set ${source} to ${step.temperature} °C` });
   if (step.action === 'grind') sections.push({ text: `${grinderSamples[step.sample].action === 'juice' ? 'Juice' : 'Grind'} ${step.sample} ×${step.count} into ${source}` });
   if (step.action === 'pills' || step.action === 'bottles') {
@@ -54,19 +63,25 @@ function stepSections(step, result, number) {
   if (step.action === 'fill') {
     sections.push({ text: `From ${source}  ·  ${step.count} ${formulationContainers[step.container]?.label || step.container}  ·  ${units(Math.round(step.amount * 100))} each` });
   }
+  if (step.action === 'pillBottles') {
+    sections.push({ text: `${step.count} pill bottles · ${step.pillsPerBottle} pills per bottle` });
+    sections.push({ text: `Keep ${step.keep} for yourself · leave ${step.count - step.keep}` });
+    sections.push({ text: `Pill bottles · ${step.source === 'sourced' ? 'Sourced in game' : step.source.toUpperCase()}` });
+  }
   if (step.note) sections.push({ text: step.note });
   sections.push(
-    { text: `Batch after step   ·  ${describeRecipeVessel(result, 'batch')}`, tone: 'result' },
-    { text: `Reserve after step ·  ${describeRecipeVessel(result, 'reserve')}`, tone: 'result' },
+    { text: `${recipeVesselName('batch', recipe.containers)} after step · ${describeRecipeVessel(result, 'batch')}`, tone: 'result' },
+    { text: `${recipeVesselName('reserve', recipe.containers)} after step · ${describeRecipeVessel(result, 'reserve')}`, tone: 'result' },
   );
   if (result.packed) {
-    sections.push({ text: `Packaged  ·  ${step.count} × ${units(result.dose)}  ·  ${describeMixture(result.packed)} total`, tone: 'result' });
+    sections.push({ text: `Packaged · ${step.count} × ${units(result.dose)} · ${describeMixture(result.packed)} total`, tone: 'result' });
   }
+  if (result.bottled) sections.push({ text: `Finished · keep ${result.bottled.keep} bottle${result.bottled.keep === 1 ? '' : 's'} · leave ${result.bottled.left}`, tone: 'result' });
   if (result.issue) sections.push({ text: result.issue, tone: 'warning' });
   return sections;
 }
 
-export function layoutRecipeImage(canvas, recipe) {
+export function layoutRecipeImage(canvas, recipe, catalog) {
   const ctx = canvas.getContext('2d');
   if (!ctx) throw new Error('This browser could not create the recipe image.');
   const styles = getComputedStyle(document.documentElement);
@@ -88,12 +103,14 @@ export function layoutRecipeImage(canvas, recipe) {
   };
   const title = layoutText({ text: recipe.name, tone: 'title' }, cardWidth);
   const brand = layoutText({ text: 'GRUNTZ MAPPER / CHEMISTRY RECIPE', tone: 'result' }, cardWidth);
-  const firstCardY = margin + brand.height + title.height + 44;
+  const vessels = Object.entries(recipe.containers || {}).map(([id, vessel]) => `${vessel.label || recipeVesselName(id)} · ${chemistryVessels[vessel.type]?.label || vessel.type || 'container'} · ${vessel.source === 'sourced' ? 'Sourced in game' : vessel.source?.toUpperCase()}`).join('   |   ');
+  const vesselSummary = vessels ? layoutText({ text: `Containers · ${vessels}`, tone: 'result' }, cardWidth) : null;
+  const firstCardY = margin + brand.height + title.height + (vesselSummary?.height || 0) + 56;
   const footer = 54;
   const pages = [{ cards: [], endY: firstCardY }];
-  const results = summarizeRecipe(recipe.steps);
+  const results = summarizeRecipe(recipe.steps, recipe.containers);
   for (const [index, step] of recipe.steps.entries()) {
-    const rows = stepSections(step, results[index], index + 1).map((section) => layoutText(section, textWidth));
+    const rows = stepSections(step, results[index], index + 1, recipe).map((section) => layoutText(section, textWidth));
     const height = 2 * inset + rows.reduce((sum, row) => sum + row.height, 0) + (rows.length - 1) * 8;
     let page = pages.at(-1);
     if (page.cards.length && page.endY + height + cardGap + footer > maxHeight) {
@@ -103,6 +120,21 @@ export function layoutRecipeImage(canvas, recipe) {
     page.cards.push({ rows, height, y: page.endY });
     page.endY += height + cardGap;
   }
+
+  const quote = catalog ? quoteChemistryRecipe(recipe, catalog) : null;
+  const costLines = quote
+    ? [{ text: `Estimated materials · ATM ${money(quote.atm + quote.fee)}${quote.fee ? ` (includes ${money(quote.fee)} delivery)` : ''} · QM ${money(quote.qm)} · Total ${money(quote.total)}`, tone: 'heading' },
+      ...quote.packages.map(({ vendor, name, count, total }) => ({ text: `${vendor.toUpperCase()} · ${name} × ${count} · ${money(total)}`, tone: 'result' }))]
+    : [{ text: 'Purchase cost unavailable · open the recipe online to load the supply catalog.', tone: 'result' }];
+  const costRows = costLines.map((section) => layoutText(section, textWidth));
+  const costHeight = 2 * inset + costRows.reduce((sum, row) => sum + row.height, 0) + (costRows.length - 1) * 8;
+  let lastPage = pages.at(-1);
+  if (lastPage.cards.length && lastPage.endY + costHeight + cardGap + footer > maxHeight) {
+    lastPage = { cards: [], endY: firstCardY };
+    pages.push(lastPage);
+  }
+  lastPage.cards.push({ rows: costRows, height: costHeight, y: lastPage.endY, cost: true });
+  lastPage.endY += costHeight + cardGap;
 
   function drawRow(row, x, y) {
     ctx.font = row.font;
@@ -123,6 +155,7 @@ export function layoutRecipeImage(canvas, recipe) {
       ctx.fillRect(0, 0, width, 8);
       drawRow(brand, margin, margin);
       drawRow(title, margin, margin + brand.height + 8);
+      if (vesselSummary) drawRow(vesselSummary, margin, margin + brand.height + title.height + 16);
       for (const { y, height, rows } of page.cards) {
         ctx.fillStyle = color('surface-control');
         ctx.fillRect(margin, y, cardWidth, height);

@@ -21,12 +21,12 @@
 </template>
 
 <script setup>
-import { ref } from 'vue';
+import { ref, watch } from 'vue';
 import { useQuasar } from 'quasar';
 import { layoutRecipeImage } from './chemistry-recipe-image.js';
 import { documentFileName, downloadDocumentFile } from './shared-document.js';
 
-const props = defineProps({ modelValue: Boolean, recipe: Object });
+const props = defineProps({ modelValue: Boolean, recipe: Object, catalog: Object });
 defineEmits(['update:modelValue']);
 const $q = useQuasar();
 const canvas = ref(null);
@@ -46,13 +46,17 @@ function showPage(index) {
 function render() {
   try {
     imageName.value = props.recipe.name;
-    layout = layoutRecipeImage(canvas.value, props.recipe);
+    layout = layoutRecipeImage(canvas.value, props.recipe, props.catalog);
     showPage(0);
     pageCount.value = layout.pageCount;
   } catch {
     error.value = 'This browser could not render the recipe image.';
   }
 }
+
+watch(() => props.catalog, (catalog) => {
+  if (props.modelValue && catalog) render();
+});
 
 function download() {
   const suffix = pageCount.value > 1 ? `-page-${page.value + 1}` : '';
