@@ -56,7 +56,7 @@ export const medicineEffects = {
   "Iron": "A recipe ingredient. The reagent has no standalone treatment effect in this build.",
   "Kelotane": "Treats burn damage.",
   "Ketamine": "Cuts incoming suppression by 80% when used alone. Eases pain, increases movement speed, and can knock the patient out at 10 U in the bloodstream.",
-  "Leporazine": "Stabilizes body temperature.",
+  "Leporazine": "Treats frostbite after the affected limb is warm. It works through the bloodstream over a short course and can mend every warm frostbitten limb together. It does not rewarm a hypothermic core.",
   "Meralyne": "Treats brute damage more strongly than Bicaridine.",
   "Osteracil": "Mends broken bones. Splints speed up healing.",
   "Oxycodone": "Strong pain relief and narcotic effects. Cuts incoming suppression by 40% when used alone.",

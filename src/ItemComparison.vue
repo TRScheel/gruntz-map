@@ -2,7 +2,7 @@
   <main class="comparison-page">
     <header class="comparison-heading">
       <h1>{{ title }}</h1>
-      <p>{{ loadoutComparison ? `Compare every item that fits the ${loadoutSlot?.label.toLowerCase()} slot, then choose one to return to your loadout.` : equipment ? 'Compare protection, storage, and movement penalties by equipment slot.' : 'Compare firearm handling and melee stats by weapon type.' }}</p>
+      <p>{{ loadoutComparison ? `Compare every item that fits the ${loadoutSlot?.label.toLowerCase()} slot, then choose one to return to your loadout.` : equipment ? 'Compare protection, insulation, storage, and movement penalties by equipment slot.' : 'Compare firearm handling and melee stats by weapon type.' }}</p>
     </header>
     <p v-if="loading" role="status">Loading {{ title.toLowerCase() }}…</p>
     <p v-else-if="loadError" role="alert">The comparison data could not load. Refresh to try again.</p>
@@ -253,6 +253,7 @@ function sortComparison(data, field, descending) {
 }
 const equipmentColumns = [
   ['size', 'Size'], ['covers', 'Coverage'],
+  ['insulationCovers', 'Insulation coverage'], ['warmth', 'Warmth (°C)', '°C', true], ['windproof', 'Wind protection', '%', true],
   ['bullet', 'Bullet', '%', true], ['melee', 'Melee', '%', true], ['blast', 'Blast', '%', true],
   ['fire', 'Fire', '%', true], ['radiation', 'Radiation', '%', true],
   ['storage', 'Storage slots', '', true], ['space', 'Storage space', '', true],
@@ -275,6 +276,8 @@ const loadoutColumns = [
   ['blastProtection', 'Blast protection', '%', true, 'higher'],
   ['fireProtection', 'Fire protection', '%', true, 'higher'],
   ['radiationProtection', 'Radiation protection', '%', true, 'higher'],
+  ['insulationCovers', 'Insulation coverage'],
+  ['warmth', 'Warmth (°C)', '°C', true, 'higher'], ['windproof', 'Wind protection', '%', true, 'higher'],
   ['storageSlots', 'Storage slots', '', true, 'higher'], ['storageSpace', 'Storage space', '', true, 'higher'],
   ['maxItemSize', 'Max item size'], ['storageAccepts', 'Storage accepts'],
   ['move', 'Move penalty (ticks)', '', true, 'lower'], ['wieldPenalty', 'Wield penalty', '', true, 'lower'],
@@ -305,7 +308,7 @@ const columns = computed(() => [
 function comparisonDirection(name) {
   if (loadoutComparison.value) return null;
   const higherIsBetter = equipment.value
-    ? ['bullet', 'melee', 'blast', 'fire', 'radiation', 'storage', 'space']
+    ? ['bullet', 'melee', 'blast', 'fire', 'radiation', 'storage', 'space', 'warmth', 'windproof']
     : ['capacity', 'burst', 'rangedDamage', 'damage', 'accuracy', 'flameRange', 'melee', 'throwRange', 'throwDamage'];
   const lowerIsBetter = equipment.value ? ['move'] : ['shotDelay', 'scatter', 'wieldDelay', 'attackDelay'];
   if (higherIsBetter.includes(name)) return 'higher';
@@ -459,6 +462,9 @@ onMounted(async () => {
           blastProtection: armor.blast ?? armorRow?.blast,
           fireProtection: armor.fire ?? armorRow?.fire,
           radiationProtection: armor.radiation ?? armorRow?.radiation,
+          warmth: item.insulation?.warmth ?? armorRow?.warmth,
+          windproof: item.insulation?.windproof ?? armorRow?.windproof,
+          insulationCovers: item.insulation?.covers?.join(', ') || armorRow?.insulationCovers,
           storageSlots: item.storage?.slots ?? armorRow?.storage,
           storageSpace: item.storage?.space ?? armorRow?.space,
           maxItemSize: item.storage?.maxSize || armorRow?.maxSize,

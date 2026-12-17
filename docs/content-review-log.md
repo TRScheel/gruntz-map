@@ -2,6 +2,19 @@
 
 Use one dated entry per review. Record the installed game version/build when a guide depends on runtime or game data.
 
+## 2026-12-17 — Current build patch review
+
+- **Installed client release:** `2026.12.171.1924`. Extracted and decompiled the current managed assemblies from the installed single-file executable; the private source snapshot is kept in ignored `.worklog/game-csharp-review/current-2026.12.17/`.
+- **Pages checked for the current build:** Medical Reference, New Player Guide, Food, equipment comparison, Ground School, and Flight Simulator. Reviewed the current conditions, body-temperature, clothing insulation, meal, reagent, climate, vehicle, gauge, and surgery definitions, plus `CabinClimateRules`, `VehicleRules`, `VehicleSystem`, `ReagentEffects`, and `SurgeryRules`.
+- **Cold-weather findings:** Hypothermia can become lethal and impairs movement, aim, vision, hunger, and hand control. Wind, snow, wet clothing, and deep water increase cooling. Only environmental heat warms a hypothermic core; coffee and hearty meals slow cooling. Frostnip is a minor cold injury that stops worsening once the area is covered or warm, then heals on its own or faster with ointment/Burn Kit. Frostbite remains after warming; warm the limb first, then debride it after opening the skin or administer Leporazine. A short bloodstream course treats all warm frostbitten limbs. Hybrisa Prospera starts at winter temperature and can roll through severe snow states, making this relevant map survival advice.
+- **Equipment and food findings:** Clothing defines warmth, wind protection, and covered body areas, which were missing from gear comparison. Meals use a flat `BodyWarmth` effect; the Food parser had read it as a percentage. Warm drinks use a separate `Warming` reagent property, which warms body areas but does not rewarm a hypothermic core.
+- **Aircraft findings:** The current console includes HEAT. With the electrical bus live, it warms cabin air to 24°C and adds 10°C cabin warmth; it consumes 300 centi-charge per in-game minute. The browser simulator now exposes the switch and its state, but does not simulate battery depletion or passenger temperature.
+- **Changes made:** Added cold-weather advice to the New Player Guide; documented cold injury treatment and Leporazine in Medical Reference; fixed meal warmth and warm-drink effects in Food; exposed warmth and wind protection in equipment and loadout comparison; added HEAT to the Flight Simulator and Ground School. Added source rows for Food and cold-weather content in the maintenance register.
+- **Official notes:** The current official changelog index was checked through the latest published summary. The cold-weather mechanics and HEAT additions found in the installed build were verified from current definitions and decompiled runtime; this entry does not attribute them to an official changelog.
+- **Validation:** `npm run build` passed; static export and metadata checks covered 5,959 pages. `git diff --check` passed. Vite emitted its existing large-chunk advisory.
+- **Limits:** The decompiled tree is ILSpy output, not original source. The simulator does not model cabin passengers, core temperature, or battery charge depletion. No live cold-exposure or vehicle-heater gameplay reproduction was performed. Nothing was published.
+- **Reviewer:** Codex.
+
 ## 2026-12-14 — Enemy commander and adversity wording
 
 - **Installed build:** `2026.12.13.1210`. Rechecked Incursion, Zombie Survival, and Anomaly mode definitions and the shipped `GameModes.md`.

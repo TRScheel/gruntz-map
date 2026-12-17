@@ -55,6 +55,15 @@
           </ul>
         </article>
         <article>
+          <h3>Cold weather</h3>
+          <ul class="tip-list">
+            <li><strong>Stay warm and dry.</strong> Wind, snow, wet clothes, and deep water cool you faster. Wear insulating gear, get under cover, and use a fire or heater when you start getting cold.</li>
+            <li><strong>Watch for frostnip and frostbite.</strong> Cold exposed skin can develop frostnip, which can progress to frostbite if it stays cold. A frozen limb must be warmed before a medic can treat its frostbite.</li>
+            <li><strong>Know what food and drinks can do.</strong> Hearty meals and warm drinks slow body cooling. They cannot warm a hypothermic core; get to an actual heat source.</li>
+            <li><strong>On Hybrisa Prospera, plan for winter.</strong> Snow and blizzards can make exposure dangerous. Check your temperature status and find shelter or a vehicle with its cabin heater on.</li>
+          </ul>
+        </article>
+        <article>
           <h3>Teamwork, map, and movement</h3>
           <ul class="tip-list">
             <li><strong>Check the map and listen to team chat.</strong> Learn where your team is holding and which floor or route you need before moving out.</li>

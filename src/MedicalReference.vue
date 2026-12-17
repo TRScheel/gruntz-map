@@ -20,6 +20,15 @@
       <p>A Surgical Line treatment that completes also stops external bleeding on that limb. Recheck the HF2 to see what damage remains.</p>
     </section>
 
+    <section class="reference-callout" aria-labelledby="cold-injury-title">
+      <h3 id="cold-injury-title">Cold injuries</h3>
+      <ul>
+        <li><strong>Hypothermia.</strong> Get the patient out of wind and wet clothing, add warm gear, and move them beside a fire, heater, or warm-air source. A cold core only warms from environmental heat; coffee and hearty meals slow cooling but do not warm a hypothermic core.</li>
+        <li><strong>Frostnip.</strong> Cover or warm the affected area first. Once it is warm, the small burn heals on its own; ointment or a burn kit speeds it up. Treat the exposure too, or the burn can return and progress to frostbite.</li>
+        <li><strong>Frostbite.</strong> Warm the limb before treatment. Then either open the skin and debride it, or give Leporazine through the bloodstream; a short course mends all warm frostbitten limbs together.</li>
+      </ul>
+    </section>
+
     <section aria-labelledby="drug-reference-title">
       <h3 id="drug-reference-title">Drug reference</h3>
       <p>Stock doses are amounts per pill or injector use. Doses suggested by community players are labeled. OD and OD Critical are thresholds for the total units of each reagent in the bloodstream. Where no stock dose is listed, check the actual item or formula.</p>
@@ -123,7 +132,7 @@ const groups = [
     ['Ethylredoxrazine'],
     ['Rezadone', '', 'Monitor TOXIN alongside BRUTE if using it.'],
     ['Iron', '', 'Iron does not restore blood. It is only a recipe ingredient in the current game definitions.'],
-    ['Coffee', '', 'Some players add it to canister mixes. Check the amount in any mix.'],
+    ['Coffee', '', 'Makes every body area feel 12°C warmer while it is in the bloodstream. It cannot rewarm a hypothermic core and also acts as a stimulant; watch the total dose.'],
   ]],
 ];
 

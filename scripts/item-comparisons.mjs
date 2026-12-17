@@ -139,6 +139,7 @@ export function createItemComparisons(catalog, definitions, parseAttributes, amm
     const storageNode = find(components, 'Storage');
     const storageFilters = (name) => storageNode.children.filter((node) => node.name === name).map(({ attributes }) => attributes.Id).filter(Boolean);
     const armor = fields(components, 'Armor');
+    const insulation = fields(components, 'Insulation');
     const thrown = fields(itemComponent?.children || [], 'Throw');
     const melee = number(item.MeleeForceCenti);
     const explosive = id.startsWith('Obj.Item.Explosive.') || fields(components, 'Activate').ArmsThrow === 'true'
@@ -193,6 +194,9 @@ export function createItemComparisons(catalog, definitions, parseAttributes, amm
         armor: armor.Covers ? {
           covers: words(armor.Covers), bullet: number(armor.BulletPercent), melee: number(armor.MeleePercent),
           blast: number(armor.BlastPercent), fire: number(armor.FirePercent), radiation: number(armor.RadiationPercent),
+        } : undefined,
+        insulation: insulation.Covers ? {
+          covers: words(insulation.Covers), warmth: number(insulation.WarmthDegrees), windproof: number(insulation.WindproofPercent),
         } : undefined,
         weapon: weapon || explosive || blade || undefined,
         meleeForce: melee === null ? undefined : melee / 100,
@@ -250,6 +254,8 @@ export function createItemComparisons(catalog, definitions, parseAttributes, amm
       const move = fields(wornSlot?.children || [], 'Move');
       addRow(equipment, slot, slotLabels[slot], {
         slug, name, size: item.Size, covers: words(armor.Covers).join(', '),
+        insulationCovers: words(insulation.Covers).join(', '), warmth: number(insulation.WarmthDegrees),
+        windproof: number(insulation.WindproofPercent),
         bullet: number(armor.BulletPercent), melee: number(armor.MeleePercent), blast: number(armor.BlastPercent),
         fire: number(armor.FirePercent), radiation: number(armor.RadiationPercent),
         storage: number(storage.Slots), space: number(storage.Space), maxSize: storage.MaxItemSize,
