@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Move “Add consumption step” below the schedule cards so it reads as adding another consumption entry, separate from the phase duration controls.
 - Keep the active-effects timeline visible while scrolling the Consumption Planner, with its chart in a bounded scroll window. Prevent long consumable names from widening mobile cards and space graph time labels according to the plan length.
 - Add separate bloodstream concentration graphs for each planned substance, with OD and critical OD thresholds plus callouts for when the level crosses into and clears each state.
 - Track starting and planned chemical contents in the Consumption Planner. Inspect bloodstream and stomach totals, each chemical's remaining amount, and free capacity at any second in the plan. Model the shared stomach batch and its absorption timer, show how much of an intake fits, and report what cannot fit in the bloodstream when the batch absorbs.

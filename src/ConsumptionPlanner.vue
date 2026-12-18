@@ -22,7 +22,6 @@
             <q-input v-model.number="phaseDurations.prep" outlined dense dark type="number" min="1" max="1440" label="Prep" suffix="min" />
             <q-input v-model.number="phaseDurations.round" outlined dense dark type="number" min="1" max="1440" label="Round" suffix="min" />
             <q-input v-model.number="phaseDurations.evac" outlined dense dark type="number" min="1" max="1440" label="Evac" suffix="min" />
-            <q-btn unelevated no-caps color="positive" icon="add" label="Add step" @click="addEvent" />
           </div>
         </div>
         <p class="phase-plan-note">{{ formatPlanTime(planDurationSeconds) }} total · Each step uses the countdown shown in its selected phase.</p>
@@ -68,6 +67,9 @@
             <span>Stomach {{ amount(eventBalance(event.id).stomachTotal) }} U · {{ amount(eventBalance(event.id).stomachRoom) }} U free</span>
           </div>
         </article>
+        <div class="add-time-entry-row">
+          <q-btn outline no-caps color="positive" icon="add" label="Add consumption step" @click="addEvent" />
+        </div>
       </section>
 
       <section class="planner-timeline" aria-labelledby="timeline-title">
@@ -563,6 +565,7 @@ onMounted(async () => {
 .section-heading p { margin:var(--space-1) 0 0; color:var(--color-text-soft); }
 .schedule-actions { display:flex; align-items:flex-end; flex-wrap:wrap; gap:var(--space-1); }
 .schedule-actions :deep(.q-field) { width:112px; }
+.add-time-entry-row { display:flex; justify-content:flex-start; padding-top:var(--space-1); }
 .phase-plan-note { margin:0; color:var(--color-text-soft); font-size:.85rem; }
 .time-entry { display:grid; gap:var(--space-2); min-width:0; padding:var(--space-2); border:1px solid var(--color-border-divider); border-radius:var(--radius-card); background:var(--color-surface-panel); }
 .time-entry-heading h3 { margin:0; font-size:1rem; }
