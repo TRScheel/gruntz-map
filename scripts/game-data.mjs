@@ -1,4 +1,5 @@
 import { open, readFile, readdir } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
 import path from 'node:path';
 import os from 'node:os';
 import { deflateSync, inflateSync, zstdDecompressSync } from 'node:zlib';
@@ -422,7 +423,11 @@ export async function getFlightVehicleSprites() {
 
 export async function getEnemySprites() {
   enemySpriteLayersPromise ??= buildEnemySprites();
-  enemySpritesPromise ??= enemySpriteLayersPromise.then((layers) => Object.fromEntries(Object.keys(layers).map((id) => [id, layers[id] ? `/api/enemy-portraits/${id}.png` : null])));
+  enemySpritesPromise ??= enemySpriteLayersPromise.then((layers) => Object.fromEntries(Object.keys(layers).map((id) => {
+    if (!layers[id]) return [id, null];
+    const version = createHash('sha1').update(JSON.stringify(layers[id])).digest('hex').slice(0, 10);
+    return [id, `/api/enemy-portraits/${id}.png?v=${version}`];
+  })));
   return enemySpritesPromise;
 }
 
@@ -474,8 +479,8 @@ async function buildEnemySprites() {
     const loadoutId = loadoutForUnit[id];
     if (id === 'checkerboard-m2' || id === 'checkerboard-m60') {
       const gunIcon = id === 'checkerboard-m2' ? 'gruntz/m2_browning' : 'gruntz/m60d';
-      const tripod = stateSprite('gruntz/m2_browning', 'tripod', 2, -16, 16);
-      const gun = stateSprite(gunIcon, 'machinegun', 2, -16, 16);
+      const tripod = stateSprite('gruntz/m2_browning', 'tripod', 2);
+      const gun = stateSprite(gunIcon, 'machinegun', 2);
       return [id, { layers: [tripod, gun].filter(Boolean), composed: true }];
     }
     if (loadoutId) return [id, { layers: [...humanBodyForDirection(2), ...equipmentLayers(loadoutId, 2)], composed: true }];
