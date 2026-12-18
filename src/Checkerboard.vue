@@ -9,22 +9,54 @@
     <div class="checkerboard-markers" :style="terrainStyle">
       <button v-for="tile in tileCount" :key="tile" class="checkerboard-cell" type="button"
         :aria-label="cellLabel(tile - 1)" :title="cellTitle(tile - 1)" aria-haspopup="dialog"
-        @click="openPicker(tile - 1)">
+        :class="{ 'is-route-source': pendingRoute === cellKey(tile - 1), 'is-route-target': routeTargets[cellKey(tile - 1)] != null, 'is-friendly': isFriendly(unitAt(tile - 1)) }"
+        @click="clickCell(tile - 1)">
         <EnemyPortrait v-if="unitAt(tile - 1)" :sprite="sprites[markers[cellKey(tile - 1)]]" />
       </button>
     </div>
+    <svg class="route-overlay" :style="terrainStyle" :viewBox="`0 0 ${columns * tileSize} ${rows * tileSize}`" aria-hidden="true">
+      <path v-for="route in routeLines" :key="route.key" :d="route.path" />
+    </svg>
+    <aside class="simulation-panel" aria-live="polite">
+      <header class="simulation-panel-header">
+        <div><strong>Tick estimates</strong><span>20 game ticks per second</span></div>
+        <button v-if="Object.keys(markers).length" type="button" @click="resetBoard">Reset board</button>
+      </header>
+      <p v-if="pendingRoute != null" class="simulation-prompt">Click the destination tile for {{ unitAt(indexForKey(pendingRoute))?.name }}.</p>
+      <div v-if="routeReports.length" class="estimate-list">
+        <article v-for="report in routeReports" :key="report.key" class="estimate-card">
+          <strong>{{ report.unit.name }} path</strong>
+          <span>{{ report.distance }} tiles · {{ formatTicks(report.ticks) }} to destination</span>
+        </article>
+      </div>
+      <div v-if="combatReports.length" class="estimate-list">
+        <article v-for="report in combatReports" :key="report.key" class="estimate-card combat-estimate">
+          <strong>{{ report.friendly.name }} → {{ report.enemy.name }}</strong>
+          <span v-if="report.result.rounds">Rounds to kill (when killed): {{ report.result.rounds.min }}–{{ report.result.rounds.max }} · median {{ report.result.rounds.median }}</span>
+          <span v-if="report.result.ticks">Kill time (when killed): {{ formatTicks(report.result.ticks.min) }}–{{ formatTicks(report.result.ticks.max) }} · median {{ formatTicks(report.result.ticks.median) }}</span>
+          <span v-if="report.result.range90">Central 90% kill time: {{ formatTicks(report.result.range90[0]) }}–{{ formatTicks(report.result.range90[1]) }}</span>
+          <span>Target killed in {{ report.result.killedFirstPercent }}% of trials · unresolved {{ report.result.unresolvedPercent }}%</span>
+          <span v-if="report.result.noLineOfFire">No line of fire: the weapon faces right and the target is behind it, off the row, or out of range.</span>
+          <span v-else-if="report.result.reachedGoalFirstPercent != null">No trial killed the target before the modeled tick limit.</span>
+          <span v-if="report.result.reachedGoalFirstPercent != null">Outcome: {{ report.result.killedFirstPercent }}% killed en route · {{ report.result.reachedGoalFirstPercent }}% reached destination first · {{ report.result.unresolvedPercent }}% unresolved</span>
+          <span>{{ report.result.samples }} simulated firing sequences · {{ report.result.weapon }} vs {{ report.result.targetHp }} HP</span>
+        </article>
+      </div>
+      <p class="simulation-limit">Movement uses run ticks on an empty grid. Combat advances one game tick at a time, moves the target along its route, and resolves sampled shots and projectile travel for 500 trials. It assumes no cover, armor, traits, reloading, or zone-specific damage; actual results can differ.</p>
+      <p v-if="!routeReports.length && !combatReports.length && pendingRoute == null" class="simulation-empty">Place an enemy, then click a destination. Add an armed Marine on the same row for a combat estimate.</p>
+    </aside>
 
     <dialog ref="pickerDialog" class="enemy-picker-dialog" aria-labelledby="enemy-picker-title" @close="pickerOpen = false">
       <section class="enemy-picker">
         <header class="enemy-picker-header">
           <div>
-            <h1 id="enemy-picker-title">Place an enemy or emplacement</h1>
+            <h1 id="enemy-picker-title">Place a unit</h1>
             <p>{{ selectedSquareLabel }}</p>
           </div>
           <button class="enemy-picker-close" type="button" aria-label="Close enemy picker" @click="pickerOpen = false">×</button>
         </header>
         <label class="enemy-picker-search">
-          <span>Find an enemy</span>
+          <span>Find a unit</span>
           <input v-model="enemyFilter" type="search" placeholder="Search names or groups" />
         </label>
         <div class="enemy-picker-roster">
@@ -57,6 +89,7 @@ import data from 'virtual:fortifications';
 import FortificationSprite from './FortificationSprite.vue';
 import EnemyPortrait from './EnemyPortrait.vue';
 import { enemyGuideGroups } from './enemy-guide-data.js';
+import { estimateCombatTicks, estimatePathTicks, GAME_TICKS_PER_SECOND } from './checkerboard-simulation.js';
 
 defineProps({ fullScreen: Boolean });
 
@@ -75,6 +108,8 @@ const viewport = ref({ width: 0, height: 0 });
 const sprites = ref({});
 const spritesLoading = ref(true);
 const markers = ref({});
+const routeTargets = ref({});
+const pendingRoute = ref(null);
 const selectedIndex = ref(0);
 const pickerOpen = ref(false);
 const pickerDialog = ref(null);
@@ -82,6 +117,7 @@ const enemyFilter = ref('');
 const columns = computed(() => Math.ceil(viewport.value.width / tileSize));
 const rows = computed(() => Math.ceil(viewport.value.height / tileSize));
 const tileCount = computed(() => columns.value * rows.value);
+const friendlyIds = new Set(['checkerboard-m2', 'checkerboard-m60', 'checkerboard-heavy-pulse', 'checkerboard-pulse-mk2']);
 const selectedSquareLabel = computed(() => `Column ${selectedIndex.value % columns.value + 1}, row ${Math.floor(selectedIndex.value / columns.value) + 1}`);
 const filteredGroups = computed(() => {
   const query = enemyFilter.value.trim().toLocaleLowerCase();
@@ -92,13 +128,19 @@ const filteredGroups = computed(() => {
 });
 const terrainStyle = computed(() => ({
   '--columns': columns.value,
+  '--rows': rows.value,
   gridTemplateColumns: `repeat(${columns.value}, ${tileSize}px)`,
 }));
 function cellKey(index) { return `${index % columns.value}:${Math.floor(index / columns.value)}`; }
 function unitAt(index) { return enemyGroups.flatMap(({ units }) => units).find(({ id }) => id === markers.value[cellKey(index)]); }
+function indexForKey(key) {
+  const [col, row] = key.split(':').map(Number);
+  return row * columns.value + col;
+}
+function isFriendly(unit) { return friendlyIds.has(unit?.id); }
 function cellLabel(index) {
   const unit = unitAt(index);
-  return `${selectedIndex.value === index ? 'Selected ' : ''}column ${index % columns.value + 1}, row ${Math.floor(index / columns.value) + 1}${unit ? `: ${unit.name}` : ': empty'}; choose enemy`;
+  return `${selectedIndex.value === index ? 'Selected ' : ''}column ${index % columns.value + 1}, row ${Math.floor(index / columns.value) + 1}${unit ? `: ${unit.name}` : ': empty'}; choose a unit or destination`;
 }
 function cellTitle(index) {
   const unit = unitAt(index);
@@ -109,14 +151,81 @@ function openPicker(index) {
   enemyFilter.value = '';
   pickerOpen.value = true;
 }
+function clickCell(index) {
+  const key = cellKey(index);
+  if (pendingRoute.value != null) {
+    if (key !== pendingRoute.value) routeTargets.value[pendingRoute.value] = key;
+    pendingRoute.value = null;
+    return;
+  }
+  const unit = unitAt(index);
+  if (unit && !isFriendly(unit)) {
+    pendingRoute.value = key;
+    selectedIndex.value = index;
+    return;
+  }
+  openPicker(index);
+}
 function placeEnemy(unit) {
-  markers.value[cellKey(selectedIndex.value)] = unit.id;
+  const key = cellKey(selectedIndex.value);
+  markers.value[key] = unit.id;
+  delete routeTargets.value[key];
   pickerOpen.value = false;
+  if (!isFriendly(unit)) pendingRoute.value = key;
 }
 function clearSquare() {
-  delete markers.value[cellKey(selectedIndex.value)];
+  const key = cellKey(selectedIndex.value);
+  delete markers.value[key];
+  delete routeTargets.value[key];
+  if (pendingRoute.value === key) pendingRoute.value = null;
   pickerOpen.value = false;
 }
+function resetBoard() {
+  markers.value = {};
+  routeTargets.value = {};
+  pendingRoute.value = null;
+}
+function formatTicks(ticks) {
+  const seconds = ticks / GAME_TICKS_PER_SECOND;
+  return `${ticks} ticks (${seconds.toFixed(seconds < 10 ? 1 : 0)} s)`;
+}
+const routeReports = computed(() => Object.entries(routeTargets.value).flatMap(([source, target]) => {
+  const unit = unitAt(indexForKey(source));
+  if (!unit || isFriendly(unit)) return [];
+  return [{ key: source, unit, ...estimatePathTicks(unit, indexForKey(source), indexForKey(target), columns.value) }];
+}));
+const combatReports = computed(() => {
+  const enemies = Object.entries(markers.value).filter(([, id]) => !friendlyIds.has(id));
+  const friendlies = Object.entries(markers.value).filter(([, id]) => friendlyIds.has(id));
+  return enemies.flatMap(([enemyKey]) => friendlies.flatMap(([friendlyKey]) => {
+    const enemyIndex = indexForKey(enemyKey), friendlyIndex = indexForKey(friendlyKey);
+    if (Math.floor(enemyIndex / columns.value) !== Math.floor(friendlyIndex / columns.value)) return [];
+    const enemy = unitAt(enemyIndex), friendly = unitAt(friendlyIndex);
+    const destination = routeTargets.value[enemyKey];
+    const goalIndex = destination == null ? null : indexForKey(destination);
+    const result = estimateCombatTicks(friendly, enemy, {
+      shooterCol: friendlyIndex % columns.value,
+      shooterRow: Math.floor(friendlyIndex / columns.value),
+      sourceCol: enemyIndex % columns.value,
+      sourceRow: Math.floor(enemyIndex / columns.value),
+      goalCol: goalIndex == null ? null : goalIndex % columns.value,
+      goalRow: goalIndex == null ? null : Math.floor(goalIndex / columns.value),
+    }, 7331 + enemyIndex * 37 + friendlyIndex);
+    return result ? [{ key: `${enemyKey}:${friendlyKey}`, enemy, friendly, result }] : [];
+  }));
+});
+const routeLines = computed(() => routeReports.value.map(({ key, distance }) => {
+  const source = indexForKey(key), target = indexForKey(routeTargets.value[key]);
+  return {
+    key,
+    x1: (source % columns.value + 0.5) * tileSize,
+    y1: (Math.floor(source / columns.value) + 0.5) * tileSize,
+    x2: (target % columns.value + 0.5) * tileSize,
+    y2: (Math.floor(target / columns.value) + 0.5) * tileSize,
+    path: `M ${(source % columns.value + 0.5) * tileSize} ${(Math.floor(source / columns.value) + 0.5) * tileSize} L ${(target % columns.value + 0.5) * tileSize} ${(Math.floor(source / columns.value) + 0.5) * tileSize} L ${(target % columns.value + 0.5) * tileSize} ${(Math.floor(target / columns.value) + 0.5) * tileSize}`,
+    distance,
+  };
+}));
 function updateViewport() {
   viewport.value = { width: window.innerWidth, height: window.innerHeight };
 }
@@ -174,6 +283,7 @@ onBeforeUnmount(() => window.removeEventListener('resize', updateViewport));
 }
 .checkerboard-markers {
   position: absolute;
+  z-index: 1;
   inset: 0 auto auto 0;
   display: grid;
   grid-auto-rows: 64px;
@@ -192,10 +302,43 @@ onBeforeUnmount(() => window.removeEventListener('resize', updateViewport));
   cursor: pointer;
 }
 .checkerboard-cell:hover { background: #a8ef6b25; }
+.checkerboard-cell.is-route-source { background: #74e6a045; box-shadow: inset 0 0 0 3px #7be8a8; }
+.checkerboard-cell.is-route-target { background: #ffd96a45; box-shadow: inset 0 0 0 3px #ffd96a; }
+.checkerboard-cell.is-friendly :deep(.enemy-portrait) { filter: drop-shadow(0 0 5px #71e9a8); }
 .checkerboard-cell:focus-visible { outline: 2px solid #a8ef6b; outline-offset: -3px; }
 .checkerboard-cell :deep(.enemy-portrait) { width: 62px; height: 62px; overflow: visible; }
 .checkerboard-cell :deep(.enemy-portrait img),
 .checkerboard-cell :deep(.enemy-portrait canvas) { width: 56px; height: 56px; }
+.route-overlay { position: absolute; z-index: 2; inset: 0 auto auto 0; width: max(100vw, calc(var(--columns) * 64px)); height: max(100vh, calc(var(--rows) * 64px)); pointer-events: none; }
+.route-overlay path { fill: none; stroke: #ffe078; stroke-width: 4; stroke-dasharray: 10 7; stroke-linecap: round; stroke-linejoin: round; filter: drop-shadow(0 1px 3px #172018); }
+.simulation-panel {
+  position: absolute;
+  z-index: 3;
+  right: max(12px, env(safe-area-inset-right));
+  bottom: max(12px, env(safe-area-inset-bottom));
+  left: max(12px, env(safe-area-inset-left));
+  max-height: min(30dvh, 290px);
+  overflow: auto;
+  padding: 12px 14px;
+  border: 1px solid #74866e;
+  border-radius: 10px;
+  color: #edf4e8;
+  background: #101911ed;
+  box-shadow: 0 4px 20px #0008;
+  backdrop-filter: blur(7px);
+}
+.simulation-panel-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.simulation-panel-header > div { display: grid; gap: 2px; }
+.simulation-panel-header strong { color: #b9efa9; font-size: 1rem; }
+.simulation-panel-header span,.simulation-limit { color: #c1d0bd; font-size: .75rem; }
+.simulation-panel-header button { min-height: 34px; padding: 4px 9px; border: 1px solid #788b72; border-radius: 6px; color: #f0f5e8; background: #263329; font: inherit; cursor: pointer; }
+.simulation-prompt { margin: 8px 0 0; color: #ffe28b; font-weight: 700; }
+.estimate-list { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.estimate-card { display: grid; gap: 3px; min-width: min(240px, 100%); padding: 8px 10px; border-left: 3px solid #85d89c; border-radius: 4px; background: #26342a; font-size: .8rem; }
+.estimate-card strong { color: #d0f2c1; }
+.combat-estimate { border-color: #ffcf68; }
+.simulation-limit { margin: 8px 0 0; line-height: 1.35; }
+.simulation-empty { margin: 8px 0 0; color: #d2dcd0; font-size: .82rem; }
 .enemy-picker-dialog {
   width: min(900px, calc(100vw - 24px));
   max-width: none;
@@ -231,6 +374,9 @@ onBeforeUnmount(() => window.removeEventListener('resize', updateViewport));
 .enemy-picker-footer button { min-height: 40px; padding: 7px 12px; border: 1px solid #708772; border-radius: 7px; color: #e7f2e5; background: #273a2c; font: inherit; font-weight: 650; cursor: pointer; }
 .enemy-picker-footer .enemy-picker-remove { border-color: #805c51; color: #ffd4c5; background: #402a24; }
 @media (max-width: 520px) {
+  .simulation-panel { max-height: min(35dvh, 260px); padding: 9px 10px; }
+  .estimate-list { display: grid; }
+  .estimate-card { min-width: 0; }
   .enemy-picker-options { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .enemy-picker-option { min-height: 102px; }
 }
