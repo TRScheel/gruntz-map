@@ -52,7 +52,6 @@
           <span>{{ report.distance }} tiles · {{ formatTicks(report.ticks) }} to destination</span>
           <span v-if="report.terrainDelayTicks">Terrain adds {{ formatTicks(report.terrainDelayTicks) }} to the clear route.</span>
           <label v-if="report.isPavn" class="pavn-mode-select"><span>PAVN movement</span><select v-model="pavnModes[report.key]"><option value="crawling">Crawling</option><option value="standing">Standing</option><option value="banzai">Banzai</option></select></label>
-          <span v-if="report.blockedBy">Direct path blocked by {{ report.blockedBy.name }}; detour pathing is not modeled.</span>
         </article>
       </div>
       <div v-if="combatReports.length" class="estimate-list">
@@ -71,7 +70,6 @@
           <span>{{ report.result.samples }} firing sequences · {{ report.result.weapon }} vs a {{ report.result.targetDamageThreshold }}-damage kill threshold</span>
           <span v-if="report.enemy.id === 'facehugger'">The facehugger has 5 HP. A close-range M41A Mk2 hit deals about 44 damage, so one landed shot kills it. This estimate models a held Auto trigger; shots fired includes misses, and rifle damage falls with distance.</span>
           <span v-if="report.enemy.id === 'east-rifleman'">PAVN Rifleman: 200 damage to die; 15% bullet armor on covered body zones.</span>
-          <span v-if="report.result.routeBlockedByEmplacement">The straight route crosses a dense emplacement tile; the target stops on the near side instead of pathing around it.</span>
         </article>
       </div>
       <p class="simulation-limit">Second labels mark the unit's route position; the faded section is beyond the latest simulated kill. Route timing includes wire slowdowns and 2-second trench or barricade climbs. Shots account for trench and sandbag/concrete barricade cover, weapon range, scatter, and damage falloff; they follow the selected route and skip reloading and hit-zone detail.</p>
@@ -301,19 +299,9 @@ const routeReports = computed(() => Object.entries(routeTargets.value).flatMap((
   const unit = unitAt(indexForKey(source));
   if (!unit || isFriendly(unit)) return [];
   const sourceIndex = indexForKey(source), targetIndex = indexForKey(target);
-  const sourceCol = sourceIndex % columns.value, sourceRow = Math.floor(sourceIndex / columns.value);
-  const targetCol = targetIndex % columns.value, targetRow = Math.floor(targetIndex / columns.value);
-  const blockedEntry = sourceRow === targetRow ? Object.entries(markers.value).find(([key, id]) => {
-    if (!['checkerboard-m2', 'checkerboard-m60'].includes(id)) return false;
-    const obstacle = indexForKey(key), obstacleCol = obstacle % columns.value;
-    return Math.floor(obstacle / columns.value) === sourceRow
-      && (obstacleCol - sourceCol) * (targetCol - obstacleCol) >= 0
-      && obstacleCol !== sourceCol;
-  }) : null;
-  const blockedBy = blockedEntry ? unitAt(indexForKey(blockedEntry[0])) : null;
   const isPavn = unit.id.startsWith('east-');
   const mode = isPavn ? (pavnModes.value[source] || 'standing') : 'default';
-  return [{ key: source, unit, blockedBy, isPavn, mode, ...estimatePathTicks(unit, sourceIndex, targetIndex, columns.value, terrainTiles.value, mode) }];
+  return [{ key: source, unit, isPavn, mode, ...estimatePathTicks(unit, sourceIndex, targetIndex, columns.value, terrainTiles.value, mode) }];
 }));
 const combatReports = computed(() => {
   const enemies = Object.entries(markers.value).filter(([, id]) => !friendlyIds.has(id));
