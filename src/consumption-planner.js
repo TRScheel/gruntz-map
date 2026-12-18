@@ -130,8 +130,36 @@ export function buildChemicalBalance(events, availableItems, reagentCatalog, ini
   const bloodPoints = [];
   const stomachPoints = [];
   const stomachTimerPoints = [];
+  const overdoseEvents = [];
   const levels = new Map([...ids].map((id) => [id, { blood: [], stomach: [] }]));
   const volume = (mix) => [...mix.values()].reduce((sum, value) => sum + value, 0);
+  const overdoseStates = new Map();
+  const thresholdStates = (id, centiAmount) => {
+    const reagent = reagentById.get(id);
+    const overdose = Number(reagent?.overdose) || 0;
+    const critical = Number(reagent?.critical) || 0;
+    const active = Boolean(reagent && !reagent.cannotOverdose && overdose > 0 && centiAmount > overdose);
+    return { overdose: active, critical: active && critical > 0 && centiAmount > critical };
+  };
+  const recordOverdoseTransitions = (time) => {
+    for (const id of ids) {
+      const reagent = reagentById.get(id);
+      if (!reagent || reagent.cannotOverdose || !(Number(reagent.overdose) > 0)) continue;
+      const current = thresholdStates(id, blood.get(id) || 0);
+      const previous = overdoseStates.get(id) || { overdose: false, critical: false };
+      for (const threshold of ['overdose', 'critical']) {
+        if (current[threshold] === previous[threshold]) continue;
+        const limit = threshold === 'critical' ? Number(reagent.critical) || 0 : Number(reagent.overdose);
+        overdoseEvents.push({
+          time, id, name: reagent.name, threshold,
+          label: `${threshold === 'critical' ? 'Critical overdose' : 'Overdose'} ${current[threshold] ? 'starts' : 'clears'}`,
+          active: current[threshold], amount: (blood.get(id) || 0) / 100, limit: limit / 100,
+        });
+      }
+      overdoseStates.set(id, current);
+    }
+  };
+  recordOverdoseTransitions(0);
   const snapshot = (time, kind, eventId = null, details = {}) => snapshots.push({
     time, kind, eventId,
     bloodTotal: volume(blood) / 100,
@@ -181,6 +209,7 @@ export function buildChemicalBalance(events, availableItems, reagentCatalog, ini
   for (let time = 0; time <= duration; time++) {
     if (stomachDue !== null && stomachDue <= time && (time > 0 || stomachDue === 0)) absorb(time);
     if (time > 0 && time % medicineCycleSeconds === 0) {
+      recordOverdoseTransitions(time);
       const cycle = time / medicineCycleSeconds;
       for (const [id, amount] of [...blood]) {
         const reagent = reagentById.get(id);
@@ -233,6 +262,7 @@ export function buildChemicalBalance(events, availableItems, reagentCatalog, ini
     bloodPoints,
     stomachPoints,
     stomachTimerPoints,
+    overdoseEvents,
     levels: [...levels].map(([id, tracks]) => ({ id, name: reagentById.get(id)?.name || id.split('.').at(-1), ...tracks })),
     final: {
       bloodTotal: volume(blood) / 100,

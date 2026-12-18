@@ -102,7 +102,45 @@
             </div>
           </div>
         </div>
-        <p v-if="timeline.tracks.length" class="timeline-note">Each metabolism cycle is {{ timeline.cycleSeconds }} seconds. The estimate assumes planned doses are absorbed and does not simulate current chemical levels, injury state, overdose limits, or blood and stomach capacity. Some effects have additional conditions.</p>
+        <p v-if="timeline.tracks.length" class="timeline-note">Each metabolism cycle is {{ timeline.cycleSeconds }} seconds. Effect spans assume the full scheduled amount enters the body; the bloodstream chart separately applies body capacity and overdose thresholds. The planner does not simulate reactions, overdose damage, or injury state.</p>
+      </section>
+      <section class="blood-level-section" aria-labelledby="blood-level-title">
+        <div class="needs-heading">
+          <div><h2 id="blood-level-title">Bloodstream substances</h2><p>Track each chemical separately and see when it rises above or falls below its overdose thresholds.</p></div>
+        </div>
+        <p v-if="!bloodGraphs.length" class="empty-timeline">Add a consumable or saved recipe output to see bloodstream levels here.</p>
+        <div v-else class="blood-graphs">
+          <article v-for="graph in bloodGraphs" :key="graph.id" class="blood-graph-card">
+            <header class="blood-graph-heading">
+              <h3>{{ graph.name }}</h3>
+              <div v-if="graph.thresholds.length" class="blood-thresholds">
+                <span v-for="threshold in graph.thresholds" :key="threshold.kind" :class="`threshold-${threshold.kind}`">{{ threshold.label }} above {{ amount(threshold.value) }} U</span>
+              </div>
+              <span v-else class="no-overdose-threshold">No overdose threshold</span>
+              <strong v-if="graph.overdosedAtEnd" class="overdose-end-status">Overdosed at plan end</strong>
+            </header>
+            <div class="phase-axis blood-phase-axis">
+              <span v-for="phase in phaseAxis.bands" :key="phase.id" :style="{ left: `${phase.left}%`, width: `${phase.width}%` }">{{ phase.label }}</span>
+            </div>
+            <div class="needs-axis blood-time-axis"><span v-for="tick in phaseAxis.ticks" :key="tick.key" :style="{ left: `${tick.left}%` }">{{ tick.label }}</span></div>
+            <div class="blood-plot-wrap" :style="{ '--blood-max': `${amount(graph.max)} U` }">
+              <div class="blood-plot-range"><span>{{ amount(graph.max) }} U</span><span>0 U</span></div>
+              <svg class="blood-plot" viewBox="0 0 100 100" preserveAspectRatio="none" role="img" :aria-label="`${graph.name} bloodstream concentration over the plan`">
+                <polyline class="blood-level-line" :points="graph.line" />
+                <line v-for="threshold in graph.thresholds" :key="threshold.kind" :class="`blood-threshold-line threshold-${threshold.kind}`" x1="0" :y1="threshold.y" x2="100" :y2="threshold.y" />
+              </svg>
+              <template v-for="(transition, index) in graph.transitions" :key="`${transition.time}-${transition.threshold}-${transition.active}`">
+                <i class="overdose-transition-dot" :class="[`transition-${transition.threshold}`, transition.active ? 'is-start' : 'is-clear']" :style="{ left: `${transition.x}%`, top: `${transition.y}%` }" />
+                <span class="overdose-transition-callout" :class="[transition.anchorX, transition.anchorY, `transition-${transition.threshold}`, transition.active ? 'is-start' : 'is-clear']"
+                  :style="{ left: `${transition.x}%`, top: `${transition.y}%`, '--callout-stack': `${(index % 3) * 1.25}em` }">
+                  {{ transition.label }} · {{ transition.phase }} {{ transition.clock }} · {{ amount(transition.amount) }} U
+                </span>
+              </template>
+              <i v-for="boundary in phaseAxis.boundaries" :key="boundary.id" class="blood-phase-boundary" :style="{ left: `${boundary.left}%` }" />
+            </div>
+          </article>
+        </div>
+        <p v-if="bloodGraphs.length" class="timeline-note">The game flags overdose only while a chemical is above its threshold and checks that at each metabolism cycle. The graph marks the cycle when it starts and clears; matching the threshold itself is no longer overdosing.</p>
       </section>
       <section class="needs-section" aria-labelledby="needs-title">
         <div class="needs-heading">
@@ -346,6 +384,35 @@ const needsTimeline = computed(() => timeline.value.needs.map((series) => ({
   }),
   line: series.points.map(({ time, value }) => `${time / timeline.value.duration * 100},${100 - value / series.max * 100}`).join(' '),
 })));
+const bloodGraphs = computed(() => chemicalBalance.value.levels
+  .filter((track) => track.blood.some(({ value }) => value > 0))
+  .map((track) => {
+    const reagent = reagents.value.find(({ id }) => id === track.id);
+    const overdose = reagent && !reagent.cannotOverdose ? Number(reagent.overdose) / 100 : 0;
+    const critical = reagent && !reagent.cannotOverdose ? Number(reagent.critical) / 100 : 0;
+    const maxAmount = Math.max(0, ...track.blood.map(({ value }) => value));
+    const max = Math.max(1, maxAmount, overdose, critical) * 1.08;
+    const thresholds = [
+      ...(overdose > 0 ? [{ kind: 'overdose', label: 'OD', value: overdose }] : []),
+      ...(critical > 0 ? [{ kind: 'critical', label: 'Critical OD', value: critical }] : []),
+    ].map((threshold) => ({ ...threshold, y: 100 - threshold.value / max * 100 }));
+    const transitions = chemicalBalance.value.overdoseEvents.filter(({ id }) => id === track.id).map((transition) => {
+      const x = transition.time / chemicalBalance.value.duration * 100;
+      const y = 100 - transition.amount / max * 100;
+      return {
+        ...transition, x, y,
+        ...phaseTimeAtElapsed(transition.time),
+        anchorX: x < 18 ? 'anchor-start' : x > 82 ? 'anchor-end' : '',
+        anchorY: y < 22 ? 'anchor-below' : '',
+      };
+    });
+    const finalAmount = chemicalBalance.value.final.bloodContents.find(({ id }) => id === track.id)?.amount || 0;
+    return {
+      id: track.id, name: track.name, max, thresholds, transitions,
+      line: track.blood.map(({ time, value }) => `${time / chemicalBalance.value.duration * 100},${100 - value / max * 100}`).join(' '),
+      overdosedAtEnd: overdose > 0 && finalAmount > overdose,
+    };
+  }));
 const phaseAxis = computed(() => {
   const bands = [];
   const ticks = [];
@@ -532,6 +599,42 @@ onMounted(async () => {
 .segment-good { border-color:var(--color-positive-outline); background:color-mix(in srgb, var(--color-positive-outline) 62%, transparent); }
 .segment-bad { border-color:#ffb68c; background:color-mix(in srgb, #ffb68c 58%, transparent); }
 .timeline-note { margin:var(--space-1) 0 0; color:var(--color-text-soft); font-size:.84rem; }
+.blood-level-section { display:grid; gap:var(--space-2); margin-top:var(--space-4); }
+.blood-graphs { display:grid; gap:var(--space-2); }
+.blood-graph-card { display:grid; gap:var(--space-1); padding:var(--space-2); border:1px solid var(--color-border-divider); border-radius:var(--radius-card); background:var(--color-surface-panel); }
+.blood-graph-heading { display:flex; align-items:center; flex-wrap:wrap; gap:var(--space-1) var(--space-2); }
+.blood-graph-heading h3 { margin:0; font-size:1rem; }
+.blood-thresholds { display:flex; flex-wrap:wrap; gap:var(--space-1) var(--space-2); }
+.blood-thresholds span,.no-overdose-threshold { color:var(--color-text-soft); font-size:.8rem; }
+.blood-thresholds .threshold-overdose { color:#ffd27a; }
+.blood-thresholds .threshold-critical { color:#ff9999; }
+.overdose-end-status { margin-left:auto; color:#ff9999; font-size:.8rem; }
+.blood-phase-axis { position:relative; inset:auto; height:20px; }
+.blood-phase-axis span { font-size:.68rem; }
+.blood-time-axis { height:18px; font-size:.68rem; }
+.blood-time-axis span { transform:translateX(-50%); }
+.blood-time-axis span:first-child { transform:none; }
+.blood-plot-wrap { position:relative; height:190px; margin-left:3rem; background:repeating-linear-gradient(to bottom, transparent 0 calc(25% - 1px), var(--color-border-divider) calc(25% - 1px) 25%); }
+.blood-plot-range { position:absolute; z-index:1; inset:0 auto 0 -3rem; display:flex; flex-direction:column; justify-content:space-between; width:2.7rem; color:var(--color-text-muted); font-size:.7rem; text-align:right; }
+.blood-plot { position:absolute; inset:0; display:block; width:100%; height:100%; overflow:visible; }
+.blood-level-line { fill:none; stroke:#76cbd4; stroke-width:2; vector-effect:non-scaling-stroke; }
+.blood-threshold-line { stroke-width:1.2; stroke-dasharray:5 4; vector-effect:non-scaling-stroke; opacity:.85; }
+.blood-threshold-line.threshold-overdose { stroke:#ffd27a; }
+.blood-threshold-line.threshold-critical { stroke:#ff7777; }
+.blood-phase-boundary { position:absolute; z-index:1; top:0; bottom:0; width:1px; border-left:1px dashed var(--color-text-muted); opacity:.75; pointer-events:none; }
+.overdose-transition-dot { position:absolute; z-index:3; width:10px; height:10px; transform:translate(-50%,-50%); border:2px solid var(--color-surface-panel); border-radius:50%; box-shadow:0 0 0 1px #111a14; }
+.overdose-transition-dot.transition-overdose { background:#ffd27a; }
+.overdose-transition-dot.transition-critical { background:#ff7777; }
+.overdose-transition-dot.is-clear { background:var(--color-surface-panel); }
+.overdose-transition-callout { --callout-stack:0em; position:absolute; z-index:4; transform:translate(-50%,calc(-100% - var(--callout-stack) - 5px)); max-width:250px; padding:4px 7px; border:1px solid currentColor; border-radius:5px; background:#101713; font-size:.72rem; font-weight:700; line-height:1.25; white-space:nowrap; box-shadow:0 1px 4px #0009; pointer-events:none; }
+.overdose-transition-callout.transition-overdose { color:#ffdc91; }
+.overdose-transition-callout.transition-critical { color:#ffaaaa; }
+.overdose-transition-callout.is-clear { color:var(--color-text-soft); }
+.overdose-transition-callout.anchor-start { transform:translate(0,calc(-100% - var(--callout-stack) - 5px)); }
+.overdose-transition-callout.anchor-end { transform:translate(-100%,calc(-100% - var(--callout-stack) - 5px)); }
+.overdose-transition-callout.anchor-below { transform:translate(-50%,calc(5px + var(--callout-stack))); }
+.overdose-transition-callout.anchor-start.anchor-below { transform:translate(0,calc(5px + var(--callout-stack))); }
+.overdose-transition-callout.anchor-end.anchor-below { transform:translate(-100%,calc(5px + var(--callout-stack))); }
 .needs-section { display:grid; gap:var(--space-2); margin-top:var(--space-4); }
 .needs-heading { display:flex; justify-content:space-between; align-items:center; gap:var(--space-2); }
 .needs-heading h2 { margin:0; font-size:1.25rem; }
