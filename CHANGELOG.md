@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add terrain placement to the Checkerboard: dug, sandbagged, and concrete trenches; barbed and razor wire; and sandbag, metal, wooden, and concrete barricades. Place a trench and an obstacle on the same tile, and choose west, east, or both edges for barricades. Terrain changes route times; trenches and cover-providing barricades change hit odds.
+- Choose Crawling, Standing, or Banzai for PAVN movement estimates, and see how many enemies the modeled magazine can kill from the shot-count range and median.
 - Add one-second position callouts to enemy routes on the Checkerboard. When all simulated firing runs kill the unit, fade the remaining route after the latest simulated kill.
 - Correct the Checkerboard firing estimate for moving targets: bullets now travel tile by tile and can hit a target moving into their path. The Facehugger example now shows that one landed M41A Mk2 shot is lethal, while the shot count includes misses. Remove the contradictory message that claimed no target died before reaching its destination.
 - On the checkerboard, place an enemy and click its destination to see its tile-by-tile run time. Place an armed Marine in the same row to see a tick-based firing simulation with kill-time ranges, medians, and highlighted likely and observed kill tiles. The M2 uses its 12-tile emplacement range, PAVN riflemen use the game's 200-damage death threshold and armor, and direct routes stop at dense emplacements. Align kill markers to the grid and number the top row's columns from the centered zero tile outward in both directions.

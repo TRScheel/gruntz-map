@@ -12,6 +12,8 @@
         :class="{ 'is-route-source': pendingRoute === cellKey(tile - 1), 'is-route-target': routeTargets[cellKey(tile - 1)] != null, 'is-friendly': isFriendly(unitAt(tile - 1)) }"
         @click="clickCell(tile - 1)">
         <span v-if="isTopRow(tile - 1)" class="column-coordinate">{{ columnCoordinate((tile - 1) % columns) }}</span>
+        <span v-if="groundAt(tile - 1)" class="terrain-ground" :class="`ground-${groundAt(tile - 1)}`" :title="groundLabel(groundAt(tile - 1))"></span>
+        <span v-if="obstacleAt(tile - 1)" class="terrain-obstacle" :class="[`obstacle-${obstacleAt(tile - 1).type}`, ...obstacleAt(tile - 1).sides.map((side) => `side-${side}`)]" :title="obstacleLabel(obstacleAt(tile - 1))"></span>
         <EnemyPortrait v-if="unitAt(tile - 1)" :sprite="sprites[markers[cellKey(tile - 1)]]" />
       </button>
     </div>
@@ -38,13 +40,18 @@
     <aside class="simulation-panel" aria-live="polite">
       <header class="simulation-panel-header">
         <div><strong>Tick estimates</strong><span>20 game ticks per second</span></div>
-        <button v-if="Object.keys(markers).length" type="button" @click="resetBoard">Reset board</button>
+        <div class="simulation-panel-actions">
+          <button type="button" :aria-pressed="terrainMode" @click="terrainMode = !terrainMode">{{ terrainMode ? 'Terrain placement on' : 'Place terrain' }}</button>
+          <button v-if="Object.keys(markers).length || Object.keys(terrainTiles).length" type="button" @click="resetBoard">Reset board</button>
+        </div>
       </header>
       <p v-if="pendingRoute != null" class="simulation-prompt">Click the destination tile for {{ unitAt(indexForKey(pendingRoute))?.name }}.</p>
       <div v-if="routeReports.length" class="estimate-list">
         <article v-for="report in routeReports" :key="report.key" class="estimate-card">
           <strong>{{ report.unit.name }} path</strong>
           <span>{{ report.distance }} tiles · {{ formatTicks(report.ticks) }} to destination</span>
+          <span v-if="report.terrainDelayTicks">Terrain adds {{ formatTicks(report.terrainDelayTicks) }} to the clear route.</span>
+          <label v-if="report.isPavn" class="pavn-mode-select"><span>PAVN movement</span><select v-model="pavnModes[report.key]"><option value="crawling">Crawling</option><option value="standing">Standing</option><option value="banzai">Banzai</option></select></label>
           <span v-if="report.blockedBy">Direct path blocked by {{ report.blockedBy.name }}; detour pathing is not modeled.</span>
         </article>
       </div>
@@ -52,6 +59,8 @@
         <article v-for="report in combatReports" :key="report.key" class="estimate-card combat-estimate">
           <strong>{{ report.friendly.name }} → {{ report.enemy.name }}</strong>
           <span v-if="report.result.rounds">Shots fired to kill, including misses: {{ report.result.rounds.min }}–{{ report.result.rounds.max }} · median {{ report.result.rounds.median }}</span>
+          <span v-if="report.result.magazineKills">Per {{ report.result.magazineKills.rounds }}-round magazine: {{ report.result.magazineKills.min }}–{{ report.result.magazineKills.max }} kills · about {{ report.result.magazineKills.median }} at the median shot count</span>
+          <span v-if="report.result.coverReduction?.max">Terrain cover cuts hit odds by {{ report.result.coverReduction.min }}–{{ report.result.coverReduction.max }}% along this firing run.</span>
           <span v-if="report.result.ticks">Kill time (when killed): {{ formatTicks(report.result.ticks.min) }}–{{ formatTicks(report.result.ticks.max) }} · median {{ formatTicks(report.result.ticks.median) }}</span>
           <span v-if="report.result.range90">Central 90% kill time: {{ formatTicks(report.result.range90[0]) }}–{{ formatTicks(report.result.range90[1]) }}</span>
           <span v-if="report.result.mostLikelyDeath">Most likely kill tile: column {{ columnCoordinate(report.result.mostLikelyDeath.col) }}, row {{ report.result.mostLikelyDeath.row + 1 }} ({{ report.result.mostLikelyDeath.percent }}% of kills)</span>
@@ -65,7 +74,7 @@
           <span v-if="report.result.routeBlockedByEmplacement">The straight route crosses a dense emplacement tile; the target stops on the near side instead of pathing around it.</span>
         </article>
       </div>
-      <p class="simulation-limit">Second labels mark the unit's route position; the faded section is beyond the latest simulated kill. The selected route is followed exactly. Combat uses weapon range, scatter, hit accuracy, and damage falloff, but does not simulate cover, reloading, hit-zone detail, or enemy AI movement.</p>
+      <p class="simulation-limit">Second labels mark the unit's route position; the faded section is beyond the latest simulated kill. Route timing includes wire slowdowns and 2-second trench or barricade climbs. Shots account for trench and sandbag/concrete barricade cover, weapon range, scatter, and damage falloff; they follow the selected route and skip reloading and hit-zone detail.</p>
       <p v-if="!routeReports.length && !combatReports.length && pendingRoute == null" class="simulation-empty">Place an enemy, then click a destination. Add an armed Marine on the same row for a combat estimate.</p>
     </aside>
 
@@ -103,6 +112,36 @@
         </footer>
       </section>
     </dialog>
+
+    <dialog ref="terrainDialog" class="terrain-editor-dialog" aria-labelledby="terrain-editor-title" @close="terrainDialogOpen = false">
+      <section class="terrain-editor">
+        <header class="enemy-picker-header">
+          <div><h1 id="terrain-editor-title">Tile terrain</h1><p>{{ selectedSquareLabel }}</p></div>
+          <button class="enemy-picker-close" type="button" aria-label="Close terrain editor" @click="terrainDialogOpen = false">×</button>
+        </header>
+        <label class="terrain-select"><span>Ground terrain</span>
+          <select v-model="draftGround">
+            <option value="">None</option><option value="dug-trench">Dug trench</option><option value="sandbagged-trench">Sandbagged trench</option><option value="concrete-trench">Concrete trench</option>
+          </select>
+        </label>
+        <label class="terrain-select"><span>Tile obstacle</span>
+          <select v-model="draftObstacle">
+            <option value="">None</option><option value="barbed-wire">Barbed wire</option><option value="razor-wire">Razor wire</option><option value="sandbag-barricade">Sandbag barricade</option><option value="metal-barricade">Metal barricade</option><option value="wooden-barricade">Wooden barricade</option><option value="concrete-barricade">Concrete barricade</option>
+          </select>
+        </label>
+        <fieldset v-if="isSidedObstacle(draftObstacle)" class="terrain-sides">
+          <legend>Barricade side</legend>
+          <label><input v-model="draftSideChoice" type="radio" value="west" /> West</label>
+          <label><input v-model="draftSideChoice" type="radio" value="east" /> East</label>
+          <label><input v-model="draftSideChoice" type="radio" value="both" /> Both</label>
+        </fieldset>
+        <p class="terrain-editor-note">Wire and trenches cover the tile. Barricades sit on its west or east edge.</p>
+        <footer class="enemy-picker-footer">
+          <button type="button" class="enemy-picker-remove" @click="clearTerrain">Clear terrain</button>
+          <button type="button" class="enemy-picker-done" @click="saveTerrain">Apply</button>
+        </footer>
+      </section>
+    </dialog>
   </main>
 </template>
 
@@ -131,11 +170,19 @@ const viewport = ref({ width: 0, height: 0 });
 const sprites = ref({});
 const spritesLoading = ref(true);
 const markers = ref({});
+const terrainTiles = ref({});
+const terrainMode = ref(false);
 const routeTargets = ref({});
+const pavnModes = ref({});
 const pendingRoute = ref(null);
 const selectedIndex = ref(0);
 const pickerOpen = ref(false);
 const pickerDialog = ref(null);
+const terrainDialogOpen = ref(false);
+const terrainDialog = ref(null);
+const draftGround = ref('');
+const draftObstacle = ref('');
+const draftSideChoice = ref('east');
 const enemyFilter = ref('');
 const columns = computed(() => {
   const visibleColumns = Math.ceil(viewport.value.width / tileSize);
@@ -162,6 +209,11 @@ function columnCoordinate(index) { return index - Math.floor(columns.value / 2);
 function isTopRow(index) { return Math.floor(index / columns.value) === 0; }
 function cellKey(index) { return `${index % columns.value}:${Math.floor(index / columns.value)}`; }
 function unitAt(index) { return enemyGroups.flatMap(({ units }) => units).find(({ id }) => id === markers.value[cellKey(index)]); }
+function groundAt(index) { return terrainTiles.value[cellKey(index)]?.ground || ''; }
+function obstacleAt(index) { return terrainTiles.value[cellKey(index)]?.obstacle || null; }
+function groundLabel(id) { return ({ 'dug-trench': 'Dug trench', 'sandbagged-trench': 'Sandbagged trench', 'concrete-trench': 'Concrete trench' })[id] || ''; }
+function obstacleLabel(obstacle) { return obstacle ? `${({ 'barbed-wire': 'Barbed wire', 'razor-wire': 'Razor wire', 'sandbag-barricade': 'Sandbag barricade', 'metal-barricade': 'Metal barricade', 'wooden-barricade': 'Wooden barricade', 'concrete-barricade': 'Concrete barricade' })[obstacle.type]}${obstacle.sides?.length ? ` · ${obstacle.sides.join(' + ')}` : ''}` : ''; }
+function isSidedObstacle(id) { return ['sandbag-barricade', 'metal-barricade', 'wooden-barricade', 'concrete-barricade'].includes(id); }
 function indexForKey(key) {
   const [col, row] = key.split(':').map(Number);
   return row * columns.value + col;
@@ -182,6 +234,15 @@ function openPicker(index) {
 }
 function clickCell(index) {
   const key = cellKey(index);
+  if (terrainMode.value) {
+    selectedIndex.value = index;
+    const existing = terrainTiles.value[key] || {};
+    draftGround.value = existing.ground || '';
+    draftObstacle.value = existing.obstacle?.type || '';
+    draftSideChoice.value = existing.obstacle?.sides?.length === 2 ? 'both' : existing.obstacle?.sides?.[0] || 'east';
+    terrainDialogOpen.value = true;
+    return;
+  }
   if (pendingRoute.value != null) {
     if (key !== pendingRoute.value) routeTargets.value[pendingRoute.value] = key;
     pendingRoute.value = null;
@@ -195,9 +256,24 @@ function clickCell(index) {
   }
   openPicker(index);
 }
+function saveTerrain() {
+  const key = cellKey(selectedIndex.value);
+  const obstacle = draftObstacle.value ? {
+    type: draftObstacle.value,
+    sides: isSidedObstacle(draftObstacle.value) ? (draftSideChoice.value === 'both' ? ['west', 'east'] : [draftSideChoice.value]) : [],
+  } : null;
+  if (!draftGround.value && !obstacle) delete terrainTiles.value[key];
+  else terrainTiles.value[key] = { ground: draftGround.value, obstacle };
+  terrainDialogOpen.value = false;
+}
+function clearTerrain() {
+  delete terrainTiles.value[cellKey(selectedIndex.value)];
+  terrainDialogOpen.value = false;
+}
 function placeEnemy(unit) {
   const key = cellKey(selectedIndex.value);
   markers.value[key] = unit.id;
+  if (unit.id.startsWith('east-') && !pavnModes.value[key]) pavnModes.value[key] = 'standing';
   delete routeTargets.value[key];
   pickerOpen.value = false;
   if (!isFriendly(unit)) pendingRoute.value = key;
@@ -206,12 +282,15 @@ function clearSquare() {
   const key = cellKey(selectedIndex.value);
   delete markers.value[key];
   delete routeTargets.value[key];
+  delete pavnModes.value[key];
   if (pendingRoute.value === key) pendingRoute.value = null;
   pickerOpen.value = false;
 }
 function resetBoard() {
   markers.value = {};
+  terrainTiles.value = {};
   routeTargets.value = {};
+  pavnModes.value = {};
   pendingRoute.value = null;
 }
 function formatTicks(ticks) {
@@ -232,7 +311,9 @@ const routeReports = computed(() => Object.entries(routeTargets.value).flatMap((
       && obstacleCol !== sourceCol;
   }) : null;
   const blockedBy = blockedEntry ? unitAt(indexForKey(blockedEntry[0])) : null;
-  return [{ key: source, unit, blockedBy, ...estimatePathTicks(unit, sourceIndex, targetIndex, columns.value) }];
+  const isPavn = unit.id.startsWith('east-');
+  const mode = isPavn ? (pavnModes.value[source] || 'standing') : 'default';
+  return [{ key: source, unit, blockedBy, isPavn, mode, ...estimatePathTicks(unit, sourceIndex, targetIndex, columns.value, terrainTiles.value, mode) }];
 }));
 const combatReports = computed(() => {
   const enemies = Object.entries(markers.value).filter(([, id]) => !friendlyIds.has(id));
@@ -250,6 +331,9 @@ const combatReports = computed(() => {
       sourceRow: Math.floor(enemyIndex / columns.value),
       goalCol: goalIndex == null ? null : goalIndex % columns.value,
       goalRow: goalIndex == null ? null : Math.floor(goalIndex / columns.value),
+      columns: columns.value,
+      terrain: terrainTiles.value,
+      movementMode: enemy.id.startsWith('east-') ? (pavnModes.value[enemyKey] || 'standing') : 'default',
     }, 7331 + enemyIndex * 37 + friendlyIndex);
     return result ? [{ key: `${enemyKey}:${friendlyKey}`, enemyKey, enemy, friendly, result }] : [];
   }));
@@ -274,7 +358,7 @@ const routeLines = computed(() => routeReports.value.map(({ key, unit, distance 
   const sureKillTick = sureKill?.result.ticks.max ?? null;
   const cutoff = sureKillTick == null
     ? { col: goalCol, row: goalRow }
-    : positionAtTick(unit, source, target, columns.value, sureKillTick);
+    : positionAtTick(unit, source, target, columns.value, sureKillTick, terrainTiles.value, unit.id.startsWith('east-') ? (pavnModes.value[key] || 'standing') : 'default');
   const sourcePoint = { col: sourceCol, row: sourceRow };
   const goalPoint = { col: goalCol, row: goalRow };
   const fadedPath = sureKillTick != null && (cutoff.col !== goalCol || cutoff.row !== goalRow)
@@ -292,10 +376,11 @@ const routeLines = computed(() => routeReports.value.map(({ key, unit, distance 
   };
 }));
 const routeTimeCallouts = computed(() => routeLines.value.flatMap((route) => {
-  const lastTick = route.sureKillTick ?? estimatePathTicks(route.unit, route.source, route.target, columns.value).ticks;
+  const mode = route.unit.id.startsWith('east-') ? (pavnModes.value[route.key] || 'standing') : 'default';
+  const lastTick = route.sureKillTick ?? estimatePathTicks(route.unit, route.source, route.target, columns.value, terrainTiles.value, mode).ticks;
   const callouts = [];
   for (let second = 1; second * GAME_TICKS_PER_SECOND <= lastTick; second += 1) {
-    const position = positionAtTick(route.unit, route.source, route.target, columns.value, second * GAME_TICKS_PER_SECOND);
+    const position = positionAtTick(route.unit, route.source, route.target, columns.value, second * GAME_TICKS_PER_SECOND, terrainTiles.value, mode);
     callouts.push({
       key: `${route.key}:${second}`,
       label: `${second}s`,
@@ -337,6 +422,12 @@ function updateViewport() {
 
 watch(pickerOpen, (open) => {
   const dialog = pickerDialog.value;
+  if (!dialog) return;
+  if (open && !dialog.open) dialog.showModal();
+  else if (!open && dialog.open) dialog.close();
+});
+watch(terrainDialogOpen, (open) => {
+  const dialog = terrainDialog.value;
   if (!dialog) return;
   if (open && !dialog.open) dialog.showModal();
   else if (!open && dialog.open) dialog.close();
@@ -407,8 +498,23 @@ onBeforeUnmount(() => window.removeEventListener('resize', updateViewport));
   background: transparent;
   cursor: pointer;
 }
-.column-coordinate { position: absolute; z-index: 0; top: 0; left: 1px; display: grid; width: 64px; height: 22px; place-items: center; border-right: 1px solid #c8e9b870; border-bottom: 1px solid #c8e9b870; color: #eef7e8; background: #101911bd; font: 700 11px/1 ui-monospace, SFMono-Regular, Menlo, monospace; text-shadow: 0 1px 2px #000; pointer-events: none; }
+.column-coordinate { position: absolute; z-index: 3; top: 0; left: 1px; display: grid; width: 64px; height: 22px; place-items: center; border-right: 1px solid #c8e9b870; border-bottom: 1px solid #c8e9b870; color: #eef7e8; background: #101911bd; font: 700 11px/1 ui-monospace, SFMono-Regular, Menlo, monospace; text-shadow: 0 1px 2px #000; pointer-events: none; }
 .checkerboard-cell :deep(.enemy-portrait) { position: relative; z-index: 1; }
+.terrain-ground,.terrain-obstacle { position: absolute; inset: 0; pointer-events: none; }
+.terrain-ground { z-index: 0; margin: 5px; border: 2px solid #d9bd79; background: #997d4c80; box-shadow: inset 0 0 0 2px #5e4b2b80; }
+.ground-sandbagged-trench { border-color: #d9bd79; background: #a98a5290; box-shadow: inset 0 0 0 7px #d2b86a80; }
+.ground-concrete-trench { border-color: #afb9ad; background: #56615b90; box-shadow: inset 0 0 0 7px #9ca9a080; }
+.terrain-obstacle { z-index: 1; }
+.obstacle-barbed-wire,.obstacle-razor-wire { inset: 21px 3px; border-top: 3px dashed #e0c98b; border-bottom: 3px dashed #e0c98b; background: repeating-linear-gradient(120deg, transparent 0 8px, #d9d0a0 9px 11px, transparent 12px 18px); opacity: .95; }
+.obstacle-razor-wire { border-color: #d4dadd; background: repeating-linear-gradient(120deg, transparent 0 5px, #d6e4e3 6px 8px, transparent 9px 14px); }
+.obstacle-sandbag-barricade,.obstacle-metal-barricade,.obstacle-wooden-barricade,.obstacle-concrete-barricade { inset: 2px auto 2px 0; width: 8px; border: 1px solid var(--edge-highlight); border-radius: 3px; background: repeating-linear-gradient(to bottom, var(--edge-color) 0 8px, #172018 9px 11px); box-shadow: 0 0 5px #111; }
+.obstacle-sandbag-barricade { --edge-color: #c5ad72; --edge-highlight: #e6d6aa; }
+.obstacle-metal-barricade { --edge-color: #9ba5a3; --edge-highlight: #c3c9c5; }
+.obstacle-wooden-barricade { --edge-color: #a97844; --edge-highlight: #d3a66b; }
+.obstacle-concrete-barricade { --edge-color: #8b918c; --edge-highlight: #c2c5be; }
+.terrain-obstacle.side-west { left: 0; right: auto; }
+.terrain-obstacle.side-east { left: auto; right: 0; }
+.terrain-obstacle.side-west.side-east { left: 0; right: 0; width: auto; border: 0; background: transparent; box-shadow: inset 7px 0 var(--edge-color), inset -7px 0 var(--edge-color), 0 0 4px #111; }
 .checkerboard-cell:hover { background: #a8ef6b25; }
 .checkerboard-cell.is-route-source { background: #74e6a045; box-shadow: inset 0 0 0 3px #7be8a8; }
 .checkerboard-cell.is-route-target { background: #ffd96a45; box-shadow: inset 0 0 0 3px #ffd96a; }
@@ -445,14 +551,18 @@ onBeforeUnmount(() => window.removeEventListener('resize', updateViewport));
   backdrop-filter: blur(7px);
 }
 .simulation-panel-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.simulation-panel-actions { display: flex; flex-wrap: wrap; gap: 6px; }
 .simulation-panel-header > div { display: grid; gap: 2px; }
 .simulation-panel-header strong { color: #b9efa9; font-size: 1rem; }
 .simulation-panel-header span,.simulation-limit { color: #c1d0bd; font-size: .75rem; }
 .simulation-panel-header button { min-height: 34px; padding: 4px 9px; border: 1px solid #788b72; border-radius: 6px; color: #f0f5e8; background: #263329; font: inherit; cursor: pointer; }
+.simulation-panel-header button[aria-pressed="true"] { border-color: #a8ef6b; color: #142015; background: #a8ef6b; }
 .simulation-prompt { margin: 8px 0 0; color: #ffe28b; font-weight: 700; }
 .estimate-list { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 .estimate-card { display: grid; gap: 3px; min-width: min(240px, 100%); padding: 8px 10px; border-left: 3px solid #85d89c; border-radius: 4px; background: #26342a; font-size: .8rem; }
 .estimate-card strong { color: #d0f2c1; }
+.pavn-mode-select { display: flex; align-items: center; flex-wrap: wrap; gap: 7px; margin-top: 3px; color: #d8e8d3; }
+.pavn-mode-select select { min-height: 32px; padding: 4px 8px; border: 1px solid #667b61; border-radius: 5px; color: #f2f6ee; background: #1d2a20; font: inherit; }
 .combat-estimate { border-color: #ffcf68; }
 .simulation-limit { margin: 8px 0 0; line-height: 1.35; }
 .simulation-empty { margin: 8px 0 0; color: #d2dcd0; font-size: .82rem; }
@@ -468,6 +578,15 @@ onBeforeUnmount(() => window.removeEventListener('resize', updateViewport));
   background: #152019;
   box-shadow: 0 18px 70px #000b;
 }
+.terrain-editor-dialog { width: min(520px, calc(100vw - 24px)); max-height: min(90dvh, 720px); padding: 0; border: 1px solid #667663; border-radius: 10px; color: #edf4e8; background: #111a13; box-shadow: 0 18px 60px #000c; }
+.terrain-editor { display: grid; gap: 16px; padding: 18px; }
+.terrain-select { display: grid; gap: 6px; color: #dce9d7; }
+.terrain-select select { min-height: 42px; width: 100%; padding: 8px 10px; border: 1px solid #526451; border-radius: 6px; color: #f1f5ed; background: #202c22; font: inherit; }
+.terrain-sides { display: flex; flex-wrap: wrap; gap: 14px; padding: 12px; border: 1px solid #526451; border-radius: 6px; }
+.terrain-sides legend { padding: 0 5px; color: #c9e8bd; }
+.terrain-sides label { display: inline-flex; align-items: center; gap: 6px; }
+.terrain-sides input { accent-color: #a8ef6b; }
+.terrain-sides span,.terrain-editor-note { color: #b9c9b5; font-size: .82rem; }
 .enemy-picker-dialog::backdrop { background: #050a06c9; }
 .enemy-picker { display: grid; max-height: min(88dvh, 900px); grid-template-rows: auto auto minmax(0, 1fr) auto; }
 .enemy-picker-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 16px 18px 10px; }

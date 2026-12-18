@@ -1,17 +1,16 @@
-// Tick-based checkerboard estimates derived from the local game definitions and
-// Core.Sim movement, GunMath, and projectile rules. It models a clear,
-// same-floor lane and applies known target armor, but follows the selected route
-// exactly rather than running the enemy AI. Projectiles travel through the lane
-// each tick so moving targets can cross their path before the shot arrives.
+// Tick-based checkerboard estimates derived from local game definitions and
+// Core.Sim movement, cover, GunMath, and projectile rules. Units follow the
+// selected route instead of running enemy AI. Projectiles travel tile by tile
+// so moving targets can cross their path before a shot arrives.
 export const GAME_TICKS_PER_SECOND = 20;
 
 const weaponProfiles = {
   // The tripod's MountedGun range is 12 tiles. The belt's ammo can travel 24,
   // but that does not extend the emplacement's target range.
-  'checkerboard-m2': { label: 'M2 Browning', damage: 80, damageVariancePct: 3, ammoAccuracy: -10, accuracyVarianceLow: 2, accuracyVarianceHigh: 2, accurateRange: 14, accuracyMult: 1, accuracyFalloff: 10, shotTicks: 3, damageRange: 7, damageFalloff: 3, scatter: 5, autoMaxScatter: 6.5, burstScatterMult: 4, shotsToMaxScatter: 4, projectileSpeed: 100, maxRange: 12, wieldedScatterFactor: 1 },
-  'checkerboard-m60': { label: 'M60D', damage: 40, damageVariancePct: 2, ammoAccuracy: 20, accuracyVarianceLow: 2, accuracyVarianceHigh: 2, accurateRange: 16, accuracyMult: 1, accuracyFalloff: 10, shotTicks: 2, damageRange: 7, damageFalloff: 4, scatter: 3, autoMaxScatter: 1, burstScatterMult: 3, shotsToMaxScatter: 4, projectileSpeed: 60, maxRange: 12, wieldedScatterFactor: 1 },
-  'checkerboard-heavy-pulse': { label: 'M41AE2 heavy pulse rifle', damage: 40, damageVariancePct: 2, ammoAccuracy: 20, accuracyVarianceLow: 2, accuracyVarianceHigh: 2, accurateRange: 16, accuracyMult: 1, accuracyFalloff: 10, shotTicks: 4, damageRange: 7, damageFalloff: 4, scatter: 5, autoMaxScatter: 6.5, burstScatterMult: 6, shotsToMaxScatter: 4, projectileSpeed: 60, maxRange: 24, wieldedScatterFactor: 1 },
-  'checkerboard-pulse-mk2': { label: 'M41A pulse rifle Mk2', damage: 40, damageVariancePct: 2, ammoAccuracy: 20, accuracyVarianceLow: 2, accuracyVarianceHigh: 2, accurateRange: 16, accuracyMult: 1.3, accuracyFalloff: 10, shotTicks: 5, damageRange: 7, damageFalloff: 4, scatter: 3, autoMaxScatter: 6.5, burstScatterMult: 1, shotsToMaxScatter: 4, projectileSpeed: 60, maxRange: 24, damageMult: 1.1, wieldedScatterFactor: 1 },
+  'checkerboard-m2': { label: 'M2 Browning', damage: 80, damageVariancePct: 3, ammoAccuracy: -10, accuracyVarianceLow: 2, accuracyVarianceHigh: 2, accurateRange: 14, accuracyMult: 1, accuracyFalloff: 10, shotTicks: 3, damageRange: 7, damageFalloff: 3, scatter: 5, autoMaxScatter: 6.5, burstScatterMult: 4, shotsToMaxScatter: 4, projectileSpeed: 100, maxRange: 12, magazineRounds: 500, wieldedScatterFactor: 1 },
+  'checkerboard-m60': { label: 'M60D', damage: 40, damageVariancePct: 2, ammoAccuracy: 20, accuracyVarianceLow: 2, accuracyVarianceHigh: 2, accurateRange: 16, accuracyMult: 1, accuracyFalloff: 10, shotTicks: 2, damageRange: 7, damageFalloff: 4, scatter: 3, autoMaxScatter: 1, burstScatterMult: 3, shotsToMaxScatter: 4, projectileSpeed: 60, maxRange: 12, magazineRounds: 300, wieldedScatterFactor: 1 },
+  'checkerboard-heavy-pulse': { label: 'M41AE2 heavy pulse rifle', damage: 40, damageVariancePct: 2, ammoAccuracy: 20, accuracyVarianceLow: 2, accuracyVarianceHigh: 2, accurateRange: 16, accuracyMult: 1, accuracyFalloff: 10, shotTicks: 4, damageRange: 7, damageFalloff: 4, scatter: 5, autoMaxScatter: 6.5, burstScatterMult: 6, shotsToMaxScatter: 4, projectileSpeed: 60, maxRange: 24, magazineRounds: 300, wieldedScatterFactor: 1 },
+  'checkerboard-pulse-mk2': { label: 'M41A pulse rifle Mk2', damage: 40, damageVariancePct: 2, ammoAccuracy: 20, accuracyVarianceLow: 2, accuracyVarianceHigh: 2, accurateRange: 16, accuracyMult: 1.3, accuracyFalloff: 10, shotTicks: 5, damageRange: 7, damageFalloff: 4, scatter: 3, autoMaxScatter: 6.5, burstScatterMult: 1, shotsToMaxScatter: 4, projectileSpeed: 60, maxRange: 24, magazineRounds: 40, damageMult: 1.1, wieldedScatterFactor: 1 },
 };
 
 const movementTicks = {
@@ -20,6 +19,21 @@ const movementTicks = {
   zombie: 8, 'old-one': 6, skitter: 3, behemoth: 9, venator: 5, archon: 5,
   facehugger: 3, larva: 2, drone: 4, queen: 4, 'royal-guard': 4,
 };
+const humanMovementTicks = { crawling: 24, standing: 10, banzai: 4 };
+const trenchCover = {
+  'dug-trench': { standing: 50, prone: 90 },
+  'sandbagged-trench': { standing: 65, prone: 100 },
+  'concrete-trench': { standing: 75, prone: 100 },
+};
+const edgeCover = {
+  'sandbag-barricade': { standing: 90, prone: 100 },
+  'concrete-barricade': { standing: 95, prone: 100 },
+};
+const wireSlowdown = { 'barbed-wire': { run: 1000, standing: 1000, crawling: 2000 }, 'razor-wire': { run: 1000, standing: 1000, crawling: 2000 } };
+const barricadeClimbTicks = 40;
+const trenchClimbTicks = 40;
+const instantClimbers = new Set(['facehugger', 'larva', 'skitter']);
+const fastClimbers = new Set(['drone', 'royal-guard', 'venator', 'archon']);
 
 function profileForTarget(unit) {
   const stats = unit?.stats || [];
@@ -80,24 +94,68 @@ function proximityWeight(distance) {
   return (0.65 - distance) / 0.4;
 }
 
-export function estimatePathTicks(unit, from, to, columns) {
-  const distance = Math.abs((from % columns) - (to % columns))
-    + Math.abs(Math.floor(from / columns) - Math.floor(to / columns));
-  return { distance, ticks: distance * (movementTicks[unit?.id] ?? 4) };
+function routeTiles(from, to, columns) {
+  const tiles = [{ col: from % columns, row: Math.floor(from / columns) }];
+  const goalCol = to % columns, goalRow = Math.floor(to / columns);
+  let { col, row } = tiles[0];
+  while (col !== goalCol) { col += Math.sign(goalCol - col); tiles.push({ col, row }); }
+  while (row !== goalRow) { row += Math.sign(goalRow - row); tiles.push({ col, row }); }
+  return tiles;
 }
 
-export function positionAtTick(unit, from, to, columns, tick) {
-  const sourceCol = from % columns;
-  const sourceRow = Math.floor(from / columns);
-  const goalCol = to % columns;
-  const goalRow = Math.floor(to / columns);
-  const horizontalDistance = Math.abs(goalCol - sourceCol);
-  const tilesMoved = Math.floor(tick / (movementTicks[unit?.id] ?? 4));
-  const horizontalMoved = Math.min(tilesMoved, horizontalDistance);
-  const col = sourceCol + Math.sign(goalCol - sourceCol) * horizontalMoved;
-  const verticalMoved = Math.min(tilesMoved - horizontalMoved, Math.abs(goalRow - sourceRow));
-  const row = sourceRow + Math.sign(goalRow - sourceRow) * verticalMoved;
-  return { col, row };
+function keyForTile({ col, row }) { return `${col}:${row}`; }
+function tileState(terrain, tile) { return terrain?.[keyForTile(tile)] || {}; }
+function tileGround(terrain, tile) { return tileState(terrain, tile).ground || ''; }
+function climbDelayFor(unit, ticks) {
+  if (instantClimbers.has(unit?.id)) return 0;
+  if (fastClimbers.has(unit?.id)) return Math.floor(ticks / 2);
+  return ticks;
+}
+function barrierOnCrossing(terrain, from, to) {
+  const dc = to.col - from.col;
+  if (dc === 0) return 0;
+  const fromSides = tileState(terrain, from).obstacle;
+  const toSides = tileState(terrain, to).obstacle;
+  const crossedSide = dc > 0 ? 'east' : 'west';
+  const oppositeSide = dc > 0 ? 'west' : 'east';
+  const isBarricade = (entry) => entry && ['sandbag-barricade', 'metal-barricade', 'wooden-barricade', 'concrete-barricade'].includes(entry.type);
+  return Number(isBarricade(fromSides) && fromSides.sides.includes(crossedSide))
+    + Number(isBarricade(toSides) && toSides.sides.includes(oppositeSide));
+}
+function routeStepDurations(unit, tiles, terrain = {}, mode = 'default') {
+  const base = mode === 'default' ? (movementTicks[unit?.id] ?? 4) : (humanMovementTicks[mode] ?? 4);
+  return tiles.slice(1).map((tile, index) => {
+    const from = tiles[index];
+    let ticks = base;
+    const obstacle = tileState(terrain, from).obstacle;
+    const hazard = wireSlowdown[obstacle?.type]?.[mode === 'default' ? 'run' : mode] || 0;
+    if (hazard) ticks = Math.floor((ticks * (1000 + hazard) + 500) / 1000);
+    if (Boolean(tileGround(terrain, from)) !== Boolean(tileGround(terrain, tile))) ticks += climbDelayFor(unit, trenchClimbTicks);
+    ticks += barrierOnCrossing(terrain, from, tile) * climbDelayFor(unit, barricadeClimbTicks);
+    return ticks;
+  });
+}
+function routeTimeline(unit, from, to, columns, terrain, mode) {
+  const tiles = routeTiles(from, to, columns);
+  const durations = routeStepDurations(unit, tiles, terrain, mode);
+  const baseTicks = (mode === 'default' ? (movementTicks[unit?.id] ?? 4) : (humanMovementTicks[mode] ?? 4)) * (tiles.length - 1);
+  let ticks = 0;
+  const arrivals = durations.map((duration) => (ticks += duration));
+  return { tiles, durations, arrivals, ticks, terrainDelayTicks: ticks - baseTicks };
+}
+
+export function estimatePathTicks(unit, from, to, columns, terrain = {}, mode = 'default') {
+  const distance = Math.abs((from % columns) - (to % columns))
+    + Math.abs(Math.floor(from / columns) - Math.floor(to / columns));
+  const route = routeTimeline(unit, from, to, columns, terrain, mode);
+  return { distance, ticks: route.ticks, terrainDelayTicks: route.terrainDelayTicks };
+}
+
+export function positionAtTick(unit, from, to, columns, tick, terrain = {}, mode = 'default') {
+  const { tiles, arrivals } = routeTimeline(unit, from, to, columns, terrain, mode);
+  let index = 0;
+  while (index < arrivals.length && tick >= arrivals[index]) index += 1;
+  return tiles[index];
 }
 
 export function estimateCombatTicks(friendly, enemy, scenario, seed = 7331, samples = 500) {
@@ -107,6 +165,7 @@ export function estimateCombatTicks(friendly, enemy, scenario, seed = 7331, samp
   const outcomes = [];
   const rounds = [];
   const deathLocations = new Map();
+  const coverReductions = [];
   const rng = seededRandom(seed);
   const damageTaken = target.takenMultiplier;
   const { shooterCol, shooterRow, sourceCol, sourceRow, goalCol, goalRow } = scenario;
@@ -126,8 +185,8 @@ export function estimateCombatTicks(friendly, enemy, scenario, seed = 7331, samp
   }
   let reachedGoalFirst = 0;
   let unresolved = 0;
-  let roundsMedian = [];
-  const movementDelay = movementTicks[enemy.id] ?? 4;
+  const movementMode = scenario.movementMode || 'default';
+  const route = hasGoal ? routeTimeline(enemy, sourceRow * scenario.columns + sourceCol, goalRow * scenario.columns + goalCol, scenario.columns, scenario.terrain, movementMode) : null;
 
   for (let sample = 0; sample < samples; sample++) {
     let health = target.hp;
@@ -138,18 +197,21 @@ export function estimateCombatTicks(friendly, enemy, scenario, seed = 7331, samp
     const projectiles = [];
     let killed = false;
     let escaped = false;
-    const goalDistance = hasGoal ? Math.abs(goalCol - sourceCol) + Math.abs(goalRow - sourceRow) : 0;
-    const tickLimit = hasGoal ? (goalDistance * movementDelay + 400) : 12000;
+    const tickLimit = hasGoal ? (route.ticks + 400) : 12000;
+    let nextMoveTick = route?.arrivals[0] ?? Number.POSITIVE_INFINITY;
+    let routeTileIndex = 0;
 
     while (tick < tickLimit && !killed && !escaped) {
       tick += 1;
 
-      if (hasGoal && !stoppedAtEmplacement && tick % movementDelay === 0 && (targetCol !== goalCol || targetRow !== goalRow)) {
+      if (hasGoal && !stoppedAtEmplacement && tick >= nextMoveTick && (targetCol !== goalCol || targetRow !== goalRow)) {
         if (targetCol !== goalCol) {
           const nextCol = targetCol + Math.sign(goalCol - targetCol);
           if (denseEmplacement && targetRow === shooterRow && nextCol === shooterCol) stoppedAtEmplacement = true;
           else targetCol = nextCol;
         } else targetRow += Math.sign(goalRow - targetRow);
+        routeTileIndex += 1;
+        nextMoveTick = route.arrivals[routeTileIndex] ?? Number.POSITIVE_INFINITY;
       }
 
       for (let index = projectiles.length - 1; index >= 0; index--) {
@@ -168,8 +230,11 @@ export function estimateCombatTicks(friendly, enemy, scenario, seed = 7331, samp
           const distanceTiles = Math.round(contactDistance);
           const accuracyVariation = (98 - weapon.accuracyVarianceLow
             + rng() * (7 + weapon.accuracyVarianceLow + weapon.accuracyVarianceHigh)) / 100;
-          const accuracy = Math.max(5, Math.floor((85 + weapon.ammoAccuracy) * accuracyVariation * weapon.accuracyMult)
+          let accuracy = Math.max(5, Math.floor((85 + weapon.ammoAccuracy) * accuracyVariation * weapon.accuracyMult)
             - Math.max(0, distanceTiles - weapon.accurateRange) * weapon.accuracyFalloff);
+          const cover = targetCoverPercent(scenario.terrain, shooterCol, shooterRow, targetCol, targetRow, movementMode, distanceTiles);
+          coverReductions.push(cover);
+          accuracy = Math.max(0, Math.floor(accuracy * (100 - cover) / 100));
           const damageRoll = weapon.damage * (weapon.damageMult || 1)
             * (1 + (rng() * 2 - 1) * weapon.damageVariancePct / 100);
           const rangeLoss = Math.max(0, distanceTiles - weapon.damageRange) * weapon.damageFalloff;
@@ -245,6 +310,17 @@ export function estimateCombatTicks(friendly, enemy, scenario, seed = 7331, samp
     routeBlockedByEmplacement,
     damagePerHit: weapon.damage * (weapon.damageMult || 1),
     shotTicks: weapon.shotTicks,
+    magazineKills: rounds.length && weapon.magazineRounds ? {
+      rounds: weapon.magazineRounds,
+      min: Math.floor(weapon.magazineRounds / Math.max(...rounds)),
+      max: Math.floor(weapon.magazineRounds / Math.min(...rounds)),
+      median: Math.floor(weapon.magazineRounds / median(rounds)),
+    } : null,
+    coverReduction: coverReductions.length ? {
+      min: Math.min(...coverReductions),
+      max: Math.max(...coverReductions),
+      median: median(coverReductions),
+    } : null,
     samples,
     killedTrials: outcomes.length,
     deathLocations: locationCounts,
@@ -255,4 +331,41 @@ export function estimateCombatTicks(friendly, enemy, scenario, seed = 7331, samp
     reachedGoalFirstPercent: hasGoal ? Math.round(reachedGoalFirst / samples * 100) : null,
     unresolvedPercent: Math.round(unresolved / samples * 100),
   };
+}
+
+function targetCoverPercent(terrain = {}, shooterCol, shooterRow, targetCol, targetRow, movementMode, distance) {
+  if (shooterRow !== targetRow || shooterCol === targetCol) return 0;
+  const toward = Math.sign(targetCol - shooterCol);
+  const targetTile = { col: targetCol, row: targetRow };
+  const ground = tileGround(terrain, targetTile);
+  let cover = 0;
+  if (trenchCover[ground]) {
+    let entryCol = targetCol;
+    for (let col = shooterCol + toward; toward > 0 ? col <= targetCol : col >= targetCol; col += toward) {
+      if (tileGround(terrain, { col, row: targetRow })) { entryCol = col; break; }
+    }
+    const flownPastLip = Math.abs(targetCol - entryCol) + 0.5;
+    if (flownPastLip > 1) {
+      const fraction = Math.min(1, (flownPastLip - 1) / 2);
+      const prone = movementMode === 'crawling';
+      cover = Math.floor(trenchCover[ground][prone ? 'prone' : 'standing'] * fraction);
+    }
+  }
+  // These two barricades have game-defined WallCover that protects a person
+  // behind the edge for up to three tiles. Wood and metal barricades do not.
+  for (let col = shooterCol + toward; toward > 0 ? col <= targetCol : col >= targetCol; col += toward) {
+    const edgeTile = { col, row: targetRow };
+    const previous = { col: col - toward, row: targetRow };
+    const count = barrierOnCrossing(terrain, previous, edgeTile);
+    if (!count) continue;
+    const barricade = [tileState(terrain, previous).obstacle, tileState(terrain, edgeTile).obstacle]
+      .find((entry) => edgeCover[entry?.type]);
+    if (!barricade) continue;
+    const wall = edgeCover[barricade.type];
+    const nearTiles = Math.max(0.5, Math.abs(col - shooterCol) - 0.5);
+    const farTiles = Math.max(0.5, Math.abs(targetCol - col) + 0.5);
+    const share = nearTiles / (nearTiles + farTiles);
+    if (farTiles <= 3 && share >= 0.3) cover = Math.max(cover, Math.floor(wall[movementMode === 'crawling' ? 'prone' : 'standing'] * share));
+  }
+  return Math.min(100, cover);
 }
