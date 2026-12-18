@@ -5,7 +5,10 @@
         <FortificationSprite :sprite="grass" :atlas-scale="data.atlasScale" fit="tile" />
       </span>
     </div>
-    <div class="checkerboard-grid" aria-hidden="true"></div>
+    <div class="checkerboard-grid" :style="terrainStyle" aria-hidden="true"></div>
+    <div class="column-coordinate-row" :style="terrainStyle" aria-hidden="true">
+      <span v-for="column in columns" :key="column">{{ columnCoordinate(column - 1) }}</span>
+    </div>
     <div class="checkerboard-markers" :style="terrainStyle">
       <button v-for="tile in tileCount" :key="tile" class="checkerboard-cell" type="button"
         :aria-label="cellLabel(tile - 1)" :title="cellTitle(tile - 1)" aria-haspopup="dialog"
@@ -125,7 +128,10 @@ const selectedIndex = ref(0);
 const pickerOpen = ref(false);
 const pickerDialog = ref(null);
 const enemyFilter = ref('');
-const columns = computed(() => Math.ceil(viewport.value.width / tileSize));
+const columns = computed(() => {
+  const visibleColumns = Math.ceil(viewport.value.width / tileSize);
+  return visibleColumns % 2 === 0 ? visibleColumns + 1 : visibleColumns;
+});
 const rows = computed(() => Math.ceil(viewport.value.height / tileSize));
 const tileCount = computed(() => columns.value * rows.value);
 const friendlyIds = new Set(['checkerboard-m2', 'checkerboard-m60', 'checkerboard-heavy-pulse', 'checkerboard-pulse-mk2']);
@@ -140,8 +146,11 @@ const filteredGroups = computed(() => {
 const terrainStyle = computed(() => ({
   '--columns': columns.value,
   '--rows': rows.value,
+  '--board-offset-x': `${(viewport.value.width - columns.value * tileSize) / 2}px`,
+  left: `${(viewport.value.width - columns.value * tileSize) / 2}px`,
   gridTemplateColumns: `repeat(${columns.value}, ${tileSize}px)`,
 }));
+function columnCoordinate(index) { return index - Math.floor(columns.value / 2); }
 function cellKey(index) { return `${index % columns.value}:${Math.floor(index / columns.value)}`; }
 function unitAt(index) { return enemyGroups.flatMap(({ units }) => units).find(({ id }) => id === markers.value[cellKey(index)]); }
 function indexForKey(key) {
@@ -316,6 +325,8 @@ onBeforeUnmount(() => window.removeEventListener('resize', updateViewport));
     linear-gradient(to bottom, #e1f1cf70 1px, transparent 1px calc(100% - 1px), #101611b3 calc(100% - 1px));
   background-size: 64px 64px;
 }
+.column-coordinate-row { position: absolute; z-index: 2; inset: 0 auto auto 0; display: grid; grid-auto-rows: 22px; width: max-content; height: 22px; pointer-events: none; }
+.column-coordinate-row span { display: grid; width: 64px; height: 22px; place-items: center; border-right: 1px solid #c8e9b870; border-bottom: 1px solid #c8e9b870; color: #eef7e8; background: #101911bd; font: 700 11px/1 ui-monospace, SFMono-Regular, Menlo, monospace; text-shadow: 0 1px 2px #000; }
 .checkerboard-markers {
   position: absolute;
   z-index: 4;
