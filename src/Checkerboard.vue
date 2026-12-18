@@ -37,6 +37,7 @@
         <article v-for="report in routeReports" :key="report.key" class="estimate-card">
           <strong>{{ report.unit.name }} path</strong>
           <span>{{ report.distance }} tiles · {{ formatTicks(report.ticks) }} to destination</span>
+          <span v-if="report.blockedBy">Direct path blocked by {{ report.blockedBy.name }}; detour pathing is not modeled.</span>
         </article>
       </div>
       <div v-if="combatReports.length" class="estimate-list">
@@ -53,10 +54,10 @@
           <span v-if="report.result.reachedGoalFirstPercent != null">Outcome: {{ report.result.killedFirstPercent }}% killed en route · {{ report.result.reachedGoalFirstPercent }}% reached destination first · {{ report.result.unresolvedPercent }}% unresolved</span>
           <span>{{ report.result.samples }} firing sequences · {{ report.result.weapon }} vs a {{ report.result.targetDamageThreshold }}-damage kill threshold</span>
           <span v-if="report.enemy.id === 'east-rifleman'">PAVN Rifleman: 200 damage to die; 15% bullet armor on covered body zones.</span>
-          <span v-if="report.result.maxRoundsOnRoute != null">At most {{ report.result.maxRoundsOnRoute }} shots fit along this route.</span>
+          <span v-if="report.result.routeBlockedByEmplacement">The straight route crosses a dense emplacement tile; the target stops on the near side instead of pathing around it.</span>
         </article>
       </div>
-      <p class="simulation-limit">The selected route is followed exactly. Combat uses weapon range, scatter, hit accuracy, and damage falloff. It does not model cover, reloading, hit-zone detail, or enemy AI movement.</p>
+      <p class="simulation-limit">The selected route is followed exactly. Combat uses weapon range, scatter, hit accuracy, and damage falloff. A direct route cannot pass through a dense emplacement. The model does not find a detour or simulate cover, reloading, hit-zone detail, or enemy AI movement.</p>
       <p v-if="!routeReports.length && !combatReports.length && pendingRoute == null" class="simulation-empty">Place an enemy, then click a destination. Add an armed Marine on the same row for a combat estimate.</p>
     </aside>
 
@@ -212,7 +213,18 @@ function formatTicks(ticks) {
 const routeReports = computed(() => Object.entries(routeTargets.value).flatMap(([source, target]) => {
   const unit = unitAt(indexForKey(source));
   if (!unit || isFriendly(unit)) return [];
-  return [{ key: source, unit, ...estimatePathTicks(unit, indexForKey(source), indexForKey(target), columns.value) }];
+  const sourceIndex = indexForKey(source), targetIndex = indexForKey(target);
+  const sourceCol = sourceIndex % columns.value, sourceRow = Math.floor(sourceIndex / columns.value);
+  const targetCol = targetIndex % columns.value, targetRow = Math.floor(targetIndex / columns.value);
+  const blockedEntry = sourceRow === targetRow ? Object.entries(markers.value).find(([key, id]) => {
+    if (!['checkerboard-m2', 'checkerboard-m60'].includes(id)) return false;
+    const obstacle = indexForKey(key), obstacleCol = obstacle % columns.value;
+    return Math.floor(obstacle / columns.value) === sourceRow
+      && (obstacleCol - sourceCol) * (targetCol - obstacleCol) >= 0
+      && obstacleCol !== sourceCol;
+  }) : null;
+  const blockedBy = blockedEntry ? unitAt(indexForKey(blockedEntry[0])) : null;
+  return [{ key: source, unit, blockedBy, ...estimatePathTicks(unit, sourceIndex, targetIndex, columns.value) }];
 }));
 const combatReports = computed(() => {
   const enemies = Object.entries(markers.value).filter(([, id]) => !friendlyIds.has(id));

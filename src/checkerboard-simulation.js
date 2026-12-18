@@ -71,21 +71,14 @@ export function estimateCombatTicks(friendly, enemy, scenario, seed = 7331, samp
   const { shooterCol, shooterRow, sourceCol, sourceRow, goalCol, goalRow } = scenario;
   const hasGoal = Number.isFinite(goalCol) && Number.isFinite(goalRow);
   const stationaryDistance = Math.abs(sourceCol - shooterCol);
-  let routeShotLimit = null;
-  if (hasGoal && sourceRow === shooterRow && goalRow === shooterRow) {
-    routeShotLimit = 0;
-    let col = sourceCol;
-    const distance = Math.abs(goalCol - sourceCol);
-    const routeTicks = distance * (movementTicks[enemy.id] ?? 4);
-    for (let routeTick = 1; routeTick <= routeTicks; routeTick++) {
-      if (routeTick % (movementTicks[enemy.id] ?? 4) === 0 && col !== goalCol) col += Math.sign(goalCol - col);
-      if (routeTick % weapon.shotTicks === 0 && col >= shooterCol && col - shooterCol <= weapon.maxRange) routeShotLimit += 1;
-    }
-  }
+  const denseEmplacement = ['checkerboard-m2', 'checkerboard-m60'].includes(friendly?.id);
+  const routeBlockedByEmplacement = denseEmplacement && hasGoal
+    && sourceRow === shooterRow && goalRow === shooterRow
+    && (sourceCol - shooterCol) * (goalCol - shooterCol) <= 0;
   if (!hasGoal && (sourceRow !== shooterRow || sourceCol < shooterCol || stationaryDistance > weapon.maxRange)) {
     return {
       rounds: null, ticks: null, range90: null, samples, weapon: weapon.label,
-      targetDamageThreshold: target.hp, maxRoundsOnRoute: routeShotLimit,
+      targetDamageThreshold: target.hp, routeBlockedByEmplacement,
       killedFirstPercent: 0, reachedGoalFirstPercent: null,
       unresolvedPercent: 100, noLineOfFire: true,
     };
@@ -100,6 +93,7 @@ export function estimateCombatTicks(friendly, enemy, scenario, seed = 7331, samp
     let tick = 0;
     let fired = 0;
     let targetCol = sourceCol, targetRow = sourceRow;
+    let stoppedAtEmplacement = false;
     const impacts = [];
     let killed = false;
     let escaped = false;
@@ -109,9 +103,12 @@ export function estimateCombatTicks(friendly, enemy, scenario, seed = 7331, samp
     while (tick < tickLimit && !killed && !escaped) {
       tick += 1;
 
-      if (hasGoal && tick % movementDelay === 0 && (targetCol !== goalCol || targetRow !== goalRow)) {
-        if (targetCol !== goalCol) targetCol += Math.sign(goalCol - targetCol);
-        else targetRow += Math.sign(goalRow - targetRow);
+      if (hasGoal && !stoppedAtEmplacement && tick % movementDelay === 0 && (targetCol !== goalCol || targetRow !== goalRow)) {
+        if (targetCol !== goalCol) {
+          const nextCol = targetCol + Math.sign(goalCol - targetCol);
+          if (denseEmplacement && targetRow === shooterRow && nextCol === shooterCol) stoppedAtEmplacement = true;
+          else targetCol = nextCol;
+        } else targetRow += Math.sign(goalRow - targetRow);
       }
 
       for (let index = impacts.length - 1; index >= 0; index--) {
@@ -191,7 +188,7 @@ export function estimateCombatTicks(friendly, enemy, scenario, seed = 7331, samp
     ticks: summary(outcomes),
     weapon: weapon.label,
     targetDamageThreshold: target.hp,
-    maxRoundsOnRoute: routeShotLimit,
+    routeBlockedByEmplacement,
     damagePerHit: weapon.damage,
     shotTicks: weapon.shotTicks,
     samples,
