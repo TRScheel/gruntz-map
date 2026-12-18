@@ -59,6 +59,12 @@
             </li>
           </ul>
           <p v-else class="empty-entry">Nothing added at this time yet.</p>
+          <div v-if="event.doses.length && eventBalance(event.id)" class="event-balance">
+            <span v-if="eventBalance(event.id).injectedRequested > 0">Injected into blood: {{ amount(eventBalance(event.id).injected) }} / {{ amount(eventBalance(event.id).injectedRequested) }} U</span>
+            <span v-if="eventBalance(event.id).oralRequested > 0">Added to stomach: {{ amount(eventBalance(event.id).oralAdded) }} / {{ amount(eventBalance(event.id).oralRequested) }} U</span>
+            <span>After this step: blood {{ amount(eventBalance(event.id).bloodTotal) }} U · {{ amount(eventBalance(event.id).bloodRoom) }} U free</span>
+            <span>Stomach {{ amount(eventBalance(event.id).stomachTotal) }} U · {{ amount(eventBalance(event.id).stomachRoom) }} U free</span>
+          </div>
         </article>
       </section>
 
@@ -137,6 +143,77 @@
           </div>
         </template>
       </section>
+      <section class="chemical-balance-section" aria-labelledby="chemical-balance-title">
+        <div class="section-heading">
+          <div><h2 id="chemical-balance-title">Bloodstream and stomach contents</h2><p>Track how each planned intake changes the shared chemical capacity over time.</p></div>
+        </div>
+        <div class="starting-contents">
+          <div class="starting-contents-heading"><strong>Starting contents</strong><span>Optional: enter chemicals already in the body when the plan begins.</span></div>
+          <div class="starting-content-form">
+            <q-select v-model="startingEntry.reagentId" outlined dense dark use-input emit-value map-options input-debounce="0"
+              :options="startingReagentOptions" label="Chemical" aria-label="Starting chemical" @filter="filterStartingReagents">
+              <template #no-option><q-item><q-item-section class="no-match">No matching chemicals.</q-item-section></q-item></template>
+            </q-select>
+            <q-select v-model="startingEntry.compartment" outlined dense dark emit-value map-options :options="compartmentOptions" label="Put it in" />
+            <q-input v-model.number="startingEntry.amount" outlined dense dark type="number" min="0.01" max="600" step="0.1" label="Amount" suffix="U" />
+            <q-btn unelevated no-caps color="positive" icon="add" label="Add" :disable="!startingEntry.reagentId || !(Number(startingEntry.amount) > 0)" @click="addStartingContent" />
+          </div>
+          <div v-if="startingBlood.length || startingStomach.length" class="starting-levels">
+            <div v-for="entry in startingBlood" :key="`blood-${entry.reagentId}`" class="starting-level">
+              <span><strong>Bloodstream</strong> · {{ reagentName(entry.reagentId) }}</span>
+              <q-input v-model.number="entry.amount" outlined dense dark type="number" min="0" max="600" step="0.1" suffix="U" :aria-label="`Starting ${reagentName(entry.reagentId)} bloodstream amount`" />
+              <q-btn flat round dense icon="close" :aria-label="`Remove starting ${reagentName(entry.reagentId)} bloodstream amount`" @click="removeStartingContent(startingBlood, entry.reagentId)" />
+            </div>
+            <div v-for="entry in startingStomach" :key="`stomach-${entry.reagentId}`" class="starting-level">
+              <span><strong>Stomach</strong> · {{ reagentName(entry.reagentId) }}</span>
+              <q-input v-model.number="entry.amount" outlined dense dark type="number" min="0" max="600" step="0.1" suffix="U" :aria-label="`Starting ${reagentName(entry.reagentId)} stomach amount`" />
+              <q-btn flat round dense icon="close" :aria-label="`Remove starting ${reagentName(entry.reagentId)} stomach amount`" @click="removeStartingContent(startingStomach, entry.reagentId)" />
+            </div>
+            <q-input v-if="startingStomach.length" v-model.number="startingAbsorptionSeconds" outlined dense dark type="number" min="0" max="600" label="Starting stomach absorbs in" suffix="seconds" />
+          </div>
+        </div>
+
+        <div v-if="chemicalBalance" class="chemical-balance-card">
+          <div class="balance-scrubber-heading">
+            <strong>Contents at {{ formatTimelineAt(balanceCursorSeconds) }}</strong>
+            <q-input v-model.number="balanceCursorSeconds" outlined dense dark type="number" min="0" :max="chemicalBalance.duration" step="1" label="Inspect second" suffix="s" />
+          </div>
+          <q-slider v-model="balanceCursorSeconds" dark color="positive" :min="0" :max="chemicalBalance.duration" :step="1" label label-always :label-value="formatPlanTime(balanceCursorSeconds)" aria-label="Choose the time to inspect body chemical contents" />
+          <div class="balance-chart-legend"><span><i class="blood-legend" />Bloodstream</span><span><i class="stomach-legend" />Stomach</span><small>Each compartment holds {{ chemicalBalance.capacity }} U</small></div>
+          <div class="balance-chart-wrap">
+            <div class="balance-chart-range"><span>{{ chemicalBalance.capacity }} U</span><span>0 U</span></div>
+            <svg class="balance-chart" viewBox="0 0 100 100" preserveAspectRatio="none" role="img" aria-label="Bloodstream and stomach total contents across the plan">
+              <polyline class="blood-line" :points="chemicalBalanceLines.blood" />
+              <polyline class="stomach-line" :points="chemicalBalanceLines.stomach" />
+              <line v-for="phase in phaseAxis.boundaries" :key="phase.id" class="balance-boundary" :x1="phase.left" y1="0" :x2="phase.left" y2="100" />
+              <line v-for="marker in markers" :key="marker.id" class="balance-intake-marker" :x1="marker.time / chemicalBalance.duration * 100" y1="0" :x2="marker.time / chemicalBalance.duration * 100" y2="100" :title="`${marker.phase} ${marker.clock}`" />
+            </svg>
+          </div>
+          <div class="balance-readings">
+            <article>
+              <h3>Bloodstream <span>{{ amount(chemicalAtCursor.bloodTotal) }} / {{ chemicalBalance.capacity }} U</span></h3>
+              <p>{{ amount(chemicalAtCursor.bloodRoom) }} U available</p>
+              <ul v-if="chemicalAtCursor.bloodContents.length"><li v-for="entry in chemicalAtCursor.bloodContents" :key="entry.id">{{ entry.name }} · {{ amount(entry.amount) }} U</li></ul>
+              <p v-else class="empty-balance">No chemicals in the bloodstream at this time.</p>
+            </article>
+            <article>
+              <h3>Stomach <span>{{ amount(chemicalAtCursor.stomachTotal) }} / {{ chemicalBalance.stomachCapacity }} U</span></h3>
+              <p>{{ amount(chemicalAtCursor.stomachRoom) }} U available<span v-if="chemicalAtCursor.stomachTotal > 0"> · absorbs in {{ chemicalAtCursor.absorbsIn }} s</span></p>
+              <ul v-if="chemicalAtCursor.stomachContents.length"><li v-for="entry in chemicalAtCursor.stomachContents" :key="entry.id">{{ entry.name }} · {{ amount(entry.amount) }} U</li></ul>
+              <p v-else class="empty-balance">No chemicals waiting in the stomach.</p>
+            </article>
+          </div>
+          <div v-if="balanceCheckpoints.length || balanceAbsorptions.length" class="balance-checkpoints">
+            <strong v-if="balanceCheckpoints.length">At planned consumption steps</strong>
+            <p v-for="checkpoint in balanceCheckpoints" :key="checkpoint.eventId">{{ checkpoint.phase }} {{ checkpoint.clock }} · Blood {{ amount(checkpoint.bloodTotal) }} U ({{ amount(checkpoint.bloodRoom) }} U free) · Stomach {{ amount(checkpoint.stomachTotal) }} U</p>
+            <template v-for="checkpoint in balanceAbsorptions" :key="`absorb-${checkpoint.time}`">
+              <strong>Stomach absorption · {{ checkpoint.phase }} {{ checkpoint.clock }}</strong>
+              <p>{{ amount(checkpoint.absorbed) }} U enters the bloodstream<span v-if="checkpoint.lostAtAbsorption > 0"> · {{ amount(checkpoint.lostAtAbsorption) }} U could not fit and is lost</span></p>
+            </template>
+          </div>
+        </div>
+        <p class="timeline-note">Swallowed chemicals share a {{ chemicalBalance.stomachCapacity }} U stomach batch and its timer restarts with each successful intake. After {{ chemicalBalance.absorbSeconds }} seconds, the batch moves into the bloodstream, which holds up to {{ chemicalBalance.capacity }} U. Capacity overflow is not queued for later. The estimate tracks volume and metabolism; it does not simulate reactions or special meal replacement rules.</p>
+      </section>
     </template>
   </main>
 </template>
@@ -144,7 +221,7 @@
 <script setup>
 import { computed, onMounted, reactive, ref, watch } from 'vue';
 import { readLoadoutRecipeOutputs } from './loadout-recipe-output.js';
-import { buildConsumptionTimeline, foodConsumptionOptions, gameConsumptionOptions, formatPlanTime, recipeConsumptionOptions } from './consumption-planner.js';
+import { buildChemicalBalance, buildConsumptionTimeline, foodConsumptionOptions, gameConsumptionOptions, formatPlanTime, recipeConsumptionOptions } from './consumption-planner.js';
 
 let nextId = 0;
 const phaseOptions = [
@@ -197,6 +274,18 @@ const showNeeds = ref(false);
 const needsRules = ref({ startHunger: 450, startHydration: 500, hungerMax: 550, hydrationMax: 600 });
 const startingHunger = ref(450);
 const startingHydration = ref(500);
+const startingBlood = ref([]);
+const startingStomach = ref([]);
+const startingAbsorptionSeconds = ref(10);
+const startingEntry = ref({ reagentId: null, compartment: 'blood', amount: 1 });
+const startingReagentOptions = ref([]);
+const startingSearch = ref('');
+const balanceCursorSeconds = ref(0);
+const compartmentOptions = [
+  { label: 'Bloodstream', value: 'blood' },
+  { label: 'Stomach', value: 'stomach' },
+];
+watch(planDurationSeconds, (value) => { balanceCursorSeconds.value = Math.min(balanceCursorSeconds.value, value); });
 const loading = ref(true);
 const error = ref('');
 const routeOptions = [
@@ -215,6 +304,39 @@ const timeline = computed(() => buildConsumptionTimeline(eventsForTimeline.value
   startHunger: Number(startingHunger.value) || 0,
   startHydration: Number(startingHydration.value) || 0,
 }, planDurationSeconds.value));
+const chemicalBalance = computed(() => buildChemicalBalance(eventsForTimeline.value, options.value, reagents.value,
+  startingBlood.value, startingStomach.value, {
+    bloodCapacity: needsRules.value.bloodCapacity,
+    stomachCapacity: needsRules.value.stomachCapacity,
+    stomachAbsorbSeconds: needsRules.value.stomachAbsorbSeconds,
+    startingAbsorptionSeconds: startingAbsorptionSeconds.value,
+    durationSeconds: planDurationSeconds.value,
+  }));
+const chemicalAtCursor = computed(() => {
+  const time = Math.min(chemicalBalance.value.duration, Math.max(0, Number(balanceCursorSeconds.value) || 0));
+  const bloodTotal = chemicalBalance.value.bloodPoints[time]?.value || 0;
+  const stomachTotal = chemicalBalance.value.stomachPoints[time]?.value || 0;
+  const contents = (compartment) => chemicalBalance.value.levels
+    .map((track) => ({ id: track.id, name: track.name, amount: track[compartment][time]?.value || 0 }))
+    .filter(({ amount }) => amount > 0)
+    .sort((a, b) => a.name.localeCompare(b.name));
+  return {
+    bloodTotal, bloodRoom: Math.max(0, chemicalBalance.value.capacity - bloodTotal), bloodContents: contents('blood'),
+    stomachTotal, stomachRoom: Math.max(0, chemicalBalance.value.stomachCapacity - stomachTotal), stomachContents: contents('stomach'),
+    absorbsIn: chemicalBalance.value.stomachTimerPoints[time]?.value || 0,
+  };
+});
+const chemicalBalanceLines = computed(() => ({
+  blood: chemicalBalance.value.bloodPoints.map(({ time, value }) => `${time / chemicalBalance.value.duration * 100},${100 - value / chemicalBalance.value.capacity * 100}`).join(' '),
+  stomach: chemicalBalance.value.stomachPoints.map(({ time, value }) => `${time / chemicalBalance.value.duration * 100},${100 - value / chemicalBalance.value.stomachCapacity * 100}`).join(' '),
+}));
+const balanceCheckpoints = computed(() => chemicalBalance.value.snapshots
+  .filter((point) => point.kind === 'consumption' && events.value.find((event) => event.id === point.eventId)?.doses.length)
+  .map((point) => ({ ...point, ...phaseTimeAtElapsed(point.time) })));
+const balanceAbsorptions = computed(() => chemicalBalance.value.snapshots
+  .filter((point) => point.kind === 'absorption')
+  .map((point) => ({ ...point, ...phaseTimeAtElapsed(point.time) })));
+const eventBalances = computed(() => new Map(chemicalBalance.value.snapshots.filter(({ kind }) => kind === 'consumption').map((point) => [point.eventId, point])));
 const needsTimeline = computed(() => timeline.value.needs.map((series) => ({
   ...series,
   transitions: series.transitions.map((transition) => {
@@ -253,6 +375,28 @@ const markers = computed(() => eventsForTimeline.value.filter(({ doses }) => dos
 })));
 
 function itemFor(key) { return itemIndex.value.get(key); }
+function reagentName(id) { return reagents.value.find((reagent) => reagent.id === id)?.name || id || 'Chemical'; }
+function amount(value) { return (Number(value) || 0).toLocaleString('en-US', { maximumFractionDigits: 2 }); }
+function eventBalance(id) { return eventBalances.value.get(id); }
+function filterStartingReagents(value, update) {
+  startingSearch.value = String(value || '').trim().toLocaleLowerCase();
+  update(() => {
+    startingReagentOptions.value = reagents.value
+      .filter(({ name, id }) => !startingSearch.value || `${name} ${id}`.toLocaleLowerCase().includes(startingSearch.value))
+      .map(({ name, id }) => ({ label: name, value: id }));
+  });
+}
+function addStartingContent() {
+  const list = startingEntry.value.compartment === 'stomach' ? startingStomach.value : startingBlood.value;
+  const existing = list.find(({ reagentId }) => reagentId === startingEntry.value.reagentId);
+  if (existing) existing.amount = (Number(existing.amount) || 0) + Number(startingEntry.value.amount);
+  else list.push({ reagentId: startingEntry.value.reagentId, amount: Number(startingEntry.value.amount) });
+  startingEntry.value = { ...startingEntry.value, reagentId: null, amount: 1 };
+}
+function removeStartingContent(list, id) {
+  const index = list.findIndex((entry) => entry.reagentId === id);
+  if (index >= 0) list.splice(index, 1);
+}
 function itemDetails(key) { return itemFor(key)?.contents.join(' · ') || 'No reagent contents listed'; }
 function filterOptions(event, value, update) {
   const query = String(value || '').trim().toLocaleLowerCase();
@@ -319,7 +463,9 @@ onMounted(async () => {
       needsRules.value = medicalData.needs;
       startingHunger.value = medicalData.needs.startHunger;
       startingHydration.value = medicalData.needs.startHydration;
+      startingAbsorptionSeconds.value = medicalData.needs.stomachAbsorbSeconds;
     }
+    startingReagentOptions.value = reagents.value.map(({ name, id }) => ({ label: name, value: id }));
   } catch (cause) {
     error.value = cause instanceof Error ? cause.message : 'Food and reagent game data could not be loaded.';
   } finally {
@@ -413,6 +559,41 @@ onMounted(async () => {
 .state-hungry,.state-parched { border-color:#ffad66; }
 .state-starving,.state-dehydrated { border-color:#ff7777; color:#ffd3d3; }
 .state-sated,.state-hydrated { border-color:#70bed7; }
+.chemical-balance-section { display:grid; gap:var(--space-2); margin-top:var(--space-4); }
+.starting-contents,.chemical-balance-card { display:grid; gap:var(--space-2); padding:var(--space-2); border:1px solid var(--color-border-divider); border-radius:var(--radius-card); background:var(--color-surface-panel); }
+.starting-contents-heading,.balance-scrubber-heading { display:flex; align-items:baseline; justify-content:space-between; gap:var(--space-2); }
+.starting-contents-heading span,.balance-scrubber-heading span { color:var(--color-text-soft); font-size:.85rem; }
+.starting-content-form { display:grid; grid-template-columns:minmax(190px,1fr) 160px 130px auto; align-items:end; gap:var(--space-1); }
+.starting-levels { display:grid; gap:var(--space-1); }
+.starting-level { display:grid; grid-template-columns:minmax(0,1fr) 120px auto; align-items:center; gap:var(--space-1); padding:var(--space-1); background:var(--color-surface-card); border-radius:var(--radius-control); }
+.starting-level > span { min-width:0; color:var(--color-text-soft); overflow-wrap:anywhere; }
+.starting-level > span strong { color:var(--color-text-primary); }
+.starting-levels > :deep(.q-field) { width:min(100%,240px); }
+.event-balance { display:flex; flex-wrap:wrap; gap:var(--space-1) var(--space-3); padding:var(--space-1) var(--space-2); border-inline-start:3px solid var(--color-positive-outline); background:var(--color-surface-card); color:var(--color-text-soft); font-size:.82rem; font-variant-numeric:tabular-nums; }
+.balance-scrubber-heading strong { font-size:1rem; }
+.balance-scrubber-heading span { font-variant-numeric:tabular-nums; }
+.balance-scrubber-heading :deep(.q-field) { width:150px; }
+.balance-chart-legend { display:flex; align-items:center; flex-wrap:wrap; gap:var(--space-2); color:var(--color-text-soft); font-size:.8rem; }
+.balance-chart-legend span { display:flex; align-items:center; gap:6px; }
+.balance-chart-legend i { display:inline-block; width:18px; height:3px; border-radius:2px; }
+.blood-legend { background:#70bed7; }.stomach-legend { background:#e5b960; }
+.balance-chart-legend small { margin-left:auto; color:var(--color-text-muted); }
+.balance-chart-wrap { position:relative; height:210px; margin-left:3.6rem; background:repeating-linear-gradient(to bottom, transparent 0 calc(25% - 1px), var(--color-border-divider) calc(25% - 1px) 25%); }
+.balance-chart-range { position:absolute; inset:0 auto 0 -3.6rem; display:flex; flex-direction:column; justify-content:space-between; width:3.2rem; color:var(--color-text-muted); font-size:.72rem; text-align:right; }
+.balance-chart { display:block; width:100%; height:100%; overflow:visible; }
+.balance-chart polyline { fill:none; stroke-width:2; vector-effect:non-scaling-stroke; }
+.balance-chart .blood-line { stroke:#70bed7; }.balance-chart .stomach-line { stroke:#e5b960; }
+.balance-chart .balance-boundary { stroke:var(--color-text-muted); stroke-width:.2; stroke-dasharray:1 .8; vector-effect:non-scaling-stroke; opacity:.8; }
+.balance-chart .balance-intake-marker { stroke:var(--color-positive-outline); stroke-width:.25; stroke-dasharray:1 .8; vector-effect:non-scaling-stroke; opacity:.7; }
+.balance-readings { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:var(--space-2); }
+.balance-readings article { min-width:0; padding:var(--space-2); border:1px solid var(--color-border-divider); border-radius:var(--radius-control); background:var(--color-surface-card); }
+.balance-readings h3 { display:flex; align-items:baseline; justify-content:space-between; flex-wrap:wrap; gap:var(--space-1); margin:0; font-size:1rem; }
+.balance-readings h3 span { color:var(--color-positive-outline); font-size:.9rem; font-variant-numeric:tabular-nums; }
+.balance-readings p { margin:4px 0; color:var(--color-text-soft); font-size:.82rem; }
+.balance-readings ul { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:2px var(--space-2); margin:var(--space-1) 0 0; padding-inline-start:1rem; color:var(--color-text-primary); font-size:.83rem; font-variant-numeric:tabular-nums; }
+.balance-readings .empty-balance { color:var(--color-text-muted); font-style:italic; }
+.balance-checkpoints { display:grid; gap:3px; padding-top:var(--space-1); border-top:1px solid var(--color-border-divider); font-size:.8rem; }
+.balance-checkpoints p { margin:0; color:var(--color-text-soft); font-variant-numeric:tabular-nums; }
 @media (max-width:700px) {
   .planner-heading { display:grid; }
   .needs-heading { align-items:flex-start; flex-direction:column; }
@@ -420,6 +601,13 @@ onMounted(async () => {
   .schedule-actions { width:100%; }
   .time-entry-heading { align-items:flex-start; }
   .time-entry-controls { justify-content:flex-start; }
+  .starting-contents-heading,.balance-scrubber-heading { align-items:flex-start; flex-direction:column; }
+  .starting-content-form { grid-template-columns:minmax(0,1fr) minmax(120px,auto); }
+  .starting-content-form :deep(.q-select:first-child) { grid-column:1 / -1; }
+  .starting-level { grid-template-columns:minmax(0,1fr) 100px auto; }
+  .balance-chart-legend small { width:100%; margin-left:0; }
+  .balance-readings { grid-template-columns:1fr; }
+  .balance-chart-wrap { height:180px; }
   .planned-dose { grid-template-columns:minmax(0,1fr) auto auto; }
   .dose-name { grid-column:1 / -1; }
   .planned-dose :deep(.q-select) { min-width:115px; }

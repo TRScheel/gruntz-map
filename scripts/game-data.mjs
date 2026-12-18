@@ -1516,19 +1516,20 @@ async function getReagentEffects() {
     const flags = (attributes.Flags || '').split(/\s+/).filter(Boolean);
     const overdose = Number(attributes.Overdose || 0);
     const medical = flags.includes('Medical');
-    if (overdose > 0 || medical || Object.keys(properties).length) {
-      reagentCatalog.set(attributes.Id, {
-        id: attributes.Id,
-        name: reagent,
-        metabolism: Number(attributes.MetabolismRate || 0),
-        overdose,
-        critical: Number(attributes.OverdoseCritical || 0),
-        cannotOverdose: flags.includes('CannotOverdose'),
-        medical,
-        advice: children.find((node) => node.name === 'Advice')?.attributes.Text || '',
-        properties,
-      });
-    }
+    reagentCatalog.set(attributes.Id, {
+      id: attributes.Id,
+      name: reagent,
+      metabolism: Number(attributes.MetabolismRate || 0),
+      metabolismEveryCycles: Number(attributes.MetabolismEveryCycles || 1),
+      overdose,
+      critical: Number(attributes.OverdoseCritical || 0),
+      cannotOverdose: flags.includes('CannotOverdose'),
+      medical,
+      ingestible: !flags.includes('NotIngestible'),
+      meal: children.some((node) => node.name === 'Meal'),
+      advice: children.find((node) => node.name === 'Advice')?.attributes.Text || '',
+      properties,
+    });
     for (const property of children) {
       const { Property: effect, CentiLevel } = property.attributes;
       if (property.name !== 'Property' || !effect || !Number(CentiLevel)) continue;
@@ -1641,6 +1642,7 @@ export function getMedicalInventory() {
         });
       }
       const humanNeeds = resolve('Character.Human').find(({ name }) => name === 'Needs')?.attributes || {};
+      const humanReagents = resolve('Character.Human').find(({ name }) => name === 'Reagents')?.attributes || {};
       const tuning = readDefinitionTree(await readFile(path.join(defsRoot, 'HealthTuning.xml'), 'utf8'), parseAttributes)
         .children.find(({ name }) => name === 'HealthTuning')?.attributes || {};
       const needs = {
@@ -1652,6 +1654,9 @@ export function getMedicalInventory() {
         hydrationDecay: Number(humanNeeds.HydrationDecayCenti) / 100,
         nutritionPerPotency: Number(tuning.NutritionPerPotency),
         hydrationPerPotency: Number(tuning.HydrationPerPotency || 6),
+        bloodCapacity: Number(humanReagents.Capacity || 60000) / 100,
+        stomachCapacity: Number(humanReagents.Capacity || 60000) / 100,
+        stomachAbsorbSeconds: Number(tuning.StomachAbsorbTicks || 200) / 20,
       };
       function storageRules(gear) {
         const storage = resolve(itemId(gear)).find(({ name }) => name === 'Storage');

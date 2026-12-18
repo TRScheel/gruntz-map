@@ -64,6 +64,187 @@ export function gameConsumptionOptions(items, foods = []) {
   });
 }
 
+function itemReagentAmounts(item, count, reagentByName) {
+  if (item.mixture) {
+    return Object.entries(item.mixture).map(([name, amount]) => ({
+      reagent: reagentByName.get(normalName(name)),
+      amount: Number(amount) * count,
+    }));
+  }
+  return (item.payloads || []).map(({ id, amount }) => ({ reagentId: id, reagent: null, amount: Number(amount) * count }));
+}
+
+function contentsList(mix, reagentById) {
+  return [...mix.entries()].filter(([, amount]) => amount > 0)
+    .map(([id, amount]) => ({ id, name: reagentById.get(id)?.name || id.split('.').at(-1), amount: amount / 100 }))
+    .sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/** Track the body's shared stomach and bloodstream reagent capacities over a planned schedule. */
+export function buildChemicalBalance(events, availableItems, reagentCatalog, initialBlood = [], initialStomach = [], rules = {}) {
+  const capacity = Math.max(0, Number(rules.bloodCapacity) || 600);
+  const stomachCapacity = Math.max(0, Number(rules.stomachCapacity) || capacity);
+  const absorbSeconds = Math.max(0, Number(rules.stomachAbsorbSeconds) || 10);
+  const reagentById = new Map(reagentCatalog.map((entry) => [entry.id, entry]));
+  const reagentByName = new Map(reagentCatalog.map((entry) => [normalName(entry.name), entry]));
+  const itemByKey = new Map(availableItems.map((item) => [item.key, item]));
+  const duration = Math.max(0, Math.ceil(Number(rules.durationSeconds) || 0));
+  const startingAbsorptionSeconds = Math.min(600, Math.max(0, Number(rules.startingAbsorptionSeconds ?? absorbSeconds)));
+  const blood = new Map();
+  const stomach = new Map();
+  const ids = new Set();
+  const scheduledEvents = events.map((event) => ({
+    ...event,
+    time: Math.min(duration, Math.max(0, Math.round((Number(event.minutes) || 0) * 60))),
+  })).sort((a, b) => a.time - b.time || a.id - b.id);
+  const eventAt = new Map();
+  for (const event of scheduledEvents) {
+    if (!eventAt.has(event.time)) eventAt.set(event.time, []);
+    eventAt.get(event.time).push(event);
+    for (const dose of event.doses || []) {
+      const item = itemByKey.get(dose.itemKey);
+      if (!item) continue;
+      for (const entry of itemReagentAmounts(item, Math.max(1, Number(dose.count) || 1), reagentByName)) {
+        const id = entry.reagent?.id || entry.reagentId;
+        if (id) ids.add(id);
+      }
+    }
+  }
+  const addStarting = (target, list, limit) => {
+    for (const entry of list) {
+      const reagent = reagentById.get(entry.reagentId);
+      const amount = Math.max(0, Math.round((Number(entry.amount) || 0) * 100));
+      if (!reagent || amount <= 0) continue;
+      const id = reagent.id;
+      ids.add(id);
+      const currentTotal = [...target.values()].reduce((sum, value) => sum + value, 0);
+      const accepted = Math.min(amount, Math.max(0, Math.round(limit * 100) - currentTotal));
+      if (accepted) target.set(id, (target.get(id) || 0) + accepted);
+    }
+  };
+  addStarting(blood, initialBlood, capacity);
+  addStarting(stomach, initialStomach, stomachCapacity);
+  const initialStomachDue = stomach.size ? startingAbsorptionSeconds : null;
+  let stomachDue = initialStomachDue;
+  const snapshots = [];
+  const bloodPoints = [];
+  const stomachPoints = [];
+  const stomachTimerPoints = [];
+  const levels = new Map([...ids].map((id) => [id, { blood: [], stomach: [] }]));
+  const volume = (mix) => [...mix.values()].reduce((sum, value) => sum + value, 0);
+  const snapshot = (time, kind, eventId = null, details = {}) => snapshots.push({
+    time, kind, eventId,
+    bloodTotal: volume(blood) / 100,
+    bloodRoom: Math.max(0, capacity - volume(blood) / 100),
+    bloodContents: contentsList(blood, reagentById),
+    stomachTotal: volume(stomach) / 100,
+    stomachRoom: Math.max(0, stomachCapacity - volume(stomach) / 100),
+    stomachContents: contentsList(stomach, reagentById),
+    ...details,
+  });
+  const addMix = (target, entries, limit, isBlood = false) => {
+    let acceptedTotal = 0;
+    for (const entry of entries) {
+      const reagent = entry.reagent || reagentById.get(entry.reagentId);
+      if (!reagent || (isBlood === false && !reagent.ingestible)) continue;
+      const id = reagent.id;
+      const currentTotal = volume(target);
+      const hasSlot = target.has(id) || target.size < 16;
+      const accepted = hasSlot ? Math.min(Math.max(0, entry.amount), Math.max(0, Math.round(limit * 100) - currentTotal)) : 0;
+      if (accepted > 0) {
+        target.set(id, (target.get(id) || 0) + accepted);
+        acceptedTotal += accepted;
+      }
+    }
+    return acceptedTotal;
+  };
+  const absorb = (time) => {
+    const entries = [...stomach.entries()].map(([reagentId, amount]) => ({ reagentId, amount }));
+    const before = volume(blood);
+    const accepted = addMix(blood, entries, capacity, true);
+    const staged = volume(stomach);
+    stomach.clear();
+    stomachDue = null;
+    snapshot(time, 'absorption', null, { absorbed: accepted / 100, lostAtAbsorption: Math.max(0, staged - accepted) / 100 });
+    return volume(blood) - before;
+  };
+  const captureLevels = (time) => {
+    bloodPoints.push({ time, value: volume(blood) / 100 });
+    stomachPoints.push({ time, value: volume(stomach) / 100 });
+    stomachTimerPoints.push({ time, value: stomachDue === null ? 0 : Math.max(0, stomachDue - time) });
+    for (const [id, tracks] of levels) {
+      tracks.blood.push({ time, value: (blood.get(id) || 0) / 100 });
+      tracks.stomach.push({ time, value: (stomach.get(id) || 0) / 100 });
+    }
+  };
+  snapshot(0, 'start');
+  for (let time = 0; time <= duration; time++) {
+    if (stomachDue !== null && stomachDue <= time && (time > 0 || stomachDue === 0)) absorb(time);
+    if (time > 0 && time % medicineCycleSeconds === 0) {
+      const cycle = time / medicineCycleSeconds;
+      for (const [id, amount] of [...blood]) {
+        const reagent = reagentById.get(id);
+        if (!reagent) continue;
+        const every = Math.max(1, Number(reagent.metabolismEveryCycles) || 1);
+        if (cycle % every !== 0) continue;
+        let remaining = Math.max(0, amount - Math.max(0, Number(reagent.metabolism) || 0));
+        if (!reagent.meal && remaining < 10) remaining = 0;
+        if (remaining) blood.set(id, remaining);
+        else blood.delete(id);
+      }
+    }
+    const currentEvents = eventAt.get(time) || [];
+    for (const event of currentEvents) {
+      let oralAdded = 0;
+      let injected = 0;
+      let oralRequested = 0;
+      let injectedRequested = 0;
+      for (const dose of event.doses || []) {
+        const item = itemByKey.get(dose.itemKey);
+        if (!item) continue;
+        const count = Math.max(1, Number(dose.count) || 1);
+        const route = item.kind === 'food' ? 'oral' : dose.route || item.route || 'oral';
+        const entries = itemReagentAmounts(item, count, reagentByName);
+        if (route === 'oral') {
+          oralRequested += entries.reduce((sum, entry) => {
+            const reagent = entry.reagent || reagentById.get(entry.reagentId);
+            return sum + (reagent?.ingestible ? Math.max(0, entry.amount) : 0);
+          }, 0);
+          oralAdded += addMix(stomach, entries, stomachCapacity);
+        } else {
+          injectedRequested += entries.reduce((sum, entry) => sum + Math.max(0, entry.amount), 0);
+          injected += addMix(blood, entries, capacity, true);
+        }
+      }
+      if (oralAdded > 0) stomachDue = time + absorbSeconds;
+      snapshot(time, 'consumption', event.id, {
+        oralAdded: oralAdded / 100, oralRequested: oralRequested / 100,
+        injected: injected / 100, injectedRequested: injectedRequested / 100,
+      });
+    }
+    captureLevels(time);
+  }
+  return {
+    duration,
+    capacity,
+    stomachCapacity,
+    absorbSeconds,
+    snapshots: snapshots.sort((a, b) => a.time - b.time || ({ start: 0, absorption: 1, consumption: 2 }[a.kind] - ({ start: 0, absorption: 1, consumption: 2 }[b.kind]))),
+    bloodPoints,
+    stomachPoints,
+    stomachTimerPoints,
+    levels: [...levels].map(([id, tracks]) => ({ id, name: reagentById.get(id)?.name || id.split('.').at(-1), ...tracks })),
+    final: {
+      bloodTotal: volume(blood) / 100,
+      bloodRoom: Math.max(0, capacity - volume(blood) / 100),
+      bloodContents: contentsList(blood, reagentById),
+      stomachTotal: volume(stomach) / 100,
+      stomachRoom: Math.max(0, stomachCapacity - volume(stomach) / 100),
+      stomachContents: contentsList(stomach, reagentById),
+    },
+  };
+}
+
 /** Build an estimated active-effect timeline using the game's two-second reagent cycles. */
 export function buildConsumptionTimeline(events, availableItems, reagentCatalog, needsRules = {}, planDurationSeconds = 0) {
   const itemByKey = new Map(availableItems.map((item) => [item.key, item]));

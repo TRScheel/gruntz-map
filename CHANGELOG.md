@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Track starting and planned chemical contents in the Consumption Planner. Inspect bloodstream and stomach totals, each chemical's remaining amount, and free capacity at any second in the plan. Model the shared stomach batch and its absorption timer, show how much of an intake fits, and report what cannot fit in the bloodstream when the batch absorbs.
 - Split the Consumption Planner horizon into editable prep, round, and evacuation phases, defaulting to 15, 60, and 15 minutes. Schedule each step against that phase’s countdown clock; the active-effect and needs timelines show the current phase and countdown. Enlarge the hunger and hydration graphs and label each status change on the graph itself.
 - Fix live filtering in the Consumption Planner picker. Search now matches partial item names, reagent contents, and labels as you type.
 - Remove redundant Chemistry Recipes and Food links from the Consumption Planner and reduce its oversized page title. Add built-in map-available and starting-gear pills, injectors, and other reagent consumables to its picker. Add an optional hunger and hydration estimate with editable starting values defaulted from a fresh character.
