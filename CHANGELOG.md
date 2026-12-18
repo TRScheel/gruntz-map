@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Add an unlisted `/checkerboard` page with the interactive fortification grid, controls, and hit scenarios.
 - Remove consumables and foods with no in-game source from the Consumption Planner and food picker. Filter Chemistry Recipe choices to chemicals with a direct source or a complete synthesis route, and flag unsourceable chemicals in Advanced Medical.
 - Keep the selected consumable visible after choosing it, even while the picker list is filtered. Add a final “Take container with you” recipe step so a filled beaker, including a 500 U coffee pot, becomes a saved output for consumption plans and loadouts.
 - Move “Add consumption step” below the schedule cards so it reads as adding another consumption entry, separate from the phase duration controls.

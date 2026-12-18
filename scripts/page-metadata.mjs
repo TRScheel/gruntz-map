@@ -31,6 +31,10 @@ export const pageMetadata = new Map([
     title: 'Fortifications',
     description: 'Compare bullet cover, blast damage, and fragmentation for trenches and concrete palisades in Gruntz.',
   }],
+  ['/checkerboard', {
+    title: 'Checkerboard',
+    description: 'Explore the fortification grid and interactive incoming-fire scenarios in Gruntz Mapper.',
+  }],
   ['/traits', {
     title: 'Trait Reference',
     description: 'Explore Gruntz character traits, their in-game modifiers, and which classes can have each trait.',
