@@ -475,7 +475,7 @@ async function buildEnemySprites() {
     if (id === 'checkerboard-m2' || id === 'checkerboard-m60') {
       const gunIcon = id === 'checkerboard-m2' ? 'gruntz/m2_browning' : 'gruntz/m60d';
       const tripod = stateSprite('gruntz/m2_browning', 'tripod', 2, -16, 16);
-      const gun = stateSprite(gunIcon, 'machinegun', 2);
+      const gun = stateSprite(gunIcon, 'machinegun', 2, -16, 16);
       return [id, { layers: [tripod, gun].filter(Boolean), composed: true }];
     }
     if (loadoutId) return [id, { layers: [...humanBodyForDirection(2), ...equipmentLayers(loadoutId, 2)], composed: true }];
