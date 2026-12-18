@@ -344,7 +344,7 @@ onBeforeUnmount(() => window.removeEventListener('resize', updateViewport));
   background: transparent;
   cursor: pointer;
 }
-.column-coordinate { position: absolute; z-index: 0; top: 0; left: 0; display: grid; width: 64px; height: 22px; place-items: center; border-right: 1px solid #c8e9b870; border-bottom: 1px solid #c8e9b870; color: #eef7e8; background: #101911bd; font: 700 11px/1 ui-monospace, SFMono-Regular, Menlo, monospace; text-shadow: 0 1px 2px #000; pointer-events: none; }
+.column-coordinate { position: absolute; z-index: 0; top: 0; left: 1px; display: grid; width: 64px; height: 22px; place-items: center; border-right: 1px solid #c8e9b870; border-bottom: 1px solid #c8e9b870; color: #eef7e8; background: #101911bd; font: 700 11px/1 ui-monospace, SFMono-Regular, Menlo, monospace; text-shadow: 0 1px 2px #000; pointer-events: none; }
 .checkerboard-cell :deep(.enemy-portrait) { position: relative; z-index: 1; }
 .checkerboard-cell:hover { background: #a8ef6b25; }
 .checkerboard-cell.is-route-source { background: #74e6a045; box-shadow: inset 0 0 0 3px #7be8a8; }
