@@ -220,7 +220,7 @@
             <strong>Contents at {{ formatTimelineAt(balanceCursorSeconds) }}</strong>
             <q-input v-model.number="balanceCursorSeconds" outlined dense dark type="number" min="0" :max="chemicalBalance.duration" step="1" label="Inspect second" suffix="s" />
           </div>
-          <q-slider v-model="balanceCursorSeconds" dark color="positive" :min="0" :max="chemicalBalance.duration" :step="1" label label-always :label-value="formatPlanTime(balanceCursorSeconds)" aria-label="Choose the time to inspect body chemical contents" />
+          <q-slider v-model="balanceCursorSeconds" dark color="positive" label-text-color="dark" :min="0" :max="chemicalBalance.duration" :step="1" label label-always :label-value="formatPlanTime(balanceCursorSeconds)" aria-label="Choose the time to inspect body chemical contents" />
           <div class="balance-chart-legend"><span><i class="blood-legend" />Bloodstream</span><span><i class="stomach-legend" />Stomach</span><small>Each compartment holds {{ chemicalBalance.capacity }} U</small></div>
           <div class="balance-chart-wrap">
             <div class="balance-chart-range"><span>{{ chemicalBalance.capacity }} U</span><span>0 U</span></div>
