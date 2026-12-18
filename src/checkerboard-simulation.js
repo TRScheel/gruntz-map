@@ -57,6 +57,7 @@ export function estimateCombatTicks(friendly, enemy, scenario, seed = 7331, samp
   const target = profileForTarget(enemy);
   const outcomes = [];
   const rounds = [];
+  const deathLocations = new Map();
   const rng = seededRandom(seed);
   const damageTaken = target.takenMultiplier;
   const { shooterCol, shooterRow, sourceCol, sourceRow, goalCol, goalRow } = scenario;
@@ -102,6 +103,8 @@ export function estimateCombatTicks(friendly, enemy, scenario, seed = 7331, samp
           killed = true;
           outcomes.push(tick);
           rounds.push(impact.round);
+          const locationKey = `${targetCol}:${targetRow}`;
+          deathLocations.set(locationKey, (deathLocations.get(locationKey) || 0) + 1);
           break;
         }
       }
@@ -145,6 +148,20 @@ export function estimateCombatTicks(friendly, enemy, scenario, seed = 7331, samp
   const summary = (values) => values.length ? {
     median: median(values), min: Math.min(...values), max: Math.max(...values),
   } : null;
+  const locationCounts = [...deathLocations].map(([key, count]) => {
+    const [col, row] = key.split(':').map(Number);
+    return { col, row, count, percent: Math.round(count / outcomes.length * 100) };
+  });
+  const mostLikelyDeath = locationCounts.reduce((best, location) => (
+    !best || location.count > best.count ? location : best
+  ), null);
+  const deathRange = locationCounts.length ? {
+    minCol: Math.min(...locationCounts.map(({ col }) => col)),
+    maxCol: Math.max(...locationCounts.map(({ col }) => col)),
+    minRow: Math.min(...locationCounts.map(({ row }) => row)),
+    maxRow: Math.max(...locationCounts.map(({ row }) => row)),
+    observedSquares: locationCounts.length,
+  } : null;
   return {
     rounds: summary(rounds),
     ticks: summary(outcomes),
@@ -153,6 +170,10 @@ export function estimateCombatTicks(friendly, enemy, scenario, seed = 7331, samp
     damagePerHit: weapon.damage,
     shotTicks: weapon.shotTicks,
     samples,
+    killedTrials: outcomes.length,
+    deathLocations: locationCounts,
+    mostLikelyDeath,
+    deathRange,
     range90: outcomes.length ? [percentile(outcomes, 0.05), percentile(outcomes, 0.95)] : null,
     killedFirstPercent: Math.round(outcomes.length / samples * 100),
     reachedGoalFirstPercent: hasGoal ? Math.round(reachedGoalFirst / samples * 100) : null,

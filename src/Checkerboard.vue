@@ -17,6 +17,15 @@
     <svg class="route-overlay" :style="terrainStyle" :viewBox="`0 0 ${columns * tileSize} ${rows * tileSize}`" aria-hidden="true">
       <path v-for="route in routeLines" :key="route.key" :d="route.path" />
     </svg>
+    <div class="combat-outcomes" aria-hidden="true">
+      <span v-for="location in deathLocationMarkers" :key="location.key" class="death-location-tile"
+        :style="location.style"></span>
+    </div>
+    <div class="death-callouts" aria-live="polite">
+      <span v-for="callout in deathCallouts" :key="callout.key" class="death-location-callout" :style="callout.style">
+        Most likely kill · {{ callout.percent }}%
+      </span>
+    </div>
     <aside class="simulation-panel" aria-live="polite">
       <header class="simulation-panel-header">
         <div><strong>Tick estimates</strong><span>20 game ticks per second</span></div>
@@ -35,6 +44,8 @@
           <span v-if="report.result.rounds">Rounds to kill (when killed): {{ report.result.rounds.min }}–{{ report.result.rounds.max }} · median {{ report.result.rounds.median }}</span>
           <span v-if="report.result.ticks">Kill time (when killed): {{ formatTicks(report.result.ticks.min) }}–{{ formatTicks(report.result.ticks.max) }} · median {{ formatTicks(report.result.ticks.median) }}</span>
           <span v-if="report.result.range90">Central 90% kill time: {{ formatTicks(report.result.range90[0]) }}–{{ formatTicks(report.result.range90[1]) }}</span>
+          <span v-if="report.result.mostLikelyDeath">Most likely kill tile: column {{ report.result.mostLikelyDeath.col + 1 }}, row {{ report.result.mostLikelyDeath.row + 1 }} ({{ report.result.mostLikelyDeath.percent }}% of kills)</span>
+          <span v-if="report.result.deathRange">Observed kill tiles span columns {{ report.result.deathRange.minCol + 1 }}–{{ report.result.deathRange.maxCol + 1 }}, rows {{ report.result.deathRange.minRow + 1 }}–{{ report.result.deathRange.maxRow + 1 }} ({{ report.result.deathRange.observedSquares }} distinct squares, highlighted on the map)</span>
           <span>Target killed in {{ report.result.killedFirstPercent }}% of trials · unresolved {{ report.result.unresolvedPercent }}%</span>
           <span v-if="report.result.noLineOfFire">No line of fire: the weapon faces right and the target is behind it, off the row, or out of range.</span>
           <span v-else-if="report.result.reachedGoalFirstPercent != null">No trial killed the target before the modeled tick limit.</span>
@@ -226,6 +237,30 @@ const routeLines = computed(() => routeReports.value.map(({ key, distance }) => 
     distance,
   };
 }));
+const deathLocationMarkers = computed(() => combatReports.value.flatMap(({ key, result }) => (
+  result.deathLocations || []
+).map(({ col, row, percent }) => ({
+  key: `${key}:${col}:${row}`,
+  style: {
+    left: `${col * tileSize}px`,
+    top: `${row * tileSize}px`,
+    '--kill-fill': `${Math.min(44, 12 + percent * 0.32)}%`,
+    '--kill-border': `${Math.min(95, 45 + percent * 0.5)}%`,
+    '--kill-glow': `${Math.min(35, percent * 0.35)}%`,
+  },
+}))));
+const deathCallouts = computed(() => combatReports.value.flatMap(({ key, result }) => {
+  const location = result.mostLikelyDeath;
+  if (!location) return [];
+  return [{
+    key,
+    percent: location.percent,
+    style: {
+      left: `${(location.col + 0.5) * tileSize}px`,
+      top: `${location.row * tileSize}px`,
+    },
+  }];
+}));
 function updateViewport() {
   viewport.value = { width: window.innerWidth, height: window.innerHeight };
 }
@@ -283,7 +318,7 @@ onBeforeUnmount(() => window.removeEventListener('resize', updateViewport));
 }
 .checkerboard-markers {
   position: absolute;
-  z-index: 1;
+  z-index: 4;
   inset: 0 auto auto 0;
   display: grid;
   grid-auto-rows: 64px;
@@ -311,9 +346,15 @@ onBeforeUnmount(() => window.removeEventListener('resize', updateViewport));
 .checkerboard-cell :deep(.enemy-portrait canvas) { width: 56px; height: 56px; }
 .route-overlay { position: absolute; z-index: 2; inset: 0 auto auto 0; width: max(100vw, calc(var(--columns) * 64px)); height: max(100vh, calc(var(--rows) * 64px)); pointer-events: none; }
 .route-overlay path { fill: none; stroke: #ffe078; stroke-width: 4; stroke-dasharray: 10 7; stroke-linecap: round; stroke-linejoin: round; filter: drop-shadow(0 1px 3px #172018); }
+.combat-outcomes,.death-callouts { position: absolute; inset: 0 auto auto 0; width: max(100vw, calc(var(--columns) * 64px)); height: max(100vh, calc(var(--rows) * 64px)); pointer-events: none; }
+.combat-outcomes { z-index: 3; }
+.death-location-tile { position: absolute; display: block; width: 64px; height: 64px; border: 3px solid rgb(255 91 76 / var(--kill-border)); background: rgb(239 57 52 / var(--kill-fill)); box-shadow: inset 0 0 14px rgb(255 75 60 / var(--kill-glow)); }
+.death-callouts { z-index: 5; }
+.death-location-callout { position: absolute; display: block; transform: translate(-50%, calc(-100% - 5px)); padding: 5px 8px; border: 1px solid #ff9382; border-radius: 6px; color: #fff4ef; background: #541e1bea; box-shadow: 0 2px 8px #000a; font-size: .72rem; font-weight: 750; white-space: nowrap; }
+.death-location-callout::after { position: absolute; top: 100%; left: calc(50% - 5px); width: 8px; height: 8px; border-right: 1px solid #ff9382; border-bottom: 1px solid #ff9382; background: #541e1b; content: ''; transform: translateY(-4px) rotate(45deg); }
 .simulation-panel {
   position: absolute;
-  z-index: 3;
+  z-index: 6;
   right: max(12px, env(safe-area-inset-right));
   bottom: max(12px, env(safe-area-inset-bottom));
   left: max(12px, env(safe-area-inset-left));
