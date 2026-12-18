@@ -18,11 +18,11 @@
     <svg class="route-overlay" :style="terrainStyle" :viewBox="`0 0 ${columns * tileSize} ${rows * tileSize}`" aria-hidden="true">
       <path v-for="route in routeLines" :key="route.key" :d="route.path" />
     </svg>
-    <div class="combat-outcomes" aria-hidden="true">
+    <div class="combat-outcomes" :style="terrainStyle" aria-hidden="true">
       <span v-for="location in deathLocationMarkers" :key="location.key" class="death-location-tile"
         :style="location.style"></span>
     </div>
-    <div class="death-callouts" aria-live="polite">
+    <div class="death-callouts" :style="terrainStyle" aria-live="polite">
       <span v-for="callout in deathCallouts" :key="callout.key" class="death-location-callout" :style="callout.style">
         Most likely kill · {{ callout.percent }}%
       </span>
@@ -51,10 +51,12 @@
           <span v-if="report.result.noLineOfFire">No line of fire: the weapon faces right and the target is behind it, off the row, or out of range.</span>
           <span v-else-if="report.result.reachedGoalFirstPercent != null">No trial killed the target before the modeled tick limit.</span>
           <span v-if="report.result.reachedGoalFirstPercent != null">Outcome: {{ report.result.killedFirstPercent }}% killed en route · {{ report.result.reachedGoalFirstPercent }}% reached destination first · {{ report.result.unresolvedPercent }}% unresolved</span>
-          <span>{{ report.result.samples }} simulated firing sequences · {{ report.result.weapon }} vs {{ report.result.targetHp }} HP</span>
+          <span>{{ report.result.samples }} firing sequences · {{ report.result.weapon }} vs a {{ report.result.targetDamageThreshold }}-damage kill threshold</span>
+          <span v-if="report.enemy.id === 'east-rifleman'">PAVN Rifleman: 200 damage to die; 15% bullet armor on covered body zones.</span>
+          <span v-if="report.result.maxRoundsOnRoute != null">At most {{ report.result.maxRoundsOnRoute }} shots fit along this route.</span>
         </article>
       </div>
-      <p class="simulation-limit">Movement uses run ticks on an empty grid. Combat advances one game tick at a time, moves the target along its route, and resolves sampled shots and projectile travel for 500 trials. It assumes no cover, armor, traits, reloading, or zone-specific damage; actual results can differ.</p>
+      <p class="simulation-limit">The selected route is followed exactly. Combat uses weapon range, scatter, hit accuracy, and damage falloff. It does not model cover, reloading, hit-zone detail, or enemy AI movement.</p>
       <p v-if="!routeReports.length && !combatReports.length && pendingRoute == null" class="simulation-empty">Place an enemy, then click a destination. Add an armed Marine on the same row for a combat estimate.</p>
     </aside>
 
@@ -249,8 +251,8 @@ const deathLocationMarkers = computed(() => combatReports.value.flatMap(({ key, 
 ).map(({ col, row, percent }) => ({
   key: `${key}:${col}:${row}`,
   style: {
-    left: `${col * tileSize}px`,
-    top: `${row * tileSize}px`,
+    gridColumn: String(col + 1),
+    gridRow: String(row + 1),
     '--kill-fill': `${Math.min(44, 12 + percent * 0.32)}%`,
     '--kill-border': `${Math.min(95, 45 + percent * 0.5)}%`,
     '--kill-glow': `${Math.min(35, percent * 0.35)}%`,
@@ -356,9 +358,9 @@ onBeforeUnmount(() => window.removeEventListener('resize', updateViewport));
 .checkerboard-cell :deep(.enemy-portrait canvas) { width: 56px; height: 56px; }
 .route-overlay { position: absolute; z-index: 2; inset: 0 auto auto 0; width: max(100vw, calc(var(--columns) * 64px)); height: max(100vh, calc(var(--rows) * 64px)); pointer-events: none; }
 .route-overlay path { fill: none; stroke: #ffe078; stroke-width: 4; stroke-dasharray: 10 7; stroke-linecap: round; stroke-linejoin: round; filter: drop-shadow(0 1px 3px #172018); }
-.combat-outcomes,.death-callouts { position: absolute; inset: 0 auto auto 0; width: max(100vw, calc(var(--columns) * 64px)); height: max(100vh, calc(var(--rows) * 64px)); pointer-events: none; }
-.combat-outcomes { z-index: 3; }
-.death-location-tile { position: absolute; display: block; width: 64px; height: 64px; border: 3px solid rgb(255 91 76 / var(--kill-border)); background: rgb(239 57 52 / var(--kill-fill)); box-shadow: inset 0 0 14px rgb(255 75 60 / var(--kill-glow)); }
+.combat-outcomes,.death-callouts { position: absolute; inset: 0 auto auto 0; width: max-content; height: max-content; pointer-events: none; }
+.combat-outcomes { z-index: 3; display: grid; grid-template-columns: repeat(var(--columns), 64px); grid-auto-rows: 64px; }
+.death-location-tile { display: block; width: 64px; height: 64px; border: 3px solid rgb(255 91 76 / var(--kill-border)); background: rgb(239 57 52 / var(--kill-fill)); box-shadow: inset 0 0 14px rgb(255 75 60 / var(--kill-glow)); }
 .death-callouts { z-index: 5; }
 .death-location-callout { position: absolute; display: block; transform: translate(-50%, calc(-100% - 5px)); padding: 5px 8px; border: 1px solid #ff9382; border-radius: 6px; color: #fff4ef; background: #541e1bea; box-shadow: 0 2px 8px #000a; font-size: .72rem; font-weight: 750; white-space: nowrap; }
 .death-location-callout::after { position: absolute; top: 100%; left: calc(50% - 5px); width: 8px; height: 8px; border-right: 1px solid #ff9382; border-bottom: 1px solid #ff9382; background: #541e1b; content: ''; transform: translateY(-4px) rotate(45deg); }
