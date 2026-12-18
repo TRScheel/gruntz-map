@@ -21,7 +21,7 @@ export const pageRoutes = new Map([
   ['/chemistry/food', sitePage({ foodPage: true })],
   ['/medical', sitePage({ medicalPage: true })],
   ['/fortifications', sitePage({ fortificationsPage: true })],
-  ['/checkerboard', sitePage({ checkerboardPage: true })],
+  ['/checkerboard', fullScreen(() => import('./Checkerboard.vue'))],
   ['/traits', sitePage({ traitsPage: true })],
   ['/defense-guide', sitePage({ defenseGuidePage: true })],
   ['/new-player-guide', sitePage({ newPlayerGuidePage: true })],

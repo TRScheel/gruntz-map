@@ -1,9 +1,8 @@
 <template>
   <main class="fortifications">
     <header>
-      <h1>{{ checkerboard ? 'Checkerboard' : 'Fortifications' }}</h1>
-      <p v-if="checkerboard">Explore the fortification grid and incoming-fire scenarios.</p>
-      <p v-else>Compare how trenches, barricades, full-height walls, and pillboxes affect incoming fire in Gruntz.</p>
+      <h1>Fortifications</h1>
+      <p>Compare how trenches, barricades, full-height walls, and pillboxes affect incoming fire in Gruntz.</p>
     </header>
 
     <div class="fortification-layout">
@@ -96,7 +95,7 @@
       </section>
     </div>
 
-    <section v-if="!checkerboard" class="fortification-table" aria-labelledby="fortification-reference-title">
+    <section class="fortification-table" aria-labelledby="fortification-reference-title">
       <h2 id="fortification-reference-title">Protection by fortification</h2>
       <p>Each pair shows standing then prone. Trench bullet cover is shown at full strength. For a concrete palisade, the attack must cross its full-height wall edge within {{ palisade.reach }} tiles of the target. This table includes every fortification in the installed definitions with a person-cover rule.</p>
       <div class="fortification-table-scroll" tabindex="0" role="region" aria-label="Fortification comparison table">
@@ -119,7 +118,7 @@
       <p class="fortification-source">Values from Gruntz {{ gameVersion }}. <a href="https://forums.ahwoo.com/forums/gruntz/news/changelog-summary-a679310ba.1700/">Gruntz notes on blast cover and knockback</a> · <a href="https://forums.ahwoo.com/forums/gruntz/news/changelog-summary-e09770393.1748/">Pillbox mechanics</a></p>
     </section>
 
-    <section v-if="!checkerboard" class="fortification-table" aria-labelledby="barricade-cover-title">
+    <section class="fortification-table" aria-labelledby="barricade-cover-title">
       <h2 id="barricade-cover-title">Generic cover objects and durability</h2>
       <p>The wooden and metal barricades have <strong>85 Cover</strong>; a hedgehog has <strong>35 Cover</strong>. This is a randomized per-shot interception ceiling, not a damage reduction. The code caps the interception chance at the rating, then can lower it using adjusted projectile distance, effective accuracy, and scope. The hedgehog’s 35 means an eligible shot can be stopped on that cover check no more than 35% of the time; it does not mean 35% less damage after a hit. Edge-mounted barricades also depend on the shot crossing the edge and its direction.</p>
       <div class="fortification-table-scroll" tabindex="0" role="region" aria-label="Barricade cover and durability comparison">
@@ -142,7 +141,7 @@
       <p class="fortification-source">Definition values from Gruntz {{ gameVersion }}. <a href="https://forums.ahwoo.com/forums/gruntz/news/changelog-summary-07ad8b5c4.1550/">Developer note describing how the Cover rating catches rounds</a></p>
     </section>
 
-    <section v-if="!checkerboard" class="fortification-table" aria-labelledby="wire-mine-title">
+    <section class="fortification-table" aria-labelledby="wire-mine-title">
       <h2 id="wire-mine-title">Wire and mines</h2>
       <p>Wire applies its hazard when a person crosses its tile. Damage and extra crossing time change with walking, running, or going prone.</p>
       <div class="fortification-table-scroll" tabindex="0" role="region" aria-label="Wire damage and movement effects">
@@ -169,8 +168,6 @@
 import { computed, ref } from 'vue';
 import data from 'virtual:fortifications';
 import FortificationSprite from './FortificationSprite.vue';
-
-defineProps({ checkerboard: Boolean });
 
 const { fortifications, additionalCovers, coverObjectProfiles, wireProfiles, mineProfile, pillbox, sprites, atlasScale, gameVersion } = data;
 const palisade = fortifications.find(({ id }) => id === 'palisade');

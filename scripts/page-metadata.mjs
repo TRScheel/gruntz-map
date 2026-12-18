@@ -33,7 +33,7 @@ export const pageMetadata = new Map([
   }],
   ['/checkerboard', {
     title: 'Checkerboard',
-    description: 'Explore the fortification grid and interactive incoming-fire scenarios in Gruntz Mapper.',
+    description: 'View a full-screen Gruntz grass texture with a tile grid overlay.',
   }],
   ['/traits', {
     title: 'Trait Reference',
