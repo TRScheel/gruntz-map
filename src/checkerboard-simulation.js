@@ -30,8 +30,9 @@ const edgeCover = {
   'concrete-barricade': { standing: 95, prone: 100 },
 };
 const wireSlowdown = {
-  'barbed-wire': { run: 1000, standing: 1000, crawling: 2000 },
-  'razor-wire': { run: 1000, standing: 1000, crawling: 500 },
+  'barbed-wire': { run: 1000, walk: 1000, prone: 2000 },
+  // Razor wire slows walking by 50%; its crawl rate uses the game's default 100%.
+  'razor-wire': { run: 1000, walk: 500, prone: 1000 },
 };
 const barricadeClimbTicks = 40;
 const trenchClimbTicks = 40;
@@ -131,7 +132,10 @@ function routeStepDurations(unit, tiles, terrain = {}, mode = 'default') {
     const from = tiles[index];
     let ticks = base;
     const obstacle = tileState(terrain, from).obstacle;
-    const hazard = wireSlowdown[obstacle?.type]?.[mode === 'default' ? 'run' : mode] || 0;
+    const movementMode = mode === 'default' || mode === 'banzai' ? 'run'
+      : mode === 'standing' ? 'walk'
+        : mode === 'crawling' ? 'prone' : mode;
+    const hazard = wireSlowdown[obstacle?.type]?.[movementMode] || 0;
     if (hazard) ticks = Math.floor((ticks * (1000 + hazard) + 500) / 1000);
     if (Boolean(tileGround(terrain, from)) !== Boolean(tileGround(terrain, tile))) ticks += climbDelayFor(unit, trenchClimbTicks);
     ticks += barrierOnCrossing(terrain, from, tile) * climbDelayFor(unit, barricadeClimbTicks);

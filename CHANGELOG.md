@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Match Checkerboard wire slowdown to the game's movement modes: Banzai uses run slowdown, and razor wire slows walking at half its running rate.
 - Add terrain placement to the Checkerboard: dug, sandbagged, and concrete trenches; barbed and razor wire; and sandbag, metal, wooden, and concrete barricades. Place a trench and an obstacle on the same tile, and choose west, east, or both edges for barricades. Terrain changes route times; trenches and cover-providing barricades change hit odds.
 - Choose Crawling, Standing, or Banzai for PAVN movement estimates, and see how many enemies the modeled magazine can kill from the shot-count range and median.
 - Fix path estimates crossing empty tiles and ignore emplacements as movement obstacles, so a placed gun no longer stops the simulated unit.
