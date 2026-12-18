@@ -6,14 +6,12 @@
       </span>
     </div>
     <div class="checkerboard-grid" :style="terrainStyle" aria-hidden="true"></div>
-    <div class="column-coordinate-row" :style="terrainStyle" aria-hidden="true">
-      <span v-for="column in columns" :key="column">{{ columnCoordinate(column - 1) }}</span>
-    </div>
     <div class="checkerboard-markers" :style="terrainStyle">
       <button v-for="tile in tileCount" :key="tile" class="checkerboard-cell" type="button"
         :aria-label="cellLabel(tile - 1)" :title="cellTitle(tile - 1)" aria-haspopup="dialog"
         :class="{ 'is-route-source': pendingRoute === cellKey(tile - 1), 'is-route-target': routeTargets[cellKey(tile - 1)] != null, 'is-friendly': isFriendly(unitAt(tile - 1)) }"
         @click="clickCell(tile - 1)">
+        <span v-if="isTopRow(tile - 1)" class="column-coordinate">{{ columnCoordinate((tile - 1) % columns) }}</span>
         <EnemyPortrait v-if="unitAt(tile - 1)" :sprite="sprites[markers[cellKey(tile - 1)]]" />
       </button>
     </div>
@@ -47,8 +45,8 @@
           <span v-if="report.result.rounds">Rounds to kill (when killed): {{ report.result.rounds.min }}–{{ report.result.rounds.max }} · median {{ report.result.rounds.median }}</span>
           <span v-if="report.result.ticks">Kill time (when killed): {{ formatTicks(report.result.ticks.min) }}–{{ formatTicks(report.result.ticks.max) }} · median {{ formatTicks(report.result.ticks.median) }}</span>
           <span v-if="report.result.range90">Central 90% kill time: {{ formatTicks(report.result.range90[0]) }}–{{ formatTicks(report.result.range90[1]) }}</span>
-          <span v-if="report.result.mostLikelyDeath">Most likely kill tile: column {{ report.result.mostLikelyDeath.col + 1 }}, row {{ report.result.mostLikelyDeath.row + 1 }} ({{ report.result.mostLikelyDeath.percent }}% of kills)</span>
-          <span v-if="report.result.deathRange">Observed kill tiles span columns {{ report.result.deathRange.minCol + 1 }}–{{ report.result.deathRange.maxCol + 1 }}, rows {{ report.result.deathRange.minRow + 1 }}–{{ report.result.deathRange.maxRow + 1 }} ({{ report.result.deathRange.observedSquares }} distinct squares, highlighted on the map)</span>
+          <span v-if="report.result.mostLikelyDeath">Most likely kill tile: column {{ columnCoordinate(report.result.mostLikelyDeath.col) }}, row {{ report.result.mostLikelyDeath.row + 1 }} ({{ report.result.mostLikelyDeath.percent }}% of kills)</span>
+          <span v-if="report.result.deathRange">Observed kill tiles span columns {{ columnCoordinate(report.result.deathRange.minCol) }}–{{ columnCoordinate(report.result.deathRange.maxCol) }}, rows {{ report.result.deathRange.minRow + 1 }}–{{ report.result.deathRange.maxRow + 1 }} ({{ report.result.deathRange.observedSquares }} distinct squares, highlighted on the map)</span>
           <span>Target killed in {{ report.result.killedFirstPercent }}% of trials · unresolved {{ report.result.unresolvedPercent }}%</span>
           <span v-if="report.result.noLineOfFire">No line of fire: the weapon faces right and the target is behind it, off the row, or out of range.</span>
           <span v-else-if="report.result.reachedGoalFirstPercent != null">No trial killed the target before the modeled tick limit.</span>
@@ -135,7 +133,7 @@ const columns = computed(() => {
 const rows = computed(() => Math.ceil(viewport.value.height / tileSize));
 const tileCount = computed(() => columns.value * rows.value);
 const friendlyIds = new Set(['checkerboard-m2', 'checkerboard-m60', 'checkerboard-heavy-pulse', 'checkerboard-pulse-mk2']);
-const selectedSquareLabel = computed(() => `Column ${selectedIndex.value % columns.value + 1}, row ${Math.floor(selectedIndex.value / columns.value) + 1}`);
+const selectedSquareLabel = computed(() => `Column ${columnCoordinate(selectedIndex.value % columns.value)}, row ${Math.floor(selectedIndex.value / columns.value) + 1}`);
 const filteredGroups = computed(() => {
   const query = enemyFilter.value.trim().toLocaleLowerCase();
   return enemyGroups.map((group) => ({
@@ -146,11 +144,11 @@ const filteredGroups = computed(() => {
 const terrainStyle = computed(() => ({
   '--columns': columns.value,
   '--rows': rows.value,
-  '--board-offset-x': `${(viewport.value.width - columns.value * tileSize) / 2}px`,
-  left: `${(viewport.value.width - columns.value * tileSize) / 2}px`,
+  left: `${Math.round((viewport.value.width - columns.value * tileSize) / 2)}px`,
   gridTemplateColumns: `repeat(${columns.value}, ${tileSize}px)`,
 }));
 function columnCoordinate(index) { return index - Math.floor(columns.value / 2); }
+function isTopRow(index) { return Math.floor(index / columns.value) === 0; }
 function cellKey(index) { return `${index % columns.value}:${Math.floor(index / columns.value)}`; }
 function unitAt(index) { return enemyGroups.flatMap(({ units }) => units).find(({ id }) => id === markers.value[cellKey(index)]); }
 function indexForKey(key) {
@@ -160,11 +158,11 @@ function indexForKey(key) {
 function isFriendly(unit) { return friendlyIds.has(unit?.id); }
 function cellLabel(index) {
   const unit = unitAt(index);
-  return `${selectedIndex.value === index ? 'Selected ' : ''}column ${index % columns.value + 1}, row ${Math.floor(index / columns.value) + 1}${unit ? `: ${unit.name}` : ': empty'}; choose a unit or destination`;
+  return `${selectedIndex.value === index ? 'Selected ' : ''}column ${columnCoordinate(index % columns.value)}, row ${Math.floor(index / columns.value) + 1}${unit ? `: ${unit.name}` : ': empty'}; choose a unit or destination`;
 }
 function cellTitle(index) {
   const unit = unitAt(index);
-  return `${unit ? `${unit.name} · ` : ''}Column ${index % columns.value + 1}, row ${Math.floor(index / columns.value) + 1}`;
+  return `${unit ? `${unit.name} · ` : ''}Column ${columnCoordinate(index % columns.value)}, row ${Math.floor(index / columns.value) + 1}`;
 }
 function openPicker(index) {
   selectedIndex.value = index;
@@ -325,8 +323,6 @@ onBeforeUnmount(() => window.removeEventListener('resize', updateViewport));
     linear-gradient(to bottom, #e1f1cf70 1px, transparent 1px calc(100% - 1px), #101611b3 calc(100% - 1px));
   background-size: 64px 64px;
 }
-.column-coordinate-row { position: absolute; z-index: 2; inset: 0 auto auto 0; display: grid; grid-auto-rows: 22px; width: max-content; height: 22px; pointer-events: none; }
-.column-coordinate-row span { display: grid; width: 64px; height: 22px; place-items: center; border-right: 1px solid #c8e9b870; border-bottom: 1px solid #c8e9b870; color: #eef7e8; background: #101911bd; font: 700 11px/1 ui-monospace, SFMono-Regular, Menlo, monospace; text-shadow: 0 1px 2px #000; }
 .checkerboard-markers {
   position: absolute;
   z-index: 4;
@@ -337,6 +333,7 @@ onBeforeUnmount(() => window.removeEventListener('resize', updateViewport));
   height: max-content;
 }
 .checkerboard-cell {
+  position: relative;
   display: grid;
   width: 64px;
   height: 64px;
@@ -347,6 +344,8 @@ onBeforeUnmount(() => window.removeEventListener('resize', updateViewport));
   background: transparent;
   cursor: pointer;
 }
+.column-coordinate { position: absolute; z-index: 0; top: 0; left: 0; display: grid; width: 64px; height: 22px; place-items: center; border-right: 1px solid #c8e9b870; border-bottom: 1px solid #c8e9b870; color: #eef7e8; background: #101911bd; font: 700 11px/1 ui-monospace, SFMono-Regular, Menlo, monospace; text-shadow: 0 1px 2px #000; pointer-events: none; }
+.checkerboard-cell :deep(.enemy-portrait) { position: relative; z-index: 1; }
 .checkerboard-cell:hover { background: #a8ef6b25; }
 .checkerboard-cell.is-route-source { background: #74e6a045; box-shadow: inset 0 0 0 3px #7be8a8; }
 .checkerboard-cell.is-route-target { background: #ffd96a45; box-shadow: inset 0 0 0 3px #ffd96a; }
