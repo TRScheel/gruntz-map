@@ -144,10 +144,9 @@ export function estimateCombatTicks(friendly, enemy, scenario, seed = 7331, samp
         const halfSpread = weapon.scatter + Math.min((fired - 1) / weapon.shotsToMaxScatter, 1)
           * weapon.autoMaxScatter * weapon.burstScatterMult * weapon.wieldedScatterFactor;
         const angle = (rng() * 2 - 1) * halfSpread * Math.PI / 180;
-        // The projectile is aimed at the target tile's center. Scatter changes
-        // its path; the target can only be hit if that path crosses the tile.
-        // For this straight, same-row setup, the target occupies one tile wide.
-        const perpendicular = Math.abs(shotDistance * Math.tan(angle));
+        // The projectile is aimed at the target tile. Scatter changes its path;
+        // it can hit if the ray enters the near edge of that one-tile target.
+        const perpendicular = Math.abs(Math.max(0, shotDistance - 0.5) * Math.tan(angle));
         const crossesTargetTile = perpendicular <= 0.5;
         const accuracyVariation = (98 - weapon.accuracyVarianceLow
           + rng() * (7 + weapon.accuracyVarianceLow + weapon.accuracyVarianceHigh)) / 100;
