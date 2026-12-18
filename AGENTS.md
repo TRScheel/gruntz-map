@@ -8,6 +8,7 @@ This repository contains a Vue 3 and Quasar map viewer built with Vite. The UI i
 
 - `npm install` installs dependencies.
 - `npm run dev` starts the local API and Vite development server; open the URL it prints.
+- For localhost review, always use port 5173. If another process is listening on 5173, identify and stop it before starting this app; do not silently move the review server to another port.
 - `VITE_HOST=0.0.0.0 npm run dev` exposes the Vite UI to devices on the same LAN; use the computer's LAN IP and port 5173 on the device.
 - `AHWOO_GAME_DIR=/path/to/Gruntz npm run dev` selects a non-default game installation. The default is `~/Games/Ahwoo/Gruntz`.
 - `npm run build` creates the production bundle in `dist/`.
