@@ -43,6 +43,8 @@
               :options="event.filteredOptions ?? options" option-label="label" option-value="key"
               label="Consumable or saved recipe output" aria-label="Choose a game consumable, food, drink, or saved recipe output"
               @filter="(value, update) => filterOptions(event, value, update)">
+              <template #selected-item="scope"><span class="consumable-selected-label" :title="scope.opt.label">{{ scope.opt.label }}</span></template>
+              <template #option="scope"><q-item v-bind="scope.itemProps" class="consumable-option"><q-item-section><q-item-label>{{ scope.opt.label }}</q-item-label></q-item-section></q-item></template>
               <template #no-option><q-item><q-item-section class="no-match">No matching consumables.</q-item-section></q-item></template>
             </q-select>
             <q-btn unelevated no-caps color="positive" icon="add" label="Add" :disable="!event.candidate" @click="addDose(event)" />
@@ -417,14 +419,15 @@ const phaseAxis = computed(() => {
   const bands = [];
   const ticks = [];
   const boundaries = [];
+  const totalMinutes = phaseOrder.reduce((sum, phase) => sum + phaseDuration(phase), 0);
+  const tickStep = totalMinutes > 180 ? 60 : totalMinutes > 75 ? 15 : totalMinutes > 35 ? 10 : 5;
   let offset = 0;
   for (const phase of phaseOrder) {
     const minutes = phaseDuration(phase);
     const duration = minutes * 60;
     bands.push({ id: phase, label: phaseLabel(phase), left: offset / timeline.value.duration * 100,
       width: duration / timeline.value.duration * 100 });
-    const step = minutes > 30 ? 15 : 5;
-    for (let clock = minutes; clock > 0; clock -= step) {
+    for (let clock = minutes; clock > 0; clock -= tickStep) {
       const elapsed = offset + (minutes - clock) * 60;
       ticks.push({ key: `${phase}-${clock}`, left: elapsed / timeline.value.duration * 100, label: formatClock(clock) });
     }
@@ -553,7 +556,7 @@ onMounted(async () => {
 .planner-intro { margin-bottom:var(--space-3); border:1px solid var(--color-border-divider); background:var(--color-surface-card); color:var(--color-text-soft); }
 .planner-state,.empty-timeline { display:flex; align-items:center; gap:var(--space-2); padding:var(--space-3); color:var(--color-text-soft); }
 .planner-error { border:1px solid var(--color-border-divider); border-inline-start:3px solid #ffb68c; background:var(--color-surface-card); color:var(--color-text-primary); }
-.planner-schedule,.planner-timeline { display:grid; gap:var(--space-2); }
+.planner-schedule,.planner-timeline { display:grid; gap:var(--space-2); min-width:0; }
 .planner-schedule { margin-bottom:var(--space-4); }
 .section-heading { align-items:flex-end; margin-bottom:var(--space-1); }
 .section-heading h2 { margin:0; font-size:1.25rem; }
@@ -561,13 +564,16 @@ onMounted(async () => {
 .schedule-actions { display:flex; align-items:flex-end; flex-wrap:wrap; gap:var(--space-1); }
 .schedule-actions :deep(.q-field) { width:112px; }
 .phase-plan-note { margin:0; color:var(--color-text-soft); font-size:.85rem; }
-.time-entry { display:grid; gap:var(--space-2); padding:var(--space-2); border:1px solid var(--color-border-divider); border-radius:var(--radius-card); background:var(--color-surface-panel); }
+.time-entry { display:grid; gap:var(--space-2); min-width:0; padding:var(--space-2); border:1px solid var(--color-border-divider); border-radius:var(--radius-card); background:var(--color-surface-panel); }
 .time-entry-heading h3 { margin:0; font-size:1rem; }
 .time-entry-controls { justify-content:flex-end; flex-wrap:wrap; }
 .time-entry-controls :deep(.q-select) { width:145px; }
 .time-entry-controls :deep(.q-input) { width:132px; }
 .dose-add-row { align-items:stretch; }
 .dose-add-row :deep(.q-select) { flex:1; min-width:0; }
+.dose-add-row :deep(.q-field__control),.dose-add-row :deep(.q-field__native) { min-width:0; }
+.consumable-selected-label { display:block; flex:1 1 0; width:0; min-width:0; max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.dose-add-row :deep(.q-item__label) { white-space:normal; overflow-wrap:anywhere; }
 .no-match { color:var(--color-text-soft); }
 .dose-add-row > .q-btn { align-self:stretch; }
 .planned-doses { display:grid; gap:var(--space-1); margin:0; padding:0; list-style:none; }
@@ -577,7 +583,10 @@ onMounted(async () => {
 .dose-name small { color:var(--color-text-soft); font-size:.8rem; }
 .route-label { justify-self:center; color:var(--color-text-soft); }
 .empty-entry { margin:0; color:var(--color-text-soft); font-size:.9rem; }
-.timeline-scroll { max-width:100%; overflow:auto; border:1px solid var(--color-border-divider); border-radius:var(--radius-card); background:var(--color-surface-panel); }
+.planner-timeline { position:sticky; z-index:5; top:calc(var(--height-toolbar) + var(--space-2)); grid-template-rows:auto minmax(0,1fr) auto; max-height:min(48dvh, 520px); min-height:0; padding:var(--space-2); border:1px solid var(--color-border-divider); border-radius:var(--radius-card); background:var(--color-surface-floating); box-shadow:0 4px 16px #0006; }
+.planner-timeline > .section-heading { min-width:0; }
+.planner-timeline > .section-heading > div { min-width:0; }
+.planner-timeline .timeline-scroll { max-width:100%; max-height:min(31dvh, 350px); min-height:0; overflow:auto; overscroll-behavior:contain; border:1px solid var(--color-border-divider); border-radius:var(--radius-card); background:var(--color-surface-panel); }
 .timeline-layout { min-width:980px; padding:var(--space-1) var(--space-2); }
 .timeline-row { display:grid; grid-template-columns:300px minmax(650px,1fr); align-items:stretch; min-height:70px; border-bottom:1px solid var(--color-border-divider); }
 .timeline-row:last-child { border-bottom:0; }
@@ -593,6 +602,7 @@ onMounted(async () => {
 .timeline-axis .timeline-label { color:var(--color-text-soft); font-size:.85rem; }
 .axis-tick { position:absolute; top:25px; transform:translateX(-50%); color:var(--color-text-soft); font-size:.74rem; white-space:nowrap; }
 .axis-tick:first-child { transform:none; }
+.axis-tick:last-child { transform:translateX(-100%); }
 .phase-boundary { position:absolute; z-index:1; top:0; bottom:0; width:1px; border-left:1px dashed var(--color-text-muted); opacity:.75; pointer-events:none; }
 .intake-marker { position:absolute; z-index:1; top:0; bottom:0; width:1px; background:repeating-linear-gradient(to bottom, var(--color-positive-outline) 0 3px, transparent 3px 6px); opacity:.75; }
 .active-segment { position:absolute; top:50%; height:18px; min-width:3px; transform:translateY(-50%); border:1px solid transparent; border-radius:999px; }
@@ -614,6 +624,7 @@ onMounted(async () => {
 .blood-time-axis { height:18px; font-size:.68rem; }
 .blood-time-axis span { transform:translateX(-50%); }
 .blood-time-axis span:first-child { transform:none; }
+.blood-time-axis span:last-child { transform:translateX(-100%); }
 .blood-plot-wrap { position:relative; height:190px; margin-left:3rem; background:repeating-linear-gradient(to bottom, transparent 0 calc(25% - 1px), var(--color-border-divider) calc(25% - 1px) 25%); }
 .blood-plot-range { position:absolute; z-index:1; inset:0 auto 0 -3rem; display:flex; flex-direction:column; justify-content:space-between; width:2.7rem; color:var(--color-text-muted); font-size:.7rem; text-align:right; }
 .blood-plot { position:absolute; inset:0; display:block; width:100%; height:100%; overflow:visible; }
@@ -649,6 +660,7 @@ onMounted(async () => {
 .needs-axis { position:relative; height:20px; color:var(--color-text-muted); font-size:.72rem; }
 .needs-axis span { position:absolute; top:0; transform:translateX(-50%); white-space:nowrap; }
 .needs-axis span:first-child { transform:none; }
+.needs-axis span:last-child { transform:translateX(-100%); }
 .needs-plot-wrap { position:relative; height:280px; margin-left:2.3rem; background:repeating-linear-gradient(to bottom, transparent 0 calc(25% - 1px), var(--color-border-divider) calc(25% - 1px) 25%); }
 .needs-range { position:absolute; z-index:2; inset:0 auto 0 -2.3rem; display:flex; flex-direction:column; justify-content:space-between; width:2rem; color:var(--color-text-muted); font-size:.7rem; text-align:right; }
 .needs-plot { position:absolute; inset:0; display:block; width:100%; height:100%; overflow:visible; }
@@ -698,6 +710,14 @@ onMounted(async () => {
 .balance-checkpoints { display:grid; gap:3px; padding-top:var(--space-1); border-top:1px solid var(--color-border-divider); font-size:.8rem; }
 .balance-checkpoints p { margin:0; color:var(--color-text-soft); font-variant-numeric:tabular-nums; }
 @media (max-width:700px) {
+  .consumption-planner { width:100%; min-width:0; }
+  .dose-add-row { min-width:0; }
+  .planner-timeline { top:var(--height-toolbar); max-height:42dvh; padding:var(--space-1); gap:var(--space-1); }
+  .planner-timeline .section-heading { gap:var(--space-1); }
+  .planner-timeline .section-heading p { display:none; }
+  .planner-timeline .section-heading > .q-btn { align-self:flex-end; }
+  .planner-timeline .timeline-scroll { max-height:27dvh; }
+  .planner-timeline .timeline-note { display:none; }
   .planner-heading { display:grid; }
   .needs-heading { align-items:flex-start; flex-direction:column; }
   .section-heading { align-items:flex-start; flex-direction:column; }
