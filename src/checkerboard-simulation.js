@@ -1,7 +1,8 @@
 // Tick-based checkerboard estimates derived from the local game definitions and
 // Core.Sim movement, GunMath, and projectile rules. It models a clear,
 // same-floor lane and applies known target armor, but follows the selected route
-// exactly rather than running the enemy AI.
+// exactly rather than running the enemy AI. Projectiles travel through the lane
+// each tick so moving targets can cross their path before the shot arrives.
 export const GAME_TICKS_PER_SECOND = 20;
 
 const weaponProfiles = {
@@ -53,6 +54,32 @@ function percentile(values, fraction) {
   return sorted[Math.min(sorted.length - 1, Math.floor((sorted.length - 1) * fraction))];
 }
 
+function segmentTileEntry(x1, y1, x2, y2, col, row) {
+  let near = 0;
+  let far = 1;
+  for (const [origin, delta, min, max] of [
+    [x1, x2 - x1, col, col + 1],
+    [y1, y2 - y1, row, row + 1],
+  ]) {
+    if (Math.abs(delta) < 1e-9) {
+      if (origin < min || origin > max) return null;
+      continue;
+    }
+    const first = (min - origin) / delta;
+    const second = (max - origin) / delta;
+    near = Math.max(near, Math.min(first, second));
+    far = Math.min(far, Math.max(first, second));
+    if (near > far) return null;
+  }
+  return near >= 0 && near <= 1 ? near : null;
+}
+
+function proximityWeight(distance) {
+  if (distance <= 0.25) return 1;
+  if (distance >= 0.65) return 0;
+  return (0.65 - distance) / 0.4;
+}
+
 export function estimatePathTicks(unit, from, to, columns) {
   const distance = Math.abs((from % columns) - (to % columns))
     + Math.abs(Math.floor(from / columns) - Math.floor(to / columns));
@@ -94,7 +121,7 @@ export function estimateCombatTicks(friendly, enemy, scenario, seed = 7331, samp
     let fired = 0;
     let targetCol = sourceCol, targetRow = sourceRow;
     let stoppedAtEmplacement = false;
-    const impacts = [];
+    const projectiles = [];
     let killed = false;
     let escaped = false;
     const goalDistance = hasGoal ? Math.abs(goalCol - sourceCol) + Math.abs(goalRow - sourceRow) : 0;
@@ -111,18 +138,43 @@ export function estimateCombatTicks(friendly, enemy, scenario, seed = 7331, samp
         } else targetRow += Math.sign(goalRow - targetRow);
       }
 
-      for (let index = impacts.length - 1; index >= 0; index--) {
-        const impact = impacts[index];
-        if (impact.tick !== tick) continue;
-        impacts.splice(index, 1);
-        if (targetCol === impact.aimCol && targetRow === impact.aimRow) health -= impact.damage;
-        if (health <= 0) {
-          killed = true;
-          outcomes.push(tick);
-          rounds.push(impact.round);
-          const locationKey = `${targetCol}:${targetRow}`;
-          deathLocations.set(locationKey, (deathLocations.get(locationKey) || 0) + 1);
-          break;
+      for (let index = projectiles.length - 1; index >= 0; index--) {
+        const projectile = projectiles[index];
+        const nextDistance = projectile.distance + weapon.projectileSpeed / GAME_TICKS_PER_SECOND;
+        const nextX = shooterCol + 0.5 + Math.cos(projectile.angle) * nextDistance;
+        const nextY = shooterRow + 0.5 + Math.sin(projectile.angle) * nextDistance;
+        const hitAt = segmentTileEntry(projectile.x, projectile.y, nextX, nextY, targetCol, targetRow);
+        if (hitAt != null) {
+          projectiles.splice(index, 1);
+          const contactDistance = projectile.distance + (nextDistance - projectile.distance) * hitAt;
+          const perpendicular = Math.abs((targetRow + 0.5 - (shooterRow + 0.5)) * Math.cos(projectile.angle)
+            - (targetCol + 0.5 - (shooterCol + 0.5)) * Math.sin(projectile.angle));
+          const proximity = targetCol === projectile.aimCol && targetRow === projectile.aimRow
+            ? 1 : proximityWeight(perpendicular);
+          const distanceTiles = Math.round(contactDistance);
+          const accuracyVariation = (98 - weapon.accuracyVarianceLow
+            + rng() * (7 + weapon.accuracyVarianceLow + weapon.accuracyVarianceHigh)) / 100;
+          const accuracy = Math.max(5, Math.floor((85 + weapon.ammoAccuracy) * accuracyVariation * weapon.accuracyMult)
+            - Math.max(0, distanceTiles - weapon.accurateRange) * weapon.accuracyFalloff);
+          const damageRoll = weapon.damage * (weapon.damageMult || 1)
+            * (1 + (rng() * 2 - 1) * weapon.damageVariancePct / 100);
+          const rangeLoss = Math.max(0, distanceTiles - weapon.damageRange) * weapon.damageFalloff;
+          const damage = Math.max(0, Math.round((damageRoll - rangeLoss) * 10) / 10) * damageTaken;
+          if (rng() * 100 <= accuracy * proximity) health -= damage;
+          if (health <= 0) {
+            killed = true;
+            outcomes.push(tick);
+            rounds.push(projectile.round);
+            const locationKey = `${targetCol}:${targetRow}`;
+            deathLocations.set(locationKey, (deathLocations.get(locationKey) || 0) + 1);
+            break;
+          }
+        } else if (nextDistance > weapon.maxRange) {
+          projectiles.splice(index, 1);
+        } else {
+          projectile.x = nextX;
+          projectile.y = nextY;
+          projectile.distance = nextDistance;
         }
       }
       if (killed) break;
@@ -141,27 +193,15 @@ export function estimateCombatTicks(friendly, enemy, scenario, seed = 7331, samp
         const halfSpread = weapon.scatter + Math.min((fired - 1) / weapon.shotsToMaxScatter, 1)
           * weapon.autoMaxScatter * weapon.burstScatterMult * weapon.wieldedScatterFactor;
         const angle = (rng() * 2 - 1) * halfSpread * Math.PI / 180;
-        // The projectile is aimed at the target tile. Scatter changes its path;
-        // it can hit if the ray enters the near edge of that one-tile target.
-        const perpendicular = Math.abs(Math.max(0, shotDistance - 0.5) * Math.tan(angle));
-        const crossesTargetTile = perpendicular <= 0.5;
-        const accuracyVariation = (98 - weapon.accuracyVarianceLow
-          + rng() * (7 + weapon.accuracyVarianceLow + weapon.accuracyVarianceHigh)) / 100;
-        const accuracy = Math.max(5, Math.floor((85 + weapon.ammoAccuracy) * accuracyVariation * weapon.accuracyMult)
-          - Math.max(0, shotDistance - weapon.accurateRange) * weapon.accuracyFalloff);
-        if (crossesTargetTile && rng() * 100 <= accuracy) {
-          const damage = weapon.damage * (weapon.damageMult || 1)
-            * (1 + (rng() * 2 - 1) * weapon.damageVariancePct / 100);
-          const rangeLoss = Math.max(0, shotDistance - weapon.damageRange) * weapon.damageFalloff;
-          const finalDamage = Math.round((damage - rangeLoss) * 10) / 10;
-          impacts.push({
-            tick: tick + Math.max(1, Math.ceil((shotDistance / weapon.projectileSpeed) * GAME_TICKS_PER_SECOND)),
-            aimCol: targetCol,
-            aimRow: targetRow,
-            damage: Math.max(0, finalDamage) * damageTaken,
-            round: fired,
-          });
-        }
+        projectiles.push({
+          x: shooterCol + 0.5,
+          y: shooterRow + 0.5,
+          angle,
+          distance: 0,
+          aimCol: targetCol,
+          aimRow: targetRow,
+          round: fired,
+        });
       }
     }
     if (!killed && !escaped) unresolved += 1;
@@ -189,7 +229,7 @@ export function estimateCombatTicks(friendly, enemy, scenario, seed = 7331, samp
     weapon: weapon.label,
     targetDamageThreshold: target.hp,
     routeBlockedByEmplacement,
-    damagePerHit: weapon.damage,
+    damagePerHit: weapon.damage * (weapon.damageMult || 1),
     shotTicks: weapon.shotTicks,
     samples,
     killedTrials: outcomes.length,

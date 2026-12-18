@@ -43,16 +43,16 @@
       <div v-if="combatReports.length" class="estimate-list">
         <article v-for="report in combatReports" :key="report.key" class="estimate-card combat-estimate">
           <strong>{{ report.friendly.name }} → {{ report.enemy.name }}</strong>
-          <span v-if="report.result.rounds">Rounds to kill (when killed): {{ report.result.rounds.min }}–{{ report.result.rounds.max }} · median {{ report.result.rounds.median }}</span>
+          <span v-if="report.result.rounds">Shots fired to kill, including misses: {{ report.result.rounds.min }}–{{ report.result.rounds.max }} · median {{ report.result.rounds.median }}</span>
           <span v-if="report.result.ticks">Kill time (when killed): {{ formatTicks(report.result.ticks.min) }}–{{ formatTicks(report.result.ticks.max) }} · median {{ formatTicks(report.result.ticks.median) }}</span>
           <span v-if="report.result.range90">Central 90% kill time: {{ formatTicks(report.result.range90[0]) }}–{{ formatTicks(report.result.range90[1]) }}</span>
           <span v-if="report.result.mostLikelyDeath">Most likely kill tile: column {{ columnCoordinate(report.result.mostLikelyDeath.col) }}, row {{ report.result.mostLikelyDeath.row + 1 }} ({{ report.result.mostLikelyDeath.percent }}% of kills)</span>
           <span v-if="report.result.deathRange">Observed kill tiles span columns {{ columnCoordinate(report.result.deathRange.minCol) }}–{{ columnCoordinate(report.result.deathRange.maxCol) }}, rows {{ report.result.deathRange.minRow + 1 }}–{{ report.result.deathRange.maxRow + 1 }} ({{ report.result.deathRange.observedSquares }} distinct squares, highlighted on the map)</span>
           <span>Target killed in {{ report.result.killedFirstPercent }}% of trials · unresolved {{ report.result.unresolvedPercent }}%</span>
           <span v-if="report.result.noLineOfFire">No line of fire: the weapon faces right and the target is behind it, off the row, or out of range.</span>
-          <span v-else-if="report.result.reachedGoalFirstPercent != null">No trial killed the target before the modeled tick limit.</span>
           <span v-if="report.result.reachedGoalFirstPercent != null">Outcome: {{ report.result.killedFirstPercent }}% killed en route · {{ report.result.reachedGoalFirstPercent }}% reached destination first · {{ report.result.unresolvedPercent }}% unresolved</span>
           <span>{{ report.result.samples }} firing sequences · {{ report.result.weapon }} vs a {{ report.result.targetDamageThreshold }}-damage kill threshold</span>
+          <span v-if="report.enemy.id === 'facehugger'">The facehugger has 5 HP. A close-range M41A Mk2 hit deals about 44 damage, so one landed shot kills it. This estimate models a held Auto trigger; shots fired includes misses, and rifle damage falls with distance.</span>
           <span v-if="report.enemy.id === 'east-rifleman'">PAVN Rifleman: 200 damage to die; 15% bullet armor on covered body zones.</span>
           <span v-if="report.result.routeBlockedByEmplacement">The straight route crosses a dense emplacement tile; the target stops on the near side instead of pathing around it.</span>
         </article>

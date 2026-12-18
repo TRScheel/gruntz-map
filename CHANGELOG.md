@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Correct the Checkerboard firing estimate for moving targets: bullets now travel tile by tile and can hit a target moving into their path. The Facehugger example now shows that one landed M41A Mk2 shot is lethal, while the shot count includes misses. Remove the contradictory message that claimed no target died before reaching its destination.
 - On the checkerboard, place an enemy and click its destination to see its tile-by-tile run time. Place an armed Marine in the same row to see a tick-based firing simulation with kill-time ranges, medians, and highlighted likely and observed kill tiles. The M2 uses its 12-tile emplacement range, PAVN riflemen use the game's 200-damage death threshold and armor, and direct routes stop at dense emplacements. Align kill markers to the grid and number the top row's columns from the centered zero tile outward in both directions.
 - Add an unlisted full-screen `/checkerboard` page with a grass grid where enemies, right-facing M2/M60 emplacements, and armed Marines can be placed by tile.
 - Remove consumables and foods with no in-game source from the Consumption Planner and food picker. Filter Chemistry Recipe choices to chemicals with a direct source or a complete synthesis route, and flag unsourceable chemicals in Advanced Medical.
