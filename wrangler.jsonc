@@ -4,7 +4,7 @@
   "compatibility_date": "2026-12-02",
   "workers_dev": true,
   "routes": [
-    { "pattern": "gruntzmapper.com", "custom_domain": true }
+    { "pattern": "gruntzmapper.com", "custom_domain": true, "zone_name": "gruntzmapper.com" }
   ],
   "assets": {
     "directory": "./dist",
