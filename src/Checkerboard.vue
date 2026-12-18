@@ -16,11 +16,19 @@
       </button>
     </div>
     <svg class="route-overlay" :style="terrainStyle" :viewBox="`0 0 ${columns * tileSize} ${rows * tileSize}`" aria-hidden="true">
-      <path v-for="route in routeLines" :key="route.key" :d="route.path" />
+      <path v-for="route in routeLines" :key="route.key" :d="route.activePath" />
+      <template v-for="route in routeLines" :key="route.key">
+        <path v-if="route.fadedPath" class="route-unreached" :d="route.fadedPath" />
+      </template>
     </svg>
     <div class="combat-outcomes" :style="terrainStyle" aria-hidden="true">
       <span v-for="location in deathLocationMarkers" :key="location.key" class="death-location-tile"
         :style="location.style"></span>
+    </div>
+    <div class="route-time-callouts" :style="terrainStyle" aria-hidden="true">
+      <span v-for="callout in routeTimeCallouts" :key="callout.key" class="route-time-callout" :style="callout.style">
+        {{ callout.label }}
+      </span>
     </div>
     <div class="death-callouts" :style="terrainStyle" aria-live="polite">
       <span v-for="callout in deathCallouts" :key="callout.key" class="death-location-callout" :style="callout.style">
@@ -57,7 +65,7 @@
           <span v-if="report.result.routeBlockedByEmplacement">The straight route crosses a dense emplacement tile; the target stops on the near side instead of pathing around it.</span>
         </article>
       </div>
-      <p class="simulation-limit">The selected route is followed exactly. Combat uses weapon range, scatter, hit accuracy, and damage falloff. A direct route cannot pass through a dense emplacement. The model does not find a detour or simulate cover, reloading, hit-zone detail, or enemy AI movement.</p>
+      <p class="simulation-limit">Second labels mark the unit's route position; the faded section is beyond the latest simulated kill. The selected route is followed exactly. Combat uses weapon range, scatter, hit accuracy, and damage falloff, but does not simulate cover, reloading, hit-zone detail, or enemy AI movement.</p>
       <p v-if="!routeReports.length && !combatReports.length && pendingRoute == null" class="simulation-empty">Place an enemy, then click a destination. Add an armed Marine on the same row for a combat estimate.</p>
     </aside>
 
@@ -104,7 +112,7 @@ import data from 'virtual:fortifications';
 import FortificationSprite from './FortificationSprite.vue';
 import EnemyPortrait from './EnemyPortrait.vue';
 import { enemyGuideGroups } from './enemy-guide-data.js';
-import { estimateCombatTicks, estimatePathTicks, GAME_TICKS_PER_SECOND } from './checkerboard-simulation.js';
+import { estimateCombatTicks, estimatePathTicks, positionAtTick, GAME_TICKS_PER_SECOND } from './checkerboard-simulation.js';
 
 defineProps({ fullScreen: Boolean });
 
@@ -243,20 +251,61 @@ const combatReports = computed(() => {
       goalCol: goalIndex == null ? null : goalIndex % columns.value,
       goalRow: goalIndex == null ? null : Math.floor(goalIndex / columns.value),
     }, 7331 + enemyIndex * 37 + friendlyIndex);
-    return result ? [{ key: `${enemyKey}:${friendlyKey}`, enemy, friendly, result }] : [];
+    return result ? [{ key: `${enemyKey}:${friendlyKey}`, enemyKey, enemy, friendly, result }] : [];
   }));
 });
-const routeLines = computed(() => routeReports.value.map(({ key, distance }) => {
+function routePoint(col, row) { return `${(col + 0.5) * tileSize} ${(row + 0.5) * tileSize}`; }
+function activeRoutePath(source, cutoff, goalCol, sourceRow) {
+  if (cutoff.row === sourceRow) return `M ${routePoint(source.col, source.row)} L ${routePoint(cutoff.col, cutoff.row)}`;
+  return `M ${routePoint(source.col, source.row)} L ${routePoint(goalCol, sourceRow)} L ${routePoint(cutoff.col, cutoff.row)}`;
+}
+function remainingRoutePath(cutoff, goal, goalCol, sourceRow) {
+  if (cutoff.row === sourceRow) return `M ${routePoint(cutoff.col, cutoff.row)} L ${routePoint(goalCol, sourceRow)} L ${routePoint(goal.col, goal.row)}`;
+  return `M ${routePoint(cutoff.col, cutoff.row)} L ${routePoint(goal.col, goal.row)}`;
+}
+const routeLines = computed(() => routeReports.value.map(({ key, unit, distance }) => {
   const source = indexForKey(key), target = indexForKey(routeTargets.value[key]);
+  const sourceCol = source % columns.value, sourceRow = Math.floor(source / columns.value);
+  const goalCol = target % columns.value, goalRow = Math.floor(target / columns.value);
+  const sureKill = combatReports.value
+    .filter(({ enemyKey, result }) => enemyKey === key && result.killedFirstPercent === 100
+      && !result.noLineOfFire && result.ticks)
+    .sort((first, second) => first.result.ticks.max - second.result.ticks.max)[0];
+  const sureKillTick = sureKill?.result.ticks.max ?? null;
+  const cutoff = sureKillTick == null
+    ? { col: goalCol, row: goalRow }
+    : positionAtTick(unit, source, target, columns.value, sureKillTick);
+  const sourcePoint = { col: sourceCol, row: sourceRow };
+  const goalPoint = { col: goalCol, row: goalRow };
+  const fadedPath = sureKillTick != null && (cutoff.col !== goalCol || cutoff.row !== goalRow)
+    ? remainingRoutePath(cutoff, goalPoint, goalCol, sourceRow)
+    : '';
   return {
     key,
-    x1: (source % columns.value + 0.5) * tileSize,
-    y1: (Math.floor(source / columns.value) + 0.5) * tileSize,
-    x2: (target % columns.value + 0.5) * tileSize,
-    y2: (Math.floor(target / columns.value) + 0.5) * tileSize,
-    path: `M ${(source % columns.value + 0.5) * tileSize} ${(Math.floor(source / columns.value) + 0.5) * tileSize} L ${(target % columns.value + 0.5) * tileSize} ${(Math.floor(source / columns.value) + 0.5) * tileSize} L ${(target % columns.value + 0.5) * tileSize} ${(Math.floor(target / columns.value) + 0.5) * tileSize}`,
+    activePath: activeRoutePath(sourcePoint, cutoff, goalCol, sourceRow),
+    fadedPath,
+    sureKillTick,
+    source,
+    target,
+    unit,
     distance,
   };
+}));
+const routeTimeCallouts = computed(() => routeLines.value.flatMap((route) => {
+  const lastTick = route.sureKillTick ?? estimatePathTicks(route.unit, route.source, route.target, columns.value).ticks;
+  const callouts = [];
+  for (let second = 1; second * GAME_TICKS_PER_SECOND <= lastTick; second += 1) {
+    const position = positionAtTick(route.unit, route.source, route.target, columns.value, second * GAME_TICKS_PER_SECOND);
+    callouts.push({
+      key: `${route.key}:${second}`,
+      label: `${second}s`,
+      style: {
+        left: `${(position.col + 0.5) * tileSize}px`,
+        top: `${position.row * tileSize + 5}px`,
+      },
+    });
+  }
+  return callouts;
 }));
 const deathLocationMarkers = computed(() => combatReports.value.flatMap(({ key, result }) => (
   result.deathLocations || []
@@ -370,12 +419,15 @@ onBeforeUnmount(() => window.removeEventListener('resize', updateViewport));
 .checkerboard-cell :deep(.enemy-portrait canvas) { width: 56px; height: 56px; }
 .route-overlay { position: absolute; z-index: 2; inset: 0 auto auto 0; width: max(100vw, calc(var(--columns) * 64px)); height: max(100vh, calc(var(--rows) * 64px)); pointer-events: none; }
 .route-overlay path { fill: none; stroke: #ffe078; stroke-width: 4; stroke-dasharray: 10 7; stroke-linecap: round; stroke-linejoin: round; filter: drop-shadow(0 1px 3px #172018); }
+.route-overlay .route-unreached { opacity: .24; filter: none; }
 .combat-outcomes,.death-callouts { position: absolute; inset: 0 auto auto 0; width: max-content; height: max-content; pointer-events: none; }
 .combat-outcomes { z-index: 3; display: grid; grid-template-columns: repeat(var(--columns), 64px); grid-auto-rows: 64px; }
 .death-location-tile { display: block; width: 64px; height: 64px; border: 3px solid rgb(255 91 76 / var(--kill-border)); background: rgb(239 57 52 / var(--kill-fill)); box-shadow: inset 0 0 14px rgb(255 75 60 / var(--kill-glow)); }
 .death-callouts { z-index: 5; }
 .death-location-callout { position: absolute; display: block; transform: translate(-50%, calc(-100% - 5px)); padding: 5px 8px; border: 1px solid #ff9382; border-radius: 6px; color: #fff4ef; background: #541e1bea; box-shadow: 0 2px 8px #000a; font-size: .72rem; font-weight: 750; white-space: nowrap; }
 .death-location-callout::after { position: absolute; top: 100%; left: calc(50% - 5px); width: 8px; height: 8px; border-right: 1px solid #ff9382; border-bottom: 1px solid #ff9382; background: #541e1b; content: ''; transform: translateY(-4px) rotate(45deg); }
+.route-time-callouts { position: absolute; z-index: 3; inset: 0 auto auto 0; width: max-content; height: max-content; pointer-events: none; }
+.route-time-callout { position: absolute; transform: translateX(-50%); padding: 2px 5px; border: 1px solid #ffe078; border-radius: 999px; color: #fff5c8; background: #202317e8; box-shadow: 0 1px 4px #000b; font-size: .65rem; font-weight: 800; line-height: 1.2; white-space: nowrap; }
 .simulation-panel {
   position: absolute;
   z-index: 6;

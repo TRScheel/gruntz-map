@@ -86,6 +86,20 @@ export function estimatePathTicks(unit, from, to, columns) {
   return { distance, ticks: distance * (movementTicks[unit?.id] ?? 4) };
 }
 
+export function positionAtTick(unit, from, to, columns, tick) {
+  const sourceCol = from % columns;
+  const sourceRow = Math.floor(from / columns);
+  const goalCol = to % columns;
+  const goalRow = Math.floor(to / columns);
+  const horizontalDistance = Math.abs(goalCol - sourceCol);
+  const tilesMoved = Math.floor(tick / (movementTicks[unit?.id] ?? 4));
+  const horizontalMoved = Math.min(tilesMoved, horizontalDistance);
+  const col = sourceCol + Math.sign(goalCol - sourceCol) * horizontalMoved;
+  const verticalMoved = Math.min(tilesMoved - horizontalMoved, Math.abs(goalRow - sourceRow));
+  const row = sourceRow + Math.sign(goalRow - sourceRow) * verticalMoved;
+  return { col, row };
+}
+
 export function estimateCombatTicks(friendly, enemy, scenario, seed = 7331, samples = 500) {
   const weapon = weaponProfiles[friendly?.id];
   if (!weapon || !enemy) return null;
