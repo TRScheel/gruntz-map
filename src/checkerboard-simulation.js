@@ -29,7 +29,10 @@ const edgeCover = {
   'sandbag-barricade': { standing: 90, prone: 100 },
   'concrete-barricade': { standing: 95, prone: 100 },
 };
-const wireSlowdown = { 'barbed-wire': { run: 1000, standing: 1000, crawling: 2000 }, 'razor-wire': { run: 1000, standing: 1000, crawling: 2000 } };
+const wireSlowdown = {
+  'barbed-wire': { run: 1000, standing: 1000, crawling: 2000 },
+  'razor-wire': { run: 1000, standing: 1000, crawling: 500 },
+};
 const barricadeClimbTicks = 40;
 const trenchClimbTicks = 40;
 const instantClimbers = new Set(['facehugger', 'larva', 'skitter']);
@@ -338,7 +341,8 @@ function targetCoverPercent(terrain = {}, shooterCol, shooterRow, targetCol, tar
   const toward = Math.sign(targetCol - shooterCol);
   const targetTile = { col: targetCol, row: targetRow };
   const ground = tileGround(terrain, targetTile);
-  let cover = 0;
+  let trenchReduction = 0;
+  let wallReduction = 0;
   if (trenchCover[ground]) {
     let entryCol = targetCol;
     for (let col = shooterCol + toward; toward > 0 ? col <= targetCol : col >= targetCol; col += toward) {
@@ -348,7 +352,7 @@ function targetCoverPercent(terrain = {}, shooterCol, shooterRow, targetCol, tar
     if (flownPastLip > 1) {
       const fraction = Math.min(1, (flownPastLip - 1) / 2);
       const prone = movementMode === 'crawling';
-      cover = Math.floor(trenchCover[ground][prone ? 'prone' : 'standing'] * fraction);
+      trenchReduction = Math.floor(trenchCover[ground][prone ? 'prone' : 'standing'] * fraction);
     }
   }
   // These two barricades have game-defined WallCover that protects a person
@@ -365,7 +369,7 @@ function targetCoverPercent(terrain = {}, shooterCol, shooterRow, targetCol, tar
     const nearTiles = Math.max(0.5, Math.abs(col - shooterCol) - 0.5);
     const farTiles = Math.max(0.5, Math.abs(targetCol - col) + 0.5);
     const share = nearTiles / (nearTiles + farTiles);
-    if (farTiles <= 3 && share >= 0.3) cover = Math.max(cover, Math.floor(wall[movementMode === 'crawling' ? 'prone' : 'standing'] * share));
+    if (farTiles <= 3 && share >= 0.3) wallReduction = Math.max(wallReduction, Math.floor(wall[movementMode === 'crawling' ? 'prone' : 'standing'] * share));
   }
-  return Math.min(100, cover);
+  return Math.min(100, 100 - (100 - trenchReduction) * (100 - wallReduction) / 100);
 }
