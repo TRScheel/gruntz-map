@@ -11,6 +11,8 @@ import { groupCatalogItems } from './item-catalog-groups.mjs';
 import { itemDefinitionBucket, itemDefinitionBucketCount } from '../src/item-definition-bucket.js';
 import { spacecashDenomination, spacecashId } from '../src/item-search.js';
 import { enemySpriteDefinitions } from '../src/enemy-guide-data.js';
+import { reactions } from '../src/chemistry-medicines.js';
+import { boozeDispenserReagents, dispenserReagents, sodaDispenserReagents, atmReagents, stockedMedicines, grinderSamples } from '../src/chemistry-practice.js';
 
 const defaultGameRoot = path.join(os.homedir(), 'Games/Ahwoo/Gruntz');
 export const gameRoot = process.env.AHWOO_GAME_DIR || defaultGameRoot;
@@ -1236,7 +1238,7 @@ export function getItemCatalog() {
 }
 
 export function getFoodGuide() {
-  foodGuidePromise ??= Promise.all([getEntityDefinitions(), getItemCatalog()]).then(async ([definitions, catalog]) => {
+  foodGuidePromise ??= Promise.all([getEntityDefinitions(), getItemCatalog(), getLoadoutSources()]).then(async ([definitions, catalog, sourcing]) => {
     const coreRoot = path.dirname(defsRoot);
     const manifest = await readFile(path.join(coreRoot, 'mod.toml'), 'utf8');
     const definitionFiles = [...manifest.matchAll(/"((?:Converted\/)?Defs\/[^\"]+\.xml)"/g)].map(([, file]) => file);
@@ -1341,12 +1343,22 @@ export function getFoodGuide() {
         }
       }
       const listedEffects = [...effects.values()];
+      const catalogItem = catalog.items.find(({ id: itemId }) => itemId === id);
+      const sourceInfo = sourcing.items[catalogItem?.slug] || {};
+      const sources = [
+        ...(catalogItem?.maps?.length ? ['Found on map'] : []),
+        ...(recipeList.length ? ['Craftable'] : []),
+        ...new Set((sourceInfo.offers || []).map(({ kind }) => kind === 'atm' ? 'ATM' : 'QM')),
+        ...(sourceInfo.craft && !recipeList.length ? ['Craftable'] : []),
+      ];
       foods.push({
         id,
         name: itemNames.get(id) || definitions.get(id)?.displayName || definitions.get(id)?.name || itemName(id),
         kind: id.includes('.Drinks.') ? 'Drink' : 'Food',
         ingredients: recipe?.ingredients || [],
         craftable: Boolean(recipe),
+        sourceable: sources.length > 0,
+        sources,
         recipes: recipeList,
         method: recipe?.method || '',
         unlock: recipe?.unlock || '',
@@ -1585,8 +1597,8 @@ async function getMedicalSimulationRules(resolve) {
 }
 
 export function getMedicalInventory() {
-  medicalInventoryPromise ??= Promise.all([getLoadoutPresets(), getItemCatalog(), getEntityDefinitions()]).then(
-    async ([{ presets }, catalog, definitions]) => {
+  medicalInventoryPromise ??= Promise.all([getLoadoutPresets(), getItemCatalog(), getEntityDefinitions(), getLoadoutSources()]).then(
+    async ([{ presets }, catalog, definitions, sourcing]) => {
       const nurse = presets.find(({ id }) => id === 'Loadout.Nurse')?.equipment;
       const items = new Map(catalog.items.map(({ slug, id }) => [slug, id]));
       const resolve = createDefinitionResolver(definitions, parseAttributes);
@@ -1612,6 +1624,68 @@ export function getMedicalInventory() {
         for (const child of gear.children || []) collectSpawned(child);
       }
       for (const preset of presets) for (const gear of Object.values(preset.equipment || {})) collectSpawned(gear);
+      const reagentIdsFromItems = new Set();
+      const sourceTextById = new Map();
+      for (const item of catalog.items) {
+        const itemSources = sourcing.items[item.slug] || {};
+        const labels = [
+          ...(Object.keys(item.mapCounts || {}).length ? ['Found on map'] : []),
+          ...(spawnedIds.has(item.id) ? ['Starting gear'] : []),
+          ...new Set((itemSources.offers || []).map(({ kind }) => kind === 'atm' ? 'ATM' : 'QM')),
+          ...(itemSources.craft ? ['Craftable'] : []),
+        ];
+        if (!labels.length) continue;
+        const reagentComponent = resolve(item.id).find(({ name }) => name === 'Reagents');
+        for (const { attributes } of reagentComponent?.children.filter(({ name }) => name === 'Payload') || []) {
+          if (!attributes.Id || !(Number(attributes.Amount) > 0)) continue;
+          reagentIdsFromItems.add(attributes.Id);
+          sourceTextById.set(attributes.Id, [...new Set([...(sourceTextById.get(attributes.Id) || []), ...labels])]);
+        }
+      }
+      const directReagents = new Set([...dispenserReagents, ...sodaDispenserReagents, ...boozeDispenserReagents,
+        ...atmReagents, ...stockedMedicines]);
+      const reagentByName = new Map((reagentData?.catalog || []).map(({ id, name }) => [name.toLocaleLowerCase(), id]));
+      for (const name of directReagents) {
+        const id = reagentByName.get(name.toLocaleLowerCase());
+        if (id) reagentIdsFromItems.add(id);
+      }
+      const grindSampleNames = { 'Phoron sheet': 'solid phoron', 'Gold sheet': 'gold' };
+      for (const [sample, { yields }] of Object.entries(grinderSamples)) {
+        const sourceName = grindSampleNames[sample] || sample;
+        const sampleItem = catalog.items.find(({ name }) => name.toLocaleLowerCase() === sourceName.toLocaleLowerCase());
+        if (!sampleItem) continue;
+        const sampleSource = sourcing.items[sampleItem.slug] || {};
+        const canGetSample = Object.keys(sampleItem.mapCounts || {}).length || sampleSource.craft
+          || (sampleSource.offers || []).length;
+        if (!canGetSample) continue;
+        for (const name of Object.keys(yields)) {
+          const id = reagentByName.get(name.toLocaleLowerCase());
+          if (!id) continue;
+          reagentIdsFromItems.add(id);
+          sourceTextById.set(id, [...new Set([...(sourceTextById.get(id) || []), `Grind ${sampleItem.name}`])]);
+        }
+      }
+      const sourceableNames = new Set([...reagentIdsFromItems].map((id) => reagentData?.catalog.find((entry) => entry.id === id)?.name)
+        .filter(Boolean).map((name) => name.toLocaleLowerCase()));
+      let grew = true;
+      while (grew) {
+        grew = false;
+        for (const [product, reaction] of Object.entries(reactions)) {
+          if (sourceableNames.has(product.toLocaleLowerCase())) continue;
+          const requirements = [...Object.keys(reaction.ingredients), ...Object.keys(reaction.catalysts || {})];
+          if (requirements.every((name) => sourceableNames.has(name.toLocaleLowerCase()))) {
+            sourceableNames.add(product.toLocaleLowerCase());
+            grew = true;
+          }
+        }
+      }
+      const sourceableIds = new Set([...sourceableNames].map((name) => reagentByName.get(name)).filter(Boolean));
+      const reagentCatalog = (reagentData?.catalog || []).map((entry) => ({
+        ...entry,
+        sourceable: sourceableIds.has(entry.id),
+        sources: sourceTextById.get(entry.id) || ([...directReagents].some((name) => name.toLocaleLowerCase() === entry.name.toLocaleLowerCase()) ? ['Dispenser / ATM'] : []),
+        synthesizable: !sourceTextById.has(entry.id) && ![...directReagents].some((name) => name.toLocaleLowerCase() === entry.name.toLocaleLowerCase()) && sourceableIds.has(entry.id),
+      }));
       const consumptionItems = [];
       for (const item of catalog.items) {
         if (item.id.startsWith('Obj.Item.ReagentContainer.Food.')) continue;
@@ -1622,7 +1696,10 @@ export function getMedicalInventory() {
         if (!behavior.some((name) => ['Swallowable', 'InstantInject'].includes(name))) continue;
         const sourceMaps = Object.entries(item.mapCounts || {}).filter(([, count]) => count > 0).map(([id]) => id);
         const spawned = spawnedIds.has(item.id);
-        if (!spawned && !sourceMaps.length) continue;
+        const sourcingInfo = sourcing.items[item.slug] || {};
+        const purchaseSources = [...new Set((sourcingInfo.offers || []).map(({ kind }) => kind === 'atm' ? 'ATM' : 'QM'))];
+        const craftable = Boolean(sourcingInfo.craft);
+        if (!spawned && !sourceMaps.length && !purchaseSources.length && !craftable) continue;
         const injection = behavior.includes('InstantInject') && !behavior.includes('Swallowable');
         const defaultTransfer = Number(reagents.attributes.DefaultTransfer || 0);
         const payloads = reagents.children.filter(({ name }) => name === 'Payload').map(({ attributes }) => ({
@@ -1636,7 +1713,8 @@ export function getMedicalInventory() {
           route: injection ? 'injection' : 'oral',
           payloads,
           contents: payloads.map(({ id, amount }) => `${reagentData?.catalog.find((reagent) => reagent.id === id)?.name || id.split('.').at(-1)} · ${amount / 100} U`),
-          source: [spawned ? 'Starting gear' : '', sourceMaps.length ? 'Found on map' : ''].filter(Boolean).join(' · '),
+          source: [spawned ? 'Starting gear' : '', sourceMaps.length ? 'Found on map' : '', ...purchaseSources,
+            craftable ? 'Craftable' : ''].filter(Boolean).join(' · '),
           mapCount: Object.values(item.mapCounts || {}).reduce((sum, count) => sum + count, 0),
           quantity: components.find(({ name }) => name === 'Stack') ? Number(components.find(({ name }) => name === 'Stack').attributes.Count || 1) : 20,
         });
@@ -1792,7 +1870,7 @@ export function getMedicalInventory() {
         lessonSupplies,
         simulationRules,
         reagentEffects: reagentData?.effects,
-        reagentCatalog: reagentData?.catalog,
+        reagentCatalog,
         consumptionItems: consumptionItems.sort((a, b) => a.name.localeCompare(b.name)),
         needs,
         gameVersion,

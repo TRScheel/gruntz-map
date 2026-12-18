@@ -42,6 +42,9 @@
         </div>
         <section class="reagent-profile" aria-labelledby="reagent-profile-title">
           <h4 id="reagent-profile-title">{{ reagent.name }} effects</h4>
+          <p v-if="reagent.sourceable === false" class="advanced-warning sourceability-warning" role="note">
+            <strong>Not sourceable in game.</strong> There is no known map source, purchase option, dispenser source, or complete chemistry route for this substance.
+          </p>
           <p v-if="!reagentUse.medicinal" class="advanced-warning" role="note">
             This chemical has no medical treatment use. It is listed here for its effects and overdose reference.
           </p>

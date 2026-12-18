@@ -336,7 +336,7 @@ const routeOptions = [
 ];
 const options = computed(() => [
   ...gameConsumptionOptions(builtInItems.value, foods.value),
-  ...recipeConsumptionOptions(savedOutputs.value),
+  ...recipeConsumptionOptions(savedOutputs.value, new Set(reagents.value.filter(({ sourceable }) => sourceable).map(({ name }) => name))),
   ...foodConsumptionOptions(foods.value),
 ]);
 const itemIndex = computed(() => new Map(options.value.map((item) => [item.key, item])));

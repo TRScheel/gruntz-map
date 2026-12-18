@@ -1,4 +1,4 @@
-import { atmReagents, blendTemperature, boozeDispenserReagents, combine, dispenserReagents, exercises, grinderSamples, practiceReagents, react, roomTemperature, sodaDispenserReagents, stockedMedicines, units,
+import { atmReagents, blendTemperature, boozeDispenserReagents, combine, dispenserReagents, exercises, grinderSamples, react, roomTemperature, sodaDispenserReagents, stockedMedicines, units,
   reactDuringTemperatureChange, validTemperature, volume, withdraw } from './chemistry-practice.js';
 import { reactions } from './chemistry-medicines.js';
 import { downloadDocumentJson, makeDocumentLink, readDocumentLink } from './shared-document.js';
@@ -9,7 +9,8 @@ export const maxRecipeSteps = 60;
 export const maxStepIngredients = 12;
 const grinderReagents = Object.values(grinderSamples).flatMap(({ yields }) => Object.keys(yields));
 export const reagentOptions = [...new Set([...dispenserReagents, ...sodaDispenserReagents, ...boozeDispenserReagents,
-  ...atmReagents, ...practiceReagents, ...grinderReagents,
+  ...atmReagents, ...grinderReagents,
+  ...Object.keys(reactions),
   ...Object.values(reactions).flatMap(({ ingredients, catalysts = {} }) => [...Object.keys(ingredients), ...Object.keys(catalysts)]),
   ...exercises.map(({ name }) => name)])].sort();
 const knownReagents = new Set(reagentOptions);
@@ -35,9 +36,20 @@ export const materialSources = { sourced: 'Sourced in game', atm: 'ATM', qm: 'QM
 export const sourceContainers = ['60 U reagent bottle', 'Pressurized reagent canister', 'Chemical dispenser', 'Soda fountain', 'Booze dispenser'];
 
 const availableWithoutSynthesis = new Set([...dispenserReagents, ...sodaDispenserReagents, ...boozeDispenserReagents,
-  ...atmReagents, ...practiceReagents, ...stockedMedicines]);
+  ...atmReagents, ...stockedMedicines]);
+const reagentKey = (name) => name.toLocaleLowerCase();
+let configuredDirectSources;
+let configuredSourceable;
+export function configureRecipeSourceability(entries) {
+  configuredDirectSources = new Set(entries.filter(({ sourceable, synthesizable }) => sourceable && !synthesizable).map(({ name }) => reagentKey(name)));
+  configuredSourceable = new Set(entries.filter(({ sourceable }) => sourceable).map(({ name }) => reagentKey(name)));
+}
+const directlyAvailable = (name) => configuredDirectSources
+  ? configuredDirectSources.has(reagentKey(name)) : availableWithoutSynthesis.has(name);
+const initialSourceable = new Set(reagentOptions.map(reagentKey));
+const isSourceable = (name) => (configuredSourceable || initialSourceable).has(reagentKey(name));
 export const reverseRecipeProducts = [...new Set([...Object.keys(reactions), ...availableWithoutSynthesis])].sort((a, b) => a.localeCompare(b));
-export const canSourceReagentDirectly = (name) => availableWithoutSynthesis.has(name);
+export const canSourceReagentDirectly = (name) => directlyAvailable(name);
 export const formulationContainers = {
   syringe: { label: 'Syringe', capacity: 1500, maxCount: 1 },
   autoinjector: { label: 'Autoinjector', capacity: 4500, maxCount: 1 },
@@ -53,11 +65,11 @@ export function planReverseRecipe(product, requestedUnits, sourcePreferences = {
   if (!requested) return null;
 
   if (!Object.hasOwn(reactions, product)) {
-    return availableWithoutSynthesis.has(product)
+    return directlyAvailable(product)
       ? { product, requested, output: requested, route: [], startingMaterials: { [product]: requested }, sourceChoices: {}, catalysts: {}, leftovers: {}, minTemperature: 0 }
       : null;
   }
-  if (availableWithoutSynthesis.has(product) && sourcePreferences[product] === 'stock') {
+  if (directlyAvailable(product) && sourcePreferences[product] === 'stock') {
     return { product, requested, output: requested, route: [], startingMaterials: { [product]: requested }, sourceChoices: {}, catalysts: {}, leftovers: {}, minTemperature: 0 };
   }
 
@@ -70,7 +82,7 @@ export function planReverseRecipe(product, requestedUnits, sourcePreferences = {
   const sourceChoices = {};
 
   function addRequirement(name, amount) {
-    const hasStock = availableWithoutSynthesis.has(name);
+    const hasStock = directlyAvailable(name);
     const hasRecipe = Object.hasOwn(reactions, name);
     if (hasStock && hasRecipe) {
       sourceChoices[name] = sourcePreferences[name] === 'synthesize' ? 'synthesize' : 'stock';
@@ -79,8 +91,12 @@ export function planReverseRecipe(product, requestedUnits, sourcePreferences = {
         return;
       }
     }
-    if (hasStock || !hasRecipe) {
+    if (hasStock) {
       startingMaterials[name] = (startingMaterials[name] || 0) + amount;
+      return;
+    }
+    if (!hasRecipe || (configuredSourceable && !isSourceable(name))) {
+      unavailable.add(name);
       return;
     }
     expand(name, amount);
@@ -89,7 +105,7 @@ export function planReverseRecipe(product, requestedUnits, sourcePreferences = {
   function expand(name, amount) {
     const reaction = reactions[name];
     if (!reaction || visiting.has(name)) {
-      startingMaterials[name] = (startingMaterials[name] || 0) + amount;
+      unavailable.add(name);
       return;
     }
     const batches = Math.ceil(amount / reaction.amount);
@@ -102,8 +118,8 @@ export function planReverseRecipe(product, requestedUnits, sourcePreferences = {
     }
     for (const [catalyst, needed] of Object.entries(reaction.catalysts || {})) {
       catalysts[catalyst] = Math.max(catalysts[catalyst] || 0, needed);
-      if (!availableWithoutSynthesis.has(catalyst) && !Object.hasOwn(reactions, catalyst)) {
-        startingMaterials[catalyst] = Math.max(startingMaterials[catalyst] || 0, needed);
+      if (!directlyAvailable(catalyst) && !Object.hasOwn(reactions, catalyst)) {
+        unavailable.add(catalyst);
       }
     }
     visiting.delete(name);
@@ -111,7 +127,9 @@ export function planReverseRecipe(product, requestedUnits, sourcePreferences = {
     route.push({ name, batches, output, minTemperature: reaction.minTemperature, maxTemperature: reaction.maxTemperature });
   }
 
+  const unavailable = new Set();
   expand(product, requested);
+  if (unavailable.size) return null;
   const leftovers = Object.fromEntries(Object.entries(produced)
     .map(([name, amount]) => [name, amount - (consumed[name] || 0)])
     .filter(([, amount]) => amount > 0));
@@ -260,8 +278,8 @@ export function validateRecipe(document) {
       }
       if (action === 'mix' || action === 'remove') {
         if (!Array.isArray(reagents) || reagents.length > maxStepIngredients || !reagents.length
-          || reagents.some((entry) => !entry || !knownReagents.has(entry.name) || !validAmount(entry.amount))) {
-          throw new Error('Each mix or removal step needs a valid reagent and quantity.');
+          || reagents.some((entry) => !entry || !knownReagents.has(entry.name) || !isSourceable(entry.name) || !validAmount(entry.amount))) {
+          throw new Error('Each mix or removal step needs a sourceable reagent and valid quantity.');
         }
         return { ...common, reagents: reagents.map(({ name, amount, source, sourceContainer }) => ({ name,
           amount: centi(amount) / 100, source: Object.hasOwn(materialSources, source) ? source : 'sourced',

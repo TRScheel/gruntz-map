@@ -8,8 +8,9 @@ const needsStatus = {
   hydration: (value) => value < 50 ? 'Dehydrated' : value < 150 ? 'Parched' : value < 300 ? 'Thirsty' : 'Hydrated',
 };
 
-export function recipeConsumptionOptions(outputs) {
-  return outputs.map((output) => {
+export function recipeConsumptionOptions(outputs, sourceableNames) {
+  return outputs.filter((output) => !sourceableNames || Object.keys(output.recipe?.mixture || {})
+    .every((name) => sourceableNames.has(name))).map((output) => {
     const isPillBottle = Boolean(output.children?.length);
     return {
       key: `recipe:${output.id}`,
@@ -26,7 +27,7 @@ export function recipeConsumptionOptions(outputs) {
 }
 
 export function foodConsumptionOptions(foods) {
-  return foods.map((food) => ({
+  return foods.filter((food) => food.sourceable !== false).map((food) => ({
     key: `food:${food.id}`,
     label: `${food.kind} · ${food.name}`,
     kind: 'food',
@@ -44,7 +45,7 @@ export function foodConsumptionOptions(foods) {
 
 export function gameConsumptionOptions(items, foods = []) {
   const foodIds = new Set(foods.map(({ id }) => id));
-  return items.filter(({ id }) => !foodIds.has(id)).map((item) => {
+  return items.filter(({ id, source }) => !foodIds.has(id) && Boolean(source)).map((item) => {
     const contents = item.contents || [];
     const reagentNames = contents.map((content) => content.split(' · ')[0]);
     const name = /^pill$/i.test(item.name) && reagentNames.length

@@ -62,7 +62,7 @@
           <label>Product {{ index + 1 }}
             <select v-model="item.product" :aria-label="`Product ${index + 1}`" @change="updateProductSelection(item)">
               <option value="">Choose product</option>
-              <option v-for="name in reverseRecipeProducts" :key="name">{{ name }}</option>
+              <option v-for="name in availableRecipeProducts" :key="name">{{ name }}</option>
             </select>
           </label>
           <label>Units per container
@@ -158,7 +158,7 @@
               <label>Reagent
                 <select v-model="reagent.name" :aria-label="`Step ${index + 1} reagent ${row + 1}`" @change="updateReagentName(reagent)">
                   <option value="">Choose a reagent</option>
-                  <option v-for="name in reagentOptions" :key="name">{{ name }}</option>
+                  <option v-for="name in availableRecipeReagents" :key="name">{{ name }}</option>
                 </select>
               </label>
               <label>Units
@@ -333,7 +333,7 @@ import { grinderSamples, roomTemperature, thermalLimits, units } from './chemist
 import { reactions } from './chemistry-medicines.js';
 import {
   buildFormulationSteps, canSourceReagentDirectly, chemistryVessels, defaultRecipeVessels, formulationContainers, makeRecipeLink, materialSources, maxRecipeSteps, maxStepIngredients,
-  pendingReactions, planReverseRecipe, readRecipeLink, reagentOptions, reverseRecipeProducts, recipeActionOptions, recipeActions,
+  configureRecipeSourceability, pendingReactions, planReverseRecipe, readRecipeLink, reagentOptions, reverseRecipeProducts, recipeActionOptions, recipeActions,
   describeMixture as describe, describeRecipeVessel, sourceContainers, summarizeRecipe, validateRecipe,
 } from './chemistry-recipes.js';
 import { chemistrySourceOptions, chemistryVesselOptions, quoteChemistryRecipe, chemistryVesselSourceOptions, chemistryPillBottleSourceOptions } from './chemistry-sourcing.js';
@@ -386,6 +386,11 @@ const active = computed(() => shared.value || draft.value);
 const results = computed(() => summarizeRecipe(active.value.steps, active.value.containers || defaultRecipeVessels));
 const recipeMode = ref('steps');
 const purchaseCatalog = shallowRef(null);
+const sourceableReagents = ref(null);
+const availableRecipeReagents = computed(() => sourceableReagents.value
+  ? reagentOptions.filter((name) => sourceableReagents.value.has(name)) : reagentOptions);
+const availableRecipeProducts = computed(() => sourceableReagents.value
+  ? reverseRecipeProducts.filter((name) => sourceableReagents.value.has(name)) : reverseRecipeProducts);
 let nextFormulationId = 0;
 const newFormulationItem = () => ({ id: ++nextFormulationId, product: '', amount: 1, source: 'synthesize' });
 const formulationItems = ref([newFormulationItem()]);
@@ -405,7 +410,7 @@ const formulationPreferences = computed(() => Object.fromEntries([
 const formulationPlans = computed(() => formulationItems.value.map((item) => ({
   ...item,
   result: item.product && Number(item.amount) > 0 ? planReverseRecipe(item.product, Number(item.amount) * containerCount.value, formulationPreferences.value) : null,
-  error: item.product && !reagentOptions.includes(item.product) ? 'Unknown reagent.' : '',
+  error: item.product && !availableRecipeProducts.value.includes(item.product) ? 'This product has no source or complete synthesis route.' : '',
 })));
 const formulationBlockReason = computed(() => {
   if (!formulationItems.value.every(({ product, amount }) => product && Number(amount) > 0)
@@ -642,6 +647,13 @@ onMounted(() => {
   window.addEventListener('hashchange', openSharedRecipe);
   fetch('/api/purchases.json').then((response) => response.ok ? response.json() : null)
     .then((catalog) => { purchaseCatalog.value = catalog; }).catch(() => { purchaseCatalog.value = null; });
+  fetch('/api/medical-inventory.json').then((response) => response.ok ? response.json() : null)
+    .then((data) => {
+      const entries = data?.reagentCatalog;
+      if (!entries) return;
+      configureRecipeSourceability(entries);
+      sourceableReagents.value = new Set(entries.filter(({ sourceable }) => sourceable).map(({ name }) => name));
+    }).catch(() => { sourceableReagents.value = null; });
 });
 onUnmounted(() => window.removeEventListener('hashchange', openSharedRecipe));
 </script>
