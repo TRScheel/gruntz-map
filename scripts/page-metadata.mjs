@@ -33,7 +33,7 @@ export const pageMetadata = new Map([
   }],
   ['/checkerboard', {
     title: 'Checkerboard',
-    description: 'View a full-screen Gruntz grass texture with a tile grid overlay.',
+    description: 'Place enemy sprites, emplacements, and armed Marines on a full-screen Gruntz grass grid.',
   }],
   ['/traits', {
     title: 'Trait Reference',

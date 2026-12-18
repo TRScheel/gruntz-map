@@ -94,4 +94,10 @@ export const enemyGuideGroups = {
   },
 };
 
-export const enemySpriteDefinitions = Object.values(enemyGuideGroups).flatMap(({ units }) => units.map(({ id, icon, state }) => ({ id, icon, state })));
+export const enemySpriteDefinitions = [
+  ...Object.values(enemyGuideGroups).flatMap(({ units }) => units.map(({ id, icon, state }) => ({ id, icon, state }))),
+  { id: 'checkerboard-m2', icon: 'gruntz/m2_browning', state: 'tripod' },
+  { id: 'checkerboard-m60', icon: 'gruntz/m2_browning', state: 'tripod' },
+  { id: 'checkerboard-heavy-pulse', icon: 'icons/mob/humans/human.dmi', state: 'human spriting template' },
+  { id: 'checkerboard-pulse-mk2', icon: 'icons/mob/humans/human.dmi', state: 'human spriting template' },
+];

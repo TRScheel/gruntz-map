@@ -428,7 +428,7 @@ export async function getEnemySprites() {
 
 async function buildEnemySprites() {
   const atlasStates = await getAtlasStates();
-  const stateSprite = (icon, state, direction = 0) => {
+  const stateSprite = (icon, state, direction = 0, offsetX = 0, offsetY = 0) => {
     const entry = atlasStates.get(`${icon}:${state}`);
     if (!entry) return null;
     const dir = state === 'Normal' ? 0 : direction;
@@ -436,7 +436,7 @@ async function buildEnemySprites() {
     const frame = entry.frames[directionIndex * entry.frameCount];
     return frame ? {
       page: frame.page, x: frame.x, y: frame.y, width: frame.w, height: frame.h,
-      offsetX: frame.ox || 0, offsetY: frame.oy || 0,
+      offsetX: (frame.ox || 0) + offsetX, offsetY: (frame.oy || 0) + offsetY,
       frameWidth: entry.frameWidth, frameHeight: entry.frameHeight,
     } : null;
   };
@@ -446,30 +446,39 @@ async function buildEnemySprites() {
     .map(([, tag, body]) => [attribute(`<Loadout ${tag}>`, 'Id'), body]));
   const wearableSlots = ['Uniform', 'Id', 'Shoes', 'Gloves', 'Suit', 'Eyes', 'Belt', 'Back', 'SuitStorage', 'EarLeft', 'EarRight', 'Mask', 'Head', 'RightHand', 'LeftHand'];
   const bodyParts = ['torso_avg_lean_m', 'groin', 'head', 'left_arm', 'right_arm', 'left_leg', 'right_leg', 'left_hand', 'right_hand', 'left_foot', 'right_foot'];
-  const humanBody = bodyParts.map((part) => stateSprite('icons/mob/humans/species/r_human.dmi', `tan2_${part}`)).filter(Boolean);
+  const humanBodyForDirection = (direction = 0) => bodyParts.map((part) => stateSprite('icons/mob/humans/species/r_human.dmi', `tan2_${part}`, direction)).filter(Boolean);
+  const humanBody = humanBodyForDirection();
   const loadoutForUnit = {
     'east-rifleman': 'Loadout.East.Rifleman', 'east-leader': 'Loadout.East.Rifleman.Leader',
     'east-corpsman': 'Loadout.East.Corpsman', 'east-engineer': 'Loadout.East.Engineer',
     'east-flamer': 'Loadout.East.Flamer', 'east-commando': 'Loadout.East.Commando',
+    'checkerboard-heavy-pulse': 'Loadout.Marine.MachineGunner',
+    'checkerboard-pulse-mk2': 'Loadout.Marine.Rifleman',
   };
-  const equipmentLayers = (loadoutId) => {
+  const equipmentLayers = (loadoutId, direction = 0) => {
     const body = loadouts.get(loadoutId) || '';
     const equipment = [...body.matchAll(/<Equip\s+([^>]*?)(?:\s*\/>|>([\s\S]*?)<\/Equip>)/g)]
       .map(([, tag]) => ({ slot: attribute(`<Equip ${tag}>`, 'Slot'), id: attribute(`<Equip ${tag}>`, 'Id'), wielded: attribute(`<Equip ${tag}>`, 'Wield') === 'true' }))
       .filter(({ slot }) => wearableSlots.includes(slot))
       .sort((a, b) => wearableSlots.indexOf(a.slot) - wearableSlots.indexOf(b.slot));
-    return equipment.flatMap(({ id }) => {
+    return equipment.flatMap(({ id, wielded }) => {
       const worn = definitions.get(id)?.declaration?.match(/<Worn\b([^>]*)\/?\s*>/)?.[1];
       if (!worn) return [];
       const icon = attribute(`<Worn ${worn}>`, 'Icon');
-      const state = attribute(`<Worn ${worn}>`, equipment.find(({ id: equippedId }) => equippedId === id)?.wielded ? 'WieldedState' : 'State') || attribute(`<Worn ${worn}>`, 'State');
-      const sprite = stateSprite(icon, state);
+      const state = attribute(`<Worn ${worn}>`, wielded ? 'WieldedState' : 'State') || attribute(`<Worn ${worn}>`, 'State');
+      const sprite = stateSprite(icon, state, direction);
       return sprite ? [sprite] : [];
     });
   };
   return Object.fromEntries(await Promise.all(enemySpriteDefinitions.map(async ({ id, icon, state }) => {
     const loadoutId = loadoutForUnit[id];
-    if (loadoutId) return [id, { layers: [...humanBody, ...equipmentLayers(loadoutId)], composed: true }];
+    if (id === 'checkerboard-m2' || id === 'checkerboard-m60') {
+      const gunIcon = id === 'checkerboard-m2' ? 'gruntz/m2_browning' : 'gruntz/m60d';
+      const tripod = stateSprite('gruntz/m2_browning', 'tripod', 2, -16, 16);
+      const gun = stateSprite(gunIcon, 'machinegun', 2);
+      return [id, { layers: [tripod, gun].filter(Boolean), composed: true }];
+    }
+    if (loadoutId) return [id, { layers: [...humanBodyForDirection(2), ...equipmentLayers(loadoutId, 2)], composed: true }];
     if (id === 'zombie') {
       const workwear = definitions.get('Obj.Item.Clothing.Under.Colonist.Workwear')?.declaration?.match(/<Worn\b([^>]*)\/?\s*>/)?.[1];
       const zombieClothes = workwear ? [stateSprite(attribute(`<Worn ${workwear}>`, 'Icon'), attribute(`<Worn ${workwear}>`, 'State'))].filter(Boolean) : [];
