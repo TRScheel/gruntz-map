@@ -16,7 +16,7 @@ const knownReagents = new Set(reagentOptions);
 export const recipeActions = {
   mix: 'Mix reagents', remove: 'Remove reagents', transfer: 'Transfer mixture',
   thermal: 'Heat or chill', grind: 'Grind or juice', fill: 'Fill container',
-  pills: 'Make pills', bottles: 'Fill bottles', pillBottles: 'Put pills in bottles', note: 'Instruction',
+  pills: 'Make pills', bottles: 'Fill bottles', pillBottles: 'Put pills in bottles', keep: 'Take container with you', note: 'Instruction',
 };
 export const recipeActionOptions = Object.entries(recipeActions).filter(([value]) => value !== 'pillBottles')
   .map(([value, label]) => ({ value, label }));
@@ -250,6 +250,7 @@ export function validateRecipe(document) {
     steps: document.steps.map((step, index) => {
       if (!step || !Object.hasOwn(recipeActions, step.action)) throw new Error('This recipe has an unsupported step.');
       const { action, reagents, count, amount, temperature, sample } = step;
+      if (action === 'keep' && index !== document.steps.length - 1) throw new Error('Taking a container with you must be the final recipe step.');
       const vessel = Object.hasOwn(containers, step.vessel) ? step.vessel : Object.keys(containers)[0];
       const common = { action, vessel, note: text(step.note, 500) };
       if (action === 'transfer') {
@@ -388,6 +389,8 @@ export function summarizeRecipe(steps, containers = defaultRecipeVessels) {
         output.issue = 'There are not enough pills for that many bottles, or the kept amount is invalid.';
       } else output.bottled = { count: step.count, pillsPerBottle: step.pillsPerBottle, keep: step.keep,
         left: step.count - step.keep, source: step.source };
+    } else if (step.action === 'keep') {
+      output.kept = { vessel: step.vessel, mixture: { ...current } };
     } else if (step.action === 'pills' || step.action === 'bottles' || step.action === 'fill') {
       const available = volume(current);
       const capacity = step.action === 'fill' ? formulationContainers[step.container]?.capacity : 6000;

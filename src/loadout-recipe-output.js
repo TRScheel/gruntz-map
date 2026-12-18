@@ -1,6 +1,12 @@
-import { describeMixture, formulationContainers, readRecipeFolders, summarizeRecipe, validateRecipe } from './chemistry-recipes.js';
+import { chemistryVessels, describeMixture, formulationContainers, readRecipeFolders, summarizeRecipe, validateRecipe } from './chemistry-recipes.js';
 import { withdraw } from './chemistry-practice.js';
 import { quoteChemistryRecipe } from './chemistry-sourcing.js';
+
+const vesselItems = {
+  beaker500: { slug: 'reagentcontainer-glass-beaker-bluespace', name: 'high-capacity beaker' },
+  beaker120: { slug: 'reagentcontainer-glass-beaker-large', name: 'large beaker' },
+  beaker60: { slug: 'reagentcontainer-glass-beaker', name: 'beaker' },
+};
 
 export function readLoadoutRecipeOutputs(purchaseCatalog) {
   return readRecipeFolders().flatMap((folder, folderIndex) => folder.loadouts.flatMap((entry, recipeIndex) => {
@@ -16,7 +22,7 @@ export function readLoadoutRecipeOutputs(purchaseCatalog) {
         fee: quote.fee,
       };
       const pillResult = [...steps.keys()].reverse().find((step) => steps[step].action === 'pills');
-      return results.flatMap(({ packed, dose, bottled }, step) => {
+      const packagedOutputs = results.flatMap(({ packed, dose, bottled }, step) => {
         if (bottled && pillResult !== undefined) {
           const pillData = steps[step].action === 'pills' && steps[step].bottlePills ? results[step] : results[pillResult];
           const pillDose = pillData.dose;
@@ -48,6 +54,23 @@ export function readLoadoutRecipeOutputs(purchaseCatalog) {
           container,
         }];
       });
+      const keptVesselOutputs = results.flatMap((result, stepIndex) => {
+        if (!result.kept) return [];
+        const vessel = entry.document.containers?.[result.kept.vessel];
+        const item = vesselItems[vessel?.type];
+        const mixture = result.kept.mixture;
+        if (!vessel || !item || !mixture || !Object.keys(mixture).length) return [];
+        return [{
+          id: `recipe-${folderIndex}-${recipeIndex}-${stepIndex}-kept-container`,
+          slug: item.slug,
+          name: `${name} · ${vessel.label || chemistryVessels[vessel.type]?.label || item.name}`,
+          folder: folder.name,
+          recipe: { name, form: 'container', mixture: { ...mixture }, costing },
+          quantity: 1,
+          container: chemistryVessels[vessel.type]?.label || item.name,
+        }];
+      });
+      return [...packagedOutputs, ...keptVesselOutputs];
     } catch {
       // An outdated or invalid saved recipe cannot supply gear.
       return [];

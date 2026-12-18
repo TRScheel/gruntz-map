@@ -39,7 +39,7 @@
 
           <div class="dose-add-row">
             <q-select v-model="event.candidate" outlined dense dark clearable use-input emit-value map-options input-debounce="0"
-              :options="event.filteredOptions ?? options" option-label="label" option-value="key"
+              :options="selectOptions(event)" option-label="label" option-value="key"
               label="Consumable or saved recipe output" aria-label="Choose a game consumable, food, drink, or saved recipe output"
               @filter="(value, update) => filterOptions(event, value, update)">
               <template #selected-item="scope"><span class="consumable-selected-label" :title="scope.opt.label">{{ scope.opt.label }}</span></template>
@@ -478,6 +478,11 @@ function filterOptions(event, value, update) {
       : null;
   });
 }
+function selectOptions(event) {
+  const filtered = event.filteredOptions ?? options.value;
+  const selected = options.value.find(({ key }) => key === event.candidate);
+  return selected && !filtered.some(({ key }) => key === selected.key) ? [selected, ...filtered] : filtered;
+}
 function addEvent() {
   const latest = Math.max(0, ...eventsForTimeline.value.map(({ minutes }) => Number(minutes) || 0));
   const next = Math.min(planDurationSeconds.value / 60, latest + 1);
@@ -575,7 +580,7 @@ onMounted(async () => {
 .dose-add-row { align-items:stretch; }
 .dose-add-row :deep(.q-select) { flex:1; min-width:0; }
 .dose-add-row :deep(.q-field__control),.dose-add-row :deep(.q-field__native) { min-width:0; }
-.consumable-selected-label { display:block; flex:1 1 0; width:0; min-width:0; max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.consumable-selected-label { display:block; flex:0 1 auto; min-width:0; max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .dose-add-row :deep(.q-item__label) { white-space:normal; overflow-wrap:anywhere; }
 .no-match { color:var(--color-text-soft); }
 .dose-add-row > .q-btn { align-self:stretch; }

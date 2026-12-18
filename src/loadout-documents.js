@@ -39,12 +39,12 @@ function readMovedSource(source, depth = 0) {
 function readRecipeOutput(recipe) {
   if (recipe === undefined) return undefined;
   const name = shortText(recipe?.name, 120);
-  if (!name || !['pill', 'bottle'].includes(recipe.form) || !recipe.mixture || typeof recipe.mixture !== 'object'
+  if (!name || !['pill', 'bottle', 'container'].includes(recipe.form) || !recipe.mixture || typeof recipe.mixture !== 'object'
     || Array.isArray(recipe.mixture)) throw new Error('The loadout contains invalid recipe contents.');
   const mixture = Object.entries(recipe.mixture);
   if (!mixture.length || mixture.length > 100 || mixture.some(([key, amount]) =>
     !shortText(key, 120) || key.length > 120 || !Number.isInteger(amount) || amount <= 0)
-    || mixture.reduce((total, [, amount]) => total + amount, 0) > 6000) {
+    || mixture.reduce((total, [, amount]) => total + amount, 0) > (recipe.form === 'container' ? 50000 : 6000)) {
     throw new Error('The loadout contains an invalid recipe dose.');
   }
   let costing;

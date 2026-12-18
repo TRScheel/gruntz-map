@@ -239,6 +239,7 @@
             <template v-if="step.action === 'fill'"> · {{ formulationContainers[step.container]?.label }}</template>
             <template v-if="step.action === 'thermal'"> · {{ step.temperature }} °C</template>
             <template v-if="step.action === 'grind'"> · {{ step.sample }} ×{{ step.count }}</template>
+            <template v-if="step.action === 'keep'"> · Take this filled container with you</template>
           </p>
           <ul v-if="hasReagents(step)" class="recipe-components">
             <li v-for="(reagent, row) in step.reagents" :key="row">{{ units(Math.round(reagent.amount * 100)) }} {{ reagent.name }} · {{ sourceLabel(reagent.source) }} · {{ reagent.sourceContainer }}</li>
@@ -251,6 +252,7 @@
           <div v-for="(container, vessel) in active.containers" :key="vessel"><dt>{{ container.label }} after step</dt><dd>{{ describeRecipeVessel(results[index], vessel) }}</dd></div>
           <div v-if="results[index].packed"><dt>{{ step.action === 'pills' ? (step.bottlePills ? 'Pills made' : 'Packaged') : 'Packaged' }}</dt><dd>{{ step.action === 'pills' && step.bottlePills ? `${step.count * step.pillsPerBottle} pills · ${step.count} bottles × ${step.pillsPerBottle} · ${units(results[index].dose)} each` : `${step.count} ${step.action} × ${units(results[index].dose)}` }} · {{ describe(results[index].packed) }} total</dd></div>
           <div v-if="results[index].bottled"><dt>Finished bottles</dt><dd>{{ results[index].bottled.count }} × {{ results[index].bottled.pillsPerBottle }} pills · keep {{ results[index].bottled.keep }}, leave {{ results[index].bottled.left }}</dd></div>
+          <div v-if="results[index].kept"><dt>Take with you</dt><dd>{{ active.containers[results[index].kept.vessel]?.label }} · {{ chemistryVessels[active.containers[results[index].kept.vessel]?.type]?.label }} · {{ describe(results[index].kept.mixture) }}</dd></div>
         </dl>
         <p v-for="pending in pendingReactions(results[index], step.vessel)" :key="pending.name" class="recipe-thermal-hint">
           The mixture can make {{ pending.name }}, but it needs to be {{ pending.direction }} {{ pending.temperature }} °C. Add a Heat or chill step for {{ vesselDescription(step.vessel) }}.

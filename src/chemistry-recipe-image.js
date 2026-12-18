@@ -74,6 +74,7 @@ function stepSections(step, result, number, recipe) {
     sections.push({ text: `Keep ${step.keep} for yourself · leave ${step.count - step.keep}` });
     sections.push({ text: `Pill bottles · ${step.source === 'sourced' ? 'Sourced in game' : step.source.toUpperCase()}` });
   }
+  if (step.action === 'keep') sections.push({ text: `Take this container with you · ${describeRecipeVessel(result, step.vessel)}`, tone: 'result' });
   if (step.note) sections.push({ text: step.note });
   sections.push(...Object.keys(recipe.containers || {}).map((vessel) => ({
     text: `${recipeVesselName(vessel, recipe.containers)} after step · ${describeRecipeVessel(result, vessel)}`, tone: 'result',
