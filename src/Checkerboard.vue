@@ -131,7 +131,7 @@ watch(pickerOpen, (open) => {
 onMounted(() => {
   updateViewport();
   window.addEventListener('resize', updateViewport);
-  fetch('/api/enemy-sprites.json')
+  fetch('/api/enemy-sprites.json', { cache: 'no-store' })
     .then((response) => {
       if (!response.ok) throw new Error(`Enemy sprite request failed (${response.status}).`);
       return response.json();

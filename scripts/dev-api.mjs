@@ -17,7 +17,7 @@ export async function handleDevApi(request, response, next) {
     }
     if (pathname === '/api/enemy-sprites.json') {
       response.setHeader('Content-Type', 'application/json; charset=utf-8');
-      response.setHeader('Cache-Control', 'public, max-age=3600');
+      response.setHeader('Cache-Control', 'no-store');
       response.end(JSON.stringify(await getEnemySprites()));
       return;
     }
