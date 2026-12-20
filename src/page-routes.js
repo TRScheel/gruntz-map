@@ -10,6 +10,7 @@ export const pageRoutes = new Map([
   ['/advanced-search', sitePage({ mapSearchPage: true })],
   ['/items', sitePage({ itemsPage: true })],
   ['/equipment', sitePage({ comparisonPage: 'equipment' })],
+  ['/equipment/armor', sitePage({ armorGuidePage: true })],
   ['/weapons', sitePage({ comparisonPage: 'weapons' })],
   ['/loadout', sitePage({ loadoutPage: true })],
   ['/loadout/compare', sitePage({ loadoutComparisonPage: true })],

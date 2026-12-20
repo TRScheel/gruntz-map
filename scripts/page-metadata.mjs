@@ -23,6 +23,10 @@ export const pageMetadata = new Map([
     title: 'Equipment',
     description: 'Compare Gruntz equipment and clothing by slot, with armor, protection, storage, and movement stats.',
   }],
+  ['/equipment/armor', {
+    title: 'Armor and Penetration Guide',
+    description: 'Learn how Gruntz armor protection applies to body areas and damage types, how pieces stack, and what ammunition penetration means against PAVN armor.',
+  }],
   ['/weapons', {
     title: 'Weapons',
     description: 'Compare Gruntz weapons by type, damage, armor penetration, and other combat stats.',

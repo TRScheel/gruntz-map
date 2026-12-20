@@ -3,6 +3,7 @@
     <header class="comparison-heading">
       <h1>{{ title }}</h1>
       <p>{{ loadoutComparison ? `Compare every item that fits the ${loadoutSlot?.label.toLowerCase()} slot, then choose one to return to your loadout.` : equipment ? 'Compare protection, insulation, storage, and movement penalties by equipment slot.' : 'Compare firearm handling and melee stats by weapon type.' }}</p>
+      <a v-if="equipment && !loadoutComparison" class="armor-guide-callout" href="/equipment/armor">Armor Guide: how protection and penetration work <q-icon name="arrow_forward" aria-hidden="true" /></a>
     </header>
     <p v-if="loading" role="status">Loading {{ title.toLowerCase() }}…</p>
     <p v-else-if="loadError" role="alert">The comparison data could not load. Refresh to try again.</p>
@@ -510,6 +511,8 @@ onMounted(async () => {
 .comparison-page { width:min(100%, 1440px); margin-inline:auto; }
 .comparison-heading h1 { margin:0 0 var(--space-2); font-size:clamp(26px,5vw,40px); font-weight:750; line-height:1.1; }
 .comparison-heading p,.comparison-note { color:var(--color-text-soft); font-size:13px; }
+.armor-guide-callout { display:inline-flex; align-items:center; gap:var(--space-1); margin-top:var(--space-1); padding:var(--space-2) var(--space-3); border:1px solid var(--color-border-control); border-radius:var(--radius-control); color:var(--color-positive-outline); background:var(--color-surface-control); font-size:13px; font-weight:650; text-decoration:none; }
+.armor-guide-callout:hover { border-color:var(--color-positive-outline); }
 .comparison-groups { display:flex; flex-wrap:wrap; gap:var(--space-2); margin-block:var(--space-4); }
 .comparison-groups .q-btn { min-height:var(--height-control-dense); padding-inline:var(--space-field); }
 .comparison-toolbar { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:var(--space-2); margin-block:var(--space-4) var(--space-2); scroll-margin-top:64px; }

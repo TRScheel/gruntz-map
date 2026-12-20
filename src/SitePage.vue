@@ -29,6 +29,7 @@
           <NewPlayerGuide v-else-if="newPlayerGuidePage" />
           <FlightSchool v-else-if="flightSchoolPage" />
           <EnemyGuide v-else-if="enemyGuideGroup" :group="enemyGuideGroup" />
+          <ArmorGuide v-else-if="armorGuidePage" />
           <ItemComparison v-else :kind="comparisonPage" />
         </div>
         <HomeNavigation v-else />
@@ -62,8 +63,9 @@ const DefenseGuide = defineAsyncComponent(() => import('./DefenseGuide.vue'));
 const NewPlayerGuide = defineAsyncComponent(() => import('./NewPlayerGuide.vue'));
 const LoadoutComparison = defineAsyncComponent(() => import('./LoadoutComparison.vue'));
 const EnemyGuide = defineAsyncComponent(() => import('./EnemyGuide.vue'));
-const props = defineProps({ mapSearchPage: Boolean, itemsPage: Boolean, itemSlug: String, comparisonPage: String, loadoutPage: Boolean, loadoutComparisonPage: Boolean, classesPage: Boolean, purchasePage: Boolean, chemistryPage: Boolean, recipePage: Boolean, consumptionPage: Boolean, foodPage: Boolean, medicalPage: Boolean, fortificationsPage: Boolean, traitsPage: Boolean, defenseGuidePage: Boolean, newPlayerGuidePage: Boolean, flightSchoolPage: Boolean, enemyGuideGroup: String });
-const showTopbar = computed(() => props.mapSearchPage || props.itemsPage || props.itemSlug || props.comparisonPage || props.loadoutPage || props.loadoutComparisonPage || props.classesPage || props.purchasePage || props.chemistryPage || props.recipePage || props.consumptionPage || props.foodPage || props.medicalPage || props.fortificationsPage || props.traitsPage || props.defenseGuidePage || props.newPlayerGuidePage || props.flightSchoolPage || props.enemyGuideGroup);
+const ArmorGuide = defineAsyncComponent(() => import('./ArmorGuide.vue'));
+const props = defineProps({ mapSearchPage: Boolean, itemsPage: Boolean, itemSlug: String, comparisonPage: String, loadoutPage: Boolean, loadoutComparisonPage: Boolean, classesPage: Boolean, purchasePage: Boolean, chemistryPage: Boolean, recipePage: Boolean, consumptionPage: Boolean, foodPage: Boolean, medicalPage: Boolean, fortificationsPage: Boolean, traitsPage: Boolean, defenseGuidePage: Boolean, newPlayerGuidePage: Boolean, flightSchoolPage: Boolean, armorGuidePage: Boolean, enemyGuideGroup: String });
+const showTopbar = computed(() => props.mapSearchPage || props.itemsPage || props.itemSlug || props.comparisonPage || props.loadoutPage || props.loadoutComparisonPage || props.classesPage || props.purchasePage || props.chemistryPage || props.recipePage || props.consumptionPage || props.foodPage || props.medicalPage || props.fortificationsPage || props.traitsPage || props.defenseGuidePage || props.newPlayerGuidePage || props.flightSchoolPage || props.armorGuidePage || props.enemyGuideGroup);
 </script>
 
 <style scoped>

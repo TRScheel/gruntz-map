@@ -2,6 +2,7 @@ export const homeLinks = [
   { href: '/map', icon: 'map', label: 'Map Viewer' },
   { href: '/items', icon: 'inventory_2', label: 'Items' },
   { href: '/equipment', icon: 'checkroom', label: 'Equipment' },
+  { href: '/equipment/armor', icon: 'shield', label: 'Armor and Penetration Guide' },
   { href: '/weapons', icon: 'gps_fixed', label: 'Weapons' },
   { href: '/fortifications', icon: 'shield', label: 'Fortifications' },
   { href: '/traits', icon: 'badge', label: 'Trait Reference' },

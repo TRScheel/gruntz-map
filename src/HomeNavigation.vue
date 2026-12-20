@@ -32,7 +32,7 @@ import { homeLinks } from './home-links.js';
 const linksFor = (...paths) => homeLinks.filter(({ href }) => paths.includes(href));
 const [map] = linksFor('/map');
 const groups = [
-  { label: 'Gear Reference', links: linksFor('/items', '/equipment', '/weapons') },
+  { label: 'Gear Reference', links: linksFor('/items', '/equipment', '/equipment/armor', '/weapons') },
   { label: 'Supply Planning', links: linksFor('/loadout', '/classes', '/atm-qm') },
   { label: 'Chemistry', links: linksFor('/chemistry', '/chemistry/recipes', '/chemistry/consumption', '/chemistry/food') },
   { label: 'Medical', links: linksFor('/medical', '/triage', '/triage?mode=trials') },

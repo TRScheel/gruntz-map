@@ -1,5 +1,15 @@
 # Content review log
 
+## 2026-12-20 — Armor and penetration reference draft
+
+- **Build checked:** Installed Gruntz `0.1.8342.0+529d5a282`; decompiled managed source in ignored `.worklog/game-csharp-review/current-2026.12.20/`.
+- **Runtime finding:** `ArmorRules.ReductionPercent` finds the maximum matching protection value among worn items covering the hit zone. It does not sum pieces. `Sim.ApplyDamage` scales the hit by `100 - protection`. The mapping groups head/eyes, left/right arms, hands, legs, and feet by coverage area.
+- **PAVN example:** The normal rifleman’s Type 5 flak vest has 15% bullet, melee, and blast protection over chest/groin/arms/legs; fatigues add 10% to those same areas; the Type 4 helmet has 15% over head/eyes. Vest and fatigue overlap at 15% effective protection.
+- **Penetration finding:** The pictured standard rifle ammo is 40 damage / 5 penetration; AP is 30 / 40. `AmmoDef.Penetration` is copied into `BulletHit`, but the current managed damage resolver never reads `BulletHit.Penetration`; `ArmorRules` takes no penetration parameter. So the inspected code does not show AP bypassing body armor. This is a source-level finding, not an in-game reproduction.
+- **Page:** Added `/equipment/armor` under Gear Reference with practical 15% examples, body coverage, non-additive stacking, and PAVN/AP comparison. Linked it from the Equipment page and home group.
+- **Checks:** `npm run build` passed, including static route metadata for 5,977 pages. `git diff --check` passed. LAN browser review is pending.
+- **Reviewer:** Codex.
+
 ## 2026-12-20 — Mortars, necrosis, rotor wash, and combat update (`529d5a282`)
 
 - **Installed build:** `0.1.8342.0+529d5a282`, executable `/home/tomas/Games/Ahwoo/Gruntz/Gruntz`, built 2026-12-20. Extracted its 63 managed DLLs and decompiled `Core.dll`, `Render.dll`, and `Gruntz.dll` with ILSpy `9.1.0.7988`; local VS Code/Visual Studio project copy is in ignored `.worklog/game-csharp-review/current-2026.12.20/`. The bundled host is single-file; the managed payload was extracted instead of relying on the previously decompiled Dec 18 snapshot.
