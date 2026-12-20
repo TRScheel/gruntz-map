@@ -26,9 +26,10 @@
       <ul>
         <li><strong>Hypothermia.</strong> Get the patient out of wind and wet clothing, add warm gear, and move them beside a fire, heater, or warm-air source. A cold core only warms from environmental heat; coffee and hearty meals slow cooling but do not warm a hypothermic core.</li>
         <li><strong>Frostnip.</strong> Cover or warm the affected area first. Once it is warm, the small burn heals on its own; ointment or a burn kit speeds it up. Treat the exposure too, or the burn can return and progress to frostbite.</li>
-        <li><strong>Frostbite.</strong> It remains after warming and can impair the limb. Warm it first, then either open the skin and debride it, or give Leporazine through the bloodstream; a short course mends all warm frostbitten limbs together.</li>
+        <li><strong>Frostbite.</strong> Warm the limb first. Then debride it and graft it, or give Leporazine through the bloodstream; a short course treats all warm frostbitten limbs together. If it remains frozen, frostbite can become necrosis after about six minutes.</li>
+        <li><strong>Necrosis.</strong> A necrotic limb keeps deteriorating even after warming and can fall off after about eight minutes. To save it, remove the dead tissue, restore circulation, and graft it; otherwise amputate it. Necrosis also adds toxin damage over time. The scanner reports frostbite or necrosis and treatment progress.</li>
       </ul>
-      <p>On yourself, right-click and choose Examine to inspect the paper doll. The TEMPERATURE tab shows how each area feels against the warmth of the clothing that covers it.</p>
+      <p>On yourself, right-click and choose Examine to inspect the paper doll. The TEMPERATURE tab shows how each area feels against the warmth of the clothing that covers it. A green WARMING chip and the HEAT row confirm that a nearby fire, radiator, or vehicle heater is warming you.</p>
     </section>
 
     <section aria-labelledby="drug-reference-title">

@@ -19,11 +19,11 @@
 
     <section class="guide-section winter-survival">
       <h2>Surviving the cold on LV759</h2>
-      <p class="section-intro">LV759 (Hybrisa Prospera) starts in clear winter weather and can cycle through snow and blizzards. Cold affects movement, aim, and eventually your ability to stay conscious.</p>
+      <p class="section-intro">LV759 (Hybrisa Prospera) starts in winter about two rounds in five. Anomaly on LV759 is always winter. Cold affects movement, aim, and eventually your ability to stay conscious.</p>
       <div class="tip-grid">
         <article>
           <h3>Get out of the storm</h3>
-          <p>During a blizzard, the BLIZZARD status cuts movement to 60%, accuracy to 75%, and vision to 67%. A roof blocks the storm effect. Wind, water, and wet clothing also speed up body cooling; damp clothing keeps 85% of its warmth, wet keeps 50%, and soaked keeps 20%.</p>
+          <p>In a blizzard, movement falls to 60%, accuracy to 75%, and vision to 67%. Ash storms and blizzards also blur and shake your view and reduce sight and aim when you have no eye protection. Goggles or a gas mask prevent the eye-exposure effects; a roof stops storm exposure. Wind, water, and wet clothing also speed up body cooling; damp clothing keeps 85% of its warmth, wet keeps 50%, and soaked keeps 20%.</p>
           <p>Use the examine window’s <strong>WARMTH</strong> and <strong>TEMPERATURE</strong> tabs to check your clothing and body. Item tooltips show garment warmth, wind protection, and covered areas.</p>
         </article>
         <article>
@@ -33,13 +33,13 @@
         </article>
         <article>
           <h3>Prevent frostbite</h3>
-          <p>Cold skin can develop frostnip, then frostbite if it stays exposed. Cover the area or get to heat. Frostnip heals once the skin is warm; ointment or a burn kit speeds it up. Frostbite remains after warming, affects limb use, and must be treated after the limb is warm.</p>
-          <p>Medic treatment is either surgery (open the skin, then debride) or Leporazine in the bloodstream, which treats all warm frostbitten limbs over a short course.</p>
+          <p>Cold skin can develop frostnip, then frostbite if it stays exposed. Cover the area or get to heat. Frostnip heals once the skin is warm; ointment or a burn kit speeds it up. Frostbite needs treatment after the limb is warm. If it stays frozen, it can progress to necrosis in about six minutes; a necrotic limb keeps deteriorating even after warming and can eventually fall off.</p>
+          <p>For frostbite, a medic can debride the warm limb and graft it, or give Leporazine to treat all warm frostbitten limbs. Necrosis needs surgery to remove the dead tissue and restore circulation before grafting, or the limb can be amputated. Warm the limb first either way.</p>
         </article>
         <article>
           <h3>Use nearby heat</h3>
-          <p>Build a fireplace from 5 wood planks; it warms people within 3 tiles unless a wall, closed door, or window blocks it. A full load burns about 30 minutes. Fire barrels unlock with the hedgehog, use 10 metal sheets, and burn for about 25 minutes on a full fuel load. Radiators heat powered, roofed rooms. Helicopters and the M113 have a HEAT switch that holds cabin air at 24°C and adds 10°C of warmth.</p>
-          <p>Warm meals and drinks help while you travel. See <a href="/food">Food</a> for their effects. Snow clothing does not come with class loadouts; order it from the supply console’s CLOTHING list. See <a href="/atm-qm">Supply Planning</a>. Parkas and snow suits close their pockets while worn and provide only 5% bullet and blast protection. Snow boots have a slot for a bayonet. Compare insulation in <a href="/items">Gear Reference</a>.</p>
+          <p>Build a fireplace from 5 wood planks; it warms people within 3 tiles unless a wall, closed door, or window blocks it. A full load burns about 30 minutes. Fire barrels unlock with the hedgehog, use 10 metal sheets, and burn for about 25 minutes on a full fuel load. Radiators heat powered, roofed rooms. Helicopters and the M113 have a HEAT switch that holds cabin air at 24°C and adds 10°C of warmth. Walking onto a lit fireplace burns you; it takes 100 HP to break and a knife, bayonet, or crowbar to dismantle when unlit.</p>
+          <p>Warm meals and drinks help while you travel. See <a href="/food">Food</a> for their effects. Snow clothing does not come with class loadouts; order it from the supply console’s CLOTHING list. See <a href="/atm-qm">Supply Planning</a>. Parkas and snow suits close their pockets while worn and provide only 5% bullet and blast protection. Snow boots hold a boot knife. Compare insulation in <a href="/items">Gear Reference</a>.</p>
         </article>
         <article>
           <h3>Clear snow before digging</h3>
@@ -59,11 +59,35 @@
         <article>
           <h3>Commend helpful players</h3>
           <p>Right-click a player’s body, living or dead, and choose <strong>Commend</strong>. You get three per round, one per person; the recipient sees a chat notice, but your name stays hidden. Commendations count toward the end-of-round board and player showcase.</p>
-          <p>In Incursion, Anomaly, Xeno Survival, and Zombie Survival, a citation vote starts after a round with at least 50 participants if at least 25% of them commended and one player received commends from eight different people. The 15-second ballot lists players with at least two commends. The winner earns the Meritorious Conduct Citation.</p>
+          <p>In Incursion, Anomaly, Xeno Survival, and Zombie Survival, a citation vote starts after a round with at least 50 participants if at least 15% of them commended and one player received commends from five different people. The 15-second ballot lists players with at least two commends. The winner earns the Meritorious Conduct Citation.</p>
         </article>
         <article>
           <h3>Service ribbons track more than combat</h3>
           <p>New ribbons recognize supply spending, time hidden in darkness, fractures set, internal bleeding cured, and organs repaired. Their first milestones are $1,000,000 spent, 10 hours hidden, 150 fractures, 100 internal bleeds, and 100 repaired organs. Each ribbon can earn stars as you reach later milestones. Legendary Commendations now have distinct named designs, and the ribbon rack expands instead of hiding ribbons after 24.</p>
+        </article>
+      </div>
+    </section>
+
+    <section class="guide-section field-updates">
+      <h2>New hazards and combat changes</h2>
+      <div class="tip-grid">
+        <article>
+          <h3>Watch for PAVN mortars</h3>
+          <p>In Incursion, a large round with an enclosed flag base can draw mortar teams. Division reports the direction and later narrows down the pit location. Move when a barrage starts, and help find the pit: each tube needs a living operator, so taking out the crew or tubes stops that team’s fire.</p>
+          <p>Trenches and sandbag walls block the barrage’s suppression effect. Tents do not protect you; shells burst inside them. Pillboxes and bunkers take the hit on the roof instead of passing it to people inside.</p>
+        </article>
+        <article>
+          <h3>Rotor wash and wind affect helicopters</h3>
+          <p>Dust from a low helicopter can cut your sight from 16 tiles to 12, halve your aim, and slow you by 10%. Riders are protected. Marine goggles must be pulled down from the helmet with <kbd>Alt</kbd> to protect your eyes; goggles sitting on top of the helmet do not help.</p>
+          <p>Strong wind pushes aircraft downwind. Flying sideways takes the full push; pointing into or away from the wind reduces it. An empty helicopter left hovering can drift into terrain.</p>
+        </article>
+        <article>
+          <h3>Movement penalties add together</h3>
+          <p>Speed bonuses and penalties combine into one total. Check the movement chips and the LADEN list to see the total effect of injuries, gear, and conditions. Crawling takes only a quarter of the summed penalty, so it can be much faster than walking when you are heavily slowed.</p>
+        </article>
+        <article>
+          <h3>Buckshot covers a wider area</h3>
+          <p>Buckshot now fires eight pellets in a wider spread. It keeps full damage through two tiles, then each additional tile removes 20 damage. Pellets hitting a group on the same tile spread their damage across the bodies there instead of piling onto the first target. The M37 also cycles 40% faster between shots; slugs and flechette are unchanged.</p>
         </article>
       </div>
     </section>
@@ -100,7 +124,7 @@
           <ul class="tip-list">
             <li><strong>Use a health analyzer when you can.</strong> It can reveal bleeding and injuries that are not obvious. Bring serious findings to a medic.</li>
             <li><strong>Don’t ignore sudden weakness or repeated blackouts.</strong> Check your status and ask for medical help; internal bleeding and oxygen damage can be difficult to judge by appearance alone.</li>
-            <li><strong>Stop and get help for serious injuries.</strong> Avoid running on an unsplinted fracture when you can have someone move you or bring treatment to you.</li>
+            <li><strong>Stop and get help for serious injuries.</strong> Avoid running on an unsplinted fracture when you can have someone move you or bring treatment to you. Fractures and internal bleeding add stress; splinting and treating the bleed bring it back down.</li>
             <li><strong>Drink before thirst becomes severe.</strong> Severe dehydration can stun you and hydration affects recovery. Water coolers and other sources make it easier to top up before leaving.</li>
             <li><strong>Make medical supplies easy to reach.</strong> If your role carries a health analyzer or first-aid pouch, learn where it is before you need it.</li>
           </ul>

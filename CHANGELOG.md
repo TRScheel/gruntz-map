@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Update the New Player Guide and Medical Reference for LV759’s 2-in-5 winter starts, exposed-eye storm effects, frostbite progression into necrosis, and the revised citation-vote threshold. Add Incursion mortar defense, rotor-wash safety, summed movement penalties, and the wider buckshot spread.
+- Add Incursion mortar fielding and barrage timing to the PAVN guide, and update Ground School for helicopter rotor wash, crosswind drift, rated passenger loads, and the Huey’s increased durability. Mark wind and rotor wash as not modeled in the flight simulator.
+- Add POUR and DRAW transfer direction to Chemistry Practice so a held bottle can take a measured amount from the beaker.
 - Match Checkerboard wire slowdown to the game's movement modes: Banzai uses run slowdown, and razor wire slows walking at half its running rate.
 - Add terrain placement to the Checkerboard: dug, sandbagged, and concrete trenches; barbed and razor wire; and sandbag, metal, wooden, and concrete barricades. Place a trench and an obstacle on the same tile, and choose west, east, or both edges for barricades. Terrain changes route times; trenches and cover-providing barricades change hit odds.
 - Choose Crawling, Standing, or Banzai for PAVN movement estimates, and see how many enemies the modeled magazine can kill from the shot-count range and median.

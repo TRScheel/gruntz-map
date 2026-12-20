@@ -115,6 +115,7 @@
             <div><dt>Rotor RPM drop per tonne</dt><dd>{{ airframe.droop }} <small>percentage points</small></dd></div>
           </dl>
           <p>The Huey figures also apply to the M60 variant. Both Little Bird variants share these values. Fuel, passengers, and loose gear contribute to the <strong>WEIGHT</strong> readout. The default weights are 100 kg for a mob, 10 kg for an item, and 150 kg for a qualifying dense prop. Game-defined weights override those defaults.</p>
+            <p>Rated passenger loads are 3 bodies in an AH-1G, 4 in an MH-6J, and 12 in a UH-1H. Over that limit, each additional body adds more load than the last. The rotor droops and the cockpit warns <strong>TOO HEAVY</strong>; reduce the load before takeoff.</p>
         </div>
         <div class="flight-columns">
           <div class="flight-panel">
@@ -127,6 +128,11 @@
             <p>All three airframe families use a <strong>640°C</strong> redline. The reported <strong>92%</strong> throttle point is a rule of thumb, not a fixed limit: load, airframe, flight phase, damage, and fire underneath affect EGT. Heat builds toward a deck fire while both actual EGT and the engine’s target EGT are above the redline. The farther above it you go, the faster heat builds.</p>
             <p>At a steady 700°C with a fresh heat budget, the idealized time to ignition is about <strong>{{ ignitionTime }} seconds</strong> for the selected airframe. Time already spent hot counts against that budget. Back off enough to cool the engine while keeping enough RPM to stay airborne.</p>
             <p>Keep an extinguisher where the crew can reach it. Once deck tiles are burning, the game can fail the engine after <strong>90 seconds</strong> of accumulated deck burn.</p>
+          </div>
+          <div class="flight-panel">
+            <h3>Rotor wash and crosswind</h3>
+            <p>At low altitude, rotor wash throws dust around the helicopter. People on the ground who have exposed eyes lose sight range (16 tiles down to 12), aim (to 50%), and 10% movement speed. Passengers inside are protected. Wear eye protection over your eyes or pull Marine goggles down from your helmet with <kbd>Alt</kbd>.</p>
+            <p>High wind pushes the helicopter downwind. A sideways-facing aircraft takes the full push; facing into or away from the wind reduces it. Hold position by flying into the wind. An empty helicopter left hovering can drift into terrain. The Huey’s hull also takes 25% more damage to destroy than before.</p>
           </div>
         </div>
       </section>

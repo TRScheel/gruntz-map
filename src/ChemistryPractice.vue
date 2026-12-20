@@ -104,9 +104,15 @@
         <section v-if="heldLiquid || heldBox" class="chem-vessel" aria-labelledby="held-item-title">
           <header><h3 id="held-item-title">{{ itemName(activeItem) }}</h3><span>{{ itemDetail(activeItem) }}</span></header>
           <div v-if="heldLiquid" class="chem-controls chem-package">
-            <label for="pour-amount">Pour amount (U)</label>
+            <label for="pour-amount">Transfer amount (U)</label>
             <input id="pour-amount" v-model.number="pourAmount" type="number" min="0.01" max="60" step="0.01" />
-            <q-btn outline no-caps label="Pour into beaker" :disable="!canPour" @click="pourBottle" />
+            <div class="chem-controls" role="group" aria-label="Held vessel transfer direction">
+              <q-btn :outline="drawMode" no-caps label="POUR" :aria-pressed="!drawMode" @click="drawMode = false" />
+              <q-btn :outline="!drawMode" no-caps label="DRAW" :aria-pressed="drawMode" @click="drawMode = true" />
+            </div>
+            <q-btn v-if="drawMode" outline no-caps label="Draw from beaker" :disable="!canDraw" @click="drawBottle" />
+            <q-btn v-else outline no-caps label="Pour into beaker" :disable="!canPour" @click="pourBottle" />
+            <small>POUR moves this bottle’s contents into the beaker. DRAW takes the selected amount from the beaker and adds it to this bottle.</small>
             <q-btn flat no-caps label="Empty held bottle" :disable="!volume(heldLiquid.mixture)" @click="emptyLiquidBottle" />
           </div>
           <div v-else class="chem-controls">
@@ -322,6 +328,7 @@ const liquidBottles = ref({});
 const pillBoxes = ref({});
 const stockedMedicine = ref(stockedMedicines[0]);
 const pourAmount = ref(10);
+const drawMode = ref(false);
 const transferReagent = ref('');
 const transferAmount = ref('');
 const initialFeedback = 'Take the large beaker from inventory, then insert it in the dispenser.';
@@ -345,8 +352,10 @@ const heldBottle = computed(() => bottles.value[activeItem.value] ? activeItem.v
 const heldLiquid = computed(() => liquidBottles.value[activeItem.value]);
 const heldBox = computed(() => pillBoxes.value[activeItem.value]);
 const refillableBottle = computed(() => heldLiquid.value?.refillable && !volume(heldLiquid.value.mixture));
-const canPour = computed(() => heldLiquid.value && volume(heldLiquid.value.mixture) && pourAmount.value >= 0.01
+const canPour = computed(() => !drawMode.value && heldLiquid.value && volume(heldLiquid.value.mixture) && pourAmount.value >= 0.01
   && beakerVolume.value < beakerCapacity && (socket.value || held.value[otherHand.value] === 'beaker'));
+const canDraw = computed(() => drawMode.value && heldLiquid.value && beakerVolume.value > 0 && pourAmount.value >= 0.01
+  && volume(heldLiquid.value.mixture) < packageCapacity && (socket.value || held.value[otherHand.value] === 'beaker'));
 const transferReagents = computed(() => [...new Set([...Object.keys(beaker.value), ...Object.keys(buffer.value)])].sort());
 watch(transferReagents, (names) => { if (!names.includes(transferReagent.value)) transferReagent.value = ''; });
 const allBottlesSelected = computed(() => rack.value.length === selectedBottles.value.length);
@@ -547,6 +556,13 @@ function pourBottle() {
   reportReaction(`Poured ${units(quantity)} into the beaker.`);
 }
 
+function drawBottle() {
+  const bottle = heldLiquid.value;
+  const quantity = Math.min(beakerVolume.value, packageCapacity - volume(bottle.mixture), Math.round(pourAmount.value * 100));
+  combine(bottle.mixture, withdraw(beaker.value, quantity));
+  reportReaction(`Drew ${units(quantity)} from the beaker into the held bottle.`);
+}
+
 function vendBox() {
   const id = `box-${Object.keys(pillBoxes.value).length + 1}`;
   pillBoxes.value[id] = { remaining: 7 };
@@ -640,6 +656,7 @@ function reset() {
   pillBoxes.value = {};
   stockedMedicine.value = stockedMedicines[0];
   pourAmount.value = 10;
+  drawMode.value = false;
   transferReagent.value = '';
   transferAmount.value = '';
   feedback.value = '';
