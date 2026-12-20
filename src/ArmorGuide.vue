@@ -1,7 +1,7 @@
 <template>
   <main class="armor-guide">
     <p class="eyebrow">Gear Reference</p>
-    <h1>Armor and penetration</h1>
+    <h1>Armor Guide</h1>
     <p class="armor-lede">What protection percentages do to a hit, which pieces count, and what the ammo “penetration” number currently does in the game code.</p>
 
     <nav class="armor-nav" aria-label="Armor guide sections">

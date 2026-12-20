@@ -20,6 +20,25 @@ export const enemyGuideGroups = {
       ['Fire response', 'PAVN without the fire-hardened trait react to burning by seeking a clear refuge or rolling to put the fire out. The flamer variants have the fire-hardened trait.'],
       ['Mortar defense', 'A manned tube fires; an empty tube does not. Division reports the pit’s bearing, then approximate and closer ranges, and marks its location after enough barrages. A pit remains active if the flag falls or its base is breached. The shell is fragmentation with low blast: a close hit can knock you out and throw you, nearby hits knock you down, and farther hits daze you. Trenches and sandbag walls stop mortar suppression through walls; tents do not stop the shell. Pillboxes and bunkers take the impact on the roof.'],
     ],
+    bodyDamage: {
+      summary: 'PAVN use the human body damage model. Hit damage fills the struck body part first, then spills over when that part reaches its limit. The standard rifleman’s armor values below are the strongest bullet protection covering each area.',
+      rows: [
+        ['Head and eyes', '60 damage', '15%'],
+        ['Chest', '200 damage', '15%'],
+        ['Groin', '200 damage', '15%'],
+        ['Each arm', '35 damage', '15%'],
+        ['Each hand', '30 damage', '15%'],
+        ['Each leg', '35 damage', '15%'],
+        ['Each foot', '30 damage', '15%'],
+      ],
+      note: 'These are damage spillover limits, not separate kill bars. A human’s death line is 200 combined brute, burn, toxin, and oxygen damage; head severance also kills. Damage can cause other effects before death. The rifleman values combine helmet, fatigues, vest, gloves, and boots; overlapping values do not add.',
+      roles: [
+        ['Rifleman, leader, engineer, corpsman', '15% bullet protection on every body area.'],
+        ['Flamer', '20% on chest and groin; 10% on arms and legs; 15% on head and hands; 25% on feet.'],
+        ['Commando', '30% on chest, groin, arms, and legs; 15% on head, hands, and feet.'],
+        ['Mortar crew', '35% on head, chest, groin, arms, legs, hands, and feet.'],
+      ],
+    },
     units: [
       { id: 'east-rifleman', name: 'Rifleman', roleKind: 'Base role', combinations: [], variants: 'East rifleman · wave-spawned rifleman', icon: 'icons/mob/humans/human.dmi', state: 'human spriting template', stats: ['About 0.2 s per tile running; 0.5 s walking', '18-tile rifle range', '1 s between shots', '3 s to reload'], behaviors: ['Default squad combatant. Uses rifle fire, cover, grenades when selected as a carrier, and bayonet melee when close.', 'May dash or crawl to change position, seek cover, flee fire, and dig when squad tactics call for it.'], mechanics: ['Firing gives away your position: a rifleman can spot a revealed shooter at standing visibility, even if prone. Keep hard cover between you and the shooter.', 'Wave-spawned riflemen march in from the map’s marked approach points.'] },
       { id: 'east-leader', name: 'Squad leader', roleKind: 'Role modifier', combinations: ['Rifleman leader', 'Engineer leader', 'Flamer leader', 'Commando leader'], variants: 'Rifleman leader · Engineer leader · Flamer leader · Commando leader', icon: 'icons/mob/humans/human.dmi', state: 'human spriting template', stats: ['Same base rifle stats as a rifleman', 'Regular grenade carrier'], behaviors: ['Leads a squad and can issue movement, hold, fallback, and rearm orders.', 'Leader variants keep the specialist role’s equipment and traits.'], mechanics: ['Gives downed riflemen more time to recover before abandoning them.', 'Carries grenades and can throw them at threats.'] },

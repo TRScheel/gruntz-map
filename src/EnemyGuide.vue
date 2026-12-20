@@ -17,6 +17,24 @@
       </article>
     </section>
 
+    <section v-if="group.bodyDamage" class="body-damage" aria-label="PAVN body damage and armor">
+      <h2>Body damage and armor</h2>
+      <p>{{ group.bodyDamage.summary }}</p>
+      <div class="body-damage-table-wrap">
+        <table>
+          <thead><tr><th scope="col">Hit area</th><th scope="col">Damage capacity before spillover</th><th scope="col">Rifleman bullet armor</th></tr></thead>
+          <tbody>
+            <tr v-for="row in group.bodyDamage.rows" :key="row[0]">
+              <th scope="row">{{ row[0] }}</th><td>{{ row[1] }}</td><td>{{ row[2] }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="body-damage-note">{{ group.bodyDamage.note }} <a href="/equipment/armor">Armor Guide</a></p>
+      <h3 class="body-damage-subhead">Armor by role</h3>
+      <ul class="body-damage-roles"><li v-for="role in group.bodyDamage.roles" :key="role[0]"><strong>{{ role[0] }}:</strong> {{ role[1] }}</li></ul>
+    </section>
+
     <section class="spawn-board" aria-label="Spawn mechanics">
       <h2>Spawn mechanics</h2>
       <article v-for="item in group.spawning" :key="item[0]">
@@ -180,6 +198,17 @@ onMounted(async () => {
 .overview-strip article, .spawn-board article { min-width: 0; padding: 10px; border: 1px solid var(--color-border-divider); border-radius: var(--radius-card); background: var(--color-surface-panel); }
 .overview-strip strong { font-size: .82rem; }
 .overview-strip p, .spawn-board p { margin: 4px 0 0; color: var(--color-text-secondary); font-size: .78rem; line-height: 1.4; }
+.body-damage { margin: 12px 0; padding: 12px; border: 1px solid var(--color-border-divider); border-radius: var(--radius-card); background: var(--color-surface-panel); }
+.body-damage h2 { margin: 0 0 5px; font-size: 1rem; }
+.body-damage > p { margin: 0 0 9px; color: var(--color-text-secondary); font-size: .8rem; line-height: 1.4; }
+.body-damage-table-wrap { overflow-x: auto; }
+.body-damage table { width: 100%; border-collapse: collapse; font-size: .8rem; text-align: left; }
+.body-damage th, .body-damage td { padding: 7px 9px; border-bottom: 1px solid var(--color-border-divider); }
+.body-damage thead th { color: var(--color-positive-outline); font-size: .73rem; }
+.body-damage tbody th { font-weight: 650; }
+.body-damage .body-damage-note { margin: 9px 0 0; }
+.body-damage-subhead { margin: 12px 0 4px; color: var(--color-positive-outline); font-size: .82rem; }
+.body-damage-roles { display: grid; gap: 4px; margin: 0; padding-left: 18px; color: var(--color-text-secondary); font-size: .78rem; line-height: 1.4; }
 .spawn-board { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-bottom: 8px; }
 .spawn-board > h2 { grid-column: 1 / -1; margin: 0; font-size: 1rem; }
 .spawn-board h3 { margin: 0; color: var(--color-positive-outline); font-size: .82rem; }
