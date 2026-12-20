@@ -3,7 +3,7 @@
     <header class="comparison-heading">
       <h1>{{ title }}</h1>
       <p>{{ loadoutComparison ? `Compare every item that fits the ${loadoutSlot?.label.toLowerCase()} slot, then choose one to return to your loadout.` : equipment ? 'Compare protection, insulation, storage, and movement penalties by equipment slot.' : 'Compare firearm handling and melee stats by weapon type.' }}</p>
-      <a v-if="equipment && !loadoutComparison" class="armor-guide-callout" href="/equipment/armor">Armor Guide: how protection and penetration work <q-icon name="arrow_forward" aria-hidden="true" /></a>
+      <a v-if="equipment && !loadoutComparison" class="armor-guide-callout" href="/equipment/armor">Armor Explainer: how protection and penetration work <q-icon name="arrow_forward" aria-hidden="true" /></a>
     </header>
     <p v-if="loading" role="status">Loading {{ title.toLowerCase() }}…</p>
     <p v-else-if="loadError" role="alert">The comparison data could not load. Refresh to try again.</p>

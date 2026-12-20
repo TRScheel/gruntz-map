@@ -30,7 +30,7 @@
           </tbody>
         </table>
       </div>
-      <p class="body-damage-note">{{ group.bodyDamage.note }} <a href="/equipment/armor">Armor Guide</a></p>
+      <p class="body-damage-note">{{ group.bodyDamage.note }} <a href="/equipment/armor">Armor Explainer</a></p>
       <h3 class="body-damage-subhead">Armor by role</h3>
       <ul class="body-damage-roles"><li v-for="role in group.bodyDamage.roles" :key="role[0]"><strong>{{ role[0] }}:</strong> {{ role[1] }}</li></ul>
     </section>
