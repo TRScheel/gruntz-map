@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Add the Armor Explainer at the end of Gear Reference with body-area coverage, non-additive armor stacking, practical examples, PAVN body damage limits, and the current code behavior for ammunition penetration.
+- Clarify PAVN spotting range: 16 tiles is a conditional maximum, with circular line of sight, target lighting, posture, rear acquisition time, and recent gunfire affecting practical detection.
 - Update the New Player Guide and Medical Reference for LV759’s 2-in-5 winter starts, exposed-eye storm effects, frostbite progression into necrosis, and the revised citation-vote threshold. Add Incursion mortar defense, rotor-wash safety, summed movement penalties, and the wider buckshot spread.
 - Add Incursion mortar fielding and barrage timing to the PAVN guide, and update Ground School for helicopter rotor wash, crosswind drift, rated passenger loads, and the Huey’s increased durability. Mark wind and rotor wash as not modeled in the flight simulator.
 - Add POUR and DRAW transfer direction to Chemistry Practice so a held bottle can take a measured amount from the beaker.
