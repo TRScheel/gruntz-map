@@ -55,6 +55,7 @@ export async function readReplayCapture(id) {
   const logEvents = [];
   const eventTypes = [];
   const mapAssignments = [];
+  let ownCharacter = null;
   const eventTypeIds = new Map();
   const typeId = (name) => {
     if (!eventTypeIds.has(name)) {
@@ -91,7 +92,26 @@ export async function readReplayCapture(id) {
     if (row.message === 'MapAssigned') {
       const payload = Buffer.from(row.payload_b64 || '', 'base64').toString('latin1');
       const mapId = row.map_id || payload.match(/\b[A-Z]{2,}\d{2,}\b/)?.[0];
-      if (mapId) mapAssignments.push({ time: timestamp, mapId });
+      if (mapId) mapAssignments.push({ time: timestamp, mapId, source: 'network assignment' });
+    } else if (row.message === 'SpawnGrant' && row.payload_b64) {
+      const payload = Buffer.from(row.payload_b64, 'base64');
+      if (payload.length >= 11) {
+        const index = payload.readUInt32LE(1);
+        const generation = payload.readUInt16LE(5);
+        ownCharacter = generation * 0x100000000 + index;
+      }
+    } else if ((row.message === 'ChunkKeyframe' || row.message === 'ChunkKeyframeLz4') && Array.isArray(row.entities)) {
+      const hasHybrisaAssets = row.entities.some((entity) => /\.Hybrisa\./i.test(entity.entity_name || ''));
+      if (hasHybrisaAssets && !mapAssignments.some((assignment) => assignment.source === 'world fingerprint')) {
+        mapAssignments.push({ time: timestamp, mapId: 'LV759', source: 'world fingerprint' });
+      }
+      for (const entity of row.entities) {
+        const definition = entity.entity_name || String(entity.definition ?? '');
+        if (!actorDefinition.test(definition) || /Character\.Ghost/i.test(definition)
+          || !Number.isFinite(entity.x) || !Number.isFinite(entity.y)) continue;
+        events.push([timestamp, 0, entity.entity, row.layer, entity.x, entity.y, definition,
+          entity.facing ?? null, entity.visual_state ?? 0]);
+      }
     }
     if (row.kind === 'message' && !Array.isArray(row.chunks)) {
       const name = `Network · ${row.message || `message ${row.message_id}`}`;
@@ -144,7 +164,9 @@ export async function readReplayCapture(id) {
   if (!Number.isFinite(captureStart)) return { id, events: [], logEvents: [], eventTypes: [], mapAssignments: [], durationMs: 0 };
   const data = {
     id, start: captureStart, end: captureEnd, durationMs: captureEnd - captureStart, events, logEvents, eventTypes,
-    mapAssignments: mapAssignments.map(({ time, mapId }) => ({ at: time - captureStart, mapId })), eventCount: logEvents.length,
+    ownCharacter,
+    mapAssignments: mapAssignments.map(({ time, mapId, source }) => ({ at: time - captureStart, mapId, source })),
+    eventCount: logEvents.length,
   };
   cache.clear();
   cache.set(id, { size: info.size, mtime: info.mtimeMs, data });

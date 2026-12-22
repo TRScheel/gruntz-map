@@ -3,7 +3,7 @@
     <header class="replay-toolbar">
       <div class="replay-title"><strong>Replay</strong><span v-if="capture">Local capture · {{ capture.label }}</span></div>
       <label><span>Capture</span><select v-model="selectedCapture" @change="loadCapture"><option v-for="entry in captures" :key="entry.id" :value="entry.id">{{ entry.label }} · {{ formatBytes(entry.bytes) }}</option></select></label>
-      <span v-if="map" class="replay-map-source">Map · {{ map.name }} (from capture)</span>
+      <span v-if="map" class="replay-map-source">Map · {{ map.name }}{{ activeMapAssignment?.source === 'world fingerprint' ? ' (inferred from captured map assets)' : ' (from capture)' }}</span>
       <label><span>Floor</span><select v-model.number="floor"><option v-for="number in map?.layers || 0" :key="number" :value="number">Floor {{ number }}</option></select></label>
       <span v-if="error" class="replay-error" role="alert">{{ error }}</span>
     </header>
@@ -12,6 +12,7 @@
       <canvas ref="canvas" aria-label="Map terrain with recorded unit positions"></canvas>
       <div v-if="!map && !error" class="replay-loading">Loading map…</div>
       <div class="replay-map-caption" v-if="map">{{ map.name }} · Floor {{ floor }} · {{ map.width }} × {{ map.height }} tiles</div>
+      <div class="replay-legend" aria-label="Unit marker legend"><span><i class="player-dot"></i>You</span><span><i class="friendly-dot"></i>Friendly</span><span><i class="enemy-dot"></i>Enemy</span></div>
       <div class="replay-zoom"><button type="button" aria-label="Zoom in" @click="setZoom(1.25)">+</button><button type="button" aria-label="Zoom out" @click="setZoom(0.8)">−</button><button type="button" @click="resetView">Fit</button></div>
     </section>
 
@@ -40,7 +41,7 @@
           <button v-for="entry in displayedLog" :key="entry.key" class="replay-log-entry" type="button" @click="inspectEvent(entry.event)">
             <time>{{ formatTime(entry.event[0]) }}</time><strong>{{ eventTypes[entry.event[1]] || 'Event' }}</strong>
             <span v-if="entry.event[2]">Unit {{ entry.event[2] }}</span>
-            <span v-if="entry.event[3] != null && entry.event[4] != null">Floor {{ entry.event[3] }} · {{ entry.event[4] }}, {{ entry.event[5] }}</span>
+            <span v-if="entry.event[3] != null && entry.event[4] != null">Floor {{ entry.event[3] + 1 }} · {{ entry.event[4] }}, {{ entry.event[5] }}</span>
             <span v-if="entry.event[6]" class="replay-log-detail">{{ entry.event[6] }}</span>
           </button>
           <button v-if="displayedLog.length < filteredLog.length" class="replay-log-more" type="button" @click="logLimit += 250">Show 250 older events</button>
@@ -74,6 +75,7 @@ const viewport = ref(null);
 const captures = ref([]);
 const selectedCapture = ref('');
 const mapAssignments = ref([]);
+const ownCharacter = ref(null);
 const floor = ref(1);
 const zoom = ref(1);
 const pan = ref({ x: 0, y: 0 });
@@ -83,6 +85,7 @@ const playing = ref(false);
 const showLog = ref(true);
 const map = ref(null);
 const loadedMapId = ref('');
+const loadingMapId = ref('');
 const terrain = ref(null);
 const timeline = ref([]);
 const logWindow = ref([]);
@@ -108,20 +111,22 @@ let terrainLayer = null;
 let drag = null;
 let logRequest = 0;
 let detailRequest = 0;
-const visibleCount = computed(() => [...entities.value.values()].filter((entity) => entity.layer === floor.value && entity.x != null && entity.y != null).length);
+let mapLoadToken = 0;
+const visibleCount = computed(() => [...entities.value.values()].filter((entity) => entity.layer === floor.value - 1 && entity.x != null && entity.y != null).length);
 const captureDuration = ref(0);
 const duration = computed(() => Math.max(captureDuration.value, timeline.value.length ? timeline.value[timeline.value.length - 1][0] : 0));
 const capture = computed(() => captures.value.find((entry) => entry.id === selectedCapture.value));
-const activeMapId = computed(() => {
+const activeMapAssignment = computed(() => {
   const assignments = mapAssignments.value;
-  if (!assignments.length) return '';
+  if (!assignments.length) return null;
   let active = assignments[0];
   for (const assignment of assignments) {
     if (assignment.at > position.value) break;
     active = assignment;
   }
-  return active.mapId;
+  return active;
 });
+const activeMapId = computed(() => activeMapAssignment.value?.mapId || '');
 const logWindowLabel = computed(() => `${formatTime(logWindowFrom.value)}–${formatTime(logWindowTo.value)}`);
 const filteredLog = computed(() => {
   const search = logSearch.value.toLowerCase();
@@ -152,21 +157,27 @@ function terrainColor(entry) {
 }
 
 async function loadMap(mapId) {
-  if (!mapId || mapId === loadedMapId.value) return;
+  if (!mapId || (mapId === loadedMapId.value && !loadingMapId.value) || mapId === loadingMapId.value) return;
+  const requestId = ++mapLoadToken;
+  loadingMapId.value = mapId;
   error.value = '';
   try {
     const base = `/api/maps/${mapId}`;
     const [detailsResponse, terrainResponse] = await Promise.all([fetch(`${base}.json`), fetch(`${base}.terrain.bin`)]);
     if (!detailsResponse.ok || !terrainResponse.ok) throw new Error('Map terrain could not be loaded.');
+    if (requestId !== mapLoadToken) return;
     const details = await detailsResponse.json();
+    const terrainBytes = await terrainResponse.arrayBuffer();
+    if (requestId !== mapLoadToken) return;
     map.value = details;
     loadedMapId.value = mapId;
-    terrain.value = new Uint16Array(await terrainResponse.arrayBuffer());
+    terrain.value = new Uint16Array(terrainBytes);
     floor.value = Math.min(floor.value, details.layers) || 1;
     buildTerrainLayer();
     await nextTick();
     draw();
   } catch (cause) { error.value = cause.message; }
+  finally { if (requestId === mapLoadToken) loadingMapId.value = ''; }
 }
 
 async function loadCapture() {
@@ -183,15 +194,18 @@ async function loadCapture() {
     logTotal.value = data.eventCount || 0;
     eventTypes.value = data.eventTypes || [];
     mapAssignments.value = data.mapAssignments || [];
+    ownCharacter.value = data.ownCharacter ?? null;
     logWindow.value = [];
     logWindowFrom.value = -1;
     logWindowTo.value = 0;
     logLimit.value = 250;
     selectedEvent.value = null;
     selectedEventDetails.value = null;
-    position.value = 0;
     cursor = 0;
-    updateEntities(0);
+    const playerStart = timeline.value.find((event) => event[2] === ownCharacter.value && event[3] != null);
+    position.value = 0;
+    updateEntities(playerStart?.[0] ?? 0);
+    if (playerStart) floor.value = playerStart[3] + 1;
     await loadMap(activeMapId.value);
     if (!activeMapId.value) error.value = 'This capture has no decoded map assignment.';
   } catch (cause) { error.value = cause.message; }
@@ -280,19 +294,8 @@ function draw() {
     context.stroke();
   }
   const markerSize = Math.max(3, Math.min(12, scale * 0.68));
-  for (const unit of entities.value.values()) {
-    if (unit.layer !== floor.value || unit.x < 0 || unit.y < 0 || unit.x >= map.value.width || unit.y >= map.value.height) continue;
-    const x = left + (unit.x + 0.5) * scale, y = top + (unit.y + 0.5) * scale;
-    context.beginPath(); context.arc(x, y, markerSize, 0, Math.PI * 2);
-    context.fillStyle = /PAVN|Pavn|Enemy/i.test(unit.definition) ? '#ef9e63' : '#7fe5aa';
-    context.strokeStyle = '#0b120c'; context.lineWidth = 2; context.fill(); context.stroke();
-    if (scale >= 9) {
-      context.fillStyle = '#f1f8ee'; context.font = '11px sans-serif'; context.textAlign = 'left';
-      context.fillText(unit.definition.replace(/^(?:Character\.|Mob\.|Enemy\.)/, '').slice(0, 18), x + markerSize + 3, y + 4);
-    }
-  }
   for (const event of logWindow.value) {
-    if (event[0] > position.value || event[0] < position.value - 500 || event[3] !== floor.value
+    if (event[0] > position.value || event[0] < position.value - 500 || event[3] !== floor.value - 1
       || event[4] == null || event[5] == null || event[4] < 0 || event[5] < 0
       || event[4] >= map.value.width || event[5] >= map.value.height) continue;
     const kind = eventTypes.value[event[1]] || '';
@@ -302,7 +305,33 @@ function draw() {
       : /Health|Blood|Suppression|Impact|Injury/.test(kind) ? '#ffce73' : '#75d8f1';
     context.globalAlpha = 0.72; context.fill(); context.globalAlpha = 1;
   }
-  if (selectedEvent.value && selectedEvent.value[3] === floor.value && selectedEvent.value[4] != null && selectedEvent.value[5] != null) {
+  const unitsByTile = new Map();
+  for (const unit of entities.value.values()) {
+    if (unit.layer !== floor.value - 1 || unit.x < 0 || unit.y < 0 || unit.x >= map.value.width || unit.y >= map.value.height) continue;
+    if (/Character\.Ghost/i.test(unit.definition)) continue;
+    const key = `${unit.x},${unit.y}`;
+    if (!unitsByTile.has(key)) unitsByTile.set(key, []);
+    unitsByTile.get(key).push(unit);
+  }
+  for (const occupants of unitsByTile.values()) occupants.forEach((unit, index) => {
+    const angle = occupants.length > 1 ? index * (Math.PI * 2 / occupants.length) : 0;
+    const spread = occupants.length > 1 ? markerSize * 0.72 : 0;
+    const x = left + (unit.x + 0.5) * scale + Math.cos(angle) * spread;
+    const y = top + (unit.y + 0.5) * scale + Math.sin(angle) * spread;
+    const enemy = /(?:\.(?:East|Zombie|Xeno|Anomaly|Pavn|PAVN)(?:\.|$)|^(?:Enemy|Mob)\.)/i.test(unit.definition);
+    const color = unit.id === ownCharacter.value ? '#44ee87' : enemy ? '#ff6268' : '#62aaff';
+    context.beginPath(); context.arc(x, y, markerSize + (unit.id === ownCharacter.value ? 1.5 : 0), 0, Math.PI * 2);
+    context.fillStyle = color; context.strokeStyle = '#07100a'; context.lineWidth = Math.max(1.5, scale * 0.12); context.fill(); context.stroke();
+    if (unit.id === ownCharacter.value) {
+      context.beginPath(); context.arc(x, y, markerSize + 4, 0, Math.PI * 2);
+      context.strokeStyle = '#44ee87'; context.globalAlpha = 0.75; context.lineWidth = 1.5; context.stroke(); context.globalAlpha = 1;
+    }
+    if (scale >= 9) {
+      context.fillStyle = '#f1f8ee'; context.font = '11px sans-serif'; context.textAlign = 'left';
+      context.fillText(unit.id === ownCharacter.value ? 'You' : unit.definition.replace(/^(?:Character\.|Mob\.|Enemy\.)/, '').slice(0, 18), x + markerSize + 3, y + 4);
+    }
+  });
+  if (selectedEvent.value && selectedEvent.value[3] === floor.value - 1 && selectedEvent.value[4] != null && selectedEvent.value[5] != null) {
     const x = left + (selectedEvent.value[4] + 0.5) * scale, y = top + (selectedEvent.value[5] + 0.5) * scale;
     context.beginPath(); context.arc(x, y, Math.max(9, markerSize + 6), 0, Math.PI * 2);
     context.strokeStyle = '#fff19a'; context.lineWidth = 3; context.stroke();
@@ -315,7 +344,7 @@ function inspectEvent(event) {
   selectedEventDetails.value = null;
   if (event[7] != null) loadEventDetail(event);
   if (event[3] != null && event[4] != null && event[5] != null && map.value && viewport.value) {
-    floor.value = Math.max(1, Math.min(map.value.layers, event[3]));
+    floor.value = Math.max(1, Math.min(map.value.layers, event[3] + 1));
     const scale = Math.max(1, Math.min(14, (viewport.value.clientWidth - 36) / map.value.width, (viewport.value.clientHeight - 40) / map.value.height)) * zoom.value;
     pan.value = { x: (map.value.width / 2 - event[4] - 0.5) * scale, y: (map.value.height / 2 - event[5] - 0.5) * scale };
   }
@@ -417,6 +446,10 @@ onBeforeUnmount(() => { if (frame) cancelAnimationFrame(frame); resizeObserver?.
 .replay-viewport canvas { display: block; width: 100%; height: 100%; }
 .replay-loading { position: absolute; inset: 50% auto auto 50%; transform: translate(-50%, -50%); color: #c9d8c5; }
 .replay-map-caption { position: absolute; top: 8px; left: 10px; padding: 5px 8px; border: 1px solid #435645; border-radius: 5px; color: #d9e6d5; background: #101911df; font-size: .78rem; }
+.replay-legend { position: absolute; top: 44px; left: 10px; display: flex; gap: 10px; padding: 6px 8px; border: 1px solid #435645; border-radius: 5px; color: #e2ecdf; background: #101911df; font-size: .75rem; }
+.replay-legend span { display: inline-flex; align-items: center; gap: 5px; }
+.replay-legend i { width: 9px; height: 9px; border: 1px solid #07100a; border-radius: 50%; }
+.player-dot { background: #44ee87; }.friendly-dot { background: #62aaff; }.enemy-dot { background: #ff6268; }
 .replay-zoom { position: absolute; right: 10px; bottom: 10px; display: flex; gap: 5px; }
 .replay-zoom button { min-width: 38px; min-height: 36px; border: 1px solid #576e58; border-radius: 6px; color: #eef5eb; background: #142018e8; font: inherit; cursor: pointer; }
 .replay-controls { display: grid; gap: 7px; padding: 9px 14px max(9px, env(safe-area-inset-bottom)); border-top: 1px solid #3e5440; background: #152018; }
