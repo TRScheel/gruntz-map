@@ -415,4 +415,5 @@
 - Decode the native GMAP turf grid and show it as the map base, with placement overlays off by default for a clearer view.
 - Chemistry recipes now track named lab containers, reagent sources and source containers, ATM/QM package costs, pill bottle counts, and the bottles kept for a loadout.
 - Chemistry recipes start with a 120 U lab beaker and let you add or remove named containers; making pills now packages them into pill bottles in the same step.
+- Add an unlinked local replay page that uses saved decoded captures to play, pause, step, scrub, and inspect recorded unit positions over map terrain.
 

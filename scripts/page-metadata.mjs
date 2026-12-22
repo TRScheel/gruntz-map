@@ -39,6 +39,10 @@ export const pageMetadata = new Map([
     title: 'Checkerboard',
     description: 'Place enemy sprites, emplacements, and armed Marines on a full-screen Gruntz grass grid.',
   }],
+  ['/replay', {
+    title: 'Local Replay',
+    description: 'Replay saved local Gruntz network captures over map terrain with play, pause, stepping, and speed controls.',
+  }],
   ['/traits', {
     title: 'Trait Reference',
     description: 'Explore Gruntz character traits, their in-game modifiers, and which classes can have each trait.',

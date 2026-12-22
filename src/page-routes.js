@@ -23,6 +23,7 @@ export const pageRoutes = new Map([
   ['/medical', sitePage({ medicalPage: true })],
   ['/fortifications', sitePage({ fortificationsPage: true })],
   ['/checkerboard', fullScreen(() => import('./Checkerboard.vue'))],
+  ['/replay', fullScreen(() => import('./Replay.vue'))],
   ['/traits', sitePage({ traitsPage: true })],
   ['/defense-guide', sitePage({ defenseGuidePage: true })],
   ['/new-player-guide', sitePage({ newPlayerGuidePage: true })],

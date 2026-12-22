@@ -1,9 +1,32 @@
 import { getAtlasPagePng, getEnemyPortraitPng, getEnemySprites, getFlightVehicleSprites, getFoodGuide, getGameVersion, getHealth, getItemCatalog, getItemComparisons, getItemDefinitionBuckets, getLoadoutPresets, getLoadoutSources, getPurchaseCatalog, getMedicalInventory, getMapDetails, getMapIndex, getMaps, getPlacements, getTerrain } from './game-data.mjs';
+import { listReplayCaptures, readReplayCapture } from './replay-data.mjs';
 
 export async function handleDevApi(request, response, next) {
   const pathname = request.url.split('?', 1)[0];
   if (!pathname.startsWith('/api/')) return next();
   try {
+    if (pathname.startsWith('/api/replay/')) {
+      const remote = request.socket?.remoteAddress || '';
+      if (!['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(remote)) {
+        response.statusCode = 403;
+        response.setHeader('Content-Type', 'application/json; charset=utf-8');
+        response.end(JSON.stringify({ error: 'Replay captures are available on this computer only.' }));
+        return;
+      }
+      response.setHeader('Cache-Control', 'no-store');
+      response.setHeader('Content-Type', 'application/json; charset=utf-8');
+      if (pathname === '/api/replay/captures.json') {
+        response.end(JSON.stringify(await listReplayCaptures()));
+        return;
+      }
+      const captureMatch = pathname.match(/^\/api\/replay\/([\w-]+)\.json$/);
+      if (captureMatch) {
+        const capture = await readReplayCapture(captureMatch[1]);
+        response.statusCode = capture ? 200 : 404;
+        response.end(JSON.stringify(capture || { error: 'Replay capture not found.' }));
+        return;
+      }
+    }
     if (pathname === '/api/health' || pathname === '/api/health.json') {
       response.setHeader('Content-Type', 'application/json; charset=utf-8');
       response.end(JSON.stringify({ ...getHealth(), gameVersion: await getGameVersion() }));
