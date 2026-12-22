@@ -15,6 +15,37 @@
       <div class="replay-zoom"><button type="button" aria-label="Zoom in" @click="setZoom(1.25)">+</button><button type="button" aria-label="Zoom out" @click="setZoom(0.8)">−</button><button type="button" @click="resetView">Fit</button></div>
     </section>
 
+    <aside v-if="showLog" class="replay-log" aria-label="Recorded event log">
+      <header class="replay-log-header">
+        <div><strong>Recorded events</strong><span>{{ logWindowLabel }} · {{ filteredLog.length.toLocaleString() }} matches / {{ windowEventCount.toLocaleString() }} events</span></div>
+        <button type="button" aria-label="Close event log" @click="showLog = false">×</button>
+      </header>
+      <div class="replay-log-navigation">
+        <button type="button" :disabled="logWindowFrom <= 0" @click="loadEventWindow(Math.max(0, logWindowFrom - 10_000))">← Earlier 10s</button>
+        <button type="button" :disabled="logWindowFrom + 10_000 >= duration" @click="loadEventWindow(logWindowFrom + 10_000)">Later 10s →</button>
+      </div>
+      <div class="replay-log-filters">
+        <input v-model.trim="logSearch" type="search" placeholder="Filter events or details" aria-label="Filter event log" />
+        <select v-model.number="selectedEventType" aria-label="Event type"><option :value="-1">All event types</option><option v-for="(name, index) in eventTypes" :key="name" :value="index">{{ name }}</option></select>
+      </div>
+      <details v-if="selectedEvent" class="replay-event-detail" open>
+        <summary>{{ detailLoading ? 'Loading full decoded event…' : 'Full decoded event details' }}</summary>
+        <pre v-if="selectedEventDetails">{{ JSON.stringify(selectedEventDetails.event, null, 2) }}</pre>
+        <p v-else-if="!detailLoading">This network message has no decoded event body.</p>
+      </details>
+      <p v-if="logLoading" class="replay-log-status">Reading capture events…</p>
+      <p v-else-if="!filteredLog.length" class="replay-log-status">No events in this window match.</p>
+      <div v-else class="replay-log-list">
+        <button v-for="entry in displayedLog" :key="entry.key" class="replay-log-entry" type="button" @click="inspectEvent(entry.event)">
+          <time>{{ formatTime(entry.event[0]) }}</time><strong>{{ eventTypes[entry.event[1]] || 'Event' }}</strong>
+          <span v-if="entry.event[2]">Unit {{ entry.event[2] }}</span>
+          <span v-if="entry.event[3] != null && entry.event[4] != null">Floor {{ entry.event[3] }} · {{ entry.event[4] }}, {{ entry.event[5] }}</span>
+          <span v-if="entry.event[6]" class="replay-log-detail">{{ entry.event[6] }}</span>
+        </button>
+        <button v-if="displayedLog.length < filteredLog.length" class="replay-log-more" type="button" @click="logLimit += 250">Show 250 older events</button>
+      </div>
+    </aside>
+
     <footer class="replay-controls">
       <div class="replay-buttons">
         <button type="button" :disabled="!timeline.length" @click="seek(0)" aria-label="Go to start">|◀</button>
@@ -25,8 +56,8 @@
         <label class="replay-speed"><span>Speed</span><select v-model.number="speed"><option :value="0.25">¼×</option><option :value="0.5">½×</option><option :value="1">1×</option><option :value="2">2×</option><option :value="4">4×</option></select></label>
       </div>
       <input class="replay-scrubber" type="range" min="0" :max="duration || 1" step="50" v-model.number="position" aria-label="Replay position" @change="seek(position)" />
-      <div class="replay-clock"><span>{{ formatTime(position) }} / {{ formatTime(duration) }}</span><span>{{ visibleCount }} visible units</span></div>
-      <p>Playback shows units the client received in this capture. It runs on this computer only.</p>
+      <div class="replay-clock"><span>{{ formatTime(position) }} / {{ formatTime(duration) }}</span><span>{{ visibleCount }} visible units · {{ logTotal.toLocaleString() }} decoded events</span></div>
+      <div class="replay-control-footer"><p>Playback shows decoded events and units received by this client. Capture data stays on this computer.</p><button type="button" class="replay-log-toggle" :aria-pressed="showLog" @click="showLog = !showLog">{{ showLog ? 'Hide event log' : 'Show event log' }}</button></div>
     </footer>
   </main>
 </template>
@@ -48,9 +79,23 @@ const pan = ref({ x: 0, y: 0 });
 const speed = ref(1);
 const position = ref(0);
 const playing = ref(false);
+const showLog = ref(true);
 const map = ref(null);
 const terrain = ref(null);
 const timeline = ref([]);
+const logWindow = ref([]);
+const eventTypes = ref([]);
+const logWindowFrom = ref(-1);
+const logWindowTo = ref(0);
+const logTotal = ref(0);
+const windowEventCount = ref(0);
+const logLoading = ref(false);
+const logSearch = ref('');
+const selectedEventType = ref(-1);
+const logLimit = ref(250);
+const selectedEvent = ref(null);
+const selectedEventDetails = ref(null);
+const detailLoading = ref(false);
 const entities = ref(new Map());
 const error = ref('');
 let frame = null;
@@ -59,9 +104,20 @@ let resizeObserver;
 let cursor = 0;
 let terrainLayer = null;
 let drag = null;
+let logRequest = 0;
+let detailRequest = 0;
 const visibleCount = computed(() => [...entities.value.values()].filter((entity) => entity.layer === floor.value && entity.x != null && entity.y != null).length);
-const duration = computed(() => timeline.value.length ? timeline.value[timeline.value.length - 1][0] : 0);
+const captureDuration = ref(0);
+const duration = computed(() => Math.max(captureDuration.value, timeline.value.length ? timeline.value[timeline.value.length - 1][0] : 0));
 const capture = computed(() => captures.value.find((entry) => entry.id === selectedCapture.value));
+const logWindowLabel = computed(() => `${formatTime(logWindowFrom.value)}–${formatTime(logWindowTo.value)}`);
+const filteredLog = computed(() => {
+  const search = logSearch.value.toLowerCase();
+  return logWindow.value.map((event, index) => ({ event, key: `${event[0]}-${event[1]}-${event[2]}-${index}` }))
+    .filter(({ event }) => (selectedEventType.value < 0 || event[1] === selectedEventType.value)
+      && (!search || `${eventTypes.value[event[1]] || ''} ${event[2]} ${event[6] || ''} ${event[4]} ${event[5]}`.toLowerCase().includes(search)));
+});
+const displayedLog = computed(() => filteredLog.value.slice(-logLimit.value).reverse());
 
 function terrainKind(entry) {
   const def = entry?.def || '';
@@ -109,10 +165,49 @@ async function loadCapture() {
     if (!response.ok) throw new Error(data.error || 'Capture could not be loaded.');
     const start = data.start || 0;
     timeline.value = (data.events || []).map((entry) => [entry[0] - start, ...entry.slice(1)]);
+    captureDuration.value = data.durationMs || 0;
+    logTotal.value = data.eventCount || 0;
+    eventTypes.value = data.eventTypes || [];
+    logWindow.value = [];
+    logWindowFrom.value = -1;
+    logWindowTo.value = 0;
+    logLimit.value = 250;
+    selectedEvent.value = null;
+    selectedEventDetails.value = null;
     position.value = 0;
     cursor = 0;
     updateEntities(0);
   } catch (cause) { error.value = cause.message; }
+}
+
+async function loadEventWindow(anchor) {
+  if (!selectedCapture.value) return;
+  const start = Math.max(0, Math.floor(Math.max(0, anchor) / 10_000) * 10_000);
+  if (start === logWindowFrom.value) return;
+  const requestId = ++logRequest;
+  logLoading.value = true;
+  try {
+    const end = Math.min(duration.value, start + 10_000);
+    const response = await fetch(`/api/replay/${selectedCapture.value}/events.json?from=${start}&to=${end}`);
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || 'Event log could not be loaded.');
+    if (requestId !== logRequest) return;
+    logWindow.value = data.events || [];
+    eventTypes.value = data.eventTypes || eventTypes.value;
+    logWindowFrom.value = data.from || 0;
+    logWindowTo.value = data.to || end;
+    windowEventCount.value = data.total ?? 0;
+    logLimit.value = 250;
+    draw();
+  } catch (cause) {
+    if (requestId === logRequest) error.value = cause.message;
+  } finally {
+    if (requestId === logRequest) logLoading.value = false;
+  }
+}
+
+function ensureEventWindow(target) {
+  if (target < logWindowFrom.value || target >= logWindowTo.value) loadEventWindow(target);
 }
 
 function updateEntities(target) {
@@ -129,6 +224,7 @@ function updateEntities(target) {
     entities.value.set(id, { id, layer, x, y, definition: definition || previous?.definition || 'Unit', facing: facing ?? previous?.facing ?? 0, visualState: visualState ?? previous?.visualState ?? 0 });
   }
   position.value = Math.max(0, Math.min(target, duration.value));
+  ensureEventWindow(position.value);
   draw();
 }
 
@@ -178,6 +274,47 @@ function draw() {
       context.fillText(unit.definition.replace(/^(?:Character\.|Mob\.|Enemy\.)/, '').slice(0, 18), x + markerSize + 3, y + 4);
     }
   }
+  for (const event of logWindow.value) {
+    if (event[0] > position.value || event[0] < position.value - 500 || event[3] !== floor.value
+      || event[4] == null || event[5] == null || event[4] < 0 || event[5] < 0
+      || event[4] >= map.value.width || event[5] >= map.value.height) continue;
+    const kind = eventTypes.value[event[1]] || '';
+    const x = left + (event[4] + 0.5) * scale, y = top + (event[5] + 0.5) * scale;
+    context.beginPath(); context.arc(x, y, Math.max(2, markerSize * 0.48), 0, Math.PI * 2);
+    context.fillStyle = /Gunshot|Detonation|Explosion|Flame|Fire/.test(kind) ? '#ff745b'
+      : /Health|Blood|Suppression|Impact|Injury/.test(kind) ? '#ffce73' : '#75d8f1';
+    context.globalAlpha = 0.72; context.fill(); context.globalAlpha = 1;
+  }
+  if (selectedEvent.value && selectedEvent.value[3] === floor.value && selectedEvent.value[4] != null && selectedEvent.value[5] != null) {
+    const x = left + (selectedEvent.value[4] + 0.5) * scale, y = top + (selectedEvent.value[5] + 0.5) * scale;
+    context.beginPath(); context.arc(x, y, Math.max(9, markerSize + 6), 0, Math.PI * 2);
+    context.strokeStyle = '#fff19a'; context.lineWidth = 3; context.stroke();
+  }
+}
+
+function inspectEvent(event) {
+  playing.value = false;
+  selectedEvent.value = event;
+  selectedEventDetails.value = null;
+  if (event[7] != null) loadEventDetail(event);
+  if (event[3] != null && event[4] != null && event[5] != null && map.value && viewport.value) {
+    floor.value = Math.max(1, Math.min(map.value.layers, event[3]));
+    const scale = Math.max(1, Math.min(14, (viewport.value.clientWidth - 36) / map.value.width, (viewport.value.clientHeight - 40) / map.value.height)) * zoom.value;
+    pan.value = { x: (map.value.width / 2 - event[4] - 0.5) * scale, y: (map.value.height / 2 - event[5] - 0.5) * scale };
+  }
+  seek(event[0]);
+}
+
+async function loadEventDetail(event) {
+  const requestId = ++detailRequest;
+  detailLoading.value = true;
+  try {
+    const query = new URLSearchParams({ offset: String(event[7]), chunk: String(event[8]), event: String(event[9]) });
+    const response = await fetch(`/api/replay/${selectedCapture.value}/event-detail.json?${query}`);
+    const data = await response.json();
+    if (response.ok && requestId === detailRequest) selectedEventDetails.value = data;
+  } catch { /* The compact event row remains available if detail lookup fails. */ }
+  finally { if (requestId === detailRequest) detailLoading.value = false; }
 }
 
 function buildTerrainLayer() {
@@ -276,11 +413,41 @@ onBeforeUnmount(() => { if (frame) cancelAnimationFrame(frame); resizeObserver?.
 .replay-scrubber { width: 100%; accent-color: #a8e99a; }
 .replay-clock { display: flex; justify-content: space-between; gap: 8px; }
 .replay-controls p { margin: 0; }
+.replay-control-footer { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.replay-log-toggle { min-height: 34px; padding: 5px 10px; border: 1px solid #5c775d; border-radius: 6px; color: #e7f2e3; background: #26372a; font: inherit; font-size: .8rem; cursor: pointer; }
+.replay-log { position: absolute; z-index: 5; top: 78px; right: 12px; bottom: 126px; display: grid; width: min(430px, 42vw); grid-template-rows: auto auto auto minmax(0, 1fr); overflow: hidden; border: 1px solid #566d58; border-radius: 9px; color: #e9f1e7; background: #101911f2; box-shadow: 0 6px 28px #0009; backdrop-filter: blur(8px); }
+.replay-log-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 9px 10px; border-bottom: 1px solid #3a4c3c; }
+.replay-log-header > div { display: grid; gap: 2px; min-width: 0; }
+.replay-log-header strong { color: #b8e9a8; }
+.replay-log-header span,.replay-log-status { color: #b6c5b3; font-size: .74rem; }
+.replay-log-header button { width: 32px; height: 32px; border: 1px solid #526753; border-radius: 5px; color: #eef4eb; background: #263529; font-size: 1.2rem; cursor: pointer; }
+.replay-log-navigation { display: flex; justify-content: space-between; gap: 5px; padding: 6px 8px; }
+.replay-log-navigation button,.replay-log-more { min-height: 32px; padding: 4px 8px; border: 1px solid #475b49; border-radius: 5px; color: #e6eee3; background: #202d22; font: inherit; font-size: .75rem; cursor: pointer; }
+.replay-log-navigation button:disabled { opacity: .4; cursor: default; }
+.replay-log-filters { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 0 8px 8px; }
+.replay-log-filters input,.replay-log-filters select { min-width: 0; min-height: 34px; padding: 5px 7px; border: 1px solid #475b49; border-radius: 5px; color: #edf4ea; background: #1d2a20; font: inherit; font-size: .76rem; }
+.replay-event-detail { max-height: 30%; margin: 0 8px 6px; overflow: auto; border: 1px solid #485d4a; border-radius: 5px; color: #dce7d9; background: #1a271d; font-size: .74rem; }
+.replay-event-detail summary { padding: 6px 8px; color: #d4efc4; cursor: pointer; }
+.replay-event-detail pre { margin: 0; padding: 0 8px 8px; overflow: auto; color: #cbd9c7; white-space: pre-wrap; overflow-wrap: anywhere; }
+.replay-event-detail p { margin: 0; padding: 0 8px 8px; color: #acbeaa; }
+.replay-log-list { display: grid; align-content: start; gap: 3px; min-height: 0; padding: 0 7px 8px; overflow: auto; overscroll-behavior: contain; }
+.replay-log-entry { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 2px 7px; padding: 6px 7px; border: 1px solid transparent; border-radius: 5px; color: #dce7d9; background: #1a271d; text-align: left; font: inherit; font-size: .74rem; cursor: pointer; }
+.replay-log-entry:hover,.replay-log-entry:focus-visible { border-color: #8dbb82; background: #263a2a; }
+.replay-log-entry time { grid-row: span 2; align-self: start; color: #a9bba7; font-variant-numeric: tabular-nums; }
+.replay-log-entry strong { min-width: 0; color: #c7efa9; overflow-wrap: anywhere; }
+.replay-log-entry > span { min-width: 0; overflow-wrap: anywhere; }
+.replay-log-entry .replay-log-detail { grid-column: 1 / -1; color: #afc0ad; line-height: 1.32; }
+.replay-log-more { min-height: 36px; color: #c7efa9; }
+.replay-log-status { padding: 10px; }
 @media (max-width: 600px) {
   .replay-toolbar { align-items: stretch; gap: 7px; padding: 8px; }
   .replay-title { width: 100%; min-width: 0; }
   .replay-toolbar label { flex: 1 1 30%; min-width: 0; }
   .replay-toolbar select { max-width: 100%; font-size: .78rem; }
   .replay-controls { padding-inline: 8px; }
+  .replay-control-footer { align-items: flex-start; }
+  .replay-control-footer p { max-width: 58%; }
+  .replay-log { top: 128px; right: 6px; bottom: 156px; left: 6px; width: auto; }
+  .replay-log-filters { grid-template-columns: 1fr; }
 }
 </style>

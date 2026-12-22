@@ -1,5 +1,5 @@
 import { getAtlasPagePng, getEnemyPortraitPng, getEnemySprites, getFlightVehicleSprites, getFoodGuide, getGameVersion, getHealth, getItemCatalog, getItemComparisons, getItemDefinitionBuckets, getLoadoutPresets, getLoadoutSources, getPurchaseCatalog, getMedicalInventory, getMapDetails, getMapIndex, getMaps, getPlacements, getTerrain } from './game-data.mjs';
-import { listReplayCaptures, readReplayCapture } from './replay-data.mjs';
+import { listReplayCaptures, readReplayCapture, readReplayEventDetail, readReplayEventWindow } from './replay-data.mjs';
 
 export async function handleDevApi(request, response, next) {
   const pathname = request.url.split('?', 1)[0];
@@ -23,7 +23,31 @@ export async function handleDevApi(request, response, next) {
       if (captureMatch) {
         const capture = await readReplayCapture(captureMatch[1]);
         response.statusCode = capture ? 200 : 404;
-        response.end(JSON.stringify(capture || { error: 'Replay capture not found.' }));
+        response.end(JSON.stringify(capture ? { ...capture, logEvents: undefined } : { error: 'Replay capture not found.' }));
+        return;
+      }
+      const eventsMatch = pathname.match(/^\/api\/replay\/([\w-]+)\/events\.json$/);
+      if (eventsMatch) {
+        const query = new URL(request.url, 'http://localhost').searchParams;
+        const from = Number(query.get('from') || 0);
+        const to = Number(query.get('to') || from + 10_000);
+        if (!Number.isFinite(from) || !Number.isFinite(to) || to < from || to - from > 30_000) {
+          response.statusCode = 400;
+          response.end(JSON.stringify({ error: 'Choose an event-log window of 30 seconds or less.' }));
+          return;
+        }
+        const result = await readReplayEventWindow(eventsMatch[1], from, to);
+        response.statusCode = result ? 200 : 404;
+        response.end(JSON.stringify(result || { error: 'Replay capture not found.' }));
+        return;
+      }
+      const detailMatch = pathname.match(/^\/api\/replay\/([\w-]+)\/event-detail\.json$/);
+      if (detailMatch) {
+        const query = new URL(request.url, 'http://localhost').searchParams;
+        const detail = await readReplayEventDetail(detailMatch[1], Number(query.get('offset')),
+          Number(query.get('chunk')), Number(query.get('event')));
+        response.statusCode = detail ? 200 : 404;
+        response.end(JSON.stringify(detail || { error: 'Decoded event not found.' }));
         return;
       }
     }
