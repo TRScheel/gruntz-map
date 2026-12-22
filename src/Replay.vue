@@ -3,7 +3,7 @@
     <header class="replay-toolbar">
       <div class="replay-title"><strong>Replay</strong><span v-if="capture">Local capture · {{ capture.label }}</span></div>
       <label><span>Capture</span><select v-model="selectedCapture" @change="loadCapture"><option v-for="entry in captures" :key="entry.id" :value="entry.id">{{ entry.label }} · {{ formatBytes(entry.bytes) }}</option></select></label>
-      <label><span>Map</span><select v-model="selectedMap" @change="loadMap"><option v-for="entry in maps" :key="entry.id" :value="entry.id">{{ entry.enabled ? '' : 'Disabled · ' }}{{ entry.name }} ({{ entry.id }})</option></select></label>
+      <span v-if="map" class="replay-map-source">Map · {{ map.name }} (from capture)</span>
       <label><span>Floor</span><select v-model.number="floor"><option v-for="number in map?.layers || 0" :key="number" :value="number">Floor {{ number }}</option></select></label>
       <span v-if="error" class="replay-error" role="alert">{{ error }}</span>
     </header>
@@ -28,21 +28,23 @@
         <input v-model.trim="logSearch" type="search" placeholder="Filter events or details" aria-label="Filter event log" />
         <select v-model.number="selectedEventType" aria-label="Event type"><option :value="-1">All event types</option><option v-for="(name, index) in eventTypes" :key="name" :value="index">{{ name }}</option></select>
       </div>
-      <details v-if="selectedEvent" class="replay-event-detail" open>
-        <summary>{{ detailLoading ? 'Loading full decoded event…' : 'Full decoded event details' }}</summary>
-        <pre v-if="selectedEventDetails">{{ JSON.stringify(selectedEventDetails.event, null, 2) }}</pre>
-        <p v-else-if="!detailLoading">This network message has no decoded event body.</p>
-      </details>
-      <p v-if="logLoading" class="replay-log-status">Reading capture events…</p>
-      <p v-else-if="!filteredLog.length" class="replay-log-status">No events in this window match.</p>
-      <div v-else class="replay-log-list">
-        <button v-for="entry in displayedLog" :key="entry.key" class="replay-log-entry" type="button" @click="inspectEvent(entry.event)">
-          <time>{{ formatTime(entry.event[0]) }}</time><strong>{{ eventTypes[entry.event[1]] || 'Event' }}</strong>
-          <span v-if="entry.event[2]">Unit {{ entry.event[2] }}</span>
-          <span v-if="entry.event[3] != null && entry.event[4] != null">Floor {{ entry.event[3] }} · {{ entry.event[4] }}, {{ entry.event[5] }}</span>
-          <span v-if="entry.event[6]" class="replay-log-detail">{{ entry.event[6] }}</span>
-        </button>
-        <button v-if="displayedLog.length < filteredLog.length" class="replay-log-more" type="button" @click="logLimit += 250">Show 250 older events</button>
+      <div class="replay-log-content">
+        <details v-if="selectedEvent" class="replay-event-detail" open>
+          <summary>{{ detailLoading ? 'Loading full decoded event…' : 'Full decoded event details' }}</summary>
+          <pre v-if="selectedEventDetails">{{ JSON.stringify(selectedEventDetails.event, null, 2) }}</pre>
+          <p v-else-if="!detailLoading">This network message has no decoded event body.</p>
+        </details>
+        <p v-if="logLoading" class="replay-log-status">Reading capture events…</p>
+        <p v-else-if="!filteredLog.length" class="replay-log-status">No events in this window match.</p>
+        <div v-else class="replay-log-list">
+          <button v-for="entry in displayedLog" :key="entry.key" class="replay-log-entry" type="button" @click="inspectEvent(entry.event)">
+            <time>{{ formatTime(entry.event[0]) }}</time><strong>{{ eventTypes[entry.event[1]] || 'Event' }}</strong>
+            <span v-if="entry.event[2]">Unit {{ entry.event[2] }}</span>
+            <span v-if="entry.event[3] != null && entry.event[4] != null">Floor {{ entry.event[3] }} · {{ entry.event[4] }}, {{ entry.event[5] }}</span>
+            <span v-if="entry.event[6]" class="replay-log-detail">{{ entry.event[6] }}</span>
+          </button>
+          <button v-if="displayedLog.length < filteredLog.length" class="replay-log-more" type="button" @click="logLimit += 250">Show 250 older events</button>
+        </div>
       </div>
     </aside>
 
@@ -70,9 +72,8 @@ defineProps({ fullScreen: Boolean });
 const canvas = ref(null);
 const viewport = ref(null);
 const captures = ref([]);
-const maps = ref([]);
 const selectedCapture = ref('');
-const selectedMap = ref('LV376');
+const mapAssignments = ref([]);
 const floor = ref(1);
 const zoom = ref(1);
 const pan = ref({ x: 0, y: 0 });
@@ -81,6 +82,7 @@ const position = ref(0);
 const playing = ref(false);
 const showLog = ref(true);
 const map = ref(null);
+const loadedMapId = ref('');
 const terrain = ref(null);
 const timeline = ref([]);
 const logWindow = ref([]);
@@ -110,6 +112,16 @@ const visibleCount = computed(() => [...entities.value.values()].filter((entity)
 const captureDuration = ref(0);
 const duration = computed(() => Math.max(captureDuration.value, timeline.value.length ? timeline.value[timeline.value.length - 1][0] : 0));
 const capture = computed(() => captures.value.find((entry) => entry.id === selectedCapture.value));
+const activeMapId = computed(() => {
+  const assignments = mapAssignments.value;
+  if (!assignments.length) return '';
+  let active = assignments[0];
+  for (const assignment of assignments) {
+    if (assignment.at > position.value) break;
+    active = assignment;
+  }
+  return active.mapId;
+});
 const logWindowLabel = computed(() => `${formatTime(logWindowFrom.value)}–${formatTime(logWindowTo.value)}`);
 const filteredLog = computed(() => {
   const search = logSearch.value.toLowerCase();
@@ -139,14 +151,16 @@ function terrainColor(entry) {
   return ({ void: '#101811', wall: '#758477', water: '#3979bd', lava: '#bc4739', stairs: '#8c8a70', road: '#565a5a', rock: '#a38456', dirt: '#92704c', floor: '#465649' })[kind];
 }
 
-async function loadMap() {
+async function loadMap(mapId) {
+  if (!mapId || mapId === loadedMapId.value) return;
   error.value = '';
   try {
-    const base = `/api/maps/${selectedMap.value}`;
+    const base = `/api/maps/${mapId}`;
     const [detailsResponse, terrainResponse] = await Promise.all([fetch(`${base}.json`), fetch(`${base}.terrain.bin`)]);
     if (!detailsResponse.ok || !terrainResponse.ok) throw new Error('Map terrain could not be loaded.');
     const details = await detailsResponse.json();
     map.value = details;
+    loadedMapId.value = mapId;
     terrain.value = new Uint16Array(await terrainResponse.arrayBuffer());
     floor.value = Math.min(floor.value, details.layers) || 1;
     buildTerrainLayer();
@@ -168,6 +182,7 @@ async function loadCapture() {
     captureDuration.value = data.durationMs || 0;
     logTotal.value = data.eventCount || 0;
     eventTypes.value = data.eventTypes || [];
+    mapAssignments.value = data.mapAssignments || [];
     logWindow.value = [];
     logWindowFrom.value = -1;
     logWindowTo.value = 0;
@@ -177,6 +192,8 @@ async function loadCapture() {
     position.value = 0;
     cursor = 0;
     updateEntities(0);
+    await loadMap(activeMapId.value);
+    if (!activeMapId.value) error.value = 'This capture has no decoded map assignment.';
   } catch (cause) { error.value = cause.message; }
 }
 
@@ -369,17 +386,15 @@ function animate(now) {
 }
 
 watch(floor, () => { buildTerrainLayer(); draw(); });
+watch(activeMapId, (nextMapId) => { if (nextMapId) loadMap(nextMapId); });
 onMounted(async () => {
   try {
-    const [captureResponse, mapsResponse] = await Promise.all([fetch('/api/replay/captures.json'), fetch('/api/map-index.json')]);
+    const captureResponse = await fetch('/api/replay/captures.json');
     if (!captureResponse.ok) throw new Error('No local replay capture service is available.');
     captures.value = await captureResponse.json();
-    maps.value = (await mapsResponse.json()).filter((entry) => entry.enabled);
-    if (maps.value.some((entry) => entry.id === selectedMap.value)) selectedMap.value = 'LV376';
-    else selectedMap.value = maps.value[0]?.id || '';
     selectedCapture.value = captures.value[0]?.id || '';
     if (!captures.value.length) error.value = 'No decoded .jsonl captures were found in packet-log/captures.';
-    await Promise.all([loadMap(), loadCapture()]);
+    await loadCapture();
   } catch (cause) { error.value = cause.message; }
   resizeObserver = new ResizeObserver(draw); if (viewport.value) resizeObserver.observe(viewport.value);
   frame = requestAnimationFrame(animate);
@@ -393,6 +408,7 @@ onBeforeUnmount(() => { if (frame) cancelAnimationFrame(frame); resizeObserver?.
 .replay-title { display: grid; align-self: center; gap: 2px; min-width: 150px; margin-right: auto; }
 .replay-title strong { color: #b7eba8; font-size: 1.12rem; }
 .replay-title span,.replay-toolbar label > span,.replay-clock,.replay-controls p { color: #afc0ae; font-size: .78rem; }
+.replay-map-source { align-self: center; color: #c6d5c2; font-size: .8rem; }
 .replay-toolbar label { display: grid; gap: 3px; min-width: 110px; }
 .replay-toolbar select,.replay-speed select { max-width: min(38vw, 300px); min-height: 36px; padding: 5px 8px; border: 1px solid #4b614e; border-radius: 6px; color: #f0f5ed; background: #202d23; font: inherit; }
 .replay-error { align-self: center; color: #ffbf9f; }
@@ -416,6 +432,7 @@ onBeforeUnmount(() => { if (frame) cancelAnimationFrame(frame); resizeObserver?.
 .replay-control-footer { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .replay-log-toggle { min-height: 34px; padding: 5px 10px; border: 1px solid #5c775d; border-radius: 6px; color: #e7f2e3; background: #26372a; font: inherit; font-size: .8rem; cursor: pointer; }
 .replay-log { position: absolute; z-index: 5; top: 78px; right: 12px; bottom: 126px; display: grid; width: min(430px, 42vw); grid-template-rows: auto auto auto minmax(0, 1fr); overflow: hidden; border: 1px solid #566d58; border-radius: 9px; color: #e9f1e7; background: #101911f2; box-shadow: 0 6px 28px #0009; backdrop-filter: blur(8px); }
+.replay-log-content { display: flex; min-height: 0; flex-direction: column; overflow: hidden; }
 .replay-log-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 9px 10px; border-bottom: 1px solid #3a4c3c; }
 .replay-log-header > div { display: grid; gap: 2px; min-width: 0; }
 .replay-log-header strong { color: #b8e9a8; }
@@ -430,7 +447,7 @@ onBeforeUnmount(() => { if (frame) cancelAnimationFrame(frame); resizeObserver?.
 .replay-event-detail summary { padding: 6px 8px; color: #d4efc4; cursor: pointer; }
 .replay-event-detail pre { margin: 0; padding: 0 8px 8px; overflow: auto; color: #cbd9c7; white-space: pre-wrap; overflow-wrap: anywhere; }
 .replay-event-detail p { margin: 0; padding: 0 8px 8px; color: #acbeaa; }
-.replay-log-list { display: grid; align-content: start; gap: 3px; min-height: 0; padding: 0 7px 8px; overflow: auto; overscroll-behavior: contain; }
+.replay-log-list { display: grid; flex: 1; align-content: start; gap: 3px; min-height: 0; padding: 0 7px 8px; overflow: auto; overscroll-behavior: contain; }
 .replay-log-entry { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 2px 7px; padding: 6px 7px; border: 1px solid transparent; border-radius: 5px; color: #dce7d9; background: #1a271d; text-align: left; font: inherit; font-size: .74rem; cursor: pointer; }
 .replay-log-entry:hover,.replay-log-entry:focus-visible { border-color: #8dbb82; background: #263a2a; }
 .replay-log-entry time { grid-row: span 2; align-self: start; color: #a9bba7; font-variant-numeric: tabular-nums; }

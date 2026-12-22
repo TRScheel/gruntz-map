@@ -54,6 +54,7 @@ export async function readReplayCapture(id) {
   const events = [];
   const logEvents = [];
   const eventTypes = [];
+  const mapAssignments = [];
   const eventTypeIds = new Map();
   const typeId = (name) => {
     if (!eventTypeIds.has(name)) {
@@ -87,6 +88,11 @@ export async function readReplayCapture(id) {
     if (!Number.isFinite(timestamp)) continue;
     captureStart = Math.min(captureStart, timestamp);
     captureEnd = Math.max(captureEnd, timestamp);
+    if (row.message === 'MapAssigned') {
+      const payload = Buffer.from(row.payload_b64 || '', 'base64').toString('latin1');
+      const mapId = row.map_id || payload.match(/\b[A-Z]{2,}\d{2,}\b/)?.[0];
+      if (mapId) mapAssignments.push({ time: timestamp, mapId });
+    }
     if (row.kind === 'message' && !Array.isArray(row.chunks)) {
       const name = `Network · ${row.message || `message ${row.message_id}`}`;
       logEvents.push([timestamp, typeId(name), 0, 0, null, null, `message id ${row.message_id}`]);
@@ -135,8 +141,11 @@ export async function readReplayCapture(id) {
   }
   events.sort((a, b) => a[0] - b[0]);
   logEvents.sort((a, b) => a[0] - b[0]);
-  if (!Number.isFinite(captureStart)) return { id, events: [], logEvents: [], eventTypes: [], durationMs: 0 };
-  const data = { id, start: captureStart, end: captureEnd, durationMs: captureEnd - captureStart, events, logEvents, eventTypes, eventCount: logEvents.length };
+  if (!Number.isFinite(captureStart)) return { id, events: [], logEvents: [], eventTypes: [], mapAssignments: [], durationMs: 0 };
+  const data = {
+    id, start: captureStart, end: captureEnd, durationMs: captureEnd - captureStart, events, logEvents, eventTypes,
+    mapAssignments: mapAssignments.map(({ time, mapId }) => ({ at: time - captureStart, mapId })), eventCount: logEvents.length,
+  };
   cache.clear();
   cache.set(id, { size: info.size, mtime: info.mtimeMs, data });
   return data;
