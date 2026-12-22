@@ -1,0 +1,45 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+if [[ $# -lt 1 || $# -gt 2 ]]; then
+  echo "Usage: $0 <server-ip> [server-port]" >&2
+  exit 2
+fi
+
+server_ip="$1"
+server_port="${2:-}"
+capture_dir="$(cd -- "$(dirname -- "$0")" && pwd)/captures"
+stamp="$(date -u +%Y%m%dT%H%M%SZ)"
+mkdir -p "$capture_dir"
+pcap_path="$capture_dir/gruntz-$stamp.pcap"
+log_path="$capture_dir/gruntz-$stamp.jsonl"
+
+if [[ -n "$server_port" ]]; then
+  filter="udp and host $server_ip and port $server_port"
+else
+  filter="udp and host $server_ip"
+fi
+decode_args=(--pcap - --server "$server_ip" --include-raw)
+if [[ -n "$server_port" ]]; then
+  decode_args+=(--port "$server_port")
+fi
+
+echo "Capturing only UDP traffic to/from $server_ip${server_port:+:$server_port}."
+echo "Pcap: $pcap_path"
+echo "Event log: $log_path"
+echo "Press Ctrl-C to stop. No packets are sent or modified."
+
+set +e
+sudo tcpdump -i any -nn -s 0 -U -w - "$filter" \
+  | tee "$pcap_path" \
+  | python3 "$(dirname -- "$0")/decode.py" "${decode_args[@]}" \
+  | tee "$log_path"
+result=${PIPESTATUS[0]}
+set -e
+
+if [[ $result -ne 0 && $result -ne 130 ]]; then
+  echo "tcpdump exited with status $result" >&2
+  exit "$result"
+fi
+
+python3 "$(dirname -- "$0")/split_rounds.py" "$log_path" --archive-dir "$capture_dir/sessions"
