@@ -8,12 +8,26 @@
       <span v-if="error" class="replay-error" role="alert">{{ error }}</span>
     </header>
 
-    <section ref="viewport" class="replay-viewport" aria-label="Replay map" @pointerdown="startPan" @pointermove="movePan" @pointerup="endPan" @pointercancel="endPan" @wheel.prevent="zoomMap">
+    <section ref="viewport" class="replay-viewport" :class="{ targeting }" aria-label="Replay map" @pointerdown="startPan" @pointermove="movePan" @pointerup="endPan" @pointercancel="endPan" @wheel.prevent="zoomMap">
       <canvas ref="canvas" aria-label="Map terrain with recorded unit positions"></canvas>
       <div v-if="!map && !error" class="replay-loading">Loading map…</div>
       <div class="replay-map-caption" v-if="map">{{ map.name }} · Floor {{ floor }} · {{ map.width }} × {{ map.height }} tiles</div>
       <div class="replay-legend" aria-label="Unit marker legend"><span><i class="player-dot"></i>You</span><span><i class="friendly-dot"></i>Friendly</span><span><i class="enemy-dot"></i>Enemy</span></div>
-      <div class="replay-zoom"><button type="button" aria-label="Zoom in" @click="setZoom(1.25)">+</button><button type="button" aria-label="Zoom out" @click="setZoom(0.8)">−</button><button type="button" @click="resetView">Fit</button></div>
+      <div class="replay-map-tools">
+        <button type="button" class="replay-map-tool" :class="{ active: panMode }" :aria-pressed="panMode" aria-label="Pan map" title="Pan map" @pointerdown.stop @click="togglePanMode"><q-icon name="pan_tool" /></button>
+        <button type="button" class="replay-map-tool" :class="{ active: followPlayer }" :aria-pressed="followPlayer" :disabled="ownCharacter == null" aria-label="Center on player and follow" :title="followPlayer ? 'Stop following player' : 'Center on player and follow'" @pointerdown.stop @click="toggleFollow"><q-icon name="my_location" /></button>
+        <button type="button" class="replay-map-tool" :class="{ active: targeting }" :aria-pressed="targeting" aria-label="Inspect tile events" :title="targeting ? 'Cancel tile selection' : 'Inspect events at a tile'" @pointerdown.stop @click="toggleTargeting"><q-icon name="ads_click" /></button>
+        <button type="button" class="replay-map-tool" aria-label="Zoom in" title="Zoom in" @pointerdown.stop @click="setZoom(1.25)"><q-icon name="add" /></button>
+        <button type="button" class="replay-map-tool" aria-label="Zoom out" title="Zoom out" @pointerdown.stop @click="setZoom(0.8)"><q-icon name="remove" /></button>
+        <button type="button" class="replay-map-tool fit-tool" aria-label="Fit map" title="Fit map" @pointerdown.stop @click="resetView"><q-icon name="fit_screen" /></button>
+      </div>
+      <div v-if="targeting" class="replay-target-hint">Choose a tile to inspect its events from the previous 30 seconds.</div>
+      <section v-if="targetTile" class="replay-tile-inspector" aria-live="polite">
+        <header><strong>Tile {{ targetTile.x }}, {{ targetTile.y }} · Floor {{ targetTile.floor }}</strong><button type="button" aria-label="Clear selected tile" @click="clearTarget">×</button></header>
+        <p v-if="targetLoading">Loading recent events…</p>
+        <p v-else-if="!targetEvents.length">No decoded events at this tile in the previous 30 seconds.</p>
+        <ol v-else><li v-for="(entry, index) in targetEvents" :key="`${entry[0]}-${entry[1]}-${index}`"><time>{{ formatTime(targetAt - entry[0]) }} ago</time><strong>{{ eventTypes[entry[1]] || 'Event' }}</strong><span v-if="entry[6]">{{ entry[6] }}</span></li></ol>
+      </section>
     </section>
 
     <aside v-if="showLog" class="replay-log" aria-label="Recorded event log">
@@ -82,6 +96,13 @@ const pan = ref({ x: 0, y: 0 });
 const speed = ref(1);
 const position = ref(0);
 const playing = ref(false);
+const panMode = ref(true);
+const followPlayer = ref(false);
+const targeting = ref(false);
+const targetTile = ref(null);
+const targetEvents = ref([]);
+const targetAt = ref(0);
+const targetLoading = ref(false);
 const showLog = ref(true);
 const map = ref(null);
 const loadedMapId = ref('');
@@ -89,6 +110,7 @@ const loadingMapId = ref('');
 const terrain = ref(null);
 const timeline = ref([]);
 const logWindow = ref([]);
+const iconEvents = ref([]);
 const eventTypes = ref([]);
 const logWindowFrom = ref(-1);
 const logWindowTo = ref(0);
@@ -112,6 +134,8 @@ let drag = null;
 let logRequest = 0;
 let detailRequest = 0;
 let mapLoadToken = 0;
+let iconWindowStart = -1;
+let targetRequest = 0;
 const visibleCount = computed(() => [...entities.value.values()].filter((entity) => entity.layer === floor.value - 1 && entity.x != null && entity.y != null).length);
 const captureDuration = ref(0);
 const duration = computed(() => Math.max(captureDuration.value, timeline.value.length ? timeline.value[timeline.value.length - 1][0] : 0));
@@ -196,6 +220,11 @@ async function loadCapture() {
     mapAssignments.value = data.mapAssignments || [];
     ownCharacter.value = data.ownCharacter ?? null;
     logWindow.value = [];
+    iconEvents.value = [];
+    iconWindowStart = -1;
+    targetTile.value = null;
+    targetEvents.value = [];
+    targetRequest++;
     logWindowFrom.value = -1;
     logWindowTo.value = 0;
     logLimit.value = 250;
@@ -208,6 +237,7 @@ async function loadCapture() {
     if (playerStart) floor.value = playerStart[3] + 1;
     await loadMap(activeMapId.value);
     if (!activeMapId.value) error.value = 'This capture has no decoded map assignment.';
+    if (followPlayer.value) centerOnPlayer();
   } catch (cause) { error.value = cause.message; }
 }
 
@@ -230,11 +260,29 @@ async function loadEventWindow(anchor) {
     windowEventCount.value = data.total ?? 0;
     logLimit.value = 250;
     draw();
+    loadIconEvents(anchor);
   } catch (cause) {
     if (requestId === logRequest) error.value = cause.message;
   } finally {
     if (requestId === logRequest) logLoading.value = false;
   }
+}
+
+async function loadIconEvents(anchor) {
+  if (!selectedCapture.value) return;
+  const captureId = selectedCapture.value;
+  const chunk = Math.floor(Math.max(0, anchor) / 10_000) * 10_000;
+  if (chunk === iconWindowStart) return;
+  iconWindowStart = chunk;
+  const from = Math.max(0, chunk - 10_000);
+  const to = Math.min(duration.value, chunk + 10_000);
+  try {
+    const response = await fetch(`/api/replay/${captureId}/events.json?from=${from}&to=${to}`);
+    const data = await response.json();
+    if (selectedCapture.value !== captureId || iconWindowStart !== chunk || !response.ok) return;
+    iconEvents.value = data.events || [];
+    draw();
+  } catch { /* Event icons are supplementary; replay remains usable if this request fails. */ }
 }
 
 function ensureEventWindow(target) {
@@ -256,7 +304,64 @@ function updateEntities(target) {
   }
   position.value = Math.max(0, Math.min(target, duration.value));
   ensureEventWindow(position.value);
+  loadIconEvents(position.value);
+  if (followPlayer.value) centerOnPlayer();
   draw();
+}
+
+function centerOnPlayer() {
+  const player = entities.value.get(ownCharacter.value);
+  if (!player || !map.value || !viewport.value) return;
+  floor.value = player.layer + 1;
+  const scale = Math.max(1, Math.min(14, (viewport.value.clientWidth - 36) / map.value.width, (viewport.value.clientHeight - 40) / map.value.height)) * zoom.value;
+  pan.value = { x: (map.value.width / 2 - player.x - 0.5) * scale, y: (map.value.height / 2 - player.y - 0.5) * scale };
+}
+
+function toggleFollow() {
+  followPlayer.value = !followPlayer.value;
+  if (followPlayer.value) { targeting.value = false; panMode.value = false; centerOnPlayer(); draw(); }
+}
+
+function togglePanMode() {
+  panMode.value = !panMode.value;
+  if (panMode.value) { targeting.value = false; followPlayer.value = false; }
+}
+
+function toggleTargeting() {
+  targeting.value = !targeting.value;
+  if (targeting.value) { panMode.value = false; followPlayer.value = false; }
+  targetTile.value = null;
+  targetRequest++;
+}
+
+function clearTarget() { targetTile.value = null; targetEvents.value = []; targetRequest++; }
+
+function inspectTile(clientX, clientY) {
+  if (!targeting.value || !map.value || !viewport.value) return;
+  const box = viewport.value.getBoundingClientRect();
+  const width = viewport.value.clientWidth, height = viewport.value.clientHeight;
+  const scale = Math.max(1, Math.min(14, (width - 36) / map.value.width, (height - 40) / map.value.height)) * zoom.value;
+  const mapWidth = map.value.width * scale, mapHeight = map.value.height * scale;
+  const left = Math.round((width - mapWidth) / 2 + pan.value.x), top = Math.round((height - mapHeight) / 2 + pan.value.y);
+  const x = Math.floor((clientX - box.left - left) / scale), y = Math.floor((clientY - box.top - top) / scale);
+  if (x < 0 || y < 0 || x >= map.value.width || y >= map.value.height) return;
+  targetTile.value = { x, y, floor: floor.value };
+  targetAt.value = position.value;
+  loadTargetEvents();
+}
+
+async function loadTargetEvents() {
+  if (!targetTile.value || !selectedCapture.value) return;
+  const requestId = ++targetRequest;
+  targetLoading.value = true;
+  const from = Math.max(0, targetAt.value - 30_000);
+  try {
+    const response = await fetch(`/api/replay/${selectedCapture.value}/events.json?from=${from}&to=${targetAt.value}`);
+    const data = await response.json();
+    if (requestId !== targetRequest || !response.ok) return;
+    targetEvents.value = (data.events || []).filter((event) => event[3] === targetTile.value.floor - 1 && event[4] === targetTile.value.x && event[5] === targetTile.value.y).reverse();
+  } catch { targetEvents.value = []; }
+  finally { if (requestId === targetRequest) targetLoading.value = false; }
 }
 
 function seek(value) { updateEntities(Number(value) || 0); }
@@ -293,17 +398,35 @@ function draw() {
     for (let y = 0; y <= map.value.height; y++) { const py = top + y * scale + 0.5; context.moveTo(left, py); context.lineTo(left + mapWidth, py); }
     context.stroke();
   }
+  if (targetTile.value && targetTile.value.floor === floor.value) {
+    const x = left + targetTile.value.x * scale, y = top + targetTile.value.y * scale;
+    context.fillStyle = '#60ed8b22'; context.fillRect(x, y, scale, scale);
+    context.strokeStyle = '#72f09a'; context.lineWidth = Math.max(2, scale * 0.1); context.strokeRect(x + 1, y + 1, scale - 2, scale - 2);
+  }
   const markerSize = Math.max(3, Math.min(12, scale * 0.68));
-  for (const event of logWindow.value) {
-    if (event[0] > position.value || event[0] < position.value - 500 || event[3] !== floor.value - 1
+  const eventsByTileAndTime = new Map();
+  for (const event of iconEvents.value) {
+    if (event[0] > position.value || event[0] < position.value - 10_000 || event[3] !== floor.value - 1
       || event[4] == null || event[5] == null || event[4] < 0 || event[5] < 0
       || event[4] >= map.value.width || event[5] >= map.value.height) continue;
     const kind = eventTypes.value[event[1]] || '';
+    const key = `${event[3]}:${event[4]},${event[5]}:${event[0]}`;
+    const previous = eventsByTileAndTime.get(key);
+    if (!previous || eventPriority(kind) > eventPriority(eventTypes.value[previous[1]] || '')) eventsByTileAndTime.set(key, event);
+  }
+  for (const event of eventsByTileAndTime.values()) {
+    const kind = eventTypes.value[event[1]] || '';
+    const icon = eventIcon(kind);
+    const age = position.value - event[0];
+    const alpha = Math.max(0, 1 - age / 10_000);
     const x = left + (event[4] + 0.5) * scale, y = top + (event[5] + 0.5) * scale;
-    context.beginPath(); context.arc(x, y, Math.max(2, markerSize * 0.48), 0, Math.PI * 2);
-    context.fillStyle = /Gunshot|Detonation|Explosion|Flame|Fire/.test(kind) ? '#ff745b'
-      : /Health|Blood|Suppression|Impact|Injury/.test(kind) ? '#ffce73' : '#75d8f1';
-    context.globalAlpha = 0.72; context.fill(); context.globalAlpha = 1;
+    const radius = Math.max(7, markerSize * 0.9);
+    context.globalAlpha = alpha;
+    context.beginPath(); context.arc(x, y, radius, 0, Math.PI * 2);
+    context.fillStyle = icon.color; context.strokeStyle = '#0b120d'; context.lineWidth = 1.5; context.fill(); context.stroke();
+    context.fillStyle = '#101711'; context.font = `bold ${Math.max(9, Math.min(15, radius * 1.4))}px sans-serif`;
+    context.textAlign = 'center'; context.textBaseline = 'middle'; context.fillText(icon.glyph, x, y + 0.5);
+    context.globalAlpha = 1;
   }
   const unitsByTile = new Map();
   for (const unit of entities.value.values()) {
@@ -386,21 +509,44 @@ function formatTime(milliseconds) {
   const seconds = Math.max(0, Math.floor(milliseconds / 1000));
   return `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`;
 }
+function eventPriority(kind) {
+  if (/Explosion|Detonation|Mortar|Blast|Fire|Flame|Ignite|Cook.?off/i.test(kind)) return 100;
+  if (/Gunshot|Shot|Bullet|Projectile|Attack|Melee|Bite|Acid|Spit/i.test(kind)) return 85;
+  if (/Death|Died|Kill|Gib|Limb|Injury|Damage|Impact|Blood|Health|Suppression/i.test(kind)) return 70;
+  if (/Door|Window|Barricade|Wall|Build|Break|Destroy/i.test(kind)) return 55;
+  if (/Spawn|Despawn|Enter|Leave|Move|Step|Climb|Fall|Throw|Pickup|Drop/i.test(kind)) return 40;
+  return 20;
+}
+function eventIcon(kind) {
+  if (/Explosion|Detonation|Mortar|Blast/i.test(kind)) return { glyph: '✹', color: '#ff795f' };
+  if (/Fire|Flame|Ignite|Cook.?off/i.test(kind)) return { glyph: '♨', color: '#ff9a50' };
+  if (/Gunshot|Shot|Bullet|Projectile|Attack|Melee|Bite|Acid|Spit/i.test(kind)) return { glyph: '↯', color: '#ffd15f' };
+  if (/Death|Died|Kill|Gib|Limb|Injury|Damage|Impact|Blood|Health|Suppression/i.test(kind)) return { glyph: '✚', color: '#ff6d7a' };
+  if (/Door|Window|Barricade|Wall|Build|Break|Destroy/i.test(kind)) return { glyph: '▤', color: '#c293ff' };
+  if (/Spawn|Despawn|Enter|Leave|Move|Step|Climb|Fall|Throw|Pickup|Drop/i.test(kind)) return { glyph: '➤', color: '#72d8f1' };
+  return { glyph: '•', color: '#d4e3d0' };
+}
 function formatBytes(bytes) { return bytes >= 1e9 ? `${(bytes / 1e9).toFixed(1)} GB` : `${(bytes / 1e6).toFixed(0)} MB`; }
 function setZoom(multiplier) { zoom.value = Math.max(1, Math.min(8, zoom.value * multiplier)); draw(); }
 function resetView() { zoom.value = 1; pan.value = { x: 0, y: 0 }; draw(); }
 function zoomMap(event) { setZoom(event.deltaY < 0 ? 1.15 : 0.87); }
 function startPan(event) {
-  if (event.target.closest('.replay-zoom')) return;
-  drag = { id: event.pointerId, x: event.clientX, y: event.clientY, panX: pan.value.x, panY: pan.value.y };
+  if (event.target.closest('.replay-map-tools,.replay-tile-inspector,.replay-target-hint,.replay-legend,.replay-map-caption')) return;
+  drag = { id: event.pointerId, x: event.clientX, y: event.clientY, panX: pan.value.x, panY: pan.value.y, moved: false };
   viewport.value?.setPointerCapture(event.pointerId);
 }
 function movePan(event) {
   if (!drag || drag.id !== event.pointerId) return;
-  pan.value = { x: drag.panX + event.clientX - drag.x, y: drag.panY + event.clientY - drag.y };
-  draw();
+  const dx = event.clientX - drag.x, dy = event.clientY - drag.y;
+  if (Math.hypot(dx, dy) > 5) drag.moved = true;
+  if (panMode.value && drag.moved) { pan.value = { x: drag.panX + dx, y: drag.panY + dy }; draw(); }
 }
-function endPan(event) { if (drag?.id === event.pointerId) drag = null; }
+function endPan(event) {
+  if (drag?.id !== event.pointerId) return;
+  const current = drag;
+  drag = null;
+  if (!current.moved && targeting.value) inspectTile(event.clientX, event.clientY);
+}
 
 function animate(now) {
   if (playing.value) {
@@ -414,7 +560,14 @@ function animate(now) {
   frame = requestAnimationFrame(animate);
 }
 
-watch(floor, () => { buildTerrainLayer(); draw(); });
+watch(floor, (nextFloor) => {
+  if (followPlayer.value) {
+    const player = entities.value.get(ownCharacter.value);
+    if (player && nextFloor !== player.layer + 1) { floor.value = player.layer + 1; return; }
+  }
+  buildTerrainLayer(); draw();
+});
+watch(followPlayer, (enabled) => { if (enabled) { centerOnPlayer(); draw(); } });
 watch(activeMapId, (nextMapId) => { if (nextMapId) loadMap(nextMapId); });
 onMounted(async () => {
   try {
@@ -425,7 +578,7 @@ onMounted(async () => {
     if (!captures.value.length) error.value = 'No decoded .jsonl captures were found in packet-log/captures.';
     await loadCapture();
   } catch (cause) { error.value = cause.message; }
-  resizeObserver = new ResizeObserver(draw); if (viewport.value) resizeObserver.observe(viewport.value);
+  resizeObserver = new ResizeObserver(() => { if (followPlayer.value) centerOnPlayer(); draw(); }); if (viewport.value) resizeObserver.observe(viewport.value);
   frame = requestAnimationFrame(animate);
 });
 onBeforeUnmount(() => { if (frame) cancelAnimationFrame(frame); resizeObserver?.disconnect(); });
@@ -443,6 +596,7 @@ onBeforeUnmount(() => { if (frame) cancelAnimationFrame(frame); resizeObserver?.
 .replay-error { align-self: center; color: #ffbf9f; }
 .replay-viewport { position: relative; min-height: 0; overflow: hidden; touch-action: none; cursor: grab; }
 .replay-viewport:active { cursor: grabbing; }
+.replay-viewport.targeting,.replay-viewport.targeting:active { cursor: crosshair; }
 .replay-viewport canvas { display: block; width: 100%; height: 100%; }
 .replay-loading { position: absolute; inset: 50% auto auto 50%; transform: translate(-50%, -50%); color: #c9d8c5; }
 .replay-map-caption { position: absolute; top: 8px; left: 10px; padding: 5px 8px; border: 1px solid #435645; border-radius: 5px; color: #d9e6d5; background: #101911df; font-size: .78rem; }
@@ -450,8 +604,21 @@ onBeforeUnmount(() => { if (frame) cancelAnimationFrame(frame); resizeObserver?.
 .replay-legend span { display: inline-flex; align-items: center; gap: 5px; }
 .replay-legend i { width: 9px; height: 9px; border: 1px solid #07100a; border-radius: 50%; }
 .player-dot { background: #44ee87; }.friendly-dot { background: #62aaff; }.enemy-dot { background: #ff6268; }
-.replay-zoom { position: absolute; right: 10px; bottom: 10px; display: flex; gap: 5px; }
-.replay-zoom button { min-width: 38px; min-height: 36px; border: 1px solid #576e58; border-radius: 6px; color: #eef5eb; background: #142018e8; font: inherit; cursor: pointer; }
+.replay-map-tools { position: absolute; z-index: 3; right: 12px; bottom: 12px; display: flex; flex-direction: column; align-items: center; gap: 7px; }
+.replay-map-tool { display: grid; width: 42px; height: 42px; place-items: center; border: 1px solid #789477; border-radius: 50%; color: #f0f5ed; background: #1b281fef; box-shadow: 0 3px 15px #000a; font-size: 21px; cursor: pointer; }
+.replay-map-tool .q-icon { font-size: 22px; }
+.replay-map-tool.active { border-color: #8dde7c; color: #fff; background: #315a37; box-shadow: 0 0 0 2px #8dde7c66, 0 3px 15px #000a; }
+.replay-map-tool:disabled { opacity: .45; cursor: default; }
+.replay-target-hint { position: absolute; right: 70px; bottom: 15px; max-width: min(360px, calc(100% - 90px)); padding: 8px 11px; border: 1px solid #789477; border-radius: 8px; color: #eff6eb; background: #142018ed; font-size: .8rem; pointer-events: none; }
+.replay-tile-inspector { position: absolute; z-index: 3; left: 12px; bottom: 12px; display: grid; gap: 6px; width: min(420px, calc(100% - 76px)); max-height: min(42%, 340px); overflow: hidden; border: 1px solid #586f59; border-radius: 9px; color: #eaf2e8; background: #101911f2; box-shadow: 0 6px 28px #0009; backdrop-filter: blur(8px); }
+.replay-tile-inspector header { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 7px 9px; border-bottom: 1px solid #344b37; color: #c5efa9; }
+.replay-tile-inspector header button { width: 30px; height: 30px; border: 1px solid #526753; border-radius: 50%; color: #eef4eb; background: #263529; font-size: 1.1rem; cursor: pointer; }
+.replay-tile-inspector p { margin: 0; padding: 8px 10px; color: #c5d3c1; font-size: .8rem; }
+.replay-tile-inspector ol { display: grid; gap: 4px; margin: 0; padding: 0 7px 8px; overflow: auto; list-style: none; }
+.replay-tile-inspector li { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 2px 7px; padding: 6px 7px; border-radius: 5px; background: #1a271d; font-size: .75rem; }
+.replay-tile-inspector li time { grid-row: span 2; color: #a9bba7; font-variant-numeric: tabular-nums; }
+.replay-tile-inspector li strong { color: #d2efc0; }
+.replay-tile-inspector li span { grid-column: 1 / -1; color: #b5c4b2; overflow-wrap: anywhere; }
 .replay-controls { display: grid; gap: 7px; padding: 9px 14px max(9px, env(safe-area-inset-bottom)); border-top: 1px solid #3e5440; background: #152018; }
 .replay-buttons { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
 .replay-buttons button { min-width: 42px; min-height: 36px; padding: 5px 10px; border: 1px solid #536c55; border-radius: 6px; color: #eff5ec; background: #253529; font: inherit; cursor: pointer; }
@@ -498,6 +665,10 @@ onBeforeUnmount(() => { if (frame) cancelAnimationFrame(frame); resizeObserver?.
   .replay-control-footer { align-items: flex-start; }
   .replay-control-footer p { max-width: 58%; }
   .replay-log { top: 128px; right: 6px; bottom: 156px; left: 6px; width: auto; }
+  .replay-map-tools { right: 8px; bottom: 8px; gap: 5px; }
+  .replay-map-tool { width: 38px; height: 38px; }
+  .replay-tile-inspector { left: 7px; bottom: 7px; width: min(360px, calc(100% - 58px)); max-height: 46%; }
+  .replay-target-hint { right: 54px; bottom: 9px; font-size: .74rem; }
   .replay-log-filters { grid-template-columns: 1fr; }
 }
 </style>
