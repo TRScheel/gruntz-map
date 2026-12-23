@@ -603,6 +603,8 @@ import { defaultStampIcons, drawPlanningStamp, isStampCharacter, stampBackground
 import { calloutFontSizes, drawCalloutGuide, drawPlanningCallout, maxCalloutLength, planningCalloutHit } from './planning-callouts.js';
 
 const maps = shallowRef([]);
+const replayBackgroundMode = new URLSearchParams(window.location.search).get('replay') === 'background';
+let pendingReplayMapView = null;
 const startMapId = ref('');
 const startFloor = ref(2);
 const startMap = computed(() => maps.value.find(({ id }) => id === startMapId.value));
@@ -2774,7 +2776,8 @@ function renderMap(targetCanvas, renderScale, { minimumPlanningLabelPixels = 0 }
   const floorIndex = selectedLayerIndex.value;
   ctx.fillStyle = '#19271d';
   ctx.fillRect(left, top, map.width * tile, map.height * tile);
-  const terrainLayers = overlays.terrain ? terrainCanvases.value[floorIndex] : null;
+  const terrainLayers = replayBackgroundMode ? terrainCanvases.value[floorIndex]
+    : overlays.terrain ? terrainCanvases.value[floorIndex] : null;
   if (terrainLayers) ctx.drawImage(terrainLayers.ground, left, top, map.width * tile, map.height * tile);
   if (overlays.props && overlays.vegetation) {
     const vegetationLayer = getVegetationLayer(map, floorIndex);
@@ -2809,6 +2812,9 @@ function renderMap(targetCanvas, renderScale, { minimumPlanningLabelPixels = 0 }
     drawFixtureBars(ctx, fixtureBars.value[floorIndex], layout, box);
     drawFixtureSymbols(ctx, fixtureSymbols.value[floorIndex], layout, box, renderScale);
   }
+  // Replay's base map is a clean terrain plate. Keep walls, windows, doors and
+  // fixtures from the terrain renderer, but skip every interactive map overlay.
+  if (replayBackgroundMode) return;
   const aircraftLayer = getAircraftOverlayLayer(map, floorIndex);
   if (aircraftLayer) ctx.drawImage(aircraftLayer, left, top, map.width * tile, map.height * tile);
   drawPlanningOverlays(ctx, map, left, top, tile);
@@ -5271,7 +5277,36 @@ async function loadData() {
     loadError.value = error.message;
   } finally {
     mapIndexLoading.value = false;
+    if (replayBackgroundMode) {
+      if (pendingReplayMapView) await applyReplayMapView(pendingReplayMapView);
+      window.parent.postMessage({ type: 'gruntz-replay-map-ready', mapId: selectedMap.value?.id || null }, window.location.origin);
+    }
   }
+}
+
+async function applyReplayMapView(view) {
+  if (!replayBackgroundMode || !view || !Number.isFinite(view.floor) || !Number.isFinite(view.zoom)) return;
+  pendingReplayMapView = view;
+  if (view.mapId && selectedMap.value?.id !== view.mapId) {
+    const map = maps.value.find((candidate) => candidate.id === view.mapId);
+    if (!map || !(await selectMap(map, view.floor))) return;
+  }
+  if (!selectedMap.value || (view.mapId && selectedMap.value.id !== view.mapId)) return;
+  pendingReplayMapView = null;
+  selectedLayer.value = Math.max(1, Math.min(selectedMap.value.layers, Math.trunc(view.floor)));
+  zoom.value = Math.max(1, Math.min(maxZoom, view.zoom));
+  if (Number.isFinite(view.pan?.x) && Number.isFinite(view.pan?.y)) {
+    pan.x = view.pan.x;
+    pan.y = view.pan.y;
+  }
+  await nextTick();
+  drawMap();
+}
+
+function receiveReplayMapView(event) {
+  if (!replayBackgroundMode || event.source !== window.parent || event.origin !== window.location.origin
+    || event.data?.type !== 'gruntz-replay-map-view') return;
+  applyReplayMapView(event.data);
 }
 
 watch([selectedLayer, visibleLandmarks, zoom, visibleSearchResults], drawMap);
@@ -5339,6 +5374,10 @@ watch(overlays, (preferences) => {
   catch { /* Keep overlay controls usable when browser storage is unavailable. */ }
 }, { deep: true });
 onMounted(() => {
+  if (replayBackgroundMode) {
+    document.body.classList.add('replay-map-background');
+    window.addEventListener('message', receiveReplayMapView);
+  }
   document.fonts?.load('16px "Material Icons"').then(drawMap, () => {});
   reducedMotion.addEventListener('change', drawMap);
   window.addEventListener('keydown', handlePlanningHistoryKeydown);
@@ -5365,6 +5404,10 @@ onBeforeUnmount(() => {
   clearTimeout(searchCalloutTimer);
   clearTimeout(viewUrlTimer);
   mapRequest?.abort();
+  if (replayBackgroundMode) {
+    document.body.classList.remove('replay-map-background');
+    window.removeEventListener('message', receiveReplayMapView);
+  }
   reducedMotion.removeEventListener('change', drawMap);
   cancelAnimationFrame(markerFrame);
   resizeObserver?.disconnect();
@@ -5375,6 +5418,11 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
+:global(body.replay-map-background) { margin:0; overflow:hidden; }
+:global(body.replay-map-background .map-only-mode),:global(body.replay-map-background .map-only-page) { width:100vw; height:100dvh; min-height:100dvh; }
+:global(body.replay-map-background .map-only-page > :not(.map-stage)) { display:none !important; }
+:global(body.replay-map-background .map-only-stage > :not(canvas)) { display:none !important; }
+:global(body.replay-map-background .map-only-stage) { pointer-events:none; }
 .app-layout { background: var(--color-app-background); color: var(--color-text-primary); }
 .map-only-mode { width:100vw; height:100dvh; min-height:100dvh; overflow:hidden; background:var(--color-map-background); }
 .map-only-page { width:100vw; height:100dvh; min-height:100dvh; padding:0; overflow:hidden; background:var(--color-map-background); }

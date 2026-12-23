@@ -29,6 +29,17 @@ echo "Pcap: $pcap_path"
 echo "Event log: $log_path"
 echo "Press Ctrl-C to stop. No packets are sent or modified."
 
+# Publish completed rounds while capture stays active. The watcher uses snapshots,
+# so it never moves the live JSONL/pcap files; finalization below archives them.
+python3 "$(dirname -- "$0")/split_rounds.py" "$log_path" --watch --interval 15 \
+  --build-script "$(dirname -- "$0")/../scripts/build-replay.mjs" --prerender &
+watcher_pid=$!
+stop_watcher() {
+  kill "$watcher_pid" 2>/dev/null || true
+  wait "$watcher_pid" 2>/dev/null || true
+}
+trap stop_watcher EXIT INT TERM
+
 set +e
 sudo tcpdump -i any -nn -s 0 -U -w - "$filter" \
   | tee "$pcap_path" \
@@ -42,4 +53,8 @@ if [[ $result -ne 0 && $result -ne 130 ]]; then
   exit "$result"
 fi
 
-python3 "$(dirname -- "$0")/split_rounds.py" "$log_path" --archive-dir "$capture_dir/sessions"
+stop_watcher
+trap - EXIT INT TERM
+
+python3 "$(dirname -- "$0")/split_rounds.py" "$log_path" --archive-dir "$capture_dir/sessions" \
+  --build-script "$(dirname -- "$0")/../scripts/build-replay.mjs" --prerender

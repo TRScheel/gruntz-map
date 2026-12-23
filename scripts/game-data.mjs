@@ -36,6 +36,9 @@ let foodGuidePromise;
 let itemDefinitionBucketsPromise;
 let itemComparisonsPromise;
 let loadoutPresetsPromise;
+let loadoutIndexPromise;
+let turfDefinitionIndexPromise;
+let roundEndDefinitionIndexesPromise;
 let loadoutSourcesPromise;
 let enemySpritesPromise;
 let enemySpriteLayersPromise;
@@ -73,7 +76,7 @@ function tailRotorTiles(box, frame) {
   return tiles;
 }
 
-function getAircraftProfiles() {
+export function getAircraftProfiles() {
   aircraftProfilesPromise ??= readFile(path.join(defsRoot, 'Vehicles.xml'), 'utf8').then((xml) => {
     const vehicles = new Map([...xml.matchAll(/<Vehicle\s+([^>]+)>([\s\S]*?)<\/Vehicle>/g)]
       .map(([, tag, body]) => [attribute(tag, 'Id'), body]));
@@ -106,13 +109,26 @@ function getAircraftProfiles() {
         clearance[Heading] = [...new Map([...landing, ...tail].map((tile) => [tile.join(','), tile])).values()];
       }
       if (!['North', 'South', 'East', 'West'].every((heading) => clearance[heading]?.length)) return [];
-      return [{ id, label, width, height, clearance }];
+      return [{ id, label, def, width, height, clearance }];
     });
   }).catch((error) => {
     if (error.code === 'ENOENT') return [];
     throw error;
   });
   return aircraftProfilesPromise;
+}
+
+export async function getVehicleFootprints() {
+  const files = ['Vehicles.xml', 'M113.xml'];
+  const xmlFiles = await Promise.all(files.map((file) => readFile(path.join(defsRoot, file), 'utf8').catch(() => '')));
+  return xmlFiles.flatMap((xml) => [...xml.matchAll(/<VehicleHull\s+([^>]+)>/g)].flatMap(([, tag]) => {
+    const attributes = parseAttributes(tag);
+    const width = Number(attributes.Width), height = Number(attributes.Height);
+    const def = attributes.Def;
+    return def && Number.isInteger(width) && Number.isInteger(height) && width > 0 && height > 0
+      ? [{ def: def.replace(/^Obj\./, '').replace(/\.Hull$/, ''), width, height }]
+      : [];
+  }));
 }
 
 function readInventoryComponents(components) {
@@ -1420,6 +1436,53 @@ export function getLoadoutPresets() {
     return createLoadoutPresets(loadoutXml, modeXml, catalog, parseAttributes, traitsXml);
   })();
   return loadoutPresetsPromise;
+}
+
+export function getLoadoutIndex() {
+  loadoutIndexPromise ??= readFile(path.join(defsRoot, 'Loadouts.xml'), 'utf8').then((xml) => {
+    const loadouts = readDefinitionTree(xml, parseAttributes)?.children || [];
+    return loadouts.filter(({ name, attributes }) => name === 'Loadout' && attributes.Id)
+      .map(({ attributes, children }, index) => ({ index, id: attributes.Id,
+        name: children.find(({ name }) => name === 'Name')?.attributes.Text?.replace(/^~/, '') || attributes.Id,
+        abstract: attributes.Abstract === 'true' }));
+  });
+  return loadoutIndexPromise;
+}
+
+export function getTurfDefinitionIndex() {
+  turfDefinitionIndexPromise ??= (async () => {
+    const coreRoot = path.dirname(defsRoot);
+    const manifest = await readFile(path.join(coreRoot, 'mod.toml'), 'utf8');
+    const files = [...manifest.matchAll(/"((?:Converted\/)?Defs\/[^"]+\.xml)"/g)].map(([, file]) => file);
+    const names = [];
+    for (const file of files) {
+      const xml = await readFile(path.join(coreRoot, file), 'utf8');
+      for (const node of readDefinitionTree(xml, parseAttributes)?.children || []) {
+        if (node.name === 'Turf' && node.attributes.Id && node.attributes.Abstract !== 'true') names.push(node.attributes.Id);
+      }
+    }
+    return new Map(names.map((id, index) => [index, id]));
+  })();
+  return turfDefinitionIndexPromise;
+}
+
+export function getRoundEndDefinitionIndexes() {
+  roundEndDefinitionIndexesPromise ??= (async () => {
+    const coreRoot = path.dirname(defsRoot);
+    const manifest = await readFile(path.join(coreRoot, 'mod.toml'), 'utf8');
+    const files = [...manifest.matchAll(/"((?:Converted\/)?Defs\/[^"]+\.xml)"/g)].map(([, file]) => file);
+    const result = { Honor: [], Award: [] };
+    for (const file of files) {
+      const xml = await readFile(path.join(coreRoot, file), 'utf8');
+      for (const node of readDefinitionTree(xml, parseAttributes)?.children || []) {
+        if (!result[node.name] || !node.attributes.Id || node.attributes.Abstract === 'true') continue;
+        const name = node.children.find(({ name }) => name === 'Name')?.attributes.Text?.replace(/^~/, '') || node.attributes.Id;
+        result[node.name].push({ id: node.attributes.Id, name });
+      }
+    }
+    return { honors: new Map(result.Honor.map((entry, index) => [index, entry])), awards: new Map(result.Award.map((entry, index) => [index, entry])) };
+  })();
+  return roundEndDefinitionIndexesPromise;
 }
 
 function getSourcingData() {

@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <!-- page-metadata:start -->
+  <!-- page-metadata:end -->
+  <title>Replay video render</title>
+  <style>
+    * { box-sizing: border-box; }
+    html, body { width: 1280px; height: 720px; margin: 0; overflow: hidden; background: #0d130e; color: #eef4e8; font: 15px system-ui,sans-serif; }
+    #floors { position: absolute; inset: 0 0 48px; display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; }
+    .floor { position: relative; overflow: hidden; border: 1px solid #536750; background: #18221a; }
+    .floor iframe, .floor img { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+    .floor img { pointer-events: none; image-rendering: pixelated; }
+    .label { position: absolute; z-index: 3; top: 10px; left: 12px; padding: 3px 8px; border: 1px solid #647d62; border-radius: 4px; background: #101911dc; color: #d4e7cd; font-size: 13px; }
+    .action { position:absolute; z-index:5; max-width:70%; padding:7px 9px; border:1px solid #8dde7c; border-radius:5px; background:#111812f5; box-shadow:0 3px 12px #000b; color:#f3f7ee; font-weight:700; line-height:1.25; overflow-wrap:anywhere; }
+    .action-leader { position:absolute; z-index:4; inset:0; width:100%; height:100%; overflow:visible; pointer-events:none; }
+    .action-leader line { stroke:#8dde7c; stroke-width:2; }
+    .action-leader circle { fill:#8dde7c; stroke:#102015; stroke-width:2; }
+    #health { position: absolute; z-index: 5; left: 50%; bottom: 8px; transform: translateX(-50%); width: 430px; display: grid; grid-template-columns: repeat(5,1fr); padding: 5px 8px; border: 1px solid #688068; border-radius: 5px; background: #101911f2; text-align: center; font-variant-numeric: tabular-nums; }
+    #health span { display: block; color: #b4c3af; font-size: 11px; }
+    #health b { color: #eff6eb; font-size: 14px; }
+  </style>
+</head>
+<body>
+  <div id="floors"></div>
+  <div id="health"><div><span>Brute</span><b id="brute">000.0</b></div><div><span>Burn</span><b id="burn">000.0</b></div><div><span>Toxin</span><b id="toxin">000.0</b></div><div><span>Oxygen</span><b id="oxygen">000.0</b></div><div><span>Health</span><b id="overall">+000.0%</b></div></div>
+  <script type="module">
+    const capture = new URLSearchParams(location.search).get('capture');
+    const floorRoot = document.querySelector('#floors');
+    const floorViews = [];
+    const svgUrls = new Map();
+    let metadata, map, timeline = [], frameData = [], loadedWindow = -1;
+    let currentSvg = ['', '', '', ''];
+    let ready = false;
+    const numeric = (value) => Number.isFinite(Number(value)) ? Number(value) : 0;
+    const damage = (id, value) => { document.querySelector(`#${id}`).textContent = numeric(value).toFixed(1).padStart(5, '0'); };
+    const vitals = (health) => {
+      const limbs = Object.values(health?.limbs || {});
+      const brute = limbs.reduce((sum, limb) => sum + numeric(limb.brute), 0);
+      const burn = limbs.reduce((sum, limb) => sum + numeric(limb.burn), 0);
+      const toxin = numeric(health?.systemic?.toxin), oxygen = numeric(health?.systemic?.oxygen);
+      damage('brute', brute); damage('burn', burn); damage('toxin', toxin); damage('oxygen', oxygen);
+      const hp = 100 - brute - burn - toxin - oxygen;
+      document.querySelector('#overall').textContent = `${hp >= 0 ? '+' : '-'}${Math.abs(hp).toFixed(1).padStart(5, '0')}%`;
+    };
+    const findAt = (frames, at) => {
+      let low = 0, high = frames.length;
+      while (low < high) { const middle = (low + high) >> 1; if (frames[middle].t <= at) low = middle + 1; else high = middle; }
+      return frames[Math.max(0, low - 1)] || null;
+    };
+    async function loadWindow(at) {
+      const windowIndex = Math.floor(at / 10_000);
+      if (windowIndex === loadedWindow) return;
+      loadedWindow = windowIndex;
+      const from = windowIndex * 10_000, to = Math.min(metadata.durationMs, from + 9_999);
+      const response = await fetch(`/api/replay/${capture}/video-frames.json?from=${from}&to=${to}`);
+      if (!response.ok) throw new Error(`Could not load replay frames (${response.status}).`);
+      frameData = (await response.json()).frames || [];
+    }
+    function playerAt(at) {
+      let before = null, after = null;
+      for (const sample of timeline) { if (sample.at <= at) before = sample; else { after = sample; break; } }
+      if (!before) return after;
+      if (!after || after.at - before.at > 10_000 || before.floor !== after.floor) return before;
+      const t = (at - before.at) / Math.max(1, after.at - before.at);
+      return { ...before, x: before.x + (after.x - before.x) * t, y: before.y + (after.y - before.y) * t };
+    }
+    function setSvg(img, svg) {
+      if (!svg) { img.removeAttribute('src'); return; }
+      let url = svgUrls.get(svg);
+      if (!url) { url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' })); svgUrls.set(svg, url); }
+      if (img.dataset.svg !== url) { img.dataset.svg = url; img.src = url; }
+    }
+    function sendCamera(view, width, height, x, y) {
+      const fit = Math.min(width / map.width, height / map.height);
+      const desiredTile = Math.min(width, height) / 20;
+      const zoom = Math.min(48, Math.max(1, desiredTile / fit));
+      const scale = fit * zoom;
+      const pan = { x: (width / 2 - x - .5) * scale, y: (height / 2 - y - .5) * scale };
+      view.iframe.contentWindow?.postMessage({ type: 'gruntz-replay-map-view', mapId: map.id, floor: view.floor, zoom, pan }, location.origin);
+    }
+    function actionAt(at) { let result = null; for (const action of metadata.playerActions || []) { if (action.at > at) break; if (at - action.at < 2_000) result = action; } return result; }
+    window.renderAt = async (at) => {
+      window.prerenderStatus = `loading frames at ${at}`;
+      await loadWindow(at);
+      const position = playerAt(at);
+      for (let index = 0; index < 4; index++) {
+        const f = findAt(frameData, at);
+        if (f) { setSvg(floorViews[index].img, f.floors[index] || ''); if (index === 0) vitals(f.ownVitals); }
+        else setSvg(floorViews[index].img, '');
+        if (position) sendCamera(floorViews[index], floorViews[index].el.clientWidth, floorViews[index].el.clientHeight, position.x, position.y);
+      }
+      const action = actionAt(at);
+      document.querySelectorAll('.action,.action-leader').forEach((item) => item.remove());
+      if (action && position) {
+        const view = floorViews[position.floor - 1];
+        const width = view.el.clientWidth, height = view.el.clientHeight;
+        const fit = Math.min(width / map.width, height / map.height);
+        const desiredTile = Math.min(width, height) / 20;
+        const scale = fit * Math.min(48, Math.max(1, desiredTile / fit));
+        const anchorX = width / 2 + (numeric(action.x) - numeric(position.x)) * scale;
+        const anchorY = height / 2 + (numeric(action.y) - numeric(position.y)) * scale;
+        const side = anchorX < width / 2 ? 1 : -1;
+        const length = Math.min(width, height) * .15;
+        const boxWidth = Math.min(220, width * .7);
+        const box = document.createElement('div'); box.className = 'action'; box.textContent = action.label;
+        box.style.width = `${boxWidth}px`;
+        const boxX = Math.max(8, Math.min(width - boxWidth - 8, anchorX + side * length - (side < 0 ? boxWidth : 0)));
+        const boxY = Math.max(8, Math.min(height - 46, anchorY - 16));
+        box.style.left = `${boxX}px`; box.style.top = `${boxY}px`;
+        const lineEndX = side > 0 ? boxX : boxX + boxWidth;
+        const lineEndY = Math.max(boxY + 10, Math.min(boxY + 32, anchorY));
+        const line = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); line.classList.add('action-leader');
+        line.setAttribute('viewBox', `0 0 ${width} ${height}`); line.setAttribute('preserveAspectRatio', 'none');
+        const leader = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+        leader.setAttribute('x1', String(Math.max(0, Math.min(width, anchorX)))); leader.setAttribute('y1', String(Math.max(0, Math.min(height, anchorY))));
+        leader.setAttribute('x2', String(lineEndX)); leader.setAttribute('y2', String(lineEndY)); line.append(leader);
+        const dot = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+        dot.setAttribute('cx', String(Math.max(0, Math.min(width, anchorX)))); dot.setAttribute('cy', String(Math.max(0, Math.min(height, anchorY)))); dot.setAttribute('r', '5'); line.append(dot);
+        view.el.append(line, box);
+      }
+      return true;
+    };
+    async function init() {
+      window.prerenderStatus = 'loading metadata';
+      if (!capture || !/^[\w-]+$/.test(capture)) throw new Error('Pass a valid capture id.');
+      const response = await fetch(`/api/replay/${capture}.json`);
+      metadata = await response.json();
+      if (!response.ok) throw new Error(metadata.error || 'Could not load replay metadata.');
+      window.prerenderStatus = 'loading map metadata';
+      const mapResponse = await fetch('/api/maps.json');
+      const maps = await mapResponse.json();
+      map = maps.find((candidate) => candidate.id === metadata.mapId);
+      if (!mapResponse.ok || !map) throw new Error(`Could not load map ${metadata.mapId}.`);
+      if (metadata.ownCharacter != null) {
+        window.prerenderStatus = 'loading player timeline';
+        const history = await fetch(`/api/replay/${capture}/players/${metadata.ownCharacter}/timeline.json`);
+        if (history.ok) timeline = (await history.json()).samples || [];
+      }
+      for (let floor = 1; floor <= 4; floor++) {
+        const el = document.createElement('section'); el.className = 'floor';
+        const quadrant = { 1: '2 / 1', 2: '2 / 2', 3: '1 / 1', 4: '1 / 2' }[floor].split(' / ');
+        el.style.gridRow = quadrant[0]; el.style.gridColumn = quadrant[1];
+        el.innerHTML = `<iframe title="Floor ${floor}" src="/map?map=${encodeURIComponent(metadata.mapId)}&floor=${floor}&replay=background"></iframe><img alt=""><span class="label">Floor ${floor}</span>`;
+        floorRoot.append(el);
+        floorViews.push({ floor, el, iframe: el.querySelector('iframe'), img: el.querySelector('img') });
+      }
+      window.prerenderStatus = 'waiting for four map backgrounds';
+      await new Promise((resolve) => setTimeout(resolve, 2000));
+      await window.renderAt(0);
+      ready = true;
+      window.prerenderStatus = 'ready';
+      window.renderReady = () => ready;
+    }
+    window.prerenderError = '';
+    init().catch((error) => { window.prerenderError = error.message; document.body.dataset.error = error.message; });
+  </script>
+</body>
+</html>

@@ -2,6 +2,33 @@
 
 ## Unreleased
 
+- Replay capture splitting now keeps the final result packets, so player stats, manifest, honors, awards, promotions, and last words can be opened without playing lobby traffic. The map replay includes captured floor holes and player-built defenses, and capture processing can add a four-floor MP4 alongside the existing replay artifacts.
+- Replay round splitting now excludes lobby traffic and discovers/builds completed rounds while a capture is still running. Pickup callouts require a transfer from the world into the player's inventory, and replay unit markers distinguish downed units, group crowded tiles, and leave persistent player-death markers.
+- Replay event summaries humanize definition names and link referenced items to the item catalog.
+- Replay captures refresh in the background, so newly built rounds appear without reopening the page.
+- Vehicle replay markers now span the vehicle's full tile footprint, and the followed player marker stays with a helicopter when the game hides the passenger's character sprite.
+- Replay toolbar controls share a consistent vertical alignment.
+- The replay action overlay can show a red explosion-source callout, and downed, revived, and dead callouts include compact health updates.
+- Replay playback batches clock and map updates to the captured frame cadence, while pan redraws and terrain sync are capped at 30 Hz. At 4×, the 200 ms replay snapshots provide 20 distinct frames per second, so the renderer skips duplicate 40 Hz draws.
+
+## Unreleased
+
+- Replay map backgrounds now show only map terrain. A player-callout toggle highlights pickups, medical states and treatment, station use, weapon use and reloads; the same mode shows stable-width aggregate health values.
+- Replay callouts now detect action crossings directly during playback and seeking, show item display names, and point to the action tile with a planning-style leader. Item pickups are also recognized when a nearby interaction coincides with an inventory update that a map keyframe had already classified as carried.
+- Added a replay map tool to list units and loose items on a tile at the selected replay time, with item-origin tracing available for ground items.
+- Replay event marks now use standalone event icons without square backplates. The timeline sits above the playback buttons. Replay playback preloads the next frame window and renders overlays through object URLs to avoid synchronous data-URI encoding stalls.
+- Scrolling inside replay inspectors and the event log stays within those panels instead of zooming the map.
+- Replay item events can open a provenance trace showing recorded holders, container labels, player owners, and parachute events.
+- Item tracing now labels player ownership as the first recorded holder only. It also shows when fire was recorded on a loose item's release tile, without claiming who put it there. Replay can search and follow a selected player, with unobserved stretches marked on the timeline.
+- Replay events use standalone icons, player trails remain legible longer, and the tile inspector scrolls with player names at the top. Player links open captured character details including status, current holding, and inventory. Timeline chips are clickable, aligned to their event icons, and split above and below the track; toolbar controls stay vertically centered. Replay storage size and retained raw size are reported separately.
+- Replay captures now build compact, floor-specific map overlays at five frames per second plus a separate event index. Helicopters stay at their captured world position and floor; players draw above enemies, and enemies above event markers. The timeline visibly labels preparation end, extraction start, and player down/revive/death events. Repeated medical events within three minutes share one counted marker. Player movement history uses green lines and timeline labels scroll without widening the page. Playback avoids resetting the map canvas between unchanged samples. The logger processes stopped rounds automatically but keeps raw logs while these artifacts are being reviewed. Raw cleanup is available only for fully decoded completed rounds and preserves the newest three.
+- Replay map markers no longer show routine facing-only movement updates. Split round logs use each round's start timestamp, and the splitter can add missing rounds to an existing session without overwriting earlier files.
+
+- Remove replay unit blips as soon as captured health updates mark an actor dead, even when no network despawn arrives.
+- Remove unit-name labels from replay blips to keep crowded scenes readable.
+- Replay now reads map assignments from the local capture and switches maps with the replay timeline, so you no longer choose a map manually.
+- Decode chunk subscriptions, vehicle poses, crew trackers, keyframes, and client movement/aim/fire inputs from the local packet log. Preserve raw bytes for every message so later decoder passes can recover fields that remain uninterpreted.
+- Improve the local traffic logger to reconstruct out-of-order game fragments and preserve raw UDP payloads plus complete application messages alongside decoded events, so fields and packet types the decoder does not yet name remain available for review.
 - Add the Armor Explainer at the end of Gear Reference with body-area coverage, non-additive armor stacking, practical examples, PAVN body damage limits, and the current code behavior for ammunition penetration.
 - Map PAVN location cues and firing: clarify upright and prone sight ranges, footsteps and other noise, live tracking and firing during the 3-second sight grace, exact gunshot and hit locations, squad sharing, hiding-place searches, cross-floor investigation, and the current suppressor mismatch.
 - Update the New Player Guide and Medical Reference for LV759’s 2-in-5 winter starts, exposed-eye storm effects, frostbite progression into necrosis, and the revised citation-vote threshold. Add Incursion mortar defense, rotor-wash safety, summed movement penalties, and the wider buckshot spread.

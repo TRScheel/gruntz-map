@@ -1,5 +1,5 @@
 import { getAtlasPagePng, getEnemyPortraitPng, getEnemySprites, getFlightVehicleSprites, getFoodGuide, getGameVersion, getHealth, getItemCatalog, getItemComparisons, getItemDefinitionBuckets, getLoadoutPresets, getLoadoutSources, getPurchaseCatalog, getMedicalInventory, getMapDetails, getMapIndex, getMaps, getPlacements, getTerrain } from './game-data.mjs';
-import { listReplayCaptures, readReplayCapture, readReplayEventDetail, readReplayEventWindow } from './replay-data.mjs';
+import { listReplayCaptures, readReplayCapture, readReplayCharacter, readReplayEventDetail, readReplayEventWindow, readReplayFrames, readReplayItemTrace, readReplayPlayerTimeline, readReplayTileContents, readReplayVideoFrames } from './replay-data.mjs';
 
 export async function handleDevApi(request, response, next) {
   const pathname = request.url.split('?', 1)[0];
@@ -39,6 +39,89 @@ export async function handleDevApi(request, response, next) {
         const result = await readReplayEventWindow(eventsMatch[1], from, to);
         response.statusCode = result ? 200 : 404;
         response.end(JSON.stringify(result || { error: 'Replay capture not found.' }));
+        return;
+      }
+      const framesMatch = pathname.match(/^\/api\/replay\/([\w-]+)\/frames\.json$/);
+      if (framesMatch) {
+        const query = new URL(request.url, 'http://localhost').searchParams;
+        const from = Number(query.get('from') || 0);
+        const to = Number(query.get('to') || from + 10_000);
+        const floor = Number(query.get('floor') || 0);
+        if (!Number.isFinite(from) || !Number.isFinite(to) || to < from || to - from > 10_000 || !Number.isInteger(floor)) {
+          response.statusCode = 400;
+          response.end(JSON.stringify({ error: 'Choose one floor and a replay-frame window of 10 seconds or less.' }));
+          return;
+        }
+        const result = await readReplayFrames(framesMatch[1], from, to, floor);
+        response.statusCode = result ? 200 : 404;
+        response.end(JSON.stringify(result || { error: 'Replay capture not found.' }));
+        return;
+      }
+      const videoFramesMatch = pathname.match(/^\/api\/replay\/([\w-]+)\/video-frames\.json$/);
+      if (videoFramesMatch) {
+        const query = new URL(request.url, 'http://localhost').searchParams;
+        const from = Number(query.get('from') || 0);
+        const to = Number(query.get('to') || from + 10_000);
+        if (!Number.isFinite(from) || !Number.isFinite(to) || to < from || to - from > 10_000) {
+          response.statusCode = 400;
+          response.end(JSON.stringify({ error: 'Choose a replay-video window of 10 seconds or less.' }));
+          return;
+        }
+        const result = await readReplayVideoFrames(videoFramesMatch[1], from, to);
+        response.statusCode = result ? 200 : 404;
+        response.end(JSON.stringify(result || { error: 'Replay capture not found.' }));
+        return;
+      }
+      const characterMatch = pathname.match(/^\/api\/replay\/([\w-]+)\/characters\/([\d]+)\.json$/);
+      if (characterMatch) {
+        const query = new URL(request.url, 'http://localhost').searchParams;
+        const at = Number(query.get('at') || 0);
+        if (!Number.isFinite(at) || at < 0) {
+          response.statusCode = 400;
+          response.end(JSON.stringify({ error: 'Choose a valid replay time.' }));
+          return;
+        }
+        const result = await readReplayCharacter(characterMatch[1], characterMatch[2], at);
+        response.statusCode = result ? 200 : 404;
+        response.end(JSON.stringify(result || { error: 'No captured details are available for this player at that time.' }));
+        return;
+      }
+      const playerTimelineMatch = pathname.match(/^\/api\/replay\/([\w-]+)\/players\/([\d]+)\/timeline\.json$/);
+      if (playerTimelineMatch) {
+        const result = await readReplayPlayerTimeline(playerTimelineMatch[1], playerTimelineMatch[2]);
+        response.statusCode = result ? 200 : 404;
+        response.end(JSON.stringify(result || { error: 'No player position history was captured for this replay.' }));
+        return;
+      }
+      const itemMatch = pathname.match(/^\/api\/replay\/([\w-]+)\/items\/([\d]+)\.json$/);
+      if (itemMatch) {
+        const query = new URL(request.url, 'http://localhost').searchParams;
+        const at = Number(query.get('at') || 0);
+        if (!Number.isFinite(at) || at < 0) {
+          response.statusCode = 400;
+          response.end(JSON.stringify({ error: 'Choose a valid replay time.' }));
+          return;
+        }
+        const result = await readReplayItemTrace(itemMatch[1], itemMatch[2], at);
+        response.statusCode = result ? 200 : 404;
+        response.end(JSON.stringify(result || { error: 'No captured item ancestry is available for this item.' }));
+        return;
+      }
+      if (pathname.match(/^\/api\/replay\/[\w-]+\/tile-contents\.json$/)) {
+        const captureId = pathname.split('/')[3];
+        const query = new URL(request.url, 'http://localhost').searchParams;
+        const layer = Number(query.get('floor')) - 1;
+        const x = Number(query.get('x'));
+        const y = Number(query.get('y'));
+        const at = Number(query.get('at') || 0);
+        if (![layer, x, y].every(Number.isInteger) || !Number.isFinite(at) || at < 0) {
+          response.statusCode = 400;
+          response.end(JSON.stringify({ error: 'Choose a valid tile and replay time.' }));
+          return;
+        }
+        const result = await readReplayTileContents(captureId, layer, x, y, at);
+        response.statusCode = result ? 200 : 404;
+        response.end(JSON.stringify(result || { error: 'No captured tile contents are available at this location.' }));
         return;
       }
       const detailMatch = pathname.match(/^\/api\/replay\/([\w-]+)\/event-detail\.json$/);
