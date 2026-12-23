@@ -30,7 +30,6 @@
     const capture = new URLSearchParams(location.search).get('capture');
     const floorRoot = document.querySelector('#floors');
     const floorViews = [];
-    const svgUrls = new Map();
     let metadata, map, timeline = [], frameData = [], loadedWindow = -1;
     let currentSvg = ['', '', '', ''];
     let ready = false;
@@ -68,10 +67,18 @@
       return { ...before, x: before.x + (after.x - before.x) * t, y: before.y + (after.y - before.y) * t };
     }
     function setSvg(img, svg) {
-      if (!svg) { img.removeAttribute('src'); return; }
-      let url = svgUrls.get(svg);
-      if (!url) { url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' })); svgUrls.set(svg, url); }
-      if (img.dataset.svg !== url) { img.dataset.svg = url; img.src = url; }
+      if (img.dataset.svgText === svg) return;
+      if (img.dataset.svgUrl) URL.revokeObjectURL(img.dataset.svgUrl);
+      if (!svg) {
+        delete img.dataset.svgText;
+        delete img.dataset.svgUrl;
+        img.removeAttribute('src');
+        return;
+      }
+      const url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));
+      img.dataset.svgText = svg;
+      img.dataset.svgUrl = url;
+      img.src = url;
     }
     function sendCamera(view, width, height, x, y) {
       const fit = Math.min(width / map.width, height / map.height);
