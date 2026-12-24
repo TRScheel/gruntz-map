@@ -86,7 +86,7 @@
       img.src = url;
       try { await img.decode(); } catch { /* Empty SVG frames are valid overlays. */ }
     }
-    function drawUnitMarkers(view, units, layer, center) {
+    function drawUnitMarkers(view, units, layer, center, ownPosition) {
       const canvas = view.canvas;
       const width = view.el.clientWidth, height = view.el.clientHeight;
       if (canvas.width !== width || canvas.height !== height) { canvas.width = width; canvas.height = height; }
@@ -102,6 +102,11 @@
         const key = `${x}:${y}`;
         if (!groups.has(key)) groups.set(key, { x, y, states: [] });
         groups.get(key).states.push({ state: state || 'Alive', color: team === 'own' ? '#44ee87' : team === 'enemy' ? '#ff6268' : '#62aaff' });
+      }
+      if (ownPosition?.layer === layer && Number.isFinite(ownPosition.x) && Number.isFinite(ownPosition.y)) {
+        const key = `${ownPosition.x}:${ownPosition.y}`;
+        if (!groups.has(key)) groups.set(key, { x: ownPosition.x, y: ownPosition.y, states: [] });
+        groups.get(key).states.push({ state: 'Alive', color: '#44ee87' });
       }
       for (const group of groups.values()) {
         const count = group.states.length;
@@ -186,7 +191,7 @@
         if (f) { imageLoads.push(setSvg(floorViews[index].img, f.floors[index] || '')); if (index === 0) vitals(f.ownVitals); }
         else imageLoads.push(setSvg(floorViews[index].img, ''));
         const center = position || { x: (map.width - 1) / 2, y: (map.height - 1) / 2 };
-        drawUnitMarkers(floorViews[index], f?.units, index, center);
+        drawUnitMarkers(floorViews[index], f?.units, index + 1, center, f?.own);
         cameraMoves.push(sendCamera(floorViews[index], floorViews[index].el.clientWidth, floorViews[index].el.clientHeight, center.x, center.y));
       }
       await Promise.all([...imageLoads, ...cameraMoves]);

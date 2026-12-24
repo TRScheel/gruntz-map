@@ -329,6 +329,7 @@ export async function readReplayVideoFrames(id, fromMs, toMs) {
   return { from: start, to: end, intervalMs: metadata.frameIntervalMs,
     frames: frames.filter((frame) => frame.t >= start && frame.t <= end).map((frame) => ({
       t: frame.t, floors: frame.floors || [], own: frame.own || null, ownVitals: frame.ownVitals || null,
+      units: frame.units || [],
     })) };
 }
 
