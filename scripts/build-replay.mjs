@@ -14,8 +14,8 @@ const enemyPattern = /(?:\.East(?:\.|$)|Zombie|Xeno|Anomaly|Pavn|PAVN|Enemy\.)/i
 const zombiePattern = /Zombie/i;
 const sampleMs = 200;
 const eventLifeMs = 10_000;
-const unitStaleAfterMs = 30_000;
-const unitFadeMs = 5_000;
+const unitStaleAfterMs = 60_000;
+const unitFadeMs = 10_000;
 const trailLifeMs = 10_000;
 const frameChunkMs = 10_000;
 const eventChunkMs = 30_000;
@@ -72,7 +72,7 @@ function replayGroundColor(mapId, turf) {
   return '#465649';
 }
 function isReplayFortification(definition = '') {
-  return /^(?:Obj\.)?Structure\.(?:Barricade\.(?:Sandbags|Palisade|Metal|Wooden|Plasteel)(?:\.|$)|Bunker(?:LowWall|Passage|Back|Door|Large|Wall)?(?:\.|$)|Pillbox(?:Passage|Wall|Slit|LowWall)?(?:\.|$)|Hedgehog(?:\.|$)|Wire\.(?:Barbed|Razor)(?:\.|$)|M60\.(?:Loaded|Empty)(?:\.|$))/i.test(definition);
+  return /^(?:Obj\.)?Structure\.(?:Barricade\.(?:Sandbags|Palisade|Metal|Wooden|Plasteel)(?:\.|$)|Bunker(?:LowWall|Passage|Back|Door|Large|Wall)?(?:\.|$)|Pillbox(?:Passage|Wall|Slit|LowWall)?(?:\.|$)|Hedgehog(?:\.|$)|Wire\.(?:Barbed|Razor)(?:\.|$)|M2Browning\.Tripod(?:\.|$)|M60\.(?:Loaded|Empty)(?:\.|$))/i.test(definition);
 }
 function replayStructureFootprint(definition = '') {
   if (/^Obj\.Structure\.BunkerLarge(?:\.|$)/i.test(definition)) return { width: 5, height: 4 };
@@ -83,9 +83,9 @@ function replayStructureFootprint(definition = '') {
 }
 function replayStructureGeometry(structure) {
   const footprint = replayStructureFootprint(structure.definition || '');
-  const bunkerAnchorAtSouth = /^Obj\.Structure\.(?:BunkerLarge(?:\.|$)|Bunker\.(?:Footing|HalfWalls|Walls|Roofed)(?:\.|$))/i.test(structure.definition || '');
+  const bunkerAnchorAtSouth = /^Obj\.Structure\.(?:Bunker(?:Large|(?:\.(?:Footing|HalfWalls|Walls|Roofed))?)(?:\.|$))/i.test(structure.definition || '');
   return { ...structure, ...footprint,
-    y: Number(structure.y) - (bunkerAnchorAtSouth ? Math.max(0, footprint.height - 2) : 0) };
+    y: Number(structure.y) - (bunkerAnchorAtSouth ? Math.max(0, footprint.height - 1) : 0) };
 }
 function replayLifeState(event = {}, observedHealth = null) {
   const state = event.life?.state;
@@ -191,7 +191,7 @@ function makeSvg(map, floor, marks, trails, vehicles, enemies, friendlies, own, 
     && /^Obj\.Structure\.BunkerLarge(?:\.|$)/i.test(structure.definition || ''))
     .map(replayStructureGeometry);
   const completeFortifications = structures.filter((structure) => structure.layer === floor
-    && /^(?:Obj\.)?Structure\.(?:Pillbox\.(?:Footing|HalfWalls|Walls|Roofed|Wreck)|Bunker\.(?:Footing|HalfWalls|Walls|Roofed)|BunkerLarge)(?:\.|$)/i.test(structure.definition || ''))
+    && /^(?:Obj\.)?Structure\.(?:Pillbox\.(?:Footing|HalfWalls|Walls|Roofed|Wreck)|Bunker(?:\.|$)|Bunker\.(?:Footing|HalfWalls|Walls|Roofed)|BunkerLarge)(?:\.|$)/i.test(structure.definition || ''))
     .map(replayStructureGeometry);
   const drawnStructures = new Set();
   for (const structure of structures) {
@@ -218,7 +218,7 @@ function makeSvg(map, floor, marks, trails, vehicles, enemies, friendlies, own, 
     } else {
       const color = /sandbag/i.test(name) ? '#ff6b6b' : /concrete|palisade/i.test(name) ? '#48cae4'
         : /wood/i.test(name) ? '#ffd166' : /metal|plasteel/i.test(name) ? '#c77dff' : '#cbd5c8';
-      if (/M60\.(?:Loaded|Empty)/i.test(name)) {
+      if (/M2Browning\.Tripod|M60\.(?:Loaded|Empty)/i.test(name)) {
         // visual_direction uses FrameDirection (South, North, East, West); facing uses North, East, South, West.
         const frameAngles = [Math.PI / 2, -Math.PI / 2, 0, Math.PI];
         const facingAngles = [-Math.PI / 2, 0, Math.PI / 2, Math.PI];
@@ -429,6 +429,34 @@ function readMapAssignment(row) {
   return { modeIndex, roundNumber: payload.readUInt16LE(modeOffset + 2), modeName: modeNames[modeIndex] || `Mode ${modeIndex}` };
 }
 
+async function detectCaptureMap(input, turfIndex, mapOverride = null) {
+  if (mapOverride) return { id: mapOverride, source: 'manual map assignment' };
+  let assigned = null, hasSorokyneTerrain = false, hasHybrisaAssets = false;
+  const lines = readline.createInterface({ input: createReadStream(input, { encoding: 'utf8' }), crlfDelay: Infinity });
+  for await (const line of lines) {
+    if (!line) continue;
+    let row;
+    try { row = JSON.parse(line); } catch { continue; }
+    if (row.message === 'MapAssigned') {
+      const id = row.map_id || Buffer.from(row.payload_b64 || '', 'base64').toString('latin1').match(/\b[A-Z]{2,}\d{2,}\b/)?.[0];
+      if (id) assigned = id;
+    }
+    const turfDefinitions = [
+      ...(row.tile_sections?.turf || []).map((tile) => turfIndex.get(Number(tile.definition)) || ''),
+      ...(row.chunks || []).flatMap((chunk) => chunk.events || [])
+        .filter((event) => event.event === 'TurfDelta')
+        .map((event) => event.turf_definition_name || turfIndex.get(Number(event.turf_definition)) || ''),
+    ];
+    if (turfDefinitions.some((definition) => /^Turf\.Open\.AutoTurf\.StrataGrass(?:\.|$)/i.test(definition))) hasSorokyneTerrain = true;
+    if ((row.entities || []).some((entity) => /\.Hybrisa\./i.test(entity.entity_name || ''))
+      || (row.chunks || []).some((chunk) => (chunk.events || []).some((event) => /\.Hybrisa\./i.test(event.entity_name || '')))) hasHybrisaAssets = true;
+  }
+  if (assigned) return { id: assigned, source: 'captured network assignment' };
+  if (hasSorokyneTerrain) return { id: 'LV976', source: 'captured StrataGrass terrain fingerprint' };
+  if (hasHybrisaAssets) return { id: 'LV759', source: 'Hybrisa asset fingerprint' };
+  return null;
+}
+
 async function writeJsonGz(file, value) {
   const temp = `${file}.tmp`;
   await writeFile(temp, gzipSync(JSON.stringify(value), { level: 6 }));
@@ -438,6 +466,7 @@ async function writeJsonGz(file, value) {
 async function buildRound(input, maps, itemNames, vehicleProfiles, loadoutIndex, turfIndex, roundEndDefinitions, mapOverride = null) {
   const info = await stat(input);
   const id = path.basename(input).replace(/\.jsonl$/, '');
+  const mapEvidence = await detectCaptureMap(input, turfIndex, mapOverride);
   const outDir = path.join(captureDir, `${id}.replay`);
   const tempDir = `${outDir}.tmp`;
   await rm(tempDir, { recursive: true, force: true });
@@ -445,7 +474,7 @@ async function buildRound(input, maps, itemNames, vehicleProfiles, loadoutIndex,
   await mkdir(path.join(tempDir, 'events'), { recursive: true });
   await mkdir(path.join(tempDir, 'items'), { recursive: true });
   await mkdir(path.join(tempDir, 'characters'), { recursive: true });
-  let start = null, startSource = null, end = null, mapId = mapOverride, mapSource = mapOverride ? 'manual map assignment' : null, modeInfo = null, ownId = null, ended = false, parseErrors = 0;
+  let start = null, startSource = null, end = null, mapId = mapEvidence?.id || null, mapSource = mapEvidence?.source || null, modeInfo = null, ownId = null, ended = false, parseErrors = 0;
   let unknownCount = 0;
   const unknownSamples = [];
   const roundEndSummary = { verdict: null, roundSeconds: null, waves: null, manifestTotal: null,

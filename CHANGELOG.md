@@ -16,8 +16,8 @@
 - Replay toolbar controls share a consistent vertical alignment.
 - The replay action overlay can show a red explosion-source callout, and downed, revived, and dead callouts include compact health updates.
 - Replay playback batches clock and map updates to the captured frame cadence, while pan redraws and terrain sync are capped at 30 Hz. At 4×, the 200 ms replay snapshots provide 20 distinct frames per second, so the renderer skips duplicate 40 Hz draws.
-- Replay bunker overlays are shifted two tiles north to match their captured footprint. Pillbox placement is unchanged, and pillbox facing is shown. Explosion callouts no longer present the effect-profile label as the source item.
-- Replay unit markers now fade after 30 seconds without a captured update, then disappear after five more seconds. The timer applies only to units; structures and items remain visible under their existing rules.
+- Replay bunker overlays now use the captured back row and entrance row to place the full footprint correctly. M60 emplacements that begin as an M2 tripod are tracked through their conversion, preserving their facing. Captured StrataGrass terrain identifies Sorokyne when a round has no map-assignment packet, even if it also contains Hybrisa assets. Explosion callouts no longer present the effect-profile label as the source item.
+- Replay unit markers now fade after 60 seconds without a captured update, then disappear after ten more seconds. The timer applies only to units; structures and items remain visible under their existing rules.
 - Opening a captured character in Loadout Builder now imports the inventory snapshot. Known class-issued items stay labeled as starting gear; other captured items default to Found unless the capture proves another source. ERT loadouts are included in the class picker.
 - Four-floor replay videos now draw unit markers on the captured floor and keep visible player-action callouts from being hidden by off-screen events. Explosion callouts name a grenade only when its disappearance matches the blast tile, floor, and timing; otherwise they simply say “Explosion.” Numeric server effect IDs are not treated as source names.
 
