@@ -32,6 +32,23 @@ function friendlyDefinitionName(value) {
   const tail = String(value || 'item').split('.').filter(Boolean).at(-1) || 'item';
   return tail.replace(/([a-z])([A-Z])/g, '$1 $2').replaceAll('_', ' ').replace(/\b\w/g, (letter) => letter.toUpperCase());
 }
+function explosiveItemName(definition, itemNames) {
+  const normalized = String(definition || '').replace(/\.(?:Armed|Active|Lit)$/i, '');
+  const name = itemNames.get(normalized);
+  if (!name) return null;
+  return /\.Upp(?:\.|$)/i.test(normalized) && /type\s*6/i.test(name) ? `PAVN ${name}` : name;
+}
+function isExplosiveItem(definition = '') {
+  return /(?:Grenade|Explosive|Charge|Landmine|Rocket|FuelCell|FuelTank|AmmoBox)/i.test(definition);
+}
+function detonationTileMatch(left, right) {
+  return left.layer === right.layer && left.x === right.x && left.y === right.y
+    && Math.abs(left.t - right.t) <= 1_500;
+}
+function explosionLabelFromItem(definition, itemNames) {
+  const name = explosiveItemName(definition, itemNames);
+  return name ? `${name} explosion` : 'Explosion';
+}
 function entityId(value) { return Number.isSafeInteger(value) ? String(value) : null; }
 function spawnedEntityId(index, generation) {
   if (!Number.isSafeInteger(index) || !Number.isSafeInteger(generation)) return null;
@@ -496,6 +513,8 @@ async function buildRound(input, maps, itemNames, vehicleProfiles, loadoutIndex,
     if (!characterState.has(personId)) characterState.set(personId, {});
   }
   const objects = new Map();
+  const recentExplosiveDespawns = [];
+  const recentDetonations = [];
   const recentOwnItemCallouts = new Map();
   const events = [];
   const phases = [];
@@ -753,6 +772,7 @@ async function buildRound(input, maps, itemNames, vehicleProfiles, loadoutIndex,
         ? itemNames.get(value) || friendlyDefinitionName(value)
         : value;
     }
+    if (kind === 'Detonation') details.explosion_name = 'Explosion';
     const itemReference = [event.entity_name, event.entity_definition_name, event.definition]
       .find((value) => typeof value === 'string' && /^Obj\.Item\./.test(value));
     if (itemReference) details.item_reference_id = itemReference;
@@ -840,7 +860,26 @@ async function buildRound(input, maps, itemNames, vehicleProfiles, loadoutIndex,
         name: event.name ?? trackedItem.name ?? null, holder: trackedItem.holder ?? null, slot: trackedItem.slot ?? null,
         layer, x, y, from_x: event.from_x ?? null, from_y: event.from_y ?? null, to_x: event.to_x ?? null, to_y: event.to_y ?? null });
     }
-    if (idValue && kind === 'Despawn') objects.delete(idValue);
+    if (idValue && kind === 'Despawn') {
+      const item = objects.get(idValue);
+      const definition = event.entity_name || event.entity_definition_name || item?.definition || '';
+      while (recentDetonations.length && t - recentDetonations[0].t > 1_500) recentDetonations.shift();
+      if (item && isExplosiveItem(definition) && item.layer != null && item.x != null && item.y != null) {
+        const despawn = { t, layer: item.layer, x: item.x, y: item.y, definition };
+        recentExplosiveDespawns.push(despawn);
+        while (recentExplosiveDespawns.length && t - recentExplosiveDespawns[0].t > 1_500) recentExplosiveDespawns.shift();
+        for (const detonation of recentDetonations) if (detonationTileMatch(despawn, detonation)) {
+          const matches = recentExplosiveDespawns.filter((candidate) => detonationTileMatch(candidate, detonation));
+          const names = new Set(matches.map((candidate) => explosiveItemName(candidate.definition, itemNames)).filter(Boolean));
+          if (names.size === 1) {
+            const label = explosionLabelFromItem(matches[0].definition, itemNames);
+            detonation.action.label = label;
+            detonation.details.explosion_name = label;
+          }
+        }
+      }
+      objects.delete(idValue);
+    }
     const priorCharacterState = idValue ? characterState.get(idValue) || {} : {};
     const previousSurgeryGates = { ...(priorCharacterState.surgeryGates || {}) };
     if (idValue && roster.has(idValue)) {
@@ -868,17 +907,16 @@ async function buildRound(input, maps, itemNames, vehicleProfiles, loadoutIndex,
     }
     if (layer != null && x != null && y != null) events.push({ t, kind: drugWasAdministered ? 'DrugAdministered' : kind, layer, x, y, entity: idValue, playerMove: isPlayerMove });
     if (kind === 'Detonation' && layer != null && x != null && y != null) {
-      // ChunkDeltas Detonation records only carry position, layer, and an
-      // explosion-definition index. `entity` is not part of that schema, so
-      // never treat the event's generic entity field as its cause. Only a
-      // future explicit source field can establish provenance.
-      const sourceId = entityId(event.source_entity);
-      const sourceDefinition = event.source_definition
-        || (sourceId == null ? null : objects.get(sourceId)?.definition || definitions.get(sourceId));
-      const sourceName = /(?:Explosive|Grenade|Charge|Fuel|Magazine|Ammo|Cell|Tank|Mine|Rocket)/i.test(sourceDefinition || '')
-        ? itemNames.get(sourceDefinition) || friendlyDefinitionName(sourceDefinition) : null;
-      playerActions.push({ at: t, endAt: t, kind: 'explosion',
-      label: sourceName ? `Explosion source · ${sourceName}` : 'Explosion · source not identified', layer, x, y });
+      const detonation = { t, layer, x, y };
+      while (recentExplosiveDespawns.length && t - recentExplosiveDespawns[0].t > 1_500) recentExplosiveDespawns.shift();
+      while (recentDetonations.length && t - recentDetonations[0].t > 1_500) recentDetonations.shift();
+      const matches = recentExplosiveDespawns.filter((item) => detonationTileMatch(item, detonation));
+      const names = new Set(matches.map((item) => explosiveItemName(item.definition, itemNames)).filter(Boolean));
+      const detailsLabel = names.size === 1 ? explosionLabelFromItem(matches[0].definition, itemNames) : 'Explosion';
+      details.explosion_name = detailsLabel;
+      const action = { at: t, endAt: t, kind: 'explosion', label: detailsLabel, layer, x, y };
+      playerActions.push(action);
+      if (detailsLabel === 'Explosion') recentDetonations.push({ ...detonation, action, details });
     }
     if (kind === 'RoundPhase' && (!end || t <= end - start) && event.phase !== lastPhase) {
       phases.push({ at: t, phase: event.phase, name: phaseNames[event.phase] || `Phase ${event.phase}`,
@@ -1329,7 +1367,7 @@ async function main() {
   if (!inputs.length && !cleanup) { console.error('Usage: node scripts/build-replay.mjs [--map-id MAP_ID] [--prerender] [--cleanup] [round.jsonl ...]'); process.exit(2); }
   const [mapIndex, itemCatalog, vehicleProfiles, loadoutIndex, turfIndex, roundEndDefinitions] = inputs.length
     ? await Promise.all([getMapIndex(), getItemCatalog(), getVehicleFootprints(), getLoadoutIndex(), getTurfDefinitionIndex(), getRoundEndDefinitionIndexes()])
-    : [[], { items: [] }, [], [], new Map(), new Map(), { honors: new Map(), awards: new Map() }];
+    : [[], { items: [] }, [], [], new Map(), { honors: new Map(), awards: new Map() }];
   const maps = new Map(mapIndex.map((map) => [map.id, map]));
   const itemNames = new Map(itemCatalog.items.map((item) => [item.id, item.name]));
   const built = [];

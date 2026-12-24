@@ -19,7 +19,7 @@
 - Replay bunker overlays are shifted two tiles north to match their captured footprint. Pillbox placement is unchanged, and pillbox facing is shown. Explosion callouts no longer present the effect-profile label as the source item.
 - Replay unit markers now fade after 30 seconds without a captured update, then disappear after five more seconds. The timer applies only to units; structures and items remain visible under their existing rules.
 - Opening a captured character in Loadout Builder now imports the inventory snapshot. Known class-issued items stay labeled as starting gear; other captured items default to Found unless the capture proves another source. ERT loadouts are included in the class picker.
-- Explosion callouts name an item only when the event explicitly identifies that source. Otherwise they say “source not identified”; event details show the raw server effect ID until that index-to-effect mapping is verified, so labels such as “Console Break” are not mistaken for the object that caused it.
+- Four-floor replay videos now draw unit markers on the captured floor and keep visible player-action callouts from being hidden by off-screen events. Explosion callouts name a grenade only when its disappearance matches the blast tile, floor, and timing; otherwise they simply say “Explosion.” Numeric server effect IDs are not treated as source names.
 
 ## Unreleased
 

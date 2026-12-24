@@ -762,8 +762,9 @@ function updatePlayerCallout(nextPosition) {
 
 function formatEventDetails(details) {
   if (typeof details === 'string') return details;
-  const labels = { entity_name: 'Object', definition: 'Object', ammo_definition: 'Ammo', gun_definition: 'Weapon', explosion_definition: 'Server effect ID', explosion_effect_index: 'Server effect ID', rounds: 'Rounds', amount_u: 'Amount', holder: 'Holder', slot: 'Slot', life: 'Life state', systemic: 'Systemic health', organs: 'Organs', limbs: 'Body parts', phase: 'Phase' };
-  return Object.entries(details || {}).filter(([key]) => key !== 'item_reference_id' && key !== 'explosion_name' && key !== 'explosion_effect')
+  const labels = { entity_name: 'Object', definition: 'Object', ammo_definition: 'Ammo', gun_definition: 'Weapon', explosion_name: 'Explosion', explosion_definition: 'Effect index', explosion_effect_index: 'Effect index', rounds: 'Rounds', amount_u: 'Amount', holder: 'Holder', slot: 'Slot', life: 'Life state', systemic: 'Systemic health', organs: 'Organs', limbs: 'Body parts', phase: 'Phase' };
+  return Object.entries(details || {}).filter(([key]) => key !== 'item_reference_id' && key !== 'explosion_effect'
+    && !(key === 'explosion_definition' && details.explosion_name))
     .map(([key, value]) => `${labels[key] || key.replaceAll('_', ' ')}: ${typeof value === 'string' ? value : JSON.stringify(value)}`).join(' · ');
 }
 

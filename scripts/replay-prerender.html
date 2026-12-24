@@ -179,7 +179,28 @@
         view.iframe.contentWindow?.postMessage({ type: 'gruntz-replay-map-view', mapId: map.id, floor: view.floor, zoom, pan }, location.origin);
       });
     }
-    function actionAt(at) { let result = null; for (const action of metadata.playerActions || []) { if (action.at > at) break; if (at - action.at < 2_000) result = action; } return result; }
+    function actionAt(at, position) {
+      if (!position) return null;
+      let result = null;
+      const playerFloor = position.floor - 1;
+      const view = floorViews[playerFloor];
+      if (!view) return null;
+      const width = view.el.clientWidth, height = view.el.clientHeight;
+      const fit = Math.min(width / map.width, height / map.height);
+      const desiredTile = Math.min(width, height) / 20;
+      const scale = fit * Math.min(48, Math.max(1, desiredTile / fit));
+      for (const action of metadata.playerActions || []) {
+        if (action.at > at) break;
+        if (at - action.at >= 2_000) continue;
+        const actionFloor = action.layer ?? playerFloor;
+        if (action.kind === 'explosion' && actionFloor !== playerFloor) { result = action; continue; }
+        if (actionFloor !== playerFloor) continue;
+        const anchorX = width / 2 + (numeric(action.x) - numeric(position.x)) * scale;
+        const anchorY = height / 2 + (numeric(action.y) - numeric(position.y)) * scale;
+        if (anchorX >= 0 && anchorX < width && anchorY >= 0 && anchorY < height) result = action;
+      }
+      return result;
+    }
     window.renderAt = async (at) => {
       window.prerenderStatus = `loading frames at ${at}`;
       await loadWindow(at);
@@ -191,12 +212,13 @@
         if (f) { imageLoads.push(setSvg(floorViews[index].img, f.floors[index] || '')); if (index === 0) vitals(f.ownVitals); }
         else imageLoads.push(setSvg(floorViews[index].img, ''));
         const center = position || { x: (map.width - 1) / 2, y: (map.height - 1) / 2 };
-        drawUnitMarkers(floorViews[index], f?.units, index + 1, center, f?.own);
+        // Captured layers are zero-based, just like the frame.floors keys.
+        drawUnitMarkers(floorViews[index], f?.units, index, center, f?.own);
         cameraMoves.push(sendCamera(floorViews[index], floorViews[index].el.clientWidth, floorViews[index].el.clientHeight, center.x, center.y));
       }
       await Promise.all([...imageLoads, ...cameraMoves]);
       await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-      const action = actionAt(at);
+      const action = actionAt(at, position);
       document.querySelectorAll('.action,.action-leader').forEach((item) => item.remove());
       if (action && position) {
         const playerFloor = position.floor - 1;
