@@ -3,6 +3,7 @@
 
 import argparse
 import base64
+import hashlib
 import json
 import re
 import subprocess
@@ -41,6 +42,7 @@ def segment_starts(source, limit=None, finalize_pending=True):
     round_end = None
     awaiting_summary = False
     current_map = None
+    first_world_offset = None
     offset = 0
     with source.open("rb") as stream:
         while offset < limit:
@@ -55,29 +57,41 @@ def segment_starts(source, limit=None, finalize_pending=True):
 
             message = row.get("message")
             begins_round = row.get("direction") == "server>client" and message in ROUND_START_MESSAGES
+            is_world = row.get("direction") == "server>client" and message in WORLD_MESSAGES
+            if is_world and first_world_offset is None:
+                first_world_offset = offset
             if awaiting_summary and begins_round:
                 if round_start is not None and round_end is not None:
                     segments.append((round_start, round_end, current_map))
                 round_start = offset
                 round_end = None
                 awaiting_summary = False
+                first_world_offset = None
             elif awaiting_summary and row.get("direction") == "server>client" and message in WORLD_MESSAGES:
                 if round_start is not None and round_end is not None:
                     segments.append((round_start, round_end, current_map))
                 round_start = None
                 round_end = None
                 awaiting_summary = False
+                first_world_offset = offset
             elif awaiting_summary and row.get("direction") == "server>client" and message in ROUND_END_SUMMARY_MESSAGES:
                 round_end = offset + len(line)
             if begins_round and round_start is None:
                 round_start = offset
 
+            # Some captures begin after the round-start message. The first
+            # replicated world update is still a valid replay start, provided
+            # a server end-of-round results message later closes it.
+            if row.get("direction") == "server>client" and message in ROUND_END_SUMMARY_MESSAGES:
+                if round_start is None and first_world_offset is not None:
+                    round_start = first_world_offset
+                if round_start is not None:
+                    round_end = offset + len(line)
+                    awaiting_summary = True
+
             new_map = assigned_map(row)
             if new_map:
                 current_map = new_map
-            if row.get("direction") == "server>client" and message == "RoundEndReport":
-                round_end = offset + len(line)
-                awaiting_summary = True
             offset += len(line)
     if finalize_pending and awaiting_summary and round_start is not None and round_end is not None:
         segments.append((round_start, round_end, current_map))
@@ -101,6 +115,25 @@ def round_stamp(stream, start, stop):
     return fallback
 
 
+def same_range(stream, start, stop, path):
+    if not path.is_file() or path.stat().st_size != stop - start:
+        return False
+    source_hash = hashlib.sha256()
+    stream.seek(start)
+    remaining = stop - start
+    while remaining:
+        block = stream.read(min(1024 * 1024, remaining))
+        if not block:
+            return False
+        source_hash.update(block)
+        remaining -= len(block)
+    target_hash = hashlib.sha256()
+    with path.open("rb") as candidate:
+        for block in iter(lambda: candidate.read(1024 * 1024), b""):
+            target_hash.update(block)
+    return source_hash.digest() == target_hash.digest()
+
+
 def timestamp_name(value):
     try:
         date = datetime.fromisoformat(value.replace("Z", "+00:00")).astimezone(timezone.utc)
@@ -115,12 +148,29 @@ def split_session(source, archive_dir, keep_source=False, finalize_pending=True)
     if not segments:
         return []
     out_paths = []
+    build_paths = set()
     with source.open("rb") as stream:
-        for index, (start, stop, _round_map) in enumerate(segments):
+        for index, (start, stop, _round_map) in enumerate(segments, start=1):
             stamp = timestamp_name(round_stamp(stream, start, stop))
             if not stamp:
-                raise ValueError(f"Could not determine a round start time for round {index + 1}.")
-            out_paths.append(source.with_name(stamp))
+                raise ValueError(f"Could not determine a round start time for round {index}.")
+            out_path = source.with_name(stamp)
+            is_entire_source = start == 0 and stop == snapshot_size and len(segments) == 1
+            if out_path == source and keep_source and is_entire_source:
+                out_paths.append(out_path)
+                build_paths.add(out_path)
+                continue
+            if out_path == source:
+                out_path = source.with_name(f"{Path(stamp).stem}-round-{index:02d}.jsonl")
+            suffix = 1
+            while out_path.exists() and out_path != source:
+                if same_range(stream, start, stop, out_path):
+                    break
+                suffix += 1
+                out_path = out_path.with_name(f"{Path(stamp).stem}-round-{index:02d}-{suffix}.jsonl")
+            out_paths.append(out_path)
+            if not out_path.exists():
+                build_paths.add(out_path)
     if not keep_source:
         archive_dir.mkdir(parents=True, exist_ok=True)
     archived_log = archive_dir / source.name
@@ -130,12 +180,11 @@ def split_session(source, archive_dir, keep_source=False, finalize_pending=True)
         raise FileExistsError("An archived session file already exists; refusing to overwrite it.")
 
     staged = []
-    written_paths = []
     try:
         with source.open("rb") as stream:
             for index, (start, stop, _round_map) in enumerate(segments):
                 out_path = out_paths[index]
-                if out_path.exists():
+                if out_path == source or out_path.exists():
                     continue
                 stream.seek(start)
                 stream.seek(start)
@@ -151,13 +200,12 @@ def split_session(source, archive_dir, keep_source=False, finalize_pending=True)
                 staged.append((temp_path, out_paths[index]))
         for temp_path, out_path in staged:
             temp_path.replace(out_path)
-            written_paths.append(out_path)
 
         if not keep_source:
             source.replace(archived_log)
             if pcap.exists():
                 pcap.replace(archived_pcap)
-        return written_paths
+        return [out_path for out_path in out_paths if out_path in build_paths]
     except Exception:
         for temp_path, _ in staged:
             temp_path.unlink(missing_ok=True)
@@ -213,7 +261,7 @@ def main():
                 if finalize:
                     last_end_packet_at = None
                 if parts:
-                    print(f"Created {len(parts)} completed round log(s):", flush=True)
+                    print(f"Ready to build {len(parts)} completed round log(s):", flush=True)
                     for part in parts:
                         print(f"  {part}", flush=True)
                     if args.build_script:
@@ -232,7 +280,7 @@ def main():
     if not parts:
         print(f"No new completed round files to create from {args.jsonl}")
         return 0
-    print(f"Created {len(parts)} round log(s):")
+    print(f"Ready to build {len(parts)} round log(s):")
     for part in parts:
         print(f"  {part}")
     if args.build_script:

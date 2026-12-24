@@ -42,7 +42,12 @@ export function createLoadoutPresets(loadoutXml, modeXml, catalog, parseAttribut
       .map(({ attributes }) => attributes.Def).filter((id) => modeIds.has(id)))];
     const availableMaps = [...new Set(entries.filter(({ name }) => name === 'Spawn')
       .map(({ attributes }) => attributes.Map).filter((id) => mapIds.has(id)))];
-    // Presets listed in the player picker must have both a mode and a player spawn.
+    const isErt = /^Loadout\.Ert\./i.test(attributes.Id);
+    // ERT loadouts are selected as a character kit, not offered as a normal spawn.
+    if (isErt) {
+      if (!availableModes.length) availableModes.push(...modes.map(({ id }) => id));
+      if (!availableMaps.length) availableMaps.push(...catalog.maps.map(({ id }) => id));
+    }
     if (!availableModes.length || !availableMaps.length) continue;
     const equipment = Object.fromEntries(entries
       .filter(({ name, attributes }) => name === 'Equip' && attributes.Id && attributes.Slot)
@@ -50,7 +55,7 @@ export function createLoadoutPresets(loadoutXml, modeXml, catalog, parseAttribut
     presets.push({
       id: attributes.Id,
       name: entries.find(({ name }) => name === 'Name')?.attributes.Text?.replace(/^~/, '') || attributes.Id,
-      branch: attributes.Branch || 'Other',
+      branch: isErt ? `ERT · ${attributes.Branch || 'Other'}` : attributes.Branch || 'Other',
       modes: availableModes,
       maps: availableMaps,
       traits: entries.filter(({ name, attributes }) => name === 'Trait' && attributes.Id)

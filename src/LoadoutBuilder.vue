@@ -302,6 +302,66 @@ function applyFirstPreset() {
   if (!started.value) applyPreset();
 }
 
+function findCatalogItem(entry) {
+  const definition = String(entry?.definition || '');
+  return byId.value.get(definition)
+    || catalog.value.find((item) => item.name === entry?.name)
+    || catalog.value.find((item) => item.id.split('.').at(-1) === definition.split('.').at(-1));
+}
+
+function slotForCaptured(entry, starterEquipment, reserved = new Set()) {
+  const item = findCatalogItem(entry);
+  if (!item) return slots.find((slot) => ['rightHand', 'leftHand', 'back', 'belt'].includes(slot.id) && !reserved.has(slot.id)) || null;
+  const starterSlot = Object.entries(starterEquipment || {}).find(([, gear]) => gear?.slug === item.slug)?.[0];
+  const starterTarget = slots.find(({ gameSlot, fits }) => (gameSlot || fits) === starterSlot);
+  if (starterTarget && !reserved.has(starterTarget.id)) return starterTarget;
+  const order = ['Head', 'Eyes', 'Mask', 'Ear', 'Uniform', 'Suit', 'Gloves', 'Shoes', 'Accessory', 'Id', 'Back', 'Belt', 'SuitStorage', 'Pocket', 'Hand'];
+  const candidates = slots.filter((slot) => !reserved.has(slot.id) && item.slots.includes(slot.fits));
+  candidates.sort((left, right) => order.indexOf(left.fits) - order.indexOf(right.fits));
+  return candidates[0] || null;
+}
+
+function capturedGear(entry, starter = null) {
+  const definition = findCatalogItem(entry);
+  const availableStartingChildren = [...(starter?.children || [])];
+  const children = (entry.contents || []).map((child) => {
+    const index = availableStartingChildren.findIndex((candidate) => candidate.slug === findCatalogItem(child)?.slug);
+    const childStarter = index >= 0 ? availableStartingChildren.splice(index, 1)[0] : null;
+    return capturedGear(child, childStarter);
+  });
+  const isStarting = Boolean(starter && definition?.slug === starter.slug);
+  return {
+    ...(definition ? { slug: definition.slug } : {}),
+    name: entry.name || definition?.name || entry.definition || 'Unknown item',
+    spawned: isStarting,
+    sourceId: isStarting ? 'spawn' : 'map',
+    kind: entry.slot === 255 ? 'With' : undefined,
+    rounds: entry.rounds ?? undefined,
+    children: children.length ? children : undefined,
+    capturedEntity: entry.id,
+  };
+}
+
+function applyCapturedInventory(player) {
+  const preset = startingGear.value.presets.find(({ id }) => id === player.loadoutId);
+  const starterEquipment = preset?.equipment || {};
+  const next = {};
+  const reserved = new Set();
+  for (const entry of player.inventory || []) {
+    const target = slotForCaptured(entry, starterEquipment, reserved);
+    if (!target) continue;
+    const starter = starterEquipment[target.gameSlot || target.fits];
+    next[target.id] = capturedGear(entry, starter);
+    reserved.add(target.id);
+  }
+  draft.value = next;
+  contentsOpen.value = {};
+  started.value = true;
+  activePreset.value = player.loadoutId;
+  selectedClass.value = player.loadoutId;
+  loadoutName.value = `${player.name || 'Player'} captured inventory`;
+}
+
 const candidates = computed(() => {
   const host = pickerTarget.value;
   if (pickerAction.value === 'attach') return attachmentCandidates(host);
@@ -769,6 +829,7 @@ onMounted(async () => {
     const requestedMode = query.get('mode') || '';
     const requestedMap = query.get('map') || '';
     const requestedClass = query.get('class') || '';
+    const replayImportToken = query.get('replayImport') || '';
     const compareSlot = query.get('compareSlot') || '';
     const compareSlug = query.get('compareSlug') || '';
     try {
@@ -801,6 +862,20 @@ onMounted(async () => {
       // An empty draft is available when saved data cannot be read.
     }
     if (requestedClass && selectedMode.value && chosenPreset.value?.id === requestedClass) applyPreset();
+    if (replayImportToken) {
+      const importKey = `gruntzmapper-replay-loadout:${replayImportToken}`;
+      try {
+        const captured = JSON.parse(localStorage.getItem(importKey) || 'null');
+        if (captured?.token === replayImportToken && captured.player?.loadoutId === requestedClass) {
+          applyCapturedInventory(captured.player);
+        }
+      } catch { /* Keep the class preset if the temporary capture snapshot cannot be read. */ }
+      localStorage.removeItem(importKey);
+      query.delete('replayImport');
+      const cleanUrl = new URL(window.location.href);
+      cleanUrl.search = query.toString();
+      window.history.replaceState(window.history.state, '', cleanUrl);
+    }
     await loadSharedDocument();
     if (compareSlot && compareSlug) {
       const item = bySlug.value.get(compareSlug);

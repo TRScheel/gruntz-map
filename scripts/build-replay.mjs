@@ -5,7 +5,7 @@ import path from 'node:path';
 import readline from 'node:readline';
 import { gzipSync } from 'node:zlib';
 import { fileURLToPath } from 'node:url';
-import { getItemCatalog, getLoadoutIndex, getMapIndex, getRoundEndDefinitionIndexes, getTurfDefinitionIndex, getVehicleFootprints } from './game-data.mjs';
+import { getItemCatalog, getLoadoutIndex, getMapIndex, getRoundEndDefinitionIndexes, getTerrainInfo, getTurfDefinitionIndex, getVehicleFootprints } from './game-data.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const captureDir = path.join(root, 'packet-log/captures');
@@ -14,6 +14,8 @@ const enemyPattern = /(?:\.East(?:\.|$)|Zombie|Xeno|Anomaly|Pavn|PAVN|Enemy\.)/i
 const zombiePattern = /Zombie/i;
 const sampleMs = 200;
 const eventLifeMs = 10_000;
+const unitStaleAfterMs = 30_000;
+const unitFadeMs = 5_000;
 const trailLifeMs = 10_000;
 const frameChunkMs = 10_000;
 const eventChunkMs = 30_000;
@@ -37,6 +39,61 @@ function spawnedEntityId(index, generation) {
 }
 function layerValue(value) { return Number.isInteger(value) && value !== 255 ? value : null; }
 function pct(value) { return Math.max(0, Math.min(1, value)); }
+function replayGroundColor(mapId, turf) {
+  const definition = turf?.def || '';
+  if ((mapId === 'BR135' || mapId === 'LV976')
+    && /^Turf\.Open\.(?:AutoTurf\.StrataGrass|VineFloor)(?:\.|$)/i.test(definition)) {
+    return /\.Layer0Mud/i.test(definition) ? '#596341' : '#4b673a';
+  }
+  if (/^(?:Turf\.Open\.Space|Turf\.Closed\.Cordon)(?:\.|$)/i.test(definition)) return '#101811';
+  if (/^Turf\.Open\..*(?:River|Water)/i.test(definition)) return '#3979bd';
+  if (/^Turf\.Open\..*HotLava/i.test(definition)) return '#bc4739';
+  if (/\.(?:RampTop|RampBottom|Stairs)(?:\.|$)/i.test(definition)) return '#8c8a70';
+  if (/\.(?:Street|Road|Asphalt)(?:\.|$)/i.test(definition)) return '#565a5a';
+  if (turf?.digging === 'pickaxe') return '#a38456';
+  if (turf?.digging === 'trenchable' || /\.(?:Dirt|Mud|Sand\w*)(?:\.|$)/i.test(definition)) return '#92704c';
+  return '#465649';
+}
+function isReplayFortification(definition = '') {
+  return /^(?:Obj\.)?Structure\.(?:Barricade\.(?:Sandbags|Palisade|Metal|Wooden|Plasteel)(?:\.|$)|Bunker(?:LowWall|Passage|Back|Door|Large|Wall)?(?:\.|$)|Pillbox(?:Passage|Wall|Slit|LowWall)?(?:\.|$)|Hedgehog(?:\.|$)|Wire\.(?:Barbed|Razor)(?:\.|$)|M60\.(?:Loaded|Empty)(?:\.|$))/i.test(definition);
+}
+function replayStructureFootprint(definition = '') {
+  if (/^Obj\.Structure\.BunkerLarge(?:\.|$)/i.test(definition)) return { width: 5, height: 4 };
+  if (/^Obj\.Structure\.Bunker\.(?:Footing|HalfWalls|Walls|Roofed)(?:\.|$)/i.test(definition)
+    || /^Obj\.Structure\.Bunker$/i.test(definition)) return { width: 3, height: 4 };
+  if (/^Obj\.Structure\.Pillbox\.(?:Footing|HalfWalls|Walls|Roofed|Wreck)(?:\.|$)/i.test(definition)) return { width: 2, height: 2 };
+  return { width: 1, height: 1 };
+}
+function replayStructureGeometry(structure) {
+  const footprint = replayStructureFootprint(structure.definition || '');
+  const bunkerAnchorAtSouth = /^Obj\.Structure\.(?:BunkerLarge(?:\.|$)|Bunker\.(?:Footing|HalfWalls|Walls|Roofed)(?:\.|$))/i.test(structure.definition || '');
+  return { ...structure, ...footprint,
+    y: Number(structure.y) - (bunkerAnchorAtSouth ? Math.max(0, footprint.height - 2) : 0) };
+}
+function replayLifeState(event = {}, observedHealth = null) {
+  const state = event.life?.state;
+  if (state === 'Dead' || event.health_state === 3) return 'Dead';
+  if (state === 'Crit' || state === 'Critical' || state === 'Unconscious' || event.health_state === 1 || event.health_state === 2) return 'Downed';
+  if (state === 'Alive' || event.health_state === 0) return 'Alive';
+  if (observedHealth) {
+    const limbDamage = Object.values(observedHealth.limbs || {}).reduce((total, limb) => total
+      + Math.max(0, Number(limb.brute) || 0) + Math.max(0, Number(limb.burn) || 0), 0);
+    const systemic = observedHealth.systemic || {};
+    const otherDamage = Math.max(0, Number(systemic.toxin) || 0) + Math.max(0, Number(systemic.oxygen) || 0);
+    if (limbDamage + otherDamage >= 200 || (Number.isFinite(Number(systemic.blood_u)) && Number(systemic.blood_u) <= 122)) return 'Dead';
+    if (limbDamage + otherDamage > 150 || (Number(systemic.oxygen) || 0) >= 50) return 'Downed';
+  }
+  return null;
+}
+function isBuiltMetalWall(definition = '') {
+  return /^Turf\.Closed\.Wall\.Metal(?:\.|$)/i.test(definition);
+}
+function isHoleTurf(definition = '') {
+  return /(?:\.Hole(?:\.|$)|NaturalHole(?:\.|$)|OpenSpace(?:\.|$))/i.test(definition);
+}
+function terrainIndexAt(terrain, index) {
+  return Buffer.isBuffer(terrain) ? terrain.readUInt16LE(index * 2) : Number(terrain?.[index]);
+}
 function groupMedicalMilestones(milestones) {
   const groups = [];
   for (const milestone of milestones) {
@@ -63,6 +120,8 @@ function priority(kind) {
 function eventMark(event, now, map) {
   const { t, kind, layer, x, y } = event;
   if (['Enter', 'NeedsDelta', 'ReagentDelta', 'HealthDelta', 'SnowCleared', 'SootDelta', 'BloodDelta', 'Facing'].includes(kind)) return null;
+  const hasVisual = /Explosion|Detonation|Mortar|Blast|Fire|Flame|Ignite|Cook.?off|Gunshot|Shot|Bullet|Projectile|Attack|Melee|Bite|Acid|Spit|Smoke|Surgery|Transfusion|DrugAdministered|Revive|Dead|Down|Spawn|Throw|Pickup|Drop/i.test(kind);
+  if (!hasVisual) return null;
   if (kind === 'Move' || event.playerMove || now - t > eventLifeMs || layer == null || x == null || y == null || x < 0 || y < 0 || x >= map.width || y >= map.height) return null;
   const age = now - t;
   const alpha = pct(1 - age / eventLifeMs);
@@ -85,14 +144,25 @@ function eventMark(event, now, map) {
   return { ...event, alpha, color, icon };
 }
 
-function makeSvg(map, floor, marks, trails, vehicles, enemies, friendlies, own, deadMarkers = [], structures = [], armedItems = [], holes = [], terrainMarks = [], now = 0) {
+function makeSvg(map, floor, marks, trails, vehicles, enemies, friendlies, own, deadMarkers = [], structures = [], armedItems = [], holes = [], terrainMarks = [], removedWalls = [], now = 0) {
   const tags = [];
+  const fills = new Map();
+  const fillColors = { wall: '#ff6b6b', sandbagTrench: '#ffd166', concreteTrench: '#48cae4' };
+  const addFill = (kind, x, y) => {
+    const cells = fills.get(kind) || new Set();
+    cells.add(`${x},${y}`);
+    fills.set(kind, cells);
+  };
+  for (const removed of removedWalls) if (removed.layer === floor) {
+    tags.push(`<rect x="${removed.x}" y="${removed.y}" width="1" height="1" fill="${removed.groundColor}" fill-opacity=".9"/>`);
+  }
   for (const hole of holes) if (hole.layer === floor) {
     tags.push(`<rect x="${hole.x}" y="${hole.y}" width="1" height="1" fill="#030504" stroke="#000" stroke-width=".04"/>`);
   }
-  for (const terrain of terrainMarks) if (terrain.layer === floor && /trench/i.test(terrain.definition)) {
-    const concrete = /concrete/i.test(terrain.definition);
-    tags.push(`<rect x="${terrain.x}" y="${terrain.y}" width="1" height="1" fill="${concrete ? '#ed484888' : '#f4c54288'}" stroke="${concrete ? '#ff6262' : '#ffd76a'}" stroke-width=".07"/>`);
+  for (const terrain of terrainMarks) if (terrain.layer === floor) {
+    if (/trench/i.test(terrain.definition)) {
+      addFill(/concrete/i.test(terrain.definition) ? 'concreteTrench' : 'sandbagTrench', terrain.x, terrain.y);
+    } else if (isBuiltMetalWall(terrain.definition)) addFill('wall', terrain.x, terrain.y);
   }
   const groups = new Map();
   for (const item of marks) {
@@ -100,26 +170,99 @@ function makeSvg(map, floor, marks, trails, vehicles, enemies, friendlies, own, 
     const x = item.x + 0.5, y = item.y + 0.5;
     tags.push(`<path d="${item.icon}" transform="translate(${(x - 0.38).toFixed(2)} ${(y - 0.38).toFixed(2)}) scale(0.76)" fill="${item.color}" opacity="${item.alpha.toFixed(3)}"/>`);
   }
+  const largeBunkers = structures.filter((structure) => structure.layer === floor
+    && /^Obj\.Structure\.BunkerLarge(?:\.|$)/i.test(structure.definition || ''))
+    .map(replayStructureGeometry);
+  const completeFortifications = structures.filter((structure) => structure.layer === floor
+    && /^(?:Obj\.)?Structure\.(?:Pillbox\.(?:Footing|HalfWalls|Walls|Roofed|Wreck)|Bunker\.(?:Footing|HalfWalls|Walls|Roofed)|BunkerLarge)(?:\.|$)/i.test(structure.definition || ''))
+    .map(replayStructureGeometry);
+  const drawnStructures = new Set();
   for (const structure of structures) {
     if (structure.layer !== floor) continue;
-    const x = structure.x, y = structure.y;
+    const geometry = replayStructureGeometry(structure);
+    const x = geometry.x, y = geometry.y;
     const name = structure.definition || '';
+    const isBunkerPart = /^Obj\.Structure\.Bunker(?:Back|Wall|Door|LowWall|Passage)(?:\.|$)/i.test(name);
+    const isPillboxPart = /^Obj\.Structure\.Pillbox(?:Wall|Door|LowWall|Passage|Slit)(?:\.|$)/i.test(name);
+    const isBunkerAssemblyPart = /^Obj\.Structure\.Bunker(?:\.|$)/i.test(name);
+    if ((isBunkerPart && largeBunkers.some((bunker) => x >= bunker.x && y >= bunker.y
+      && x < bunker.x + bunker.width && y < bunker.y + bunker.height))
+      || ((isPillboxPart || isBunkerAssemblyPart) && completeFortifications.some((fortification) => fortification.entity !== structure.entity
+        && x >= fortification.x && y >= fortification.y && x < fortification.x + fortification.width
+        && y < fortification.y + fortification.height))) continue;
+    const structureKey = `${x}:${y}:${name}:${structure.facing ?? ''}:${structure.visualDirection ?? ''}`;
+    if (drawnStructures.has(structureKey)) continue;
+    drawnStructures.add(structureKey);
     if (/wire/i.test(name)) {
       const color = /razor/i.test(name) ? '#42d7e9' : '#ed7373';
       tags.push(`<path d="M${x + .1},${y + .76} l.2,-.52 .2,.52 .2,-.52 .2,.52" fill="none" stroke="${color}" stroke-width=".1"/>`);
     } else if (/trench/i.test(name)) {
-      const concrete = /concrete/i.test(name);
-      tags.push(`<rect x="${x}" y="${y}" width="1" height="1" fill="${concrete ? '#e84d4d88' : '#f4c54288'}" stroke="${concrete ? '#ef6666' : '#ffd76a'}" stroke-width=".08"/>`);
+      addFill(/concrete/i.test(name) ? 'concreteTrench' : 'sandbagTrench', x, y);
     } else {
-      const color = /sandbag/i.test(name) ? '#ffc94f' : /concrete|palisade/i.test(name) ? '#36c8df'
-        : /wood/i.test(name) ? '#d6a064' : /metal/i.test(name) ? '#d3d8d3' : '#d88de9';
-      tags.push(`<rect x="${(x + .06).toFixed(2)}" y="${(y + .06).toFixed(2)}" width=".88" height=".88" fill="${color}22" stroke="${color}" stroke-width=".09"/>`);
-      if (/hedgehog|tank.?trap/i.test(name)) {
+      const color = /sandbag/i.test(name) ? '#ff6b6b' : /concrete|palisade/i.test(name) ? '#48cae4'
+        : /wood/i.test(name) ? '#ffd166' : /metal|plasteel/i.test(name) ? '#c77dff' : '#cbd5c8';
+      if (/M60\.(?:Loaded|Empty)/i.test(name)) {
+        // visual_direction uses FrameDirection (South, North, East, West); facing uses North, East, South, West.
+        const frameAngles = [Math.PI / 2, -Math.PI / 2, 0, Math.PI];
+        const facingAngles = [-Math.PI / 2, 0, Math.PI / 2, Math.PI];
+        const angle = Number.isFinite(structure.visualDirection)
+          ? frameAngles[((structure.visualDirection % 4) + 4) % 4]
+          : facingAngles[((Number.isFinite(structure.facing) ? structure.facing : 0) % 4 + 4) % 4];
+        const centerX = x + .5, centerY = y + .52;
+        const endX = centerX + Math.cos(angle) * .47, endY = centerY + Math.sin(angle) * .47;
+        tags.push(`<g stroke-linecap="round"><path d="M${centerX},${centerY + .05} L${centerX - .25},${y + .91} M${centerX},${centerY + .05} L${centerX + .25},${y + .91} M${centerX - .25},${y + .91} L${centerX + .25},${y + .91}" fill="none" stroke="#111812" stroke-width=".18"/><path d="M${centerX},${centerY} L${endX},${endY}" fill="none" stroke="#111812" stroke-width=".2"/><path d="M${centerX},${centerY} L${endX},${endY}" fill="none" stroke="#f1d26a" stroke-width=".1"/><circle cx="${centerX}" cy="${centerY}" r=".12" fill="#d7d7cf" stroke="#111812" stroke-width=".07"/></g>`);
+      } else if (/hedgehog|tank.?trap/i.test(name)) {
         tags.push(`<path d="M${x + .2},${y + .2} L${x + .8},${y + .8} M${x + .8},${y + .2} L${x + .2},${y + .8}" stroke="${color}" stroke-width=".13" stroke-linecap="round"/>`);
       } else if (/pillbox|bunker/i.test(name)) {
-        tags.push(`<path d="M${x + .22},${y + .72} V${y + .38} L${x + .5},${y + .2} L${x + .78},${y + .38} V${y + .72} Z M${x + .34},${y + .48} H${x + .66}" fill="${color}77" stroke="#eaf2e8" stroke-width=".055"/>`);
+        const footprint = replayStructureFootprint(name);
+        if (footprint.width > 1 || footprint.height > 1) {
+          const right = x + footprint.width, bottom = y + footprint.height;
+          const roofed = /Roofed/i.test(name);
+          const isPillbox = /pillbox/i.test(name);
+          let facing = Number.isFinite(structure.visualDirection)
+            ? ['south', 'north', 'east', 'west'][((structure.visualDirection % 4) + 4) % 4]
+            : ['north', 'east', 'south', 'west'][((Number.isFinite(structure.facing) ? structure.facing : 0) % 4 + 4) % 4];
+          const suffixFacing = name.match(/\.(North|East|South|West)$/i)?.[1]?.toLowerCase();
+          if (suffixFacing) facing = suffixFacing;
+          const cx = x + footprint.width / 2, cy = y + footprint.height / 2;
+          const facingDelta = { north: [0, -1], east: [1, 0], south: [0, 1], west: [-1, 0] }[facing];
+          const orientationMark = isPillbox
+            ? `<path d="M${cx},${cy} L${cx + facingDelta[0] * .62},${cy + facingDelta[1] * .62} M${cx + facingDelta[0] * .62},${cy + facingDelta[1] * .62} l${facing === 'east' ? '-.18,-.12 .18,.12 -.18,.12' : facing === 'west' ? '.18,-.12 -.18,.12 .18,.12' : facing === 'north' ? '-.12,.18 .12,-.18 .12,.18' : '-.12,-.18 .12,.18 .12,-.18'}" fill="none" stroke="#f4f0d7" stroke-width=".12" stroke-linecap="round" stroke-linejoin="round"/>`
+            : `<path d="M${x + footprint.width * .25},${y + footprint.height * .52} H${x + footprint.width * .75} M${cx},${y + footprint.height * .28} V${y + footprint.height * .76}" fill="none" stroke="${color}" stroke-width=".12"/>`;
+          tags.push(`<rect x="${x + .05}" y="${y + .05}" width="${footprint.width - .1}" height="${footprint.height - .1}" rx=".1" fill="#172019" fill-opacity="${roofed ? '.72' : '.48'}" stroke="#101510" stroke-width=".2"/><path d="M${x + .12},${y + .12} H${right - .12} V${bottom - .12} H${x + .12} Z M${x + .28},${y + .28} H${right - .28} V${bottom - .28} H${x + .28} Z" fill="none" stroke="${color}" stroke-width=".1"/>${orientationMark}`);
+        } else tags.push(`<path d="M${x + .22},${y + .72} V${y + .38} L${x + .5},${y + .2} L${x + .78},${y + .38} V${y + .72} Z M${x + .34},${y + .48} H${x + .66}" fill="none" stroke="${color}" stroke-width=".12"/>`);
+      } else if (/sandbag|concrete|palisade|wood|metal|plasteel/i.test(name)) {
+        const facingEdges = ['north', 'east', 'south', 'west'];
+        const frameEdges = ['south', 'north', 'east', 'west'];
+        const edge = Number.isFinite(structure.visualDirection)
+          ? frameEdges[((structure.visualDirection % 4) + 4) % 4]
+          : facingEdges[((Number.isFinite(structure.facing) ? structure.facing : 0) % 4 + 4) % 4];
+        const thickness = .28, inset = .04;
+        const rect = edge === 'north' ? [x + inset, y + inset, 1 - inset * 2, thickness]
+          : edge === 'south' ? [x + inset, y + 1 - thickness - inset, 1 - inset * 2, thickness]
+            : edge === 'east' ? [x + 1 - thickness - inset, y + inset, thickness, 1 - inset * 2]
+              : [x + inset, y + inset, thickness, 1 - inset * 2];
+        const [rx, ry, rw, rh] = rect;
+        tags.push(`<rect x="${rx}" y="${ry}" width="${rw}" height="${rh}" rx=".04" fill="${color}" stroke="#111812" stroke-width=".09"/><path d="${edge === 'north' || edge === 'south' ? `M${rx + .08},${ry + rh * .5} H${rx + rw - .08}` : `M${rx + rw * .5},${ry + .08} V${ry + rh - .08}`}" fill="none" stroke="#f4f0d7" stroke-opacity=".72" stroke-width=".045"/>`);
       }
     }
+  }
+  for (const [kind, cells] of fills) {
+    const color = fillColors[kind];
+    const fillPath = [...cells].map((key) => {
+      const [x, y] = key.split(',').map(Number);
+      return `M${x},${y}h1v1h-1z`;
+    }).join('');
+    const edgePath = [];
+    for (const key of cells) {
+      const [x, y] = key.split(',').map(Number);
+      if (!cells.has(`${x},${y - 1}`)) edgePath.push(`M${x},${y}h1`);
+      if (!cells.has(`${x + 1},${y}`)) edgePath.push(`M${x + 1},${y}v1`);
+      if (!cells.has(`${x},${y + 1}`)) edgePath.push(`M${x + 1},${y + 1}h-1`);
+      if (!cells.has(`${x - 1},${y}`)) edgePath.push(`M${x},${y + 1}v-1`);
+    }
+    tags.push(`<path d="${fillPath}" fill="${color}" fill-opacity=".34"/>`);
+    tags.push(`<path d="${edgePath.join('')}" fill="none" stroke="${color}" stroke-width=".07" stroke-linejoin="round"/>`);
   }
   for (const item of armedItems) {
     if (item.layer !== floor) continue;
@@ -153,7 +296,10 @@ function makeSvg(map, floor, marks, trails, vehicles, enemies, friendlies, own, 
     if (!groups.has(key)) groups.set(key, { x: item.x + 0.5, y: item.y + 0.5, states: [], zombies: 0 });
     const group = groups.get(key);
     const state = item.state || 'Alive';
-    group.states.push({ state, color });
+    group.states.push({ state, color, alpha: item.alpha ?? 1,
+      greenSprout: Boolean(Number(item.rosterFlags || 0) & 1),
+      isErt: /^Loadout\.Ert\./i.test(String(item.rosterLoadoutId || ''))
+        || /^(?:ENG|USMC|Med)(?:\b|[._ -])/i.test(String(item.rosterName || '').trim()) });
     if (state === 'Alive' && zombiePattern.test(item.definition || '')) group.zombies++;
   };
   for (const item of enemies) addUnit(item, '#ff6268');
@@ -179,12 +325,19 @@ function makeSvg(map, floor, marks, trails, vehicles, enemies, friendlies, own, 
         states = [majority, majority, minority];
       }
     }
-    const offsets = count === 1 ? [[0, 0]] : count === 2 ? [[-0.12, 0.08], [0.12, -0.08]] : [[0, -0.13], [-0.13, 0.1], [0.13, 0.1]];
+    const offsets = count === 1 ? [[0, 0]] : count === 2 ? [[-0.18, 0.1], [0.18, -0.1]] : [[0, -0.2], [-0.2, 0.16], [0.2, 0.16]];
+    const radius = count === 1 ? 0.46 : 0.36;
     states.forEach((state, index) => {
       const [dx, dy] = offsets[index];
-      const { state: unitState, color } = states[index];
+      const { state: unitState, color, alpha = 1 } = states[index];
       const cx = x + dx, cy = y + dy;
-      tags.push(`<circle cx="${cx.toFixed(2)}" cy="${cy.toFixed(2)}" r="0.19" fill="${unitState === 'Downed' ? '#f7c95c' : color}" stroke="#07100a" stroke-width="0.08"/>`);
+      tags.push(`<circle cx="${cx.toFixed(2)}" cy="${cy.toFixed(2)}" r="${radius}" fill="${unitState === 'Downed' ? '#f7c95c' : color}" fill-opacity="${alpha.toFixed(3)}" stroke="#07100a" stroke-width="0.08" stroke-opacity="${alpha.toFixed(3)}"/>`);
+      if (count === 1 && states[index].greenSprout && color === '#62aaff') {
+        tags.push(`<path d="M${cx},${(cy + .25).toFixed(2)} L${cx},${(cy - .25).toFixed(2)} M${cx},${(cy - .08).toFixed(2)} Q${(cx - .25).toFixed(2)},${(cy - .3).toFixed(2)} ${(cx - .29).toFixed(2)},${(cy - .12).toFixed(2)} Q${(cx - .16).toFixed(2)},${(cy + .02).toFixed(2)} ${cx},${(cy - .08).toFixed(2)} M${cx},${(cy - .18).toFixed(2)} Q${(cx + .21).toFixed(2)},${(cy - .4).toFixed(2)} ${(cx + .27).toFixed(2)},${(cy - .22).toFixed(2)} Q${(cx + .15).toFixed(2)},${(cy - .08).toFixed(2)} ${cx},${(cy - .18).toFixed(2)}" fill="#9be78c" stroke="#9be78c" stroke-width=".035"/>`);
+      }
+      if (states[index].isErt && color === '#62aaff') {
+        tags.push(`<path d="M${(cx - radius * .65).toFixed(2)},${(cy + radius * .65).toFixed(2)} L${(cx + radius * .65).toFixed(2)},${(cy - radius * .65).toFixed(2)}" stroke="#c77dff" stroke-width=".11"/>`);
+      }
       if (unitState === 'Downed') tags.push(`<path d="M${(cx - 0.1).toFixed(2)},${(cy + 0.1).toFixed(2)} L${(cx + 0.1).toFixed(2)},${(cy - 0.1).toFixed(2)}" stroke="#172018" stroke-width="0.06"/>`);
     });
   }
@@ -288,10 +441,13 @@ async function buildRound(input, maps, itemNames, vehicleProfiles, loadoutIndex,
     if (mode != null) modeEvidence.set(mode, (modeEvidence.get(mode) || 0) + 1);
   };
   const actors = new Map();
+  const healthEvidence = new Map();
   const deadMarkers = new Map();
   const structures = new Map();
   const holes = new Map();
   const terrainChanges = new Map();
+  const removedWalls = new Map();
+  const currentTerrain = new Map();
   const definitions = new Map();
   const definitionNamesByIndex = new Map();
   const vehicles = new Map();
@@ -300,10 +456,45 @@ async function buildRound(input, maps, itemNames, vehicleProfiles, loadoutIndex,
   let ownLastPosition = null;
   let ownVehicleKey = null;
   const roster = new Map();
+  const rosterStats = new Map();
   const loadoutsByIndex = new Map(loadoutIndex.map((loadout) => [loadout.index, loadout]));
   const loadoutsById = new Map(loadoutIndex.map((loadout) => [loadout.id, loadout]));
   const playerDirectory = new Map();
   const characterState = new Map();
+  function recordRosterUpsert(event) {
+    const playerId = Number(event.player);
+    if (!Number.isSafeInteger(playerId) || playerId <= 0) return;
+    const personId = Number.isSafeInteger(event.body_entity) && event.body_entity > 0
+      ? String(event.body_entity)
+      : [...playerDirectory.values()].find((player) => Number(player.playerId) === playerId)?.entity;
+    const previous = (personId ? roster.get(personId) : null) || rosterStats.get(playerId);
+    const loadoutValue = Number(event.loadout);
+    const loadout = Number.isInteger(loadoutValue) && loadoutValue !== 65535
+      ? loadoutsByIndex.get(loadoutValue) || loadoutsById.get(String(event.loadout)) || null
+      : null;
+    const rankPin = Number.isInteger(Number(event.rank_pin)) && Number(event.rank_pin) !== 65535
+      ? Number(event.rank_pin) : previous?.rankPin ?? null;
+    const roleHours = Number.isInteger(Number(event.role_hours)) && Number(event.role_hours) !== 65535
+      ? Number(event.role_hours) : previous?.roleHours ?? null;
+    const person = {
+      ...(previous || {}), playerId,
+      name: event.name || previous?.name || `Player ${playerId}`,
+      loadout: loadout ? loadoutValue : previous?.loadout ?? null,
+      loadoutId: loadout?.id || previous?.loadoutId || null,
+      className: loadout?.name || previous?.className || null,
+      status: event.status ?? previous?.status ?? null,
+      flags: event.flags ?? previous?.flags ?? null,
+      rankPin,
+      roleHours,
+    };
+    rosterStats.set(playerId, person);
+    if (!personId) return;
+    roster.set(personId, person);
+    playerDirectory.set(personId, { entity: personId, playerId: person.playerId, name: person.name,
+      loadout: person.loadout, loadoutId: person.loadoutId, className: person.className,
+      status: person.status, flags: person.flags, rankPin: person.rankPin, roleHours: person.roleHours });
+    if (!characterState.has(personId)) characterState.set(personId, {});
+  }
   const objects = new Map();
   const recentOwnItemCallouts = new Map();
   const events = [];
@@ -350,6 +541,34 @@ async function buildRound(input, maps, itemNames, vehicleProfiles, loadoutIndex,
   let characterBatchIndex = -1;
   let nextFrame = null;
   let activeMap = null;
+  async function ensureActiveMap() {
+    if (activeMap || !mapId) return activeMap;
+    const header = maps.get(mapId);
+    if (!header) return null;
+    activeMap = { ...header, ...await getTerrainInfo(mapId) };
+    for (let offset = 0; offset + 8 <= activeMap.placements.length; offset += 8) {
+      const x = activeMap.placements.readUInt16LE(offset);
+      const y = activeMap.placements.readUInt16LE(offset + 2);
+      const layer = activeMap.placements.readUInt16LE(offset + 4);
+      const paletteIndex = activeMap.placements.readUInt16LE(offset + 6);
+      const definition = activeMap.palette[paletteIndex]?.def || '';
+      if (isReplayFortification(definition)) {
+        structures.set(`map:${layer}:${x}:${y}:${definition}`, { definition, x, y, layer });
+      }
+    }
+    for (let layer = 0; layer < activeMap.layers; layer++) {
+      for (let y = 0; y < activeMap.height; y++) for (let x = 0; x < activeMap.width; x++) {
+        const index = layer * activeMap.width * activeMap.height + y * activeMap.width + x;
+        const definition = activeMap.terrainPalette[terrainIndexAt(activeMap.terrain, index)]?.def || '';
+        if (/^Turf\.Open\.Trench(?:\.|$)/i.test(definition)) {
+          const key = `${layer}:${x}:${y}`;
+          currentTerrain.set(key, definition);
+          terrainChanges.set(key, { layer, x, y, definition });
+        }
+      }
+    }
+    return activeMap;
+  }
   let lastTimestamp = null;
   let processedRows = 0;
   let totalEvents = 0;
@@ -436,11 +655,18 @@ async function buildRound(input, maps, itemNames, vehicleProfiles, loadoutIndex,
     const enemyList = [], friendlyList = [], enemyEntries = [], friendlyEntries = [];
     let own = null;
     for (const [entity, actor] of actors) {
+      const age = Math.max(0, t - (actor.lastSeen ?? t));
+      if (age >= unitStaleAfterMs + unitFadeMs) continue;
+      actor.alpha = age <= unitStaleAfterMs ? 1 : 1 - (age - unitStaleAfterMs) / unitFadeMs;
       if (actor.layer == null || actor.layer >= activeMap.layers || actor.x == null || actor.y == null
         || actor.x < 0 || actor.y < 0 || actor.x >= activeMap.width || actor.y >= activeMap.height) continue;
       if (entity === ownId) own = actor;
       else if (enemyPattern.test(actor.definition)) { enemyList.push(actor); enemyEntries.push([entity, actor]); }
-      else { friendlyList.push(actor); friendlyEntries.push([entity, actor]); }
+      else {
+        const person = roster.get(entity);
+        friendlyList.push({ ...actor, rosterName: person?.name || null, rosterFlags: person?.flags ?? null, rosterLoadoutId: person?.loadoutId || null });
+        friendlyEntries.push([entity, actor]);
+      }
     }
     const vehicleList = [...vehicles.values()];
     let projectedOwn = own && own.layer != null && own.layer < activeMap.layers ? own : null;
@@ -479,10 +705,11 @@ async function buildRound(input, maps, itemNames, vehicleProfiles, loadoutIndex,
     }
     const playerByEntity = new Map(playerList.map((player) => [player.entity, player]));
     const unitEntries = [...enemyEntries.map(([entity, actor]) => [entity, actor, 'enemy']),
-      ...friendlyEntries.map(([entity, actor]) => [entity, actor, String(entity) === String(ownId) ? 'own' : 'friendly'])];
+      ...friendlyEntries.map(([entity, actor]) => [entity, actor, String(entity) === String(ownId) ? 'own'
+        : /^(?:Character\.Human\.Guard(?:\.|$))/i.test(actor.definition || '') ? 'guard' : 'friendly'])];
     const units = unitEntries.map(([entity, actor, team]) => {
       const person = playerByEntity.get(String(entity));
-      return [entity, actor.x, actor.y, actor.layer, actor.definition, person?.name || null, person?.playerId ?? null, team, actor.state || 'Alive'];
+      return [entity, actor.x, actor.y, actor.layer, actor.definition, person?.name || null, person?.playerId ?? null, team, actor.state || 'Unknown', person?.flags ?? null, person?.loadoutId || null, actor.alpha ?? 1];
     });
     const floors = {};
     const counts = {};
@@ -491,12 +718,14 @@ async function buildRound(input, maps, itemNames, vehicleProfiles, loadoutIndex,
       const armedItems = [...objects.values()].filter((item) => item.holder == null && item.layer != null && item.x != null
         && /(?:grenade|explosive|c4|armed)/i.test(item.definition || '') && /armed/i.test(item.definition || ''));
       floors[layer] = makeSvg(activeMap, layer, marks, trails, vehicleList, enemyList, friendlyList, projectedOwn,
-        visibleDead, [...structures.values()], armedItems, [...holes.values()], [...terrainChanges.values()], t);
+        visibleDead, [...structures.values()], armedItems, [...holes.values()], [...terrainChanges.values()], [...removedWalls.values()], t);
       counts[layer] = { enemies: enemyList.filter((item) => item.layer === layer).length,
         friendlies: friendlyList.filter((item) => item.layer === layer).length,
         vehicles: vehicleList.filter((item) => item.layer === layer).length };
     }
     frameBatch.push({ t, floors, own: projectedOwn ? { layer: projectedOwn.layer, x: projectedOwn.x, y: projectedOwn.y } : null, ownVitals: ownVitalsState, counts, units,
+      structures: [...structures.values()].map(replayStructureGeometry),
+      terrainTiles: [...terrainChanges.values()], holes: [...holes.values()],
       players: playerList.map(({ entity, x, y, layer }) => [entity, x, y, layer]) });
     await appendCharacterSnapshot(t, playerList);
   }
@@ -515,7 +744,7 @@ async function buildRound(input, maps, itemNames, vehicleProfiles, loadoutIndex,
         ...(event.systemic ? { systemic: event.systemic } : {}), ...(event.organs ? { organs: event.organs } : {}),
         ...(event.life ? { life: event.life } : {}), ...(event.pain_tail ? { pain: event.pain_tail } : {}) };
     }
-    const summaryKeys = ['entity_name', 'definition', 'name', 'text', 'rounds', 'count', 'fire_level', 'smoke', 'capacity_u', 'temperature_c', 'impact_kind', 'zone', 'gun_definition', 'ammo_definition', 'life', 'systemic', 'organs', 'limbs', 'limb_updates', 'limb_mask', 'health_state', 'pain_tail', 'needs', 'hunger_level', 'hydration_level', 'alcohol_level', 'appearance_colors', 'holder', 'body_entity', 'player', 'loadout', 'status', 'flags', 'rank_pin', 'role_hours', 'slot', 'facing', 'move_ticks', 'phase', 'reason', 'kind', 'surgery_gates'];
+    const summaryKeys = ['entity_name', 'definition', 'name', 'text', 'rounds', 'count', 'fire_level', 'smoke', 'capacity_u', 'temperature_c', 'impact_kind', 'zone', 'gun_definition', 'ammo_definition', 'explosion_definition', 'life', 'systemic', 'organs', 'limbs', 'limb_updates', 'limb_mask', 'health_state', 'pain_tail', 'needs', 'hunger_level', 'hydration_level', 'alcohol_level', 'appearance_colors', 'holder', 'body_entity', 'player', 'loadout', 'status', 'flags', 'rank_pin', 'role_hours', 'slot', 'facing', 'move_ticks', 'phase', 'reason', 'kind', 'surgery_gates'];
     const details = {};
     const definitionKeys = new Set(['entity_name', 'definition', 'gun_definition', 'ammo_definition']);
     for (const key of summaryKeys) if (event[key] != null) {
@@ -534,19 +763,11 @@ async function buildRound(input, maps, itemNames, vehicleProfiles, loadoutIndex,
     if (eventBatchIndex !== batchIndex) { await flushEvents(); eventBatchIndex = batchIndex; }
     eventBatch.push(entry);
     totalEvents++;
-    if (kind === 'RosterUpsert' && Number.isSafeInteger(event.body_entity) && event.body_entity > 0) {
-      const personId = String(event.body_entity);
-      const loadout = loadoutsByIndex.get(Number(event.loadout)) || loadoutsById.get(String(event.loadout)) || null;
-      const person = { playerId: event.player, name: event.name || `Player ${event.player}`,
-        loadout: event.loadout, loadoutId: loadout?.id || null, className: loadout?.name || null,
-        status: event.status, flags: event.flags, rankPin: event.rank_pin, roleHours: event.role_hours };
-      roster.set(personId, person);
-      playerDirectory.set(personId, { entity: personId, playerId: person.playerId, name: person.name,
-        loadout: person.loadout ?? null, loadoutId: person.loadoutId, className: person.className,
-        rankPin: person.rankPin ?? null, roleHours: person.roleHours ?? null });
-      if (!characterState.has(personId)) characterState.set(personId, {});
-    }
-    if (idValue && /^(?:Obj\.|Item\.)/.test(event.entity_name || event.entity_definition_name || '')) {
+    if (kind === 'RosterUpsert') recordRosterUpsert(event);
+    // Containment must see the previous holder before we apply this event. If
+    // it passes through this generic item update first, a ground-to-player
+    // transfer already looks like an inventory-to-inventory move below.
+    if (idValue && kind !== 'Containment' && /^(?:Obj\.|Item\.)/.test(event.entity_name || event.entity_definition_name || '')) {
       const item = objects.get(idValue) || {};
       item.definition = event.entity_name || event.entity_definition_name || item.definition;
       if (event.holder != null) item.holder = Number(event.holder) === 0 ? null : entityId(event.holder);
@@ -559,9 +780,10 @@ async function buildRound(input, maps, itemNames, vehicleProfiles, loadoutIndex,
       item.holder = event.holder == null ? null : entityId(event.holder);
       item.slot = event.slot ?? null;
       objects.set(idValue, item);
-      const interactedJustBefore = t - lastOwnInteractAt >= 0 && t - lastOwnInteractAt < 3_000;
       const previousOwnCallout = recentOwnItemCallouts.get(idValue) ?? -Infinity;
-      if (idValue !== ownId && previousHolder === null && item.holder === ownId && interactedJustBefore
+      // A world item becoming contained by the local character is the pickup;
+      // inventory rearrangements already have a non-null previous holder.
+      if (idValue !== ownId && previousHolder === null && item.holder === ownId
         && t - previousOwnCallout >= 2_000) {
         const itemName = itemNames.get(item.definition) || itemNames.get(event.entity_name) || itemNames.get(event.entity_definition_name)
           || (item.name && !/^(?:open|empty|closed|full|loaded|unloaded)$/i.test(item.name) ? item.name : null)
@@ -646,10 +868,17 @@ async function buildRound(input, maps, itemNames, vehicleProfiles, loadoutIndex,
     }
     if (layer != null && x != null && y != null) events.push({ t, kind: drugWasAdministered ? 'DrugAdministered' : kind, layer, x, y, entity: idValue, playerMove: isPlayerMove });
     if (kind === 'Detonation' && layer != null && x != null && y != null) {
-      const sourceDefinition = priorItem?.definition || event.entity_name || definitions.get(idValue);
-      const sourceName = itemNames.get(sourceDefinition) || (sourceDefinition ? friendlyDefinitionName(sourceDefinition) : null);
-      const detail = sourceName || (Number.isInteger(event.explosion_definition) ? `type ${event.explosion_definition}` : null);
-      playerActions.push({ at: t, endAt: t, kind: 'explosion', label: `Explosion source${detail ? ` · ${detail}` : ''}`, layer, x, y });
+      // ChunkDeltas Detonation records only carry position, layer, and an
+      // explosion-definition index. `entity` is not part of that schema, so
+      // never treat the event's generic entity field as its cause. Only a
+      // future explicit source field can establish provenance.
+      const sourceId = entityId(event.source_entity);
+      const sourceDefinition = event.source_definition
+        || (sourceId == null ? null : objects.get(sourceId)?.definition || definitions.get(sourceId));
+      const sourceName = /(?:Explosive|Grenade|Charge|Fuel|Magazine|Ammo|Cell|Tank|Mine|Rocket)/i.test(sourceDefinition || '')
+        ? itemNames.get(sourceDefinition) || friendlyDefinitionName(sourceDefinition) : null;
+      playerActions.push({ at: t, endAt: t, kind: 'explosion',
+      label: sourceName ? `Explosion source · ${sourceName}` : 'Explosion · source not identified', layer, x, y });
     }
     if (kind === 'RoundPhase' && (!end || t <= end - start) && event.phase !== lastPhase) {
       phases.push({ at: t, phase: event.phase, name: phaseNames[event.phase] || `Phase ${event.phase}`,
@@ -839,7 +1068,7 @@ async function buildRound(input, maps, itemNames, vehicleProfiles, loadoutIndex,
     }
     if (start == null) continue;
     const rel = Math.max(0, timestamp - start);
-    if (!activeMap && mapId) activeMap = maps.get(mapId) || null;
+    await ensureActiveMap();
     if (row.direction === 'client>server' && row.message === 'Interact') lastOwnInteractAt = rel;
     if (row.direction === 'client>server' && (row.message === 'FireInput' || row.message_id === 151)) recordFireInput(rel);
     if (row.direction === 'client>server' && [162, 166, 174, 176, 186].includes(Number(row.message_id))) {
@@ -864,7 +1093,24 @@ async function buildRound(input, maps, itemNames, vehicleProfiles, loadoutIndex,
       }
     }
     if (row.message === 'ChunkKeyframe' || row.message === 'ChunkKeyframeLz4') {
-      if (!activeMap && mapId) activeMap = maps.get(mapId) || null;
+      await ensureActiveMap();
+      for (const turfTile of row.tile_sections?.turf || []) {
+        const tileIndex = Number(turfTile.tile_index);
+        const layer = layerValue(row.layer);
+        if (layer == null || !Number.isInteger(tileIndex) || tileIndex < 0 || tileIndex >= 256) continue;
+        const x = Number(row.cx) * 16 + tileIndex % 16;
+        const y = Number(row.cy) * 16 + Math.floor(tileIndex / 16);
+        if (x < 0 || y < 0 || x >= activeMap.width || y >= activeMap.height) continue;
+        const definition = turfIndex.get(Number(turfTile.definition)) || '';
+        if (!definition) continue;
+        const key = `${layer}:${x}:${y}`;
+        currentTerrain.set(key, definition);
+        if (/^Turf\.Open\.Trench(?:\.|$)/i.test(definition) || isBuiltMetalWall(definition)) {
+          terrainChanges.set(key, { layer, x, y, definition });
+        } else terrainChanges.delete(key);
+        if (isHoleTurf(definition)) holes.set(key, { layer, x, y });
+        else holes.delete(key);
+      }
       for (const entity of row.entities || []) {
         const definition = entity.entity_name || String(entity.definition ?? '');
         recordModeEvidence(definition);
@@ -881,13 +1127,20 @@ async function buildRound(input, maps, itemNames, vehicleProfiles, loadoutIndex,
           if (entity.holder_slot != null) item.slot = entity.holder_slot;
           objects.set(key, item);
         }
-        if (key != null && /^(?:Obj\.)?(?:Structure|Barricade|Wire|Trench)/i.test(definition)
-          && Number.isFinite(entity.x) && Number.isFinite(entity.y)) {
-          structures.set(key, { entity: key, definition, x: entity.x, y: entity.y, layer: layerValue(row.layer) });
+        if (key != null && isReplayFortification(definition) && Number.isFinite(entity.x) && Number.isFinite(entity.y)) {
+          structures.set(key, {
+            entity: key, definition, x: entity.x, y: entity.y, layer: layerValue(row.layer),
+            facing: entity.facing, visualDirection: entity.visual_direction,
+          });
         }
         if (key == null || !actorPattern.test(definition) || /Character\.Ghost/i.test(definition)
           || !Number.isFinite(entity.x) || !Number.isFinite(entity.y)) continue;
-        actors.set(key, { layer: layerValue(row.layer), x: entity.x, y: entity.y, definition });
+        if (deadMarkers.has(key)) {
+          const marker = deadMarkers.get(key);
+          deadMarkers.set(key, { ...marker, layer: layerValue(row.layer), x: entity.x, y: entity.y });
+        } else {
+          actors.set(key, { ...(actors.get(key) || {}), layer: layerValue(row.layer), x: entity.x, y: entity.y, definition, lastSeen: rel });
+        }
         definitions.set(key, definition);
       }
     }
@@ -908,9 +1161,20 @@ async function buildRound(input, maps, itemNames, vehicleProfiles, loadoutIndex,
         if (kind === 'TurfDelta' && x != null && y != null && layer != null) {
           const turf = String(event.turf_definition_name || turfIndex.get(Number(event.turf_definition)) || '');
           const key = `${layer}:${x}:${y}`;
-          if (/\.Hole(?:\.|$)|OpenSpace/i.test(turf)) holes.set(key, { layer, x, y });
+          const cellIndex = layer * activeMap.width * activeMap.height + y * activeMap.width + x;
+          const previousIndex = terrainIndexAt(activeMap.terrain, cellIndex);
+          const previous = currentTerrain.get(key) || terrainChanges.get(key)?.definition
+            || activeMap.terrainPalette?.[previousIndex]?.def || '';
+          if (turf) currentTerrain.set(key, turf);
+          const nextTerrain = activeMap.terrainPalette?.find((entry) => entry.def === turf);
+          const wasWall = /^Turf\.Closed\./i.test(previous);
+          const isWall = /^Turf\.Closed\./i.test(turf);
+          if (wasWall && !isWall && !isHoleTurf(turf)) {
+            removedWalls.set(key, { layer, x, y, groundColor: replayGroundColor(mapId, nextTerrain) });
+          } else if (isWall || isHoleTurf(turf)) removedWalls.delete(key);
+          if (isHoleTurf(turf)) holes.set(key, { layer, x, y });
           else if (turf) holes.delete(key);
-          if (/trench/i.test(turf)) terrainChanges.set(key, { layer, x, y, definition: turf });
+          if (/^Turf\.Open\.Trench(?:\.|$)/i.test(turf) || isBuiltMetalWall(turf)) terrainChanges.set(key, { layer, x, y, definition: turf });
           else if (turf) terrainChanges.delete(key);
         }
         if (key != null && (kind === 'Spawn' || kind === 'Enter' || kind === 'DefChange') && definition) {
@@ -923,18 +1187,41 @@ async function buildRound(input, maps, itemNames, vehicleProfiles, loadoutIndex,
           actor.definition = definition;
         }
         if (key != null && actorPattern.test(definition) && !/Character\.Ghost/i.test(definition)) {
-          const life = event.life?.state || ({ 0: 'Alive', 1: 'Downed', 2: 'Downed', 3: 'Dead' })[event.health_state];
-          if (life === 'Dead' && actor) {
-            deadMarkers.set(key, { ...actor, layer: layer ?? actor.layer, x: x ?? actor.x, y: y ?? actor.y, at: rel, player: roster.has(key) });
+          let observedHealth = healthEvidence.get(key);
+          if (kind === 'HealthDelta') {
+            observedHealth = { ...(observedHealth || {}),
+              limbs: { ...(observedHealth?.limbs || {}), ...(event.limbs || {}) },
+              systemic: { ...(observedHealth?.systemic || {}), ...(event.systemic || {}) } };
+            healthEvidence.set(key, observedHealth);
+          }
+          const life = replayLifeState(event, observedHealth);
+          if (deadMarkers.has(key) && life !== 'Alive') {
+            const marker = deadMarkers.get(key);
+            deadMarkers.set(key, { ...marker, layer: layer ?? marker.layer, x: x ?? marker.x, y: y ?? marker.y });
             actors.delete(key);
+          } else if (life === 'Dead') {
+            deadMarkers.set(key, { ...(actor || {}), layer: layer ?? actor?.layer, x: x ?? actor?.x, y: y ?? actor?.y, definition, at: rel, player: roster.has(key) });
+            actors.delete(key);
+          } else if (life === 'Alive') {
+            deadMarkers.delete(key);
+            if (x != null && y != null) actors.set(key, { ...actor, layer: layer ?? actor?.layer, x, y, definition, state: 'Alive', lastSeen: rel });
+            else if (actor) actors.set(key, { ...actor, layer: layer ?? actor.layer, definition, state: 'Alive', lastSeen: rel });
           } else if (kind === 'Leave' || kind === 'Despawn') actors.delete(key);
-          else if (x != null && y != null) actors.set(key, { ...actor, layer: layer ?? actor?.layer, x, y, definition, state: life || actor?.state || 'Alive' });
-          else if (actor) actors.set(key, { ...actor, layer: layer ?? actor.layer, definition, state: life || actor.state || 'Alive' });
+          else if (x != null && y != null) actors.set(key, { ...actor, layer: layer ?? actor?.layer, x, y, definition, state: life || actor?.state || 'Unknown', lastSeen: rel });
+          else if (actor) actors.set(key, { ...actor, layer: layer ?? actor.layer, definition, state: life || actor.state || 'Unknown', lastSeen: rel });
         }
-        if (key != null && /^(?:Obj\.)?(?:Structure|Barricade|Wire|Trench)/i.test(definition)) {
-          if (kind === 'Leave' || kind === 'Despawn') structures.delete(key);
-          else if (x != null && y != null) structures.set(key, { entity: key, definition, x, y, layer: layer ?? actor?.layer ?? chunk.layer });
-          else if (structures.has(key)) structures.set(key, { ...structures.get(key), definition, layer: layer ?? structures.get(key).layer });
+        if (key != null && isReplayFortification(definition)) {
+          if (kind === 'Despawn') structures.delete(key);
+          else if (['Spawn', 'Enter'].includes(kind) && x != null && y != null) {
+            structures.set(key, {
+              entity: key, definition, x, y, layer: layer ?? chunk.layer,
+              facing: event.facing, visualDirection: event.visual_direction,
+            });
+          } else if (structures.has(key)) structures.set(key, {
+            ...structures.get(key), definition, layer: layer ?? structures.get(key).layer,
+            facing: event.facing ?? structures.get(key).facing,
+            visualDirection: event.visual_direction ?? structures.get(key).visualDirection,
+          });
         }
         await appendEvent(rel, chunk, event, null, chunkIndex, eventIndex, actor);
       }
@@ -960,6 +1247,34 @@ async function buildRound(input, maps, itemNames, vehicleProfiles, loadoutIndex,
   await flushCharacters();
   const inferredMode = [...modeEvidence].sort((left, right) => right[1] - left[1])[0]?.[0] ?? null;
   const modeIndex = modeInfo?.modeIndex ?? inferredMode;
+  const peopleByPlayerId = new Map([...rosterStats.values()].map((player) => [Number(player.playerId), player]));
+  for (const player of playerDirectory.values()) peopleByPlayerId.set(Number(player.playerId), { ...peopleByPlayerId.get(Number(player.playerId)), ...player });
+  const manifestRows = roundEndSummary.manifest.map((entry) => ({ ...entry, player: peopleByPlayerId.get(Number(entry.playerId)) || null }));
+  const hasManifest = manifestRows.length > 0;
+  const participantRows = hasManifest ? manifestRows : [...peopleByPlayerId.values()].map((player) => ({ playerId: player.playerId, status: null, player }));
+  const isErtPlayer = (player) => /^(?:ENG|USMC|Med)(?:\b|[._-])/i.test(String(player?.name || '').trim());
+  const ertRows = participantRows.filter((entry) => isErtPlayer(entry.player));
+  const playerRows = participantRows.filter((entry) => !isErtPlayer(entry.player));
+  const knownPlayerRows = playerRows.filter((entry) => entry.player);
+  const unidentifiedRows = participantRows.filter((entry) => !entry.player?.name);
+  const greenSproutRows = knownPlayerRows.filter((entry) => Number(entry.player.flags ?? 0) & 1);
+  const greySproutRows = knownPlayerRows.filter((entry) => !(Number(entry.player.flags ?? 0) & 1)
+    && Number.isFinite(Number(entry.player.roleHours)) && Number(entry.player.roleHours) >= 0 && Number(entry.player.roleHours) < 1);
+  const extractedRows = playerRows.filter((entry) => entry.status === 'Extracted');
+  roundEndSummary.manifest = manifestRows.map(({ player, ...entry }) => ({ ...entry, name: player?.name || null, className: player?.className || null }));
+  roundEndSummary.population = {
+    playerCount: knownPlayerRows.length,
+    ertCount: ertRows.length,
+    greenSproutCount: greenSproutRows.length,
+    greySproutCount: greySproutRows.length,
+    extractedCount: extractedRows.filter((entry) => entry.player).length,
+    greenSproutPercent: knownPlayerRows.length ? greenSproutRows.length / knownPlayerRows.length * 100 : null,
+    extractedPercent: knownPlayerRows.length ? extractedRows.filter((entry) => entry.player).length / knownPlayerRows.length * 100 : null,
+    unidentifiedCount: unidentifiedRows.length,
+    rosterNamesKnown: participantRows.length - unidentifiedRows.length,
+    rosterTotal: participantRows.length,
+  };
+  if (!roundEndSummary.manifestTotal && roundEndSummary.manifest.length) roundEndSummary.manifestTotal = roundEndSummary.manifest.length;
   const metadata = {
     id, source: path.basename(input), sourceBytes: info.size, mapId, mapSource, mapName: activeMap?.name || mapId,
     modeIndex, modeName: modeInfo?.modeName || (modeIndex == null ? null : modeNames[modeIndex] || `Mode ${modeIndex}`),
@@ -971,7 +1286,7 @@ async function buildRound(input, maps, itemNames, vehicleProfiles, loadoutIndex,
     ownCharacter: ownId == null ? null : Number(ownId), eventCount: totalEvents,
     playerActions: playerActions.sort((a, b) => a.at - b.at),
     eventTypes,
-    frameFormatVersion: 5, frameIntervalMs: sampleMs, eventIconDurationMs: eventLifeMs, itemHistoryChunkMs: eventChunkMs,
+    frameFormatVersion: 6, frameIntervalMs: sampleMs, eventIconDurationMs: eventLifeMs, unitStaleAfterMs, unitFadeMs, itemHistoryChunkMs: eventChunkMs,
     trailFadeDurationMs: trailLifeMs, characterSnapshotMs, phases, milestones,
     playerDirectory: [...playerDirectory.values()].map((player) => ({ ...player,
       rankName: player.rankPin == null || Number(player.rankPin) === 65535 ? null
@@ -1014,7 +1329,7 @@ async function main() {
   if (!inputs.length && !cleanup) { console.error('Usage: node scripts/build-replay.mjs [--map-id MAP_ID] [--prerender] [--cleanup] [round.jsonl ...]'); process.exit(2); }
   const [mapIndex, itemCatalog, vehicleProfiles, loadoutIndex, turfIndex, roundEndDefinitions] = inputs.length
     ? await Promise.all([getMapIndex(), getItemCatalog(), getVehicleFootprints(), getLoadoutIndex(), getTurfDefinitionIndex(), getRoundEndDefinitionIndexes()])
-    : [[], { items: [] }, [], [], new Map(), { honors: new Map(), awards: new Map() }];
+    : [[], { items: [] }, [], [], new Map(), new Map(), { honors: new Map(), awards: new Map() }];
   const maps = new Map(mapIndex.map((map) => [map.id, map]));
   const itemNames = new Map(itemCatalog.items.map((item) => [item.id, item.name]));
   const built = [];

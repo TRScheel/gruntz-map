@@ -2,14 +2,24 @@
 
 ## Unreleased
 
+- Four-floor replay videos now wait for each map floor to load and apply the player-follow camera before a frame is captured. Built walls and trenches use connected planning-legend fills, while barricades and other structures no longer appear as unexplained white or pink squares.
 - Replay capture splitting now keeps the final result packets, so player stats, manifest, honors, awards, promotions, and last words can be opened without playing lobby traffic. The map replay includes captured floor holes and player-built defenses, and capture processing can add a four-floor MP4 alongside the existing replay artifacts.
 - Replay round splitting now excludes lobby traffic and discovers/builds completed rounds while a capture is still running. Pickup callouts require a transfer from the world into the player's inventory, and replay unit markers distinguish downed units, group crowded tiles, and leave persistent player-death markers.
+- Replay pickup callouts now read the item's prior holder before applying its containment update, so ground-to-player transfers are recognized across captures while inventory moves remain unlabelled as pickups.
 - Replay event summaries humanize definition names and link referenced items to the item catalog.
 - Replay captures refresh in the background, so newly built rounds appear without reopening the page.
+- Replay defense overlays now load barricades, bunkers and pillbox pieces from map keyframes, so structures already in view are drawn alongside newly spawned ones. Removed wall tiles retain a translucent ground mark, and blown-out holes stay black.
+- Replay defense overlays now include M60 emplacements and bunker low walls/passages, draw the M60 barrel in its captured direction, and make sandbag/concrete barrier marks easier to see.
+- Replay tile inspection now lists the map terrain, every captured barricade/structure, and loose items on that tile. Rebuilding a replay keeps dead NPCs from reappearing as alive after later snapshots and labels critical or unconscious units as downed; red wall fills are limited to captured player-built metal walls.
+- Final round results use separate tabs for the overview, manifest, awards, honors, promotions, and last words. The overview adds non-ERT player count, identified ERT count, green and grey sprout counts, green-sprout share, and extraction share when the capture includes the roster fields needed to calculate them.
 - Vehicle replay markers now span the vehicle's full tile footprint, and the followed player marker stays with a helicopter when the game hides the passenger's character sprite.
 - Replay toolbar controls share a consistent vertical alignment.
 - The replay action overlay can show a red explosion-source callout, and downed, revived, and dead callouts include compact health updates.
 - Replay playback batches clock and map updates to the captured frame cadence, while pan redraws and terrain sync are capped at 30 Hz. At 4×, the 200 ms replay snapshots provide 20 distinct frames per second, so the renderer skips duplicate 40 Hz draws.
+- Replay bunker overlays are shifted two tiles north to match their captured footprint. Pillbox placement is unchanged, and pillbox facing is shown. Explosion callouts no longer present the effect-profile label as the source item.
+- Replay unit markers now fade after 30 seconds without a captured update, then disappear after five more seconds. The timer applies only to units; structures and items remain visible under their existing rules.
+- Opening a captured character in Loadout Builder now imports the inventory snapshot. Known class-issued items stay labeled as starting gear; other captured items default to Found unless the capture proves another source. ERT loadouts are included in the class picker.
+- Explosion callouts name an item only when the event explicitly identifies that source. Otherwise they say “source not identified”; event details show the raw server effect ID until that index-to-effect mapping is verified, so labels such as “Console Break” are not mistaken for the object that caused it.
 
 ## Unreleased
 

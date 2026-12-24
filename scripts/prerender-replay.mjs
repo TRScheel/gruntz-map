@@ -28,7 +28,6 @@ if (!durationMs) throw new Error('Replay duration is empty.');
 const temporaryProfile = await mkdtemp(path.join(os.tmpdir(), 'gruntz-replay-render-'));
 let chrome;
 let encoder;
-let renderServer;
 let socket;
 let nextCommand = 0;
 const pending = new Map();
@@ -69,18 +68,15 @@ function writeWithBackpressure(stream, chunk) {
 }
 
 try {
-  renderServer = spawn(process.execPath, ['node_modules/vite/bin/vite.js', '--host', '127.0.0.1', '--port', '5174', '--strictPort', '--bypass-lock'],
-    { cwd: root, stdio: 'ignore' });
   let serverReady = false;
   for (let attempts = 0; attempts < 200; attempts++) {
-    if (renderServer.exitCode != null) throw new Error(`Vite exited with code ${renderServer.exitCode}.`);
     try {
-      const response = await fetch('http://127.0.0.1:5174/api/health.json');
+      const response = await fetch('http://127.0.0.1:5173/api/health.json');
       if (response.ok) { serverReady = true; break; }
-    } catch { /* Wait for the local replay API and Vite to start. */ }
+    } catch { /* Wait for the localhost review server to become ready. */ }
     await new Promise((resolve) => setTimeout(resolve, 100));
   }
-  if (!serverReady) throw new Error('The local replay render server did not start.');
+  if (!serverReady) throw new Error('Start the localhost review server on port 5173 before prerendering.');
   chrome = spawn('google-chrome', ['--headless=new', '--no-sandbox', '--disable-gpu', '--hide-scrollbars',
     '--window-size=1280,720', '--remote-debugging-port=0', `--user-data-dir=${temporaryProfile}`, 'about:blank'],
   { stdio: ['ignore', 'ignore', 'inherit'] });
@@ -112,7 +108,7 @@ try {
   await send('Page.enable');
   await send('Runtime.enable');
   await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 720, deviceScaleFactor: 1, mobile: false });
-  const pageUrl = `http://127.0.0.1:5174/scripts/replay-prerender.html?capture=${encodeURIComponent(id)}`;
+  const pageUrl = `http://127.0.0.1:5173/scripts/replay-prerender.html?capture=${encodeURIComponent(id)}`;
   await send('Page.navigate', { url: pageUrl });
   await waitForMessage((message) => message.method === 'Page.loadEventFired');
   for (let attempts = 0; attempts < 300; attempts++) {
@@ -122,7 +118,6 @@ try {
     await new Promise((resolve) => setTimeout(resolve, 250));
     if (attempts === 299) throw new Error(`Replay preview page did not finish loading (at ${state?.status || 'unknown'}).`);
   }
-
   await mkdir(path.dirname(output), { recursive: true });
   encoder = spawn('gst-launch-1.0', ['-q', '-e', 'fdsrc', 'fd=0', '!', `image/jpeg,width=1280,height=720,framerate=${fps}/1`, '!', 'jpegparse', '!', 'jpegdec', '!',
     'videoconvert', '!', `video/x-raw,format=I420,framerate=${fps}/1`, '!', 'x264enc', 'tune=zerolatency',
@@ -152,10 +147,17 @@ try {
 } finally {
   socket?.close();
   if (chrome && chrome.exitCode == null) chrome.kill('SIGTERM');
-  if (renderServer && renderServer.exitCode == null) renderServer.kill('SIGTERM');
   if (encoder && encoder.exitCode == null) { encoder.stdin.destroy(); encoder.kill('SIGTERM'); }
-  for (const child of [chrome, renderServer, encoder]) {
+  for (const child of [chrome, encoder]) {
     if (child && child.exitCode == null) await new Promise((resolve) => child.once('close', resolve));
   }
-  await rm(temporaryProfile, { recursive: true, force: true });
+  for (let attempt = 0; attempt < 5; attempt++) {
+    try {
+      await rm(temporaryProfile, { recursive: true, force: true });
+      break;
+    } catch (error) {
+      if (!['ENOTEMPTY', 'EBUSY'].includes(error.code) || attempt === 4) throw error;
+      await new Promise((resolve) => setTimeout(resolve, 200));
+    }
+  }
 }

@@ -13,7 +13,7 @@
       <span v-if="error" class="replay-error" role="alert">{{ error }}</span>
     </header>
 
-    <section ref="viewport" class="replay-viewport" :class="{ targeting: targeting || contentsTargeting }" aria-label="Replay map" @pointerdown="startPan" @pointermove="movePan" @pointerup="endPan" @pointercancel="endPan" @wheel="zoomMap">
+    <section ref="viewport" class="replay-viewport" :class="{ targeting: targeting || contentsTargeting || terrainTargeting }" aria-label="Replay map" @pointerdown="startPan" @pointermove="movePan" @pointerup="endPan" @pointercancel="endPan" @wheel="zoomMap">
       <iframe v-if="activeMapId" :key="activeMapId" ref="baseMapFrame" class="replay-base-map" :src="mapBackgroundUrl" title="Map terrain" tabindex="-1" aria-hidden="true" @load="sendMapView(true)"></iframe>
       <canvas ref="canvas" aria-label="Recorded unit positions and events"></canvas>
       <div v-if="!map && !error" class="replay-loading">Loading map…</div>
@@ -23,6 +23,7 @@
         <button type="button" class="replay-map-tool" :class="{ active: panMode }" :aria-pressed="panMode" aria-label="Pan map" title="Pan map" @pointerdown.stop @click="togglePanMode"><q-icon name="pan_tool" /></button>
         <button type="button" class="replay-map-tool" :class="{ active: targeting }" :aria-pressed="targeting" aria-label="Inspect tile events" :title="targeting ? 'Cancel tile selection' : 'Inspect events at a tile'" @pointerdown.stop @click="toggleTargeting"><q-icon name="ads_click" /></button>
         <button type="button" class="replay-map-tool" :class="{ active: contentsTargeting }" :aria-pressed="contentsTargeting" aria-label="Inspect tile contents" :title="contentsTargeting ? 'Cancel tile selection' : 'Show what is on a tile at this time'" @pointerdown.stop @click="toggleContentsTargeting"><q-icon name="inventory_2" /></button>
+        <button type="button" class="replay-map-tool" :class="{ active: terrainTargeting }" :aria-pressed="terrainTargeting" aria-label="Inspect terrain and structures" :title="terrainTargeting ? 'Cancel tile selection' : 'What terrain and structures are here?'" @pointerdown.stop @click="toggleTerrainTargeting"><q-icon name="layers" /></button>
       </div>
       <div class="replay-map-tools replay-camera-tools">
         <button type="button" class="replay-map-tool" :class="{ active: actionCallouts }" :aria-pressed="actionCallouts" aria-label="Toggle player action callouts" :title="actionCallouts ? 'Hide player action callouts' : 'Show player action callouts'" @pointerdown.stop @click="actionCallouts = !actionCallouts"><q-icon name="campaign" /></button>
@@ -31,7 +32,7 @@
         <button type="button" class="replay-map-tool" aria-label="Zoom out" title="Zoom out" @pointerdown.stop @click="zoomAtCenter(0.8)"><q-icon name="remove" /></button>
         <button type="button" class="replay-map-tool fit-tool" aria-label="Fit map" title="Fit map" @pointerdown.stop @click="resetView"><q-icon name="fit_screen" /></button>
       </div>
-      <template v-if="actionCallouts && activePlayerCallout">
+      <template v-if="actionCallouts && activePlayerCallout && actionCalloutLayout.visible">
         <svg v-if="actionCalloutLayout.hasAnchor" class="replay-action-leader" :class="{ 'explosion-callout': activePlayerCallout.kind === 'explosion' }" aria-hidden="true">
           <line :x1="actionCalloutLayout.anchorX" :y1="actionCalloutLayout.anchorY" :x2="actionCalloutLayout.endX" :y2="actionCalloutLayout.endY" />
           <circle :cx="actionCalloutLayout.anchorX" :cy="actionCalloutLayout.anchorY" r="5" />
@@ -45,9 +46,9 @@
         <span>Oxygen <strong>{{ paddedDamage(playerVitals.oxygen) }}</strong></span>
         <span>Health <strong>{{ paddedHealth(playerVitals.overall) }}</strong></span>
       </div>
-      <div v-if="targeting || contentsTargeting" class="replay-target-hint">{{ contentsTargeting ? 'Choose a tile to see its contents at the current replay time.' : 'Choose a tile to inspect its events from the previous 30 seconds.' }}</div>
+      <div v-if="targeting || contentsTargeting || terrainTargeting" class="replay-target-hint">{{ terrainTargeting ? 'Choose a tile to see its terrain and structures at the current replay time.' : contentsTargeting ? 'Choose a tile to see its contents at the current replay time.' : 'Choose a tile to inspect its events from the previous 30 seconds.' }}</div>
       <section v-if="targetTile" class="replay-tile-inspector" aria-live="polite" @pointerdown.stop>
-        <header><strong>Tile {{ targetTile.x }}, {{ targetTile.y }} · Floor {{ targetTile.floor }}<small v-if="contentsTargeting"> · {{ formatTime(targetAt) }}</small></strong><button type="button" aria-label="Clear selected tile" @click="clearTarget">×</button></header>
+        <header><strong>Tile {{ targetTile.x }}, {{ targetTile.y }} · Floor {{ targetTile.floor }}<small v-if="contentsTargeting || terrainTargeting"> · {{ formatTime(targetAt) }}</small></strong><button type="button" aria-label="Clear selected tile" @click="clearTarget">×</button></header>
         <div class="replay-tile-inspector-body">
           <template v-if="contentsTargeting">
             <p v-if="targetLoading">Loading tile contents…</p>
@@ -55,7 +56,7 @@
               <section class="replay-tile-contents-group" aria-label="Units on this tile">
                 <h3>Units</h3>
                 <p v-if="!targetContents.units.length" class="replay-tile-empty">No captured units on this tile.</p>
-                <ul v-else><li v-for="unit in targetContents.units" :key="unit.entity"><a v-if="unit.name" href="#" @click.prevent.stop="openCharacter({ entity: unit.entity, name: unit.name, x: targetTile.x, y: targetTile.y, layer: targetTile.floor - 1 })">{{ unit.name }}</a><strong v-else>{{ shortItemName(unit.definition) }}</strong><span>{{ unit.team === 'own' ? 'You' : unit.team === 'enemy' ? 'Enemy' : 'Friendly' }} · {{ shortItemName(unit.definition) }} · {{ unit.state === 'Downed' ? 'Downed' : unit.state === 'Dead' ? 'Dead' : 'Alive' }}</span></li></ul>
+                <ul v-else><li v-for="unit in targetContents.units" :key="unit.entity"><a v-if="unit.name" href="#" @click.prevent.stop="openCharacter({ entity: unit.entity, name: unit.name, x: targetTile.x, y: targetTile.y, layer: targetTile.floor - 1 })">{{ unit.name }}</a><strong v-else>{{ shortItemName(unit.definition) }}</strong><span>{{ unit.isErt ? `ERT character · controlled by Player ${unit.playerId ?? 'unknown'}` : replayUnitTeamLabel(unit.team) }} · {{ shortItemName(unit.definition) }} · {{ replayUnitStateLabel(unit.state) }}{{ unit.isGreenSprout ? ' · Green sprout' : '' }}</span></li></ul>
               </section>
               <section class="replay-tile-contents-group" aria-label="Loose items on this tile">
                 <h3>Loose items</h3>
@@ -64,6 +65,22 @@
               </section>
             </template>
             <p v-else>No tile contents were captured at this time.</p>
+          </template>
+          <template v-else-if="terrainTargeting">
+            <p v-if="targetLoading">Loading terrain and structures…</p>
+            <template v-else-if="targetContents">
+              <section class="replay-tile-contents-group" aria-label="Terrain on this tile">
+                <h3>Terrain</h3>
+                <ul><li><strong>Current · {{ shortItemName(targetContents.terrain.current) }}</strong><span>{{ targetContents.terrain.current }}</span></li><li v-if="targetContents.terrain.changed"><strong>Original map · {{ shortItemName(targetContents.terrain.base) }}</strong><span>{{ targetContents.terrain.base }}</span></li></ul>
+                <p v-if="targetContents.terrain.hole" class="replay-tile-empty">Open hole recorded on this tile.</p>
+              </section>
+              <section class="replay-tile-contents-group" aria-label="Structures on this tile">
+                <h3>Barricades and structures</h3>
+                <p v-if="!targetContents.structures.length" class="replay-tile-empty">No captured structure occupies this tile.</p>
+                <ul v-else><li v-for="(structure, index) in targetContents.structures" :key="`${structure.definition}-${structure.x}-${structure.y}-${index}`"><strong>{{ shortItemName(structure.definition) }}</strong><span>{{ structure.definition }} · origin {{ structure.x }}, {{ structure.y }} · {{ structure.width }}×{{ structure.height }} tile{{ structure.width * structure.height === 1 ? '' : 's' }}<template v-if="structure.facing != null"> · facing {{ ['North', 'East', 'South', 'West'][structure.facing] || structure.facing }}</template></span></li></ul>
+              </section>
+            </template>
+            <p v-else>No terrain data was captured for this tile.</p>
           </template>
           <template v-else>
           <section v-if="playersAtTarget.length" class="replay-tile-players" aria-label="Players at this tile">
@@ -82,7 +99,7 @@
           <p v-if="characterLoading" class="replay-character-status">Loading captured character details…</p>
           <p v-else-if="characterError" class="replay-character-status">{{ characterError }}</p>
           <template v-else-if="characterDetails?.player">
-        <section class="replay-character-section"><h3>Identity and position</h3><p>Player {{ characterDetails.player.playerId }} · {{ characterDetails.player.className || characterDetails.player.loadoutId || `Loadout ${characterDetails.player.loadout ?? 'unknown'}` }} · Entity {{ characterDetails.player.entity }}</p><p>Floor {{ selectedPlayer.layer + 1 }} · {{ selectedPlayer.x }}, {{ selectedPlayer.y }} at selected time</p><p>Roster status {{ characterDetails.player.rosterStatus ?? 'Unknown' }} · Rank {{ characterDetails.player.rankName || characterDetails.player.rankPin || 'Unknown' }} · Role hours {{ characterDetails.player.roleHours ?? 'Unknown' }}</p><a v-if="characterDetails.player.loadoutId" :href="loadoutBuilderUrl(characterDetails.player.loadoutId)" target="_blank" rel="noopener">Open this class in Loadout Builder</a><small>Health and inventory snapshot at {{ formatTime(characterDetails.at) }}, nearest captured update to the selected time.</small></section>
+        <section class="replay-character-section"><h3>Identity and position</h3><p>Player {{ characterDetails.player.playerId }} · {{ characterDetails.player.className || characterDetails.player.loadoutId || `Loadout ${characterDetails.player.loadout ?? 'unknown'}` }} · Entity {{ characterDetails.player.entity }}</p><p>Floor {{ selectedPlayer.layer + 1 }} · {{ selectedPlayer.x }}, {{ selectedPlayer.y }} at selected time</p><p>Roster status {{ characterDetails.player.rosterStatus ?? 'Unknown' }} · Rank {{ characterDetails.player.rankName || characterDetails.player.rankPin || 'Unknown' }} · Role hours {{ characterDetails.player.roleHours ?? 'Unknown' }}</p><button v-if="characterDetails.player.loadoutId" type="button" class="replay-loadout-link" @click="openCapturedLoadout">Open this class and captured inventory in Loadout Builder</button><small>Health and inventory snapshot at {{ formatTime(characterDetails.at) }}, nearest captured update to the selected time.</small></section>
           <section class="replay-character-section"><h3>Health and status</h3><pre>{{ formatCharacterState(characterDetails.player.health, characterDetails.player.compactHealth, characterDetails.player.needs, characterDetails.player.appearance) }}</pre></section>
           <section class="replay-character-section"><h3>Hands and gear</h3><p>Active hand slot: {{ characterDetails.player.activeHand ?? 'Unknown' }}</p>
             <p v-if="heldItems.length">Holding: {{ heldItems.map((item) => item.name || item.definition).join(', ') }}</p>
@@ -148,12 +165,12 @@
     <footer class="replay-controls">
       <button v-if="roundEndSummary" type="button" class="replay-final-results-button" @click="showFinalResults = true">Final results</button>
       <div class="replay-scrubber-wrap">
-        <input class="replay-scrubber" type="range" min="0" :max="duration || 1" step="50" v-model.number="position" aria-label="Replay position" @input="seek(position)" />
+        <input class="replay-scrubber" type="range" min="0" :max="duration || 1" step="50" v-model.number="position" aria-label="Replay position" @pointerdown="beginTimelineSeek" @pointerup="endTimelineSeek" @pointercancel="endTimelineSeek" @change="endTimelineSeek" @input="seek(position)" />
         <div class="replay-timeline-rail" aria-label="Major round events">
           <div v-for="(gap, index) in playerUnknownSegments" :key="`unknown-${index}`" class="replay-unknown-span" :style="unknownSpanStyle(gap)" :title="`No recorded position for ${selectedReplayPlayerName} · ${formatTime(gap.from)}–${formatTime(gap.to)}`" aria-label="No recorded player position in this span"></div>
           <q-icon v-for="(marker, index) in displayTimelineMarkers" :key="`icon-${marker.at}-${index}`" :name="timelineIcon(marker)" class="replay-timeline-icon" :class="`marker-${marker.category}`" :style="timelineMarkerStyle(marker, index)" aria-hidden="true" />
           <i v-for="(marker, index) in displayTimelineMarkers" :key="`stem-${marker.at}-${index}`" class="replay-timeline-stem" :class="`lane-${timelineLane(index)}`" :style="timelineMarkerStyle(marker, index)" aria-hidden="true"></i>
-          <button v-for="(marker, index) in displayTimelineMarkers" :key="`${marker.at}-${index}`" type="button" class="replay-timeline-chip" :class="[`marker-${marker.category}`, `lane-${timelineLane(index)}`]" :style="timelineChipStyle(marker, index)" :title="`${marker.kind} · ${formatTime(marker.at)}`" @pointerdown.stop @click.stop="seek(marker.at)">
+          <button v-for="(marker, index) in displayTimelineMarkers" :key="`${marker.at}-${index}`" type="button" class="replay-timeline-chip" :class="[`marker-${marker.category}`, `lane-${timelineLane(index)}`]" :style="timelineChipStyle(marker, index)" :title="`${marker.kind} · ${formatTime(marker.at)}`" @pointerdown.stop @click.stop="jumpFromTimeline(marker.at)">
             <strong>{{ marker.kind }}</strong><span>{{ formatTime(marker.at) }}</span>
           </button>
         </div>
@@ -172,13 +189,29 @@
     <div v-if="showFinalResults && roundEndSummary" class="replay-results-backdrop" @click.self="showFinalResults = false">
       <section class="replay-results-panel" role="dialog" aria-modal="true" aria-label="Final round results">
         <header><div><strong>Final round results</strong><span>{{ roundEndSummary.verdict }} · {{ roundEndSummary.waves }} waves · {{ Math.floor((roundEndSummary.roundSeconds || 0) / 60) }}m {{ (roundEndSummary.roundSeconds || 0) % 60 }}s</span></div><button type="button" aria-label="Close final results" @click="showFinalResults = false">×</button></header>
+        <nav class="replay-results-tabs" role="tablist" aria-label="Final result sections">
+          <button v-for="tab in finalResultsTabs" :key="tab.id" type="button" role="tab" :aria-selected="finalResultsTab === tab.id" :class="{ active: finalResultsTab === tab.id }" @click="finalResultsTab = tab.id">{{ tab.label }}</button>
+        </nav>
         <div class="replay-results-body">
-          <section><h3>Your round stats</h3><dl><template v-for="(value, index) in roundEndSummary.personalStats || []" :key="index"><template v-if="value"><dt>{{ roundStatName(index) }}</dt><dd>{{ formatRoundStat(index, value) }}</dd></template></template></dl></section>
-          <section><h3>Round manifest · {{ roundEndSummary.manifest?.length || 0 }} of {{ roundEndSummary.manifestTotal ?? '?' }} recorded</h3><p v-if="(roundEndSummary.manifest?.length || 0) < (roundEndSummary.manifestTotal || 0)" class="replay-results-incomplete">Some manifest packets are missing from this capture.</p><ul><li v-for="(entry, index) in roundEndSummary.manifest || []" :key="`${entry.playerId}-${index}`"><strong>{{ playerNameById(entry.playerId) }}</strong><span>{{ entry.status }}<template v-if="entry.status === 'Died'"> · {{ entry.cause }} · {{ formatTime(entry.deathSeconds * 1000) }}</template></span></li></ul></section>
-          <section v-if="roundEndSummary.awards?.length"><h3>Awards</h3><ul><li v-for="(entry, index) in roundEndSummary.awards" :key="index"><strong>{{ playerNameById(entry.playerId) }}</strong><span>{{ entry.name || `Award #${entry.awardId}` }} · ×{{ entry.count }}</span></li></ul></section>
-          <section v-if="roundEndSummary.honors?.length"><h3>Honors</h3><ul><li v-for="(entry, index) in roundEndSummary.honors" :key="index"><strong>{{ playerNameById(entry.playerId) }}</strong><span>{{ entry.name || `Honor #${entry.definitionId}` }} · {{ entry.value }}</span></li></ul></section>
-          <section v-if="roundEndSummary.promotions?.length"><h3>Promotions</h3><ul><li v-for="(entry, index) in roundEndSummary.promotions" :key="index"><strong>{{ playerNameById(entry.playerId) }}</strong><span>Rank {{ entry.from }} → {{ entry.to }}</span></li></ul></section>
-          <section v-if="roundEndSummary.lastWords?.length"><h3>Last words</h3><ul><li v-for="entry in roundEndSummary.lastWords" :key="entry.playerId"><strong>{{ playerNameById(entry.playerId) }}</strong><span>{{ entry.text }}</span></li></ul></section>
+          <section v-if="finalResultsTab === 'overview'">
+            <h3>Round overview</h3>
+            <div v-if="roundEndSummary.population" class="replay-results-metrics">
+              <div><span>Players · ERT excluded</span><strong>{{ roundEndSummary.population.playerCount }}</strong></div>
+              <div><span>ERT characters</span><strong>{{ roundEndSummary.population.ertCount }}</strong></div>
+              <div><span>Green sprouts</span><strong>{{ roundEndSummary.population.greenSproutCount }}</strong></div>
+              <div><span>Green sprout share</span><strong>{{ formatPercent(roundEndSummary.population.greenSproutPercent) }}</strong></div>
+              <div><span>Grey sprouts · new to role</span><strong>{{ roundEndSummary.population.greySproutCount }}</strong></div>
+              <div><span>Extracted · ERT excluded</span><strong>{{ roundEndSummary.population.extractedCount }} / {{ roundEndSummary.population.playerCount }} · {{ formatPercent(roundEndSummary.population.extractedPercent) }}</strong></div>
+            </div>
+            <p v-if="roundEndSummary.population?.unidentifiedCount" class="replay-results-incomplete">{{ roundEndSummary.population.unidentifiedCount }} manifest entries have no captured name, so the player and sprout counts may be incomplete.</p>
+            <p v-if="!roundEndSummary.population" class="replay-results-incomplete">Population and sprout information was not decoded for this replay.</p>
+            <h3>Your round stats</h3><dl><template v-for="(value, index) in roundEndSummary.personalStats || []" :key="index"><template v-if="value"><dt>{{ roundStatName(index) }}</dt><dd>{{ formatRoundStat(index, value) }}</dd></template></template></dl>
+          </section>
+          <section v-else-if="finalResultsTab === 'manifest'"><h3>Round manifest · {{ roundEndSummary.manifest?.length || 0 }} of {{ roundEndSummary.manifestTotal ?? '?' }} recorded</h3><p v-if="(roundEndSummary.manifest?.length || 0) < (roundEndSummary.manifestTotal || 0)" class="replay-results-incomplete">Some manifest packets are missing from this capture.</p><ul><li v-for="(entry, index) in roundEndSummary.manifest || []" :key="`${entry.playerId}-${index}`"><strong>{{ entry.name || playerNameById(entry.playerId) }}</strong><span>{{ entry.status }}<template v-if="entry.status === 'Died'"> · {{ entry.cause }} · {{ formatTime(entry.deathSeconds * 1000) }}</template></span></li></ul></section>
+          <section v-else-if="finalResultsTab === 'awards'"><h3>Awards</h3><p v-if="!roundEndSummary.awards?.length" class="replay-tile-empty">No awards recorded.</p><ul v-else><li v-for="(entry, index) in roundEndSummary.awards" :key="index"><strong>{{ playerNameById(entry.playerId) }}</strong><span>{{ entry.name || `Award #${entry.awardId}` }} · ×{{ entry.count }}</span></li></ul></section>
+          <section v-else-if="finalResultsTab === 'honors'"><h3>Honors</h3><p v-if="!roundEndSummary.honors?.length" class="replay-tile-empty">No honors recorded.</p><ul v-else><li v-for="(entry, index) in roundEndSummary.honors" :key="index"><strong>{{ playerNameById(entry.playerId) }}</strong><span>{{ entry.name || `Honor #${entry.definitionId}` }} · {{ entry.value }}</span></li></ul></section>
+          <section v-else-if="finalResultsTab === 'promotions'"><h3>Promotions</h3><p v-if="!roundEndSummary.promotions?.length" class="replay-tile-empty">No promotions recorded.</p><ul v-else><li v-for="(entry, index) in roundEndSummary.promotions" :key="index"><strong>{{ playerNameById(entry.playerId) }}</strong><span>Rank {{ entry.from }} → {{ entry.to }}</span></li></ul></section>
+          <section v-else><h3>Last words</h3><p v-if="!roundEndSummary.lastWords?.length" class="replay-tile-empty">No last words recorded.</p><ul v-else><li v-for="entry in roundEndSummary.lastWords" :key="entry.playerId"><strong>{{ playerNameById(entry.playerId) }}</strong><span>{{ entry.text }}</span></li></ul></section>
         </div>
       </section>
     </div>
@@ -217,11 +250,18 @@ const followPlayer = ref(false);
 const actionCallouts = ref(true);
 const roundEndSummary = ref(null);
 const showFinalResults = ref(false);
+const finalResultsTab = ref('overview');
+const finalResultsTabs = [
+  { id: 'overview', label: 'Overview' }, { id: 'manifest', label: 'Manifest' },
+  { id: 'awards', label: 'Awards' }, { id: 'honors', label: 'Honors' },
+  { id: 'promotions', label: 'Promotions' }, { id: 'last-words', label: 'Last words' },
+];
 const playerActions = ref([]);
 const visiblePlayerCallout = ref(null);
 let calloutTimeout = null;
 const targeting = ref(false);
 const contentsTargeting = ref(false);
+const terrainTargeting = ref(false);
 const targetTile = ref(null);
 const targetEvents = ref([]);
 const targetContents = ref(null);
@@ -276,6 +316,8 @@ const framePrefetches = new Map();
 const svgImageCache = new Map();
 let lastReadyOverlay = null;
 let drag = null;
+let scrubberSeeking = false;
+let scrubberWasPlaying = false;
 let logRequest = 0;
 let mapLoadToken = 0;
 let targetRequest = 0;
@@ -299,18 +341,23 @@ const actionCalloutLayout = computed(() => {
   const action = activePlayerCallout.value;
   const area = viewport.value;
   const currentMap = map.value;
-  if (!action || !area || !currentMap) return { hasAnchor: false, style: { left: '50%', top: '14%' } };
+  if (!action || !area || !currentMap) return { visible: false, hasAnchor: false, style: { left: '50%', top: '14%' } };
   const width = area.clientWidth, height = area.clientHeight;
   const fallback = trackedPlayerPosition.value;
   const actionLayer = action.layer ?? fallback?.layer;
   const actionX = action.x ?? fallback?.x;
   const actionY = action.y ?? fallback?.y;
-  if (actionLayer !== floor.value - 1 || actionX == null || actionY == null) {
-    return { hasAnchor: false, style: { left: '50%', top: '12%' } };
+  if (actionLayer !== floor.value - 1) {
+    // Explosions can affect the player across floors. Keep those callouts
+    // visible without suggesting their source is on the currently shown floor.
+    return { visible: action.kind === 'explosion', hasAnchor: false, style: { left: '50%', top: '12%' } };
   }
+  if (actionX == null || actionY == null) return { visible: false, hasAnchor: false, style: { left: '50%', top: '12%' } };
   const tile = Math.min(width / currentMap.width, height / currentMap.height) * zoom.value;
   const anchorX = (width - currentMap.width * tile) / 2 + pan.value.x + (actionX + 0.5) * tile;
   const anchorY = (height - currentMap.height * tile) / 2 + pan.value.y + (actionY + 0.5) * tile;
+  const visible = anchorX >= 0 && anchorX < width && anchorY >= 0 && anchorY < height;
+  if (!visible) return { visible: false, hasAnchor: false, style: { left: '50%', top: '12%' } };
   const cardWidth = Math.min(340, Math.max(140, width * 0.38), width - 36);
   const leaderLength = Math.min(width, height) * 0.15;
   const horizontal = leaderLength * 0.5;
@@ -328,7 +375,7 @@ const actionCalloutLayout = computed(() => {
   const top = Math.max(58, Math.min(height - 94, anchorY + direction * offset - 24));
   const endY = top + 24;
   return {
-    hasAnchor: true, anchorX, anchorY,
+    visible: true, hasAnchor: true, anchorX, anchorY,
     endX,
     endY,
     style: { left: `${left}px`, top: `${top}px`, width: `${cardWidth}px` },
@@ -463,6 +510,7 @@ async function loadCapture() {
     mapAssignments.value = data.mapAssignments || [];
     timelineMarkers.value = data.timelineMarkers || [];
     roundEndSummary.value = data.roundEndSummary || null;
+    finalResultsTab.value = 'overview';
     showFinalResults.value = false;
     ownCharacter.value = data.ownCharacter ?? null;
     playerActions.value = (data.playerActions || []).slice().sort((a, b) => a.at - b.at);
@@ -714,8 +762,8 @@ function updatePlayerCallout(nextPosition) {
 
 function formatEventDetails(details) {
   if (typeof details === 'string') return details;
-  const labels = { entity_name: 'Object', definition: 'Object', ammo_definition: 'Ammo', gun_definition: 'Weapon', rounds: 'Rounds', amount_u: 'Amount', holder: 'Holder', slot: 'Slot', life: 'Life state', systemic: 'Systemic health', organs: 'Organs', limbs: 'Body parts', phase: 'Phase' };
-  return Object.entries(details || {}).filter(([key]) => key !== 'item_reference_id')
+  const labels = { entity_name: 'Object', definition: 'Object', ammo_definition: 'Ammo', gun_definition: 'Weapon', explosion_definition: 'Server effect ID', explosion_effect_index: 'Server effect ID', rounds: 'Rounds', amount_u: 'Amount', holder: 'Holder', slot: 'Slot', life: 'Life state', systemic: 'Systemic health', organs: 'Organs', limbs: 'Body parts', phase: 'Phase' };
+  return Object.entries(details || {}).filter(([key]) => key !== 'item_reference_id' && key !== 'explosion_name' && key !== 'explosion_effect')
     .map(([key, value]) => `${labels[key] || key.replaceAll('_', ' ')}: ${typeof value === 'string' ? value : JSON.stringify(value)}`).join(' · ');
 }
 
@@ -729,6 +777,19 @@ function loadoutBuilderUrl(loadoutId) {
   if (activeMapId.value) query.set('map', activeMapId.value);
   if (capture.value?.modeId) query.set('mode', capture.value.modeId);
   return `/loadout?${query}`;
+}
+
+function openCapturedLoadout() {
+  const player = characterDetails.value?.player;
+  if (!player?.loadoutId) return;
+  const token = globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  const payload = { token, player, capturedAt: characterDetails.value.at };
+  try { localStorage.setItem(`gruntzmapper-replay-loadout:${token}`, JSON.stringify(payload)); }
+  catch { return; }
+  const query = new URLSearchParams({ class: player.loadoutId, replayImport: token });
+  if (activeMapId.value) query.set('map', activeMapId.value);
+  if (capture.value?.modeId) query.set('mode', capture.value.modeId);
+  window.open(`/loadout?${query}`, '_blank', 'noopener');
 }
 
 function centerOnPlayer() {
@@ -746,12 +807,12 @@ function toggleFollow() {
 
 function togglePanMode() {
   panMode.value = !panMode.value;
-  if (panMode.value) { targeting.value = false; contentsTargeting.value = false; }
+  if (panMode.value) { targeting.value = false; contentsTargeting.value = false; terrainTargeting.value = false; }
 }
 
 function toggleTargeting() {
   targeting.value = !targeting.value;
-  if (targeting.value) { panMode.value = false; contentsTargeting.value = false; }
+  if (targeting.value) { panMode.value = false; contentsTargeting.value = false; terrainTargeting.value = false; }
   targetTile.value = null;
   targetContents.value = null;
   targetRequest++;
@@ -759,7 +820,15 @@ function toggleTargeting() {
 
 function toggleContentsTargeting() {
   contentsTargeting.value = !contentsTargeting.value;
-  if (contentsTargeting.value) { panMode.value = false; targeting.value = false; }
+  if (contentsTargeting.value) { panMode.value = false; targeting.value = false; terrainTargeting.value = false; }
+  targetTile.value = null;
+  targetContents.value = null;
+  targetRequest++;
+}
+
+function toggleTerrainTargeting() {
+  terrainTargeting.value = !terrainTargeting.value;
+  if (terrainTargeting.value) { panMode.value = false; targeting.value = false; contentsTargeting.value = false; }
   targetTile.value = null;
   targetContents.value = null;
   targetRequest++;
@@ -823,6 +892,15 @@ function shortItemName(definition) {
   return String(definition || 'Unknown item').split('.').slice(-2).join(' · ');
 }
 
+function replayUnitStateLabel(state) {
+  if (['Downed', 'Critical', 'Unconscious', 'KnockedOut'].includes(state)) return 'Downed';
+  if (state === 'Dead') return 'Dead';
+  return state === 'Alive' ? 'Alive' : 'State not captured';
+}
+function replayUnitTeamLabel(team) {
+  return team === 'own' ? 'You' : team === 'enemy' ? 'Enemy' : team === 'guard' ? 'Extraction guard' : 'Friendly';
+}
+
 function itemHolderLabel(entity) {
   return selectedItemTrace.value?.lineage.find((entry) => entry.entity === String(entity))?.name
     || selectedItemTrace.value?.lineage.find((entry) => entry.entity === String(entity))?.definition
@@ -870,7 +948,7 @@ function timelineChipStyle(marker, index) {
 }
 
 function inspectTile(clientX, clientY) {
-  if ((!targeting.value && !contentsTargeting.value) || !map.value || !viewport.value) return;
+  if ((!targeting.value && !contentsTargeting.value && !terrainTargeting.value) || !map.value || !viewport.value) return;
   const box = viewport.value.getBoundingClientRect();
   const width = viewport.value.clientWidth, height = viewport.value.clientHeight;
   const scale = Math.min(width / map.value.width, height / map.value.height) * zoom.value;
@@ -883,7 +961,7 @@ function inspectTile(clientX, clientY) {
   targetAt.value = position.value;
   targetEvents.value = [];
   targetContents.value = null;
-  if (contentsTargeting.value) loadTileContents();
+  if (contentsTargeting.value || terrainTargeting.value) loadTileContents();
   else loadTargetEvents();
 }
 
@@ -917,6 +995,89 @@ async function loadTargetEvents() {
 
 function seek(value) { updateEntities(Number(value) || 0); }
 function step(direction) { seek(Math.max(0, Math.min(duration.value, position.value + direction * 200))); }
+function beginTimelineSeek() {
+  if (scrubberSeeking) return;
+  scrubberSeeking = true;
+  scrubberWasPlaying = playing.value;
+  playing.value = false;
+}
+function endTimelineSeek() {
+  if (!scrubberSeeking) return;
+  scrubberSeeking = false;
+  if (scrubberWasPlaying) {
+    previousFrame = 0;
+    playing.value = true;
+  }
+  scrubberWasPlaying = false;
+}
+function jumpFromTimeline(value) {
+  const resume = playing.value;
+  playing.value = false;
+  seek(value);
+  if (resume) requestAnimationFrame(() => {
+    previousFrame = 0;
+    playing.value = true;
+  });
+}
+
+function drawUnitMarkers(context, units, layer, left, top, scale) {
+  const groups = new Map();
+  for (const unit of units || []) {
+    const [, x, y, unitLayer, , name, , team, state, rosterFlags, loadoutId, alpha = 1] = unit;
+    if (unitLayer !== layer || !Number.isFinite(x) || !Number.isFinite(y)) continue;
+    const key = `${x}:${y}`;
+    if (!groups.has(key)) groups.set(key, { x, y, states: [] });
+    const color = team === 'own' ? '#44ee87' : team === 'enemy' ? '#ff6268' : team === 'guard' ? '#c77dff' : '#62aaff';
+    const isErt = /^Loadout\.Ert\./i.test(String(loadoutId || '')) || /^(?:ENG|USMC|Med)(?:\b|[._ -])/i.test(String(name || '').trim());
+    groups.get(key).states.push({ state: state || 'Unknown', color, alpha, greenSprout: Boolean(Number(rosterFlags || 0) & 1), isErt });
+  }
+  for (const group of groups.values()) {
+    const count = group.states.length;
+    let states = group.states;
+    if (count > 3) {
+      const byStatus = new Map();
+      for (const unit of states) if (!byStatus.has(unit.state)) byStatus.set(unit.state, unit);
+      if (byStatus.size >= 3) states = [...byStatus.values()].slice(0, 3);
+      else {
+        const totals = new Map();
+        for (const unit of group.states) totals.set(unit.state, (totals.get(unit.state) || 0) + 1);
+        const ordered = [...totals.entries()].sort((a, b) => b[1] - a[1]);
+        const majority = byStatus.get(ordered[0][0]);
+        states = [majority, majority, ordered[1] ? byStatus.get(ordered[1][0]) : majority];
+      }
+    }
+    const offsets = count === 1 ? [[0, 0]] : count === 2 ? [[-.18, .1], [.18, -.1]] : [[0, -.2], [-.2, .16], [.2, .16]];
+    const radius = scale * (count === 1 ? .46 : .36);
+    states.forEach((unit, index) => {
+      const [dx, dy] = offsets[index];
+      const x = left + (group.x + .5 + dx) * scale;
+      const y = top + (group.y + .5 + dy) * scale;
+      context.globalAlpha = unit.alpha ?? 1;
+      context.beginPath(); context.arc(x, y, radius, 0, Math.PI * 2);
+      context.fillStyle = unit.state === 'Downed' ? (unit.color === '#ff6268' ? '#ff9f43' : '#f7c95c') : unit.color;
+      context.fill(); context.lineWidth = Math.max(1, scale * .08); context.strokeStyle = '#07100a'; context.stroke();
+      if (unit.state === 'Downed') {
+        context.beginPath(); context.moveTo(x - scale * .1, y + scale * .1); context.lineTo(x + scale * .1, y - scale * .1);
+        context.lineWidth = Math.max(1, scale * .06); context.strokeStyle = '#172018'; context.stroke();
+      } else if (unit.state === 'Unknown') {
+        context.beginPath(); context.arc(x, y, radius * .8, 0, Math.PI * 2);
+        context.lineWidth = Math.max(1, scale * .06); context.setLineDash([Math.max(1, scale * .07), Math.max(1, scale * .05)]);
+        context.strokeStyle = '#e6eee3'; context.stroke(); context.setLineDash([]);
+      }
+      if (count === 1 && unit.greenSprout && unit.color === '#62aaff') {
+        context.strokeStyle = '#9be78c'; context.fillStyle = '#9be78c'; context.lineWidth = Math.max(1, scale * .055);
+        context.beginPath(); context.moveTo(x, y + radius * .55); context.lineTo(x, y - radius * .48); context.stroke();
+        context.beginPath(); context.ellipse(x - radius * .25, y - radius * .12, radius * .28, radius * .15, -Math.PI / 5, 0, Math.PI * 2); context.fill();
+        context.beginPath(); context.ellipse(x + radius * .22, y - radius * .34, radius * .25, radius * .14, Math.PI / 5, 0, Math.PI * 2); context.fill();
+      }
+      if (unit.isErt && unit.color === '#62aaff') {
+        context.beginPath(); context.moveTo(x - radius * .68, y + radius * .68); context.lineTo(x + radius * .68, y - radius * .68);
+        context.lineWidth = Math.max(1.5, scale * .09); context.strokeStyle = '#c77dff'; context.stroke();
+      }
+      context.globalAlpha = 1;
+    });
+  }
+}
 
 function draw() {
   const element = canvas.value;
@@ -946,6 +1107,7 @@ function draw() {
   if (overlay?.complete && overlay.naturalWidth) lastReadyOverlay = overlay;
   const visibleOverlay = overlay?.complete && overlay.naturalWidth ? overlay : lastReadyOverlay;
   if (visibleOverlay?.complete && visibleOverlay.naturalWidth) context.drawImage(visibleOverlay, left, top, mapWidth, mapHeight);
+  drawUnitMarkers(context, currentFrame.value?.units, floor.value - 1, left, top, scale);
   if (selectedReplayPlayer.value && trackedPlayerPosition.value
     && !(currentFrame.value?.players || []).some((player) => String(player.entity) === String(selectedReplayPlayer.value))
     && trackedPlayerPosition.value.layer === floor.value - 1) {
@@ -997,7 +1159,12 @@ function formatTime(milliseconds) {
   return `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`;
 }
 function formatBytes(bytes) { return bytes >= 1e9 ? `${(bytes / 1e9).toFixed(1)} GB` : `${(bytes / 1e6).toFixed(0)} MB`; }
-function playerNameById(id) { return capturesPlayers.value?.find?.((player) => Number(player.playerId) === Number(id))?.name || `Player ${id}`; }
+function playerNameById(id) {
+  return capturesPlayers.value?.find?.((player) => Number(player.playerId) === Number(id))?.name
+    || roundEndSummary.value?.manifest?.find?.((player) => Number(player.playerId) === Number(id))?.name
+    || `Player ${id}`;
+}
+function formatPercent(value) { return value != null && Number.isFinite(Number(value)) ? `${Number(value).toFixed(1)}%` : 'Not recorded'; }
 const capturesPlayers = computed(() => playerOptions.value.map((option) => {
   const id = option.value;
   return { playerId: Number(option.label.match(/#(\d+)$/)?.[1]), name: option.label.replace(/ · #\d+$/, ''), entity: id };
@@ -1065,7 +1232,13 @@ function startPan(event) {
 function movePan(event) {
   if (!drag || drag.id !== event.pointerId) return;
   const dx = event.clientX - drag.x, dy = event.clientY - drag.y;
-  if (Math.hypot(dx, dy) > 5) drag.moved = true;
+  if (Math.hypot(dx, dy) > 5) {
+    drag.moved = true;
+    if (panMode.value && !drag.wasPlaying) {
+      drag.wasPlaying = playing.value;
+      if (drag.wasPlaying) playing.value = false;
+    }
+  }
   if (panMode.value && drag.moved) {
     followPlayer.value = false;
     pan.value = { x: drag.panX + dx, y: drag.panY + dy };
@@ -1076,7 +1249,11 @@ function endPan(event) {
   if (drag?.id !== event.pointerId) return;
   const current = drag;
   drag = null;
-  if (!current.moved && (targeting.value || contentsTargeting.value)) inspectTile(event.clientX, event.clientY);
+  if (current.wasPlaying) {
+    previousFrame = 0;
+    playing.value = true;
+  }
+  if (!current.moved && (targeting.value || contentsTargeting.value || terrainTargeting.value)) inspectTile(event.clientX, event.clientY);
 }
 
 function animate(now) {
@@ -1249,12 +1426,20 @@ onBeforeUnmount(() => { if (frame) cancelAnimationFrame(frame); if (drawTimer) c
 .replay-results-panel>header { display:flex; flex:0 0 auto; align-items:center; justify-content:space-between; gap:12px; padding:12px 16px; border-bottom:1px solid #374a38; background:#19251b; }
 .replay-results-panel>header div { display:grid; gap:4px; }.replay-results-panel>header strong { color:#c4eeae; font-size:1.08rem; }.replay-results-panel>header span { color:#bbcbb9; font-size:.82rem; }
 .replay-results-panel>header button { border:0; color:inherit; background:transparent; font-size:1.5rem; cursor:pointer; }
-.replay-results-body { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px; padding:14px; overflow:auto; overscroll-behavior:contain; }
+.replay-results-tabs { display:flex; flex:0 0 auto; gap:5px; padding:8px 12px 0; overflow-x:auto; border-bottom:1px solid #374a38; background:#141f16; overscroll-behavior-inline:contain; }
+.replay-results-tabs button { flex:0 0 auto; padding:9px 12px; border:1px solid transparent; border-bottom:0; border-radius:6px 6px 0 0; color:#c3d0c0; background:transparent; cursor:pointer; }
+.replay-results-tabs button.active { border-color:#435c45; color:#d8f5cb; background:#1b2a1e; }
+.replay-results-tabs button:focus-visible { outline:2px solid #a5de8e; outline-offset:-2px; }
+.replay-results-body { display:block; padding:14px; overflow:auto; overscroll-behavior:contain; }
 .replay-results-body section { min-width:0; padding:12px; border:1px solid #344936; border-radius:7px; background:#172219; }
 .replay-results-body h3 { margin:0 0 9px; color:#b8e9a9; font-size:.95rem; }
 .replay-results-incomplete { margin:0 0 8px; color:#e4c27b; font-size:.8rem; }
 .replay-results-body dl { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:5px 12px; margin:0; font-variant-numeric:tabular-nums; }.replay-results-body dt { color:#c3d0c0; }.replay-results-body dd { margin:0; text-align:right; }
 .replay-results-body ul { display:grid; gap:6px; margin:0; padding:0; list-style:none; }.replay-results-body li { display:flex; flex-wrap:wrap; justify-content:space-between; gap:3px 12px; padding-bottom:5px; border-bottom:1px solid #293a2b; }.replay-results-body li span { color:#c4d0c2; }
+.replay-results-metrics { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; margin:0 0 14px; }
+.replay-results-metrics>div { display:grid; gap:4px; min-width:0; padding:10px; border:1px solid #344936; border-radius:6px; background:#1d2a1f; }
+.replay-results-metrics span { color:#b9c9b7; font-size:.82rem; }
+.replay-results-metrics strong { color:#d7f5c9; font-size:1.04rem; font-variant-numeric:tabular-nums; }
 .replay-control-footer { display: flex; align-items: center; justify-content: flex-end; gap: 10px; }
 .replay-log-toggle { min-height: 34px; padding: 5px 10px; border: 1px solid #5c775d; border-radius: 6px; color: #e7f2e3; background: #26372a; font: inherit; font-size: .8rem; cursor: pointer; }
 .replay-log { position: absolute; z-index: 5; top: 78px; right: 12px; bottom: 126px; display: grid; width: min(430px, 42vw); grid-template-rows: auto auto auto minmax(0, 1fr); overflow: hidden; border: 1px solid #566d58; border-radius: 9px; color: #e9f1e7; background: #101911f2; box-shadow: 0 6px 28px #0009; backdrop-filter: blur(8px); }
@@ -1321,6 +1506,8 @@ onBeforeUnmount(() => { if (frame) cancelAnimationFrame(frame); if (drawTimer) c
 .replay-character-section { display:grid; flex:0 0 auto; gap:6px; padding:10px 12px; border-bottom:1px solid #2d3c2f; }
 .replay-character-section p { margin:0; color:#c8d6c4; font-size:.78rem; overflow-wrap:anywhere; }
 .replay-character-section small { color:#94a793; font-size:.7rem; line-height:1.35; }
+.replay-loadout-link { width:fit-content; min-height:30px; padding:4px 9px; border:1px solid #67916b; border-radius:5px; color:#c9f0bb; background:#213526; font:inherit; font-size:.74rem; font-weight:700; cursor:pointer; }
+.replay-loadout-link:hover,.replay-loadout-link:focus-visible { background:#2c4831; border-color:#a8d49a; }
 .replay-character-section pre { max-height:220px; margin:0; overflow:auto; color:#d2dfcf; font: .72rem/1.4 ui-monospace,monospace; white-space:pre-wrap; overflow-wrap:anywhere; }
 .replay-character-section ul { display:grid; gap:4px; margin:0; padding:0; list-style:none; }
 .replay-character-section li { display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 9px; padding:4px 6px; border-radius:4px; background:#1b281d; font-size:.75rem; }
@@ -1333,7 +1520,7 @@ onBeforeUnmount(() => { if (frame) cancelAnimationFrame(frame); if (drawTimer) c
   .replay-player-picker { flex:1 1 48%; min-width:0; }
   .replay-toolbar select { max-width: 100%; font-size: .78rem; }
   .replay-controls { padding-inline: 8px; }
-  .replay-results-body { grid-template-columns:minmax(0,1fr); }
+  .replay-results-metrics { grid-template-columns:minmax(0,1fr); }
   .replay-control-footer { align-items: flex-start; }
   .replay-control-footer p { max-width: 58%; }
   .replay-log { top: 128px; right: 6px; bottom: 156px; left: 6px; width: auto; }

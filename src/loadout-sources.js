@@ -83,6 +83,9 @@ export function planLoadoutSources(draft, catalog, mapId, mapNames) {
 
   function visit(item, included) {
     const options = loadoutSourceOptions(item, catalog, mapId, mapNames);
+    if (item.sourceId === 'map' && !options.some(({ id }) => id === 'map')) {
+      options.push({ id: 'map', kind: 'map', slug: item.slug, label: sourceLabels.map });
+    }
     if (item.spawned) options.unshift({ id: 'spawn', kind: 'spawn', slug: item.slug, label: sourceLabels.spawn });
     if (included) options.push(included);
     const choice = options.find(({ id }) => id === item.sourceId)

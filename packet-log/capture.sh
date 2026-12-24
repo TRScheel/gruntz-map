@@ -13,6 +13,7 @@ stamp="$(date -u +%Y%m%dT%H%M%SZ)"
 mkdir -p "$capture_dir"
 pcap_path="$capture_dir/gruntz-$stamp.pcap"
 log_path="$capture_dir/gruntz-$stamp.jsonl"
+status_log="$capture_dir/gruntz-$stamp.status.log"
 
 if [[ -n "$server_port" ]]; then
   filter="udp and host $server_ip and port $server_port"
@@ -32,19 +33,26 @@ echo "Press Ctrl-C to stop. No packets are sent or modified."
 # Publish completed rounds while capture stays active. The watcher uses snapshots,
 # so it never moves the live JSONL/pcap files; finalization below archives them.
 python3 "$(dirname -- "$0")/split_rounds.py" "$log_path" --watch --interval 15 \
-  --build-script "$(dirname -- "$0")/../scripts/build-replay.mjs" --prerender &
+  --build-script "$(dirname -- "$0")/../scripts/build-replay.mjs" --prerender >"$status_log" 2>&1 &
 watcher_pid=$!
-stop_watcher() {
+python3 "$(dirname -- "$0")/logger_ui.py" "$log_path" "$pcap_path" "$capture_dir" "$status_log" &
+ui_pid=$!
+stop_children() {
   kill "$watcher_pid" 2>/dev/null || true
   wait "$watcher_pid" 2>/dev/null || true
+  kill "$ui_pid" 2>/dev/null || true
+  wait "$ui_pid" 2>/dev/null || true
+  if [[ -t 1 ]]; then printf '\033[?25h\033[0m\n'; fi
 }
-trap stop_watcher EXIT INT TERM
+trap stop_children EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
 set +e
 sudo tcpdump -i any -nn -s 0 -U -w - "$filter" \
   | tee "$pcap_path" \
   | python3 "$(dirname -- "$0")/decode.py" "${decode_args[@]}" \
-  | tee "$log_path"
+  | tee "$log_path" >/dev/null
 result=${PIPESTATUS[0]}
 set -e
 
@@ -53,7 +61,7 @@ if [[ $result -ne 0 && $result -ne 130 ]]; then
   exit "$result"
 fi
 
-stop_watcher
+stop_children
 trap - EXIT INT TERM
 
 python3 "$(dirname -- "$0")/split_rounds.py" "$log_path" --archive-dir "$capture_dir/sessions" \

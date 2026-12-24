@@ -4,6 +4,7 @@ import path from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import { gunzipSync } from 'node:zlib';
+import { getTerrainInfo } from './game-data.mjs';
 
 const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const captureDirectory = path.join(projectRoot, 'packet-log/captures');
@@ -308,10 +309,12 @@ export async function readReplayFrames(id, fromMs, toMs, floor, { includeUnits =
         const identity = playerDirectory.get(String(player[0])) || {};
         return { ...identity, entity: String(player[0]), x: player[1], y: player[2], layer: player[3] };
       });
-      const result = { t: frame.t, svg, own: frame.own, ownVitals: frame.ownVitals || null, count: frame.counts, players };
+      const result = { t: frame.t, svg, own: frame.own, ownVitals: frame.ownVitals || null, count: frame.counts, players,
+        structures: frame.structures || [], terrainTiles: frame.terrainTiles || [], holes: frame.holes || [] };
       if (includeUnits) result.units = (frame.units || []).map((unit) => Array.isArray(unit)
         ? { entity: String(unit[0]), x: unit[1], y: unit[2], layer: unit[3], definition: unit[4],
-          name: unit[5] || null, playerId: unit[6] ?? null, team: unit[7] || 'friendly', state: unit[8] || 'Alive' }
+          name: unit[5] || null, playerId: unit[6] ?? null, team: unit[7] || 'friendly', state: unit[8] || 'Unknown',
+          rosterFlags: unit[9] ?? null, loadoutId: unit[10] || null, alpha: unit[11] ?? 1 }
         : unit);
       return result;
     }) };
@@ -418,9 +421,24 @@ export async function readReplayTileContents(id, layer, x, y, atMs) {
   const at = Math.max(0, Math.min(metadata.durationMs || 0, Number(atMs)));
   const frameData = await readReplayFrames(id, Math.max(0, at - (metadata.frameIntervalMs || 200)), at, layer, { includeUnits: true });
   const frame = frameData?.frames?.filter((candidate) => candidate.t <= at).at(-1) || null;
+  const map = metadata.mapId ? await getTerrainInfo(metadata.mapId) : null;
+  const cellIndex = map && x >= 0 && y >= 0 && x < map.width && y < map.height ? layer * map.width * map.height + y * map.width + x : -1;
+  const terrainIndex = cellIndex >= 0 && Buffer.isBuffer(map.terrain) ? map.terrain.readUInt16LE(cellIndex * 2) : cellIndex >= 0 ? Number(map.terrain?.[cellIndex]) : -1;
+  const baseTerrain = map?.terrainPalette?.[terrainIndex]?.def || 'Unknown terrain';
+  const changedTerrain = frame?.terrainTiles?.find((tile) => tile.layer === layer && tile.x === x && tile.y === y)?.definition;
+  const terrain = changedTerrain || baseTerrain;
+  const hole = (frame?.holes || []).some((tile) => tile.layer === layer && tile.x === x && tile.y === y);
+  const structures = (frame?.structures || []).filter((structure) => structure.layer === layer
+    && x >= structure.x && y >= structure.y && x < structure.x + (structure.width || 1) && y < structure.y + (structure.height || 1))
+    .map((structure) => ({ definition: structure.definition, x: structure.x, y: structure.y,
+      width: structure.width || 1, height: structure.height || 1, facing: structure.facing ?? null }));
   const units = (frame?.units || []).filter((unit) => unit.layer === layer && unit.x === x && unit.y === y)
     .map((unit) => ({ entity: unit.entity, definition: unit.definition, name: unit.name || null,
-      playerId: unit.playerId ?? null, team: unit.team || null, state: unit.state || 'Alive' }));
+      playerId: unit.playerId ?? null, team: unit.team || null, state: unit.state || 'Unknown',
+      rosterFlags: unit.rosterFlags ?? null, loadoutId: unit.loadoutId || null,
+      isGreenSprout: Boolean(Number(unit.rosterFlags || 0) & 1),
+      isErt: /^Loadout\.Ert\./i.test(String(unit.loadoutId || ''))
+        || /^(?:ENG|USMC|Med)(?:\b|[._ -])/i.test(String(unit.name || '').trim()) }));
   const latestItems = new Map();
   for (const entry of await readItemHistory(id, metadata)) {
     if (entry.t > at) break;
@@ -430,7 +448,7 @@ export async function readReplayTileContents(id, layer, x, y, atMs) {
     && item.layer === layer && item.x === x && item.y === y)
     .map((item) => ({ entity: String(item.entity), definition: item.definition || 'Unknown item',
       name: item.name || null, layer, x, y, at: item.t }));
-  return { at, layer, x, y, units, items };
+  return { at, layer, x, y, terrain: { base: baseTerrain, current: terrain, changed: terrain !== baseTerrain, hole }, structures, units, items };
 }
 
 export async function readReplayPlayerTimeline(id, playerEntityId) {

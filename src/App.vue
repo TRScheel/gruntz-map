@@ -2779,14 +2779,14 @@ function renderMap(targetCanvas, renderScale, { minimumPlanningLabelPixels = 0 }
   const terrainLayers = replayBackgroundMode ? terrainCanvases.value[floorIndex]
     : overlays.terrain ? terrainCanvases.value[floorIndex] : null;
   if (terrainLayers) ctx.drawImage(terrainLayers.ground, left, top, map.width * tile, map.height * tile);
-  if (overlays.props && overlays.vegetation) {
+  if (!replayBackgroundMode && overlays.props && overlays.vegetation) {
     const vegetationLayer = getVegetationLayer(map, floorIndex);
     if (vegetationLayer) ctx.drawImage(vegetationLayer, left, top, map.width * tile, map.height * tile);
   }
-  if (overlays.props && overlays.hoverObstacles) {
+  if (!replayBackgroundMode && overlays.props && overlays.hoverObstacles) {
     drawCenteredPropMarkers(ctx, hoverObstaclesByFloor.value[floorIndex], map.width, layout, box, { circle: true });
   }
-  if (overlays.props && overlays.blockingProps) {
+  if (!replayBackgroundMode && overlays.props && overlays.blockingProps) {
     const blockingPropsLayer = getBlockingPropsLayer(map, floorIndex);
     if (blockingPropsLayer) ctx.drawImage(blockingPropsLayer, left, top, map.width * tile, map.height * tile);
   }
@@ -2800,7 +2800,7 @@ function renderMap(targetCanvas, renderScale, { minimumPlanningLabelPixels = 0 }
       ctx.drawImage(wallDetailCache.layer, left, top, map.width * tile, map.height * tile);
     }
   }
-  if (overlays.props && overlays.otherProps) {
+  if (!replayBackgroundMode && overlays.props && overlays.otherProps) {
     const blocking = overlays.blockingProps ? blockingPropsByFloor.value[floorIndex] : null;
     const hover = overlays.hoverObstacles ? hoverObstaclesByFloor.value[floorIndex] : null;
     const vegetation = overlays.vegetation ? vegetationByFloor.value[floorIndex] : null;
@@ -5279,7 +5279,8 @@ async function loadData() {
     mapIndexLoading.value = false;
     if (replayBackgroundMode) {
       if (pendingReplayMapView) await applyReplayMapView(pendingReplayMapView);
-      window.parent.postMessage({ type: 'gruntz-replay-map-ready', mapId: selectedMap.value?.id || null }, window.location.origin);
+      window.parent.postMessage({ type: 'gruntz-replay-map-ready', mapId: selectedMap.value?.id || null,
+        loaded: !!mapData.value && !!terrain.value && !loadError.value, error: loadError.value || '' }, window.location.origin);
     }
   }
 }
@@ -5301,6 +5302,7 @@ async function applyReplayMapView(view) {
   }
   await nextTick();
   drawMap();
+  window.parent.postMessage({ type: 'gruntz-replay-map-view-applied', mapId: selectedMap.value.id, floor: selectedLayer.value }, window.location.origin);
 }
 
 function receiveReplayMapView(event) {

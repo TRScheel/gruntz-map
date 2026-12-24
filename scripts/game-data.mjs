@@ -38,6 +38,7 @@ let itemComparisonsPromise;
 let loadoutPresetsPromise;
 let loadoutIndexPromise;
 let turfDefinitionIndexPromise;
+let explosionDefinitionIndexPromise;
 let roundEndDefinitionIndexesPromise;
 let loadoutSourcesPromise;
 let enemySpritesPromise;
@@ -1466,6 +1467,23 @@ export function getTurfDefinitionIndex() {
   return turfDefinitionIndexPromise;
 }
 
+export function getExplosionDefinitionIndex() {
+  explosionDefinitionIndexPromise ??= (async () => {
+    const coreRoot = path.dirname(defsRoot);
+    const manifest = await readFile(path.join(coreRoot, 'mod.toml'), 'utf8');
+    const files = [...manifest.matchAll(/"((?:Converted\/)?Defs\/[^\"]+\.xml)"/g)].map(([, file]) => file);
+    const definitions = [];
+    for (const file of files) {
+      const xml = await readFile(path.join(coreRoot, file), 'utf8');
+      for (const node of readDefinitionTree(xml, parseAttributes)?.children || []) {
+        if (node.name === 'Explosion' && node.attributes.Id) definitions.push(node.attributes.Id);
+      }
+    }
+    return new Map(definitions.map((id, index) => [index + 1, id]));
+  })();
+  return explosionDefinitionIndexPromise;
+}
+
 export function getRoundEndDefinitionIndexes() {
   roundEndDefinitionIndexesPromise ??= (async () => {
     const coreRoot = path.dirname(defsRoot);
@@ -2041,6 +2059,12 @@ export async function getPlacements(id) {
 
 export async function getTerrain(id) {
   return (await loadMap(id)).terrain;
+}
+
+export async function getTerrainInfo(id) {
+  const map = await loadMap(id);
+  return { width: map.metadata.width, height: map.metadata.height, layers: map.metadata.layers,
+    terrainPalette: map.terrainPalette, terrain: map.terrain, palette: map.palette, placements: map.placements };
 }
 
 export function getHealth() {
