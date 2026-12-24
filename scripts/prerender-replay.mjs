@@ -13,17 +13,23 @@ const opts = new Map(process.argv.slice(3).map((arg) => {
   return [key, value.join('=') || 'true'];
 }));
 const fps = Number(opts.get('fps') || 5);
+const startMs = Number(opts.get('start-seconds') || 0) * 1000;
+const endMs = opts.has('end-seconds') ? Number(opts.get('end-seconds')) * 1000 : null;
 const durationLimit = opts.has('seconds') ? Number(opts.get('seconds')) * 1000 : null;
 const output = opts.get('output') ? path.resolve(opts.get('output')) : path.join(captures, `${id}.replay/video.mp4`);
 if (!id || !/^[\w-]+$/.test(id) || !Number.isFinite(fps) || fps <= 0 || fps > 20) {
-  throw new Error('Usage: node scripts/prerender-replay.mjs ROUND_ID [--fps=5] [--seconds=N] [--output=/tmp/test.mp4]');
+  throw new Error('Usage: node scripts/prerender-replay.mjs ROUND_ID [--fps=5] [--start-seconds=N] [--end-seconds=N | --seconds=N] [--output=/tmp/test.mp4]');
+}
+if (!Number.isFinite(startMs) || startMs < 0 || (endMs != null && (!Number.isFinite(endMs) || endMs <= startMs))) {
+  throw new Error('Replay render start/end times must be finite seconds with end later than start.');
 }
 const replayDirectory = path.join(captures, `${id}.replay`);
 await access(path.join(replayDirectory, 'meta.json'));
 if (await exists(output) && !opts.has('force')) throw new Error(`Refusing to overwrite ${output}; pass --force to replace it.`);
 const metadata = JSON.parse(await readFile(path.join(replayDirectory, 'meta.json'), 'utf8'));
-const durationMs = Math.min(metadata.durationMs || 0, durationLimit ?? Infinity);
-if (!durationMs) throw new Error('Replay duration is empty.');
+const endAtMs = Math.min(metadata.durationMs || 0, endMs ?? Infinity, startMs + (durationLimit ?? Infinity));
+const durationMs = endAtMs - startMs;
+if (durationMs <= 0) throw new Error('Replay duration is empty.');
 
 const temporaryProfile = await mkdtemp(path.join(os.tmpdir(), 'gruntz-replay-render-'));
 let chrome;
@@ -126,7 +132,7 @@ try {
   { stdio: ['pipe', 'ignore', 'inherit'] });
   const totalFrames = Math.ceil(durationMs / (1000 / fps));
   for (let index = 0; index < totalFrames; index++) {
-    const at = Math.min(durationMs, index * 1000 / fps);
+    const at = Math.min(endAtMs, startMs + index * 1000 / fps);
     await evaluate(`window.renderAt(${at})`, true);
     const shot = await send('Page.captureScreenshot', { format: 'jpeg', quality: 85, fromSurface: true });
     const jpeg = Buffer.from(shot.data || '', 'base64');
