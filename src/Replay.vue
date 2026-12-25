@@ -433,9 +433,26 @@ async function refreshCaptureList() {
     const response = await fetch('/api/replay/captures.json', { cache: 'no-store' });
     if (!response.ok) return;
     const next = await response.json();
-    const currentIds = captures.value.map((entry) => entry.id).join('|');
-    const nextIds = next.map((entry) => entry.id).join('|');
-    if (currentIds !== nextIds) captures.value = next;
+    const currentById = new Map(captures.value.map((entry) => [entry.id, entry]));
+    const listChanged = next.length !== captures.value.length || next.some((entry, index) => {
+      const current = captures.value[index];
+      return !current || current.id !== entry.id || current.modified !== entry.modified;
+    });
+    if (!listChanged) return;
+    const refreshedSelected = next.find((entry) => entry.id === selectedCapture.value);
+    const previousSelected = currentById.get(selectedCapture.value);
+    const selectedChanged = refreshedSelected && previousSelected?.modified !== refreshedSelected.modified;
+    captures.value = next;
+    if (selectedChanged && currentById.has(selectedCapture.value)) {
+      const at = position.value;
+      const resume = playing.value;
+      await loadCapture();
+      updateEntities(Math.min(at, duration.value));
+      playing.value = resume;
+    } else if (!refreshedSelected && next[0]) {
+      selectedCapture.value = next[0].id;
+      await loadCapture();
+    }
   } catch { /* Keep the last list while the local capture service is busy. */ }
 }
 const playersAtTarget = computed(() => {
