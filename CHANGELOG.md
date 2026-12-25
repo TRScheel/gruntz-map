@@ -14,6 +14,7 @@
 - Add cross-platform replay setup and launchers for Windows and Linux, including a local game-path setup, Python virtual environment, and Node package install instructions. Replay MP4 rendering now uses FFmpeg and finds Chrome/Chromium on both platforms.
 - Add Windows live capture through Wireshark's `dumpcap` and Npcap; replay capture decoding also has a Python LZ4 fallback for Windows installs without a system `liblz4`.
 - Include a plain-text README with the replay-tool download so testers can read the install steps without Markdown support.
+- Keep the downloadable local site focused on `/replay`; item references open on GruntzMapper, and loadout links carry the captured inventory to its hosted Loadout Builder.
 - Replay ERT detection now recognizes call-sign prefixes such as ENG…, Med…, USCM, and USMC consistently in markers, tile details, and round totals.
 - Replay aircraft now use their in-game atlas artwork and pivot, with riders projected from cabin tiles onto the matching vehicle floor.
 - Replay viewer now inlines aircraft atlas images into its canvas overlay, so browser SVG image loading does not hide the vehicle artwork.

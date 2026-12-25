@@ -40,6 +40,8 @@ The menu opens each selection in a separate terminal or console window. Leave th
 3. **Create replay videos** — choose a replay, floor selection, time range, and optional 45-second Discord clips. Requires Chrome/Chromium and FFmpeg.
 4. **Replay-only local site** — starts the viewer at [http://127.0.0.1:5174/replay](http://127.0.0.1:5174/replay). It does not replace the main website on port 5173. Open that URL in your browser; press Ctrl-C in the site's terminal to stop it.
 
+The local site serves only the replay viewer. Item-reference links and the player's loadout button open the matching pages on [gruntzmapper.com](https://gruntzmapper.com). A loadout link carries the selected class and captured inventory in its URL fragment; the hosted Loadout Builder reads it, imports the inventory, and clears the fragment from the address bar. Anyone you share that link with can see the captured player name and inventory until the link is opened, so treat it like replay data.
+
 The viewer and video tool use port 5174. If it is already occupied, stop the other program using that port before trying again. Reprocessing does not need the viewer unless you select MP4 regeneration.
 
 ## Replay files and privacy

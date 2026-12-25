@@ -61,7 +61,12 @@ open to start another tool while one is running.
 
 4. Replay-only local site
    Open http://127.0.0.1:5174/replay in your browser. Stop the site with
-   Ctrl-C in its terminal window.
+   Ctrl-C in its terminal window. This local site serves only the replay
+   viewer. Item-reference links and a player's loadout button open the matching
+   page on https://gruntzmapper.com. A loadout link carries the class and
+   captured inventory in its URL fragment; the hosted Loadout Builder imports
+   it and then clears the fragment from the address bar. Anyone you share the
+   link with can see the captured player name and inventory until it is opened.
 
 REPLAY FILES AND PRIVACY
 ------------------------

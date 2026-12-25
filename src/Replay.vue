@@ -219,6 +219,7 @@
 </template>
 
 <script setup>
+import { makeGruntzMapperItemUrl, makeGruntzMapperLoadoutUrl, encodeReplayLoadout } from './replay-links.js';
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { isErtUnit } from './replay-identity.mjs';
 
@@ -789,27 +790,18 @@ function formatEventDetails(details) {
 
 function eventItemHref(details) {
   const slug = itemReferences.value.get(details?.item_reference_id);
-  return slug ? `/item/${encodeURIComponent(slug)}` : '';
-}
-
-function loadoutBuilderUrl(loadoutId) {
-  const query = new URLSearchParams({ class: String(loadoutId) });
-  if (activeMapId.value) query.set('map', activeMapId.value);
-  if (capture.value?.modeId) query.set('mode', capture.value.modeId);
-  return `/loadout?${query}`;
+  return slug ? makeGruntzMapperItemUrl(slug) : '';
 }
 
 function openCapturedLoadout() {
   const player = characterDetails.value?.player;
   if (!player?.loadoutId) return;
-  const token = globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`;
-  const payload = { token, player, capturedAt: characterDetails.value.at };
-  try { localStorage.setItem(`gruntzmapper-replay-loadout:${token}`, JSON.stringify(payload)); }
-  catch { return; }
-  const query = new URLSearchParams({ class: player.loadoutId, replayImport: token });
-  if (activeMapId.value) query.set('map', activeMapId.value);
-  if (capture.value?.modeId) query.set('mode', capture.value.modeId);
-  window.open(`/loadout?${query}`, '_blank', 'noopener');
+  const url = makeGruntzMapperLoadoutUrl(player.loadoutId, {
+    map: activeMapId.value,
+    mode: capture.value?.modeId,
+    replayImportData: encodeReplayLoadout({ player, capturedAt: characterDetails.value.at }),
+  });
+  window.open(url, '_blank', 'noopener');
 }
 
 function centerOnPlayer() {

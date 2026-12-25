@@ -201,6 +201,7 @@ import { storageAccepts, storageCapacityLabel, storageIsFull } from './loadout-s
 import { duplicatePackedGear, fillLoadoutSource, formatPurchaseCost, initialGear, loadoutSourceOptions, planLoadoutSources, restoreStartingSources, sourceLabels } from './loadout-sources.js';
 import { loadoutFileName, makeLoadoutLink, readLoadoutLink, validateLoadoutDocument } from './loadout-documents.js';
 import { drawLoadoutImage } from './loadout-image.js';
+import { decodeReplayLoadout } from './replay-links.js';
 import { readLoadoutRecipeOutputs, recipeMixtureLabel, recipeOutputAmount } from './loadout-recipe-output.js';
 import { loadoutSlotGroups as slotGroups, loadoutSlots as slots } from './loadout-slots.js';
 
@@ -829,7 +830,7 @@ onMounted(async () => {
     const requestedMode = query.get('mode') || '';
     const requestedMap = query.get('map') || '';
     const requestedClass = query.get('class') || '';
-    const replayImportToken = query.get('replayImport') || '';
+    const replayImportData = new URLSearchParams(window.location.hash.slice(1)).get('replayImportData') || '';
     const compareSlot = query.get('compareSlot') || '';
     const compareSlug = query.get('compareSlug') || '';
     try {
@@ -862,18 +863,15 @@ onMounted(async () => {
       // An empty draft is available when saved data cannot be read.
     }
     if (requestedClass && selectedMode.value && chosenPreset.value?.id === requestedClass) applyPreset();
-    if (replayImportToken) {
-      const importKey = `gruntzmapper-replay-loadout:${replayImportToken}`;
+    if (replayImportData) {
       try {
-        const captured = JSON.parse(localStorage.getItem(importKey) || 'null');
-        if (captured?.token === replayImportToken && captured.player?.loadoutId === requestedClass) {
+        const captured = decodeReplayLoadout(replayImportData);
+        if (captured?.player?.loadoutId === requestedClass) {
           applyCapturedInventory(captured.player);
         }
       } catch { /* Keep the class preset if the temporary capture snapshot cannot be read. */ }
-      localStorage.removeItem(importKey);
-      query.delete('replayImport');
       const cleanUrl = new URL(window.location.href);
-      cleanUrl.search = query.toString();
+      cleanUrl.hash = '';
       window.history.replaceState(window.history.state, '', cleanUrl);
     }
     await loadSharedDocument();
