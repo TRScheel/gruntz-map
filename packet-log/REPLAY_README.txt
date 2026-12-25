@@ -1,0 +1,89 @@
+GRUNTZ REPLAY TOOLS
+===================
+
+This folder contains the local replay viewer and tools for rebuilding and
+making videos from saved Gruntz rounds. Your captures stay on your computer.
+
+WHAT YOU NEED
+-------------
+
+1. Windows 10/11 or a current Linux desktop.
+2. Python 3.10 or newer.
+3. Node.js 22.12 or newer, including npm.
+4. Your own Ahwoo Gruntz installation.
+5. For MP4 videos: Google Chrome or Chromium and FFmpeg.
+6. For live capture on Windows: Wireshark with Npcap.
+
+INSTALL
+-------
+
+Keep the extracted Gruntz-Replay-Tools folder together. Do not move the
+packet-log folder out of it.
+
+WINDOWS
+
+1. Double-click packet-log\setup_replay.bat.
+2. When asked for the Gruntz install folder, choose the folder containing
+   Content\Core\Maps. Choose its parent, not the Maps folder itself.
+3. Wait for setup to finish. It creates a private Python environment, installs
+   the needed Python and website packages, and remembers the game folder.
+4. Double-click run_replay.bat to open the tools menu.
+
+LINUX
+
+1. Open a terminal in the extracted Gruntz-Replay-Tools folder.
+2. Run: ./packet-log/setup_replay.sh
+   If that does not work, run: bash packet-log/setup_replay.sh
+3. Enter the folder containing Content/Core/Maps when setup asks.
+4. Start the tools with: ./run_replay.sh
+   If needed, run: bash run_replay.sh
+
+Setup needs an internet connection to download the Python and website
+packages. It does not copy your Gruntz game files into this folder.
+
+USE THE MENU
+------------
+
+Each choice opens in its own terminal or console window. Keep the main menu
+open to start another tool while one is running.
+
+1. Live packet logger
+   Records game traffic and builds replay files. Linux uses tcpdump and may ask
+   for your administrator password. Windows uses Wireshark's dumpcap, asks you
+   to choose the active network interface, and needs Npcap.
+
+2. Reprocess saved replays
+   Rebuilds replay files from matching raw JSONL capture files.
+
+3. Create replay videos
+   Choose the replay, floor, time range, and optional Discord clips up to
+   45 seconds each. Chrome/Chromium and FFmpeg are required.
+
+4. Replay-only local site
+   Open http://127.0.0.1:5174/replay in your browser. Stop the site with
+   Ctrl-C in its terminal window.
+
+REPLAY FILES AND PRIVACY
+------------------------
+
+Replay files belong in packet-log/captures. To rebuild a replay, keep its
+matching raw .jsonl file there too. Video files are saved under .worklog/videos.
+
+Captures can contain player names, chat, and positions. Keep them private and
+do not send or publish them with the tool.
+
+HELP
+----
+
+If setup says Node.js or npm is missing, install Node.js, reopen the terminal,
+and try setup again.
+
+If the map does not load, run setup again and select the folder that directly
+contains Content.
+
+If video creation cannot find Chrome or FFmpeg, install them and make sure
+they are available on PATH. If installed elsewhere, set CHROME_PATH and
+FFMPEG_PATH to the executable files before opening the tools menu.
+
+If Windows capture cannot find your server, check that Wireshark/Npcap is
+installed and choose the network adapter currently used by your game.
