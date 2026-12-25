@@ -5,6 +5,7 @@ import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import { gunzipSync } from 'node:zlib';
 import { getTerrainInfo } from './game-data.mjs';
+import { isErtUnit } from '../src/replay-identity.mjs';
 
 const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const captureDirectory = path.join(projectRoot, 'packet-log/captures');
@@ -167,7 +168,7 @@ export async function readReplayCapture(id) {
     return eventTypeIds.get(name);
   };
   const summary = (event) => {
-    const keys = ['entity_name', 'definition', 'name', 'text', 'rounds', 'capacity_u', 'temperature_c', 'impact_kind', 'zone', 'gun_definition', 'ammo_definition', 'life', 'systemic', 'organs', 'limbs', 'reagents', 'amount_u', 'holder', 'slot', 'facing', 'move_ticks', 'phase', 'reason', 'kind'];
+    const keys = ['entity_name', 'definition', 'name', 'text', 'rounds', 'capacity_u', 'temperature_c', 'impact_kind', 'zone', 'gun_definition', 'ammo_definition', 'life', 'life_state', 'health_state_id', 'health_component_format', 'health_flags', 'limb_health', 'systemic', 'organs', 'limbs', 'reagents', 'amount_u', 'holder', 'slot', 'facing', 'move_ticks', 'phase', 'reason', 'kind'];
     const values = [];
     for (const key of keys) {
       if (event[key] === undefined || event[key] === null) continue;
@@ -329,7 +330,7 @@ export async function readReplayVideoFrames(id, fromMs, toMs) {
   return { from: start, to: end, intervalMs: metadata.frameIntervalMs,
     frames: frames.filter((frame) => frame.t >= start && frame.t <= end).map((frame) => ({
       t: frame.t, floors: frame.floors || [], own: frame.own || null, ownVitals: frame.ownVitals || null,
-      units: frame.units || [],
+      units: frame.units || [], deadMarkers: frame.deadMarkers || [],
     })) };
 }
 
@@ -438,8 +439,7 @@ export async function readReplayTileContents(id, layer, x, y, atMs) {
       playerId: unit.playerId ?? null, team: unit.team || null, state: unit.state || 'Unknown',
       rosterFlags: unit.rosterFlags ?? null, loadoutId: unit.loadoutId || null,
       isGreenSprout: Boolean(Number(unit.rosterFlags || 0) & 1),
-      isErt: /^Loadout\.Ert\./i.test(String(unit.loadoutId || ''))
-        || /^(?:ENG|USMC|Med)(?:\b|[._ -])/i.test(String(unit.name || '').trim()) }));
+      isErt: isErtUnit(unit) }));
   const latestItems = new Map();
   for (const entry of await readItemHistory(id, metadata)) {
     if (entry.t > at) break;

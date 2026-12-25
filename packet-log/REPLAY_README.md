@@ -1,0 +1,58 @@
+# GRUNTZ Replay Tools
+
+This folder contains a local replay viewer and tools for rebuilding and making videos from saved rounds. The tools read your replay files on your computer. They do not upload them.
+
+## What you need
+
+- Windows 10/11 or a current Linux desktop.
+- Python 3.10 or newer. The setup creates a private `.venv` and installs the decoder's LZ4 package into it.
+- Node.js 22.12 or newer, including npm. npm installs the website's JavaScript packages.
+- Your own Ahwoo Gruntz installation. Its files stay where they are; setup only saves the folder path.
+- For MP4 creation: Google Chrome or Chromium, and FFmpeg available on your PATH. If they are installed somewhere unusual, set `CHROME_PATH` and `FFMPEG_PATH` to their executable files before launching the tools.
+- For live packet capture on Windows: Wireshark with Npcap installed. Capture permissions depend on the Npcap setup; if capture fails, follow Wireshark's installer instructions or launch the tool with the permissions requested by your administrator.
+
+## Install
+
+Download or clone the project folder. Keep the folder together; do not move `packet-log` out of it.
+
+**Windows:** double-click `packet-log\setup_replay.bat`. It asks for the Gruntz install folder. Choose the folder that contains `Content\Core\Maps`, not the `Maps` folder itself. Setup creates `.venv`, saves the game path in an ignored local settings file, and runs `npm ci`.
+
+**Linux:** open a terminal in the project folder and run:
+
+```sh
+./packet-log/setup_replay.sh
+```
+
+If the script is not executable, run `bash packet-log/setup_replay.sh`. Setup asks for the folder containing `Content/Core/Maps`, creates `.venv`, saves that path locally, and runs `npm ci`.
+
+Setup needs an internet connection while pip and npm download the decoder and website packages. The game files are never copied into the project.
+
+## Start the tools
+
+**Windows:** double-click `run_replay.bat`.
+
+**Linux:** run `./run_replay.sh` from the project folder. If needed, use `bash run_replay.sh`.
+
+The menu opens each selection in a separate terminal or console window. Leave the menu open to start another tool while the first one runs.
+
+1. **Live packet logger** — records and builds rounds while you play. Linux uses `tcpdump` and may ask for your administrator password. Windows uses Wireshark's `dumpcap`, asks you to choose the active network interface, and needs Npcap.
+2. **Reprocess saved replays** — rebuilds replay artifacts from retained raw round JSONL files.
+3. **Create replay videos** — choose a replay, floor selection, time range, and optional 45-second Discord clips. Requires Chrome/Chromium and FFmpeg.
+4. **Replay-only local site** — starts the viewer at [http://127.0.0.1:5174/replay](http://127.0.0.1:5174/replay). It does not replace the main website on port 5173. Open that URL in your browser; press Ctrl-C in the site's terminal to stop it.
+
+The viewer and video tool use port 5174. If it is already occupied, stop the other program using that port before trying again. Reprocessing does not need the viewer unless you select MP4 regeneration.
+
+## Replay files and privacy
+
+The menu looks in `packet-log/captures/`. Put replay artifact folders (`*.replay`) there. Keep the matching raw `.jsonl` file there too if you want to reprocess that replay. Video output is saved under `.worklog/videos/`.
+
+Captures and `.worklog` are ignored by Git. Packet captures can contain player names, chat, and positions. Keep them private and do not add them to a public release or commit.
+
+## Troubleshooting
+
+- **“Node.js and npm are required”**: install Node.js, close and reopen the setup window, then run setup again.
+- **Game folder rejected**: select the parent folder that directly contains `Content`.
+- **No map data in the viewer**: rerun setup and select the correct game folder.
+- **Video says Chrome or FFmpeg is missing**: install Chrome/Chromium and FFmpeg, or set `CHROME_PATH` / `FFMPEG_PATH` to the executable paths and restart the menu.
+- **Port 5174 is in use**: stop the other replay viewer window first.
+- **Windows logger cannot see the server**: select the network adapter that carries your game traffic (usually the active Wi-Fi or Ethernet adapter). Make sure Wireshark/Npcap is installed and permitted to capture.

@@ -1,0 +1,198 @@
+#!/usr/bin/env python3
+"""Interactively render a replay video, optionally split into Discord-sized clips."""
+
+import argparse
+import json
+import math
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+
+ROOT = Path(__file__).resolve().parents[1]
+CAPTURES_DIR = ROOT / "packet-log" / "captures"
+RENDERER = ROOT / "scripts" / "prerender-replay.mjs"
+DEFAULT_OUTPUT_DIR = ROOT / ".worklog" / "videos"
+DISCORD_CLIP_SECONDS = 45
+
+
+def format_time(seconds):
+    seconds = max(0, int(seconds))
+    hours, remainder = divmod(seconds, 3600)
+    minutes, seconds = divmod(remainder, 60)
+    return f"{hours}:{minutes:02d}:{seconds:02d}" if hours else f"{minutes}:{seconds:02d}"
+
+
+def parse_time(value):
+    parts = value.strip().split(":")
+    if len(parts) not in (2, 3) or not all(part.isdigit() for part in parts):
+        raise ValueError("Use MM:SS or HH:MM:SS.")
+    numbers = [int(part) for part in parts]
+    if len(numbers) == 2:
+        minutes, seconds = numbers
+        if seconds >= 60:
+            raise ValueError("Seconds must be between 00 and 59.")
+        return minutes * 60 + seconds
+    hours, minutes, seconds = numbers
+    if minutes >= 60 or seconds >= 60:
+        raise ValueError("Minutes and seconds must be between 00 and 59.")
+    return hours * 3600 + minutes * 60 + seconds
+
+
+def load_replays(captures_dir):
+    replays = []
+    for replay_dir in captures_dir.glob("gruntz-*.replay"):
+        try:
+            metadata = json.loads((replay_dir / "meta.json").read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            continue
+        duration = max(0, int(metadata.get("durationMs") or 0))
+        if duration < 1000:
+            continue
+        replays.append({
+            "id": replay_dir.name.removesuffix(".replay"),
+            "map": metadata.get("mapName") or metadata.get("mapId") or "Unknown map",
+            "mode": metadata.get("modeName") or "Unknown mode",
+            "start": metadata.get("start") or "",
+            "duration": duration,
+        })
+    return sorted(replays, key=lambda replay: (replay["start"], replay["id"]))
+
+
+def ask_choice(prompt, choices):
+    while True:
+        answer = input(prompt).strip().lower()
+        if answer in choices:
+            return answer
+        print(f"Choose one of: {', '.join(choices)}.")
+
+
+def ask_replay(replays):
+    print("Saved replays:")
+    for index, replay in enumerate(replays, 1):
+        print(f"  {index}. {replay['id']} · {replay['mode']} · {replay['map']} · {format_time(replay['duration'] / 1000)}")
+    while True:
+        answer = input("Replay number: ").strip()
+        if answer.isdigit() and 1 <= int(answer) <= len(replays):
+            return replays[int(answer) - 1]
+        print(f"Enter a number from 1 to {len(replays)}.")
+
+
+def ask_floor():
+    while True:
+        answer = input("Floors to include (all or 1-4): ").strip().lower()
+        if answer == "all":
+            return None
+        match = re.fullmatch(r"(?:floor\s*)?([1-4])", answer)
+        if match:
+            return int(match.group(1))
+        print("Enter 'all' or one floor number from 1 to 4.")
+
+
+def ask_timespan(duration_seconds):
+    while True:
+        answer = input("Timespan (all or START-END, e.g. 43:45-47:45): ").strip().lower()
+        if answer == "all":
+            return 0, duration_seconds
+        pieces = answer.split("-")
+        if len(pieces) != 2:
+            print("Enter 'all' or a start and end time separated by a hyphen.")
+            continue
+        try:
+            start, end = (parse_time(piece) for piece in pieces)
+        except ValueError as error:
+            print(error)
+            continue
+        if start >= end:
+            print("The end time must be later than the start time.")
+        elif end > duration_seconds:
+            print(f"This replay ends at {format_time(duration_seconds)}.")
+        else:
+            return start, end
+
+
+def unique_output_path(path):
+    if not path.exists():
+        return path
+    index = 2
+    while True:
+        candidate = path.with_name(f"{path.stem}-{index}{path.suffix}")
+        if not candidate.exists():
+            return candidate
+        index += 1
+
+
+def slug(value):
+    cleaned = re.sub(r"[^A-Za-z0-9]+", "-", value).strip("-")
+    return cleaned or "unknown"
+
+
+def render_jobs(replay, floor, start, end, discord, output_dir, dry_run, base_url):
+    replay_dir = output_dir / replay["id"]
+    floor_label = "all-floors" if floor is None else f"floor-{floor}"
+    total = end - start
+    clip_count = math.ceil(total / DISCORD_CLIP_SECONDS) if discord else 1
+    jobs = []
+
+    for index in range(clip_count):
+        clip_start = start + index * DISCORD_CLIP_SECONDS if discord else start
+        clip_end = min(end, clip_start + DISCORD_CLIP_SECONDS) if discord else end
+        filename = (
+            f"{slug(replay['map'])}_{slug(replay['mode'])}_{floor_label}_"
+            f"{clip_start:06d}-{clip_end:06d}.mp4"
+        )
+        output = unique_output_path(replay_dir / filename)
+        command = [
+            "node", str(RENDERER), replay["id"],
+            f"--base-url={base_url}",
+            f"--start-seconds={clip_start}",
+            f"--end-seconds={clip_end}",
+            f"--output={output}",
+        ]
+        if floor is not None:
+            command.append(f"--floor={floor}")
+        jobs.append((command, output, clip_start, clip_end))
+
+    print(f"Output folder: {replay_dir}")
+    print(f"Planned video file(s): {len(jobs)}")
+    for _command, output, clip_start, clip_end in jobs:
+        print(f"  {output.name} · {format_time(clip_start)}–{format_time(clip_end)}")
+    if dry_run:
+        return 0
+
+    replay_dir.mkdir(parents=True, exist_ok=True)
+    for command, _output, clip_start, clip_end in jobs:
+        print(f"\nRendering {format_time(clip_start)}–{format_time(clip_end)}…", flush=True)
+        result = subprocess.run(command, cwd=ROOT, check=False)
+        if result.returncode:
+            print(f"Renderer exited with status {result.returncode}.", file=sys.stderr)
+            return result.returncode
+    print(f"\nFinished {len(jobs)} video file(s) in {replay_dir}.")
+    return 0
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--output-dir", type=Path, default=DEFAULT_OUTPUT_DIR, help="where rendered MP4 files are saved")
+    parser.add_argument("--base-url", default="http://127.0.0.1:5174", help="running local replay server")
+    parser.add_argument("--dry-run", action="store_true", help="show the render plan without starting Chrome or the encoder")
+    args = parser.parse_args()
+
+    replays = load_replays(CAPTURES_DIR)
+    if not replays:
+        print(f"No replay metadata found in {CAPTURES_DIR}.", file=sys.stderr)
+        return 1
+
+    replay = ask_replay(replays)
+    floor = ask_floor()
+    duration_seconds = math.ceil(replay["duration"] / 1000)
+    start, end = ask_timespan(duration_seconds)
+    discord = ask_choice("Split for Discord into clips up to 45 seconds? (y/n): ", {"y", "n"}) == "y"
+    return render_jobs(
+        replay, floor, start, end, discord, args.output_dir.resolve(), args.dry_run, args.base_url,
+    )
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

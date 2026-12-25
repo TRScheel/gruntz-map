@@ -10,6 +10,8 @@
     * { box-sizing: border-box; }
     html, body { width: 1280px; height: 720px; margin: 0; overflow: hidden; background: #0d130e; color: #eef4e8; font: 15px system-ui,sans-serif; }
     #floors { position: absolute; inset: 0 0 48px; display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; }
+    #floors.single-floor { display: block; }
+    #floors.single-floor .floor { position: absolute; top: 0; bottom: 0; left: 50%; right: auto; width: 100%; transform: translateX(-50%); border: 0; }
     .floor { position: relative; overflow: hidden; border: 1px solid #536750; background: #18221a; }
     .floor iframe, .floor img { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
     .floor img,.floor canvas { pointer-events: none; image-rendering: pixelated; }
@@ -23,13 +25,20 @@
     #health { position: absolute; z-index: 5; left: 50%; bottom: 8px; transform: translateX(-50%); width: 430px; display: grid; grid-template-columns: repeat(5,1fr); padding: 5px 8px; border: 1px solid #688068; border-radius: 5px; background: #101911f2; text-align: center; font-variant-numeric: tabular-nums; }
     #health span { display: block; color: #b4c3af; font-size: 11px; }
     #health b { color: #eff6eb; font-size: 14px; }
+    #capture-label { position:absolute; z-index:6; left:12px; bottom:14px; padding:4px 8px; border:1px solid #647d62; border-radius:4px; background:#101911ed; color:#d4e7cd; font-size:13px; }
+    #phase-clock { position:absolute; z-index:6; right:12px; bottom:14px; padding:4px 8px; border:1px solid #647d62; border-radius:4px; background:#101911ed; color:#d4e7cd; font-size:13px; font-variant-numeric:tabular-nums; }
   </style>
 </head>
 <body>
   <div id="floors"></div>
   <div id="health"><div><span>Brute</span><b id="brute">000.0</b></div><div><span>Burn</span><b id="burn">000.0</b></div><div><span>Toxin</span><b id="toxin">000.0</b></div><div><span>Oxygen</span><b id="oxygen">000.0</b></div><div><span>Health</span><b id="overall">+000.0%</b></div></div>
+  <div id="capture-label"></div>
+  <div id="phase-clock"></div>
   <script type="module">
     const capture = new URLSearchParams(location.search).get('capture');
+    const params = new URLSearchParams(location.search);
+    const selectedFloor = Number(params.get('floor')) || null;
+    const fixedBounds = params.has('bounds') ? params.get('bounds').split(',').map(Number) : null;
     const floorRoot = document.querySelector('#floors');
     const floorViews = [];
     let metadata, map, timeline = [], frameData = [], loadedWindow = -1;
@@ -37,8 +46,10 @@
     const readyFloors = new Set();
     const mapErrors = [];
     const pendingViews = new Map();
+    const atlasDataUrls = new Map();
     let ready = false;
     const numeric = (value) => Number.isFinite(Number(value)) ? Number(value) : 0;
+    if (selectedFloor) floorRoot.classList.add('single-floor');
     const damage = (id, value) => { document.querySelector(`#${id}`).textContent = numeric(value).toFixed(1).padStart(5, '0'); };
     const vitals = (health) => {
       const limbs = Object.values(health?.limbs || {});
@@ -71,30 +82,87 @@
       const t = (at - before.at) / Math.max(1, after.at - before.at);
       return { ...before, x: before.x + (after.x - before.x) * t, y: before.y + (after.y - before.y) * t };
     }
-    async function setSvg(img, svg) {
-      if (img.dataset.svgText === svg) return;
-      if (img.dataset.svgUrl) URL.revokeObjectURL(img.dataset.svgUrl);
+    async function setSvg(img, svg, camera) {
       if (!svg) {
+        if (img.dataset.svgUrl) URL.revokeObjectURL(img.dataset.svgUrl);
         delete img.dataset.svgText;
         delete img.dataset.svgUrl;
         img.removeAttribute('src');
         return;
       }
-      const url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));
-      img.dataset.svgText = svg;
+      const width = img.parentElement.clientWidth, height = img.parentElement.clientHeight;
+      const viewWidth = width / camera.scale, viewHeight = height / camera.scale;
+      // Map cameras center tile markers at x + 0.5/y + 0.5, while SVG floor
+      // cells begin at integer coordinates. Match the base map's half-tile inset.
+      const left = camera.center.x + 0.5 - viewWidth / 2;
+      const top = camera.center.y + 0.5 - viewHeight / 2;
+      const crop = `viewBox="${left} ${top} ${viewWidth} ${viewHeight}" preserveAspectRatio="none"`;
+      let renderedSvg = svg.replace(/viewBox="[^"]+"/, crop);
+      const atlasPaths = [...new Set([...renderedSvg.matchAll(/href="(\/api\/atlas\/\d+\.png)"/g)].map((match) => match[1]))];
+      await Promise.all(atlasPaths.map(async (atlasPath) => {
+        if (!atlasDataUrls.has(atlasPath)) {
+          atlasDataUrls.set(atlasPath, fetch(atlasPath).then((response) => {
+            if (!response.ok) throw new Error(`Could not load replay atlas ${atlasPath} (${response.status}).`);
+            return response.blob();
+          }).then((blob) => new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(reader.result);
+            reader.onerror = () => reject(reader.error || new Error(`Could not read replay atlas ${atlasPath}.`));
+            reader.readAsDataURL(blob);
+          })));
+        }
+        const dataUrl = await atlasDataUrls.get(atlasPath);
+        renderedSvg = renderedSvg.replaceAll(`href="${atlasPath}"`, `href="${dataUrl}"`);
+      }));
+      if (img.dataset.svgText === renderedSvg) return;
+      if (img.dataset.svgUrl) URL.revokeObjectURL(img.dataset.svgUrl);
+      const url = URL.createObjectURL(new Blob([renderedSvg], { type: 'image/svg+xml' }));
+      img.dataset.svgText = renderedSvg;
       img.dataset.svgUrl = url;
       img.src = url;
       try { await img.decode(); } catch { /* Empty SVG frames are valid overlays. */ }
     }
-    function drawUnitMarkers(view, units, layer, center, ownPosition) {
+    function cameraForFloor(view, units, deadMarkers, layer, ownPosition) {
+      const width = view.el.clientWidth, height = view.el.clientHeight;
+      if (fixedBounds && fixedBounds.length === 4 && fixedBounds.every(Number.isFinite)
+        && fixedBounds[2] > 0 && fixedBounds[3] > 0) {
+        return { center: { x: fixedBounds[0] + fixedBounds[2] / 2 - .5,
+          y: fixedBounds[1] + fixedBounds[3] / 2 - .5 },
+        scale: Math.min(width / fixedBounds[2], height / fixedBounds[3]) };
+      }
+      const fit = Math.min(width / map.width, height / map.height);
+      const defaultScale = fit * Math.min(48, Math.max(1, Math.min(width, height) / 20 / fit));
+      const points = [];
+      if (ownPosition && Number.isFinite(ownPosition.x) && Number.isFinite(ownPosition.y)) points.push(ownPosition);
+      for (const unit of units || []) {
+        if (unit[7] !== 'friendly' || unit[3] !== layer || !Number.isFinite(unit[1]) || !Number.isFinite(unit[2])) continue;
+        points.push({ x: unit[1], y: unit[2] });
+      }
+      for (const marker of deadMarkers || []) {
+        if (!marker.player || marker.layer !== layer || !Number.isFinite(marker.x) || !Number.isFinite(marker.y)) continue;
+        points.push({ x: marker.x, y: marker.y });
+      }
+      if (!points.length) return { center: { x: (map.width - 1) / 2, y: (map.height - 1) / 2 }, scale: defaultScale };
+      const minX = Math.min(...points.map((point) => point.x));
+      const maxX = Math.max(...points.map((point) => point.x));
+      const minY = Math.min(...points.map((point) => point.y));
+      const maxY = Math.max(...points.map((point) => point.y));
+      const center = ownPosition && Number.isFinite(ownPosition.x) && Number.isFinite(ownPosition.y)
+        ? { x: ownPosition.x, y: ownPosition.y }
+        : { x: (minX + maxX) / 2, y: (minY + maxY) / 2 };
+      // Keep all four replay quadrants at the requested maximum zoom. The
+      // player remains the camera center; nearby friendly positions do not
+      // zoom the map back out to fit the group.
+      return { center, scale: defaultScale };
+    }
+    function drawUnitMarkers(view, units, deadMarkers, layer, camera, ownPosition) {
       const canvas = view.canvas;
       const width = view.el.clientWidth, height = view.el.clientHeight;
       if (canvas.width !== width || canvas.height !== height) { canvas.width = width; canvas.height = height; }
       const context = canvas.getContext('2d');
       context.clearRect(0, 0, width, height);
-      if (!center) return;
-      const fit = Math.min(width / map.width, height / map.height);
-      const scale = fit * Math.min(48, Math.max(1, Math.min(width, height) / 20 / fit));
+      if (!camera) return;
+      const { center, scale } = camera;
       const groups = new Map();
       for (const unit of units || []) {
         const [, x, y, unitLayer, , , , team, state] = unit;
@@ -102,6 +170,12 @@
         const key = `${x}:${y}`;
         if (!groups.has(key)) groups.set(key, { x, y, states: [] });
         groups.get(key).states.push({ state: state || 'Alive', color: team === 'own' ? '#44ee87' : team === 'enemy' ? '#ff6268' : '#62aaff' });
+      }
+      for (const marker of deadMarkers || []) {
+        if (marker.layer !== layer || !Number.isFinite(marker.x) || !Number.isFinite(marker.y)) continue;
+        const key = `${marker.x}:${marker.y}`;
+        if (!groups.has(key)) groups.set(key, { x: marker.x, y: marker.y, states: [] });
+        groups.get(key).states.push({ state: 'Dead', color: marker.player ? '#62aaff' : '#ff6268', alpha: marker.alpha ?? 1 });
       }
       if (ownPosition?.layer === layer && Number.isFinite(ownPosition.x) && Number.isFinite(ownPosition.y)) {
         const key = `${ownPosition.x}:${ownPosition.y}`;
@@ -130,11 +204,19 @@
           const x = width / 2 + (group.x - center.x + dx) * scale;
           const y = height / 2 + (group.y - center.y + dy) * scale;
           context.beginPath(); context.arc(x, y, radius, 0, Math.PI * 2);
-          context.fillStyle = unit.state === 'Downed' ? '#f7c95c' : unit.color;
+          const downed = unit.state === 'Downed';
+          const dead = unit.state === 'Dead';
+          const markerColor = (downed || dead) && unit.color === '#44ee87' ? '#62aaff' : unit.color;
+          context.fillStyle = markerColor;
           context.fill(); context.lineWidth = Math.max(1, scale * .08); context.strokeStyle = '#07100a'; context.stroke();
-          if (unit.state === 'Downed') {
-            context.beginPath(); context.moveTo(x - scale * .1, y + scale * .1); context.lineTo(x + scale * .1, y - scale * .1);
-            context.lineWidth = Math.max(1, scale * .06); context.strokeStyle = '#172018'; context.stroke();
+          if (downed || dead) {
+            context.beginPath();
+            context.moveTo(x - radius * .62, y + radius * .62); context.lineTo(x + radius * .62, y - radius * .62);
+            if (dead) {
+              context.moveTo(x - radius * .62, y - radius * .62); context.lineTo(x + radius * .62, y + radius * .62);
+            }
+            context.lineWidth = Math.max(2, scale * .11); context.strokeStyle = '#ffe34d';
+            context.lineCap = 'round'; context.stroke();
           }
         });
       }
@@ -157,19 +239,17 @@
     });
     async function waitForMaps() {
       const deadline = Date.now() + 120_000;
-      while (readyFloors.size < 4) {
+      while (readyFloors.size < floorViews.length) {
         if (mapErrors.length) throw new Error(`Could not load replay map backgrounds. ${mapErrors.join('; ')}`);
-        if (Date.now() >= deadline) throw new Error(`Only ${readyFloors.size} of four map floors finished loading.`);
+        if (Date.now() >= deadline) throw new Error(`Only ${readyFloors.size} of ${floorViews.length} map floors finished loading.`);
         await new Promise((resolve) => setTimeout(resolve, 100));
       }
       await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
     }
-    function sendCamera(view, width, height, x, y) {
+    function sendCamera(view, width, height, camera) {
       const fit = Math.min(width / map.width, height / map.height);
-      const desiredTile = Math.min(width, height) / 20;
-      const zoom = Math.min(48, Math.max(1, desiredTile / fit));
-      const scale = fit * zoom;
-      const pan = { x: (map.width / 2 - x - .5) * scale, y: (map.height / 2 - y - .5) * scale };
+      const zoom = Math.min(48, Math.max(1, camera.scale / fit));
+      const pan = { x: (map.width / 2 - camera.center.x - .5) * camera.scale, y: (map.height / 2 - camera.center.y - .5) * camera.scale };
       return new Promise((resolve, reject) => {
         const timer = setTimeout(() => {
           pendingViews.delete(view.floor);
@@ -179,58 +259,79 @@
         view.iframe.contentWindow?.postMessage({ type: 'gruntz-replay-map-view', mapId: map.id, floor: view.floor, zoom, pan }, location.origin);
       });
     }
-    function actionAt(at, position) {
+    function actionAt(at, position, cameras) {
       if (!position) return null;
       let result = null;
       const playerFloor = position.floor - 1;
-      const view = floorViews[playerFloor];
+      const viewIndex = floorViews.findIndex((candidate) => candidate.floor - 1 === playerFloor);
+      const view = floorViews[viewIndex];
       if (!view) return null;
       const width = view.el.clientWidth, height = view.el.clientHeight;
-      const fit = Math.min(width / map.width, height / map.height);
-      const desiredTile = Math.min(width, height) / 20;
-      const scale = fit * Math.min(48, Math.max(1, desiredTile / fit));
+      const camera = cameras[viewIndex];
+      const { center, scale } = camera;
       for (const action of metadata.playerActions || []) {
         if (action.at > at) break;
         if (at - action.at >= 2_000) continue;
-        const actionFloor = action.layer ?? playerFloor;
+        const hasCoordinates = action.x != null && action.y != null
+          && Number.isFinite(Number(action.x)) && Number.isFinite(Number(action.y));
+        const actionFloor = hasCoordinates ? action.layer ?? playerFloor : playerFloor;
         if (action.kind === 'explosion' && actionFloor !== playerFloor) { result = action; continue; }
         if (actionFloor !== playerFloor) continue;
-        const anchorX = width / 2 + (numeric(action.x) - numeric(position.x)) * scale;
-        const anchorY = height / 2 + (numeric(action.y) - numeric(position.y)) * scale;
-        if (anchorX >= 0 && anchorX < width && anchorY >= 0 && anchorY < height) result = action;
+        const anchorX = width / 2 + (numeric(hasCoordinates ? action.x : position.x) - center.x) * scale;
+        const anchorY = height / 2 + (numeric(hasCoordinates ? action.y : position.y) - center.y) * scale;
+        if (anchorX >= 0 && anchorX < width && anchorY >= 0 && anchorY < height) {
+          result = { ...action, layer: actionFloor, x: hasCoordinates ? Number(action.x) : position.x,
+            y: hasCoordinates ? Number(action.y) : position.y };
+        }
       }
       return result;
     }
+    function updatePhaseClock(at) {
+      const phases = metadata.phases || [];
+      let phaseIndex = -1;
+      for (let index = 0; index < phases.length; index++) {
+        if (phases[index].at > at) break;
+        phaseIndex = index;
+      }
+      const phase = phases[phaseIndex];
+      const next = phases[phaseIndex + 1];
+      const deadline = Number.isFinite(phase?.deadlineTick) ? phase.deadlineTick * 50 : next?.at ?? metadata.durationMs;
+      const endAt = next ? Math.min(deadline, next.at) : deadline;
+      const seconds = Math.max(0, Math.ceil((endAt - at) / 1000));
+      const clock = `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`;
+      document.querySelector('#phase-clock').textContent = phase ? `${phase.name.toUpperCase()}  ${clock}` : clock;
+    }
     window.renderAt = async (at) => {
+      updatePhaseClock(at);
       window.prerenderStatus = `loading frames at ${at}`;
       await loadWindow(at);
       const position = playerAt(at);
+      const f = findAt(frameData, at);
+      const cameras = floorViews.map((view) => cameraForFloor(view, f?.units, f?.deadMarkers, view.floor - 1, position));
       const imageLoads = [];
       const cameraMoves = [];
-      for (let index = 0; index < 4; index++) {
-        const f = findAt(frameData, at);
-        if (f) { imageLoads.push(setSvg(floorViews[index].img, f.floors[index] || '')); if (index === 0) vitals(f.ownVitals); }
-        else imageLoads.push(setSvg(floorViews[index].img, ''));
-        const center = position || { x: (map.width - 1) / 2, y: (map.height - 1) / 2 };
-        // Captured layers are zero-based, just like the frame.floors keys.
-        drawUnitMarkers(floorViews[index], f?.units, index, center, f?.own);
-        cameraMoves.push(sendCamera(floorViews[index], floorViews[index].el.clientWidth, floorViews[index].el.clientHeight, center.x, center.y));
+      for (let index = 0; index < floorViews.length; index++) {
+        const view = floorViews[index], layer = view.floor - 1;
+        if (f) { imageLoads.push(setSvg(view.img, f.floors[layer] || '', cameras[index])); if (layer === 0) vitals(f.ownVitals); }
+        else imageLoads.push(setSvg(view.img, ''));
+        drawUnitMarkers(view, f?.units, f?.deadMarkers, layer, cameras[index], f?.own);
+        cameraMoves.push(sendCamera(view, view.el.clientWidth, view.el.clientHeight, cameras[index]));
       }
       await Promise.all([...imageLoads, ...cameraMoves]);
       await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-      const action = actionAt(at, position);
+      const action = actionAt(at, position, cameras);
       document.querySelectorAll('.action,.action-leader').forEach((item) => item.remove());
       if (action && position) {
         const playerFloor = position.floor - 1;
         const actionFloor = action.layer ?? playerFloor;
         const crossFloorExplosion = action.kind === 'explosion' && actionFloor !== playerFloor;
-        const view = floorViews[position.floor - 1];
+        const view = floorViews.find((candidate) => candidate.floor === position.floor);
+        if (!view) return true;
         const width = view.el.clientWidth, height = view.el.clientHeight;
-        const fit = Math.min(width / map.width, height / map.height);
-        const desiredTile = Math.min(width, height) / 20;
-        const scale = fit * Math.min(48, Math.max(1, desiredTile / fit));
-        const anchorX = width / 2 + (numeric(action.x) - numeric(position.x)) * scale;
-        const anchorY = height / 2 + (numeric(action.y) - numeric(position.y)) * scale;
+        const camera = cameras[floorViews.indexOf(view)];
+        const scale = camera.scale;
+        const anchorX = width / 2 + (numeric(action.x) - camera.center.x) * scale;
+        const anchorY = height / 2 + (numeric(action.y) - camera.center.y) * scale;
         const sameFloor = actionFloor === playerFloor;
         const visibleOnCurrentMap = anchorX >= 0 && anchorX < width && anchorY >= 0 && anchorY < height;
         if (sameFloor && visibleOnCurrentMap || crossFloorExplosion) {
@@ -268,6 +369,7 @@
       const response = await fetch(`/api/replay/${capture}.json`);
       metadata = await response.json();
       if (!response.ok) throw new Error(metadata.error || 'Could not load replay metadata.');
+      document.querySelector('#capture-label').textContent = `${metadata.modeName || metadata.mode || 'Unknown mode'} · ${metadata.mapName || metadata.mapId}`;
       window.prerenderStatus = 'loading map metadata';
       const mapResponse = await fetch('/api/maps.json');
       const maps = await mapResponse.json();
@@ -278,15 +380,21 @@
         const history = await fetch(`/api/replay/${capture}/players/${metadata.ownCharacter}/timeline.json`);
         if (history.ok) timeline = (await history.json()).samples || [];
       }
-      for (let floor = 1; floor <= 4; floor++) {
+      const floors = selectedFloor ? [selectedFloor] : [1, 2, 3, 4];
+      for (const floor of floors) {
         const el = document.createElement('section'); el.className = 'floor';
+        if (selectedFloor && fixedBounds?.length === 4 && fixedBounds.every(Number.isFinite)
+          && fixedBounds[2] > 0 && fixedBounds[3] > 0) {
+          const height = floorRoot.clientHeight;
+          el.style.width = `${Math.min(floorRoot.clientWidth, height * fixedBounds[2] / fixedBounds[3])}px`;
+        }
         const quadrant = { 1: '2 / 1', 2: '2 / 2', 3: '1 / 1', 4: '1 / 2' }[floor].split(' / ');
         el.style.gridRow = quadrant[0]; el.style.gridColumn = quadrant[1];
         el.innerHTML = `<iframe title="Floor ${floor}" src="/map?map=${encodeURIComponent(metadata.mapId)}&floor=${floor}&replay=background"></iframe><img alt=""><canvas aria-hidden="true"></canvas><span class="label">Floor ${floor}</span>`;
         floorRoot.append(el);
         floorViews.push({ floor, el, iframe: el.querySelector('iframe'), img: el.querySelector('img'), canvas: el.querySelector('canvas') });
       }
-      window.prerenderStatus = 'waiting for all four map backgrounds';
+      window.prerenderStatus = `waiting for ${floorViews.length} map background${floorViews.length === 1 ? '' : 's'}`;
       await waitForMaps();
       await window.renderAt(0);
       ready = true;

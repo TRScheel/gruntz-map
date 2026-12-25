@@ -21,6 +21,11 @@ import sys
 import xml.etree.ElementTree as ET
 from collections import defaultdict
 
+try:
+    from lz4.block import decompress as _lz4_block_decompress
+except ImportError:
+    _lz4_block_decompress = None
+
 
 MESSAGE_NAMES = {
     134: "JoinRequest", 135: "JoinResponse", 136: "JoinReject",
@@ -112,6 +117,13 @@ def decompress_keyframe(payload: bytes) -> bytes:
     expected = int.from_bytes(payload[:4], "little")
     if expected > 1_048_576:
         raise ValueError(f"keyframe uncompressed length {expected} exceeds cap")
+    if _lz4_block_decompress is not None:
+        try:
+            result = _lz4_block_decompress(payload[4:], uncompressed_size=expected)
+            if len(result) == expected:
+                return result
+        except Exception:
+            pass
     if _LZ4 is None:
         library = ctypes.util.find_library("lz4")
         if not library:
@@ -272,7 +284,7 @@ def parse_client_input(message_id: int, payload: bytes):
     return result
 
 
-def parse_keyframe(payload: bytes, compressed=False, repair=False, entity_names=None, entity_definitions=None):
+def parse_keyframe(payload: bytes, compressed=False, repair=False, entity_names=None, entity_definitions=None, reagent_names=None):
     body = decompress_keyframe(payload) if compressed else payload
     cursor = Cursor(body)
     tick = cursor.u32(); layer = cursor.u8(); cx = cursor.u16(); cy = cursor.u16(); seq = cursor.u16(); count = cursor.u16()
@@ -288,7 +300,7 @@ def parse_keyframe(payload: bytes, compressed=False, repair=False, entity_names=
         return result
     entities = []
     for _ in range(count):
-        entity, definition, state = skip_entity_state(cursor)
+        entity, definition, state = skip_entity_state(cursor, reagent_names)
         row = {"entity": entity, "definition": definition, **state}
         if entity_definitions is not None:
             entity_definitions[entity] = definition
@@ -610,7 +622,7 @@ def skip_chunk_event(cursor: Cursor, event_type: int, reagent_names):
     info = {"type": event_type, "event": name}
     entity = None
     if event_type in (2, 4):
-        entity, definition, state = skip_entity_state(cursor)
+        entity, definition, state = skip_entity_state(cursor, reagent_names)
         info.update(entity=entity, definition=definition, **state)
         return info
     if event_type in (3, 5, 6, 7, 10, 12, 14, 15, 16, 19, 20, 21, 23, 25, 27, 28, 29, 30, 31, 33, 35, 36, 37, 38, 39, 40, 41, 42, 43, 45, 46, 47, 50, 51, 52, 53, 55, 57, 58, 59, 60, 61, 62, 63, 64, 65, 67, 68, 69, 70, 71, 73):
@@ -862,7 +874,7 @@ def skip_machine_state(cursor: Cursor):
         cursor.take(count)
 
 
-def skip_entity_state(cursor: Cursor):
+def skip_entity_state(cursor: Cursor, reagent_names=None):
     entity = cursor.entity(); definition = cursor.u16()
     flags1, flags2, flags3, flags4, flags5 = (cursor.u8() for _ in range(5))
     contained = bool(flags1 & 2)
@@ -886,7 +898,14 @@ def skip_entity_state(cursor: Cursor):
     if flags1 & 4:
         slot_mask = cursor.u32(); cursor.take(slot_mask.bit_count() * 6 + 1)
     if flags1 & 8:
-        cursor.take(29)
+        appearance = Cursor(cursor.take(29))
+        appearance.take(9)
+        hair = appearance.u32(); gradient = appearance.u32(); facial = appearance.u32(); eyes = appearance.u32()
+        limb_mask = appearance.u32()
+        limb_names = ("torso", "head", "groin", "left_arm", "right_arm", "left_hand", "right_hand", "left_leg", "right_leg", "left_foot", "right_foot")
+        limb_states = ("present", "gone_clean", "gone_stump", "robotic")
+        state["appearance_colors"] = {"hair": hair, "gradient": gradient, "facial": facial, "eyes": eyes}
+        state["limbs"] = {name: limb_states[(limb_mask >> (index * 2)) & 3] for index, name in enumerate(limb_names)}
     if flags1 & 0x10:
         cursor.take(2)
     if flags1 & 0x20:
@@ -895,9 +914,38 @@ def skip_entity_state(cursor: Cursor):
         count = cursor.u8()
         if count > 16:
             raise ValueError("entity reagent count exceeds 16")
-        cursor.take(6 + count * 4)
+        capacity = cursor.u16() / 100
+        cursor.take(2)
+        temperature = cursor.u16() / 10
+        reagents = []
+        for _ in range(count):
+            definition = cursor.u16()
+            amount = cursor.u16() / 100
+            reagent = {"definition": definition, "amount_u": amount}
+            if reagent_names is not None:
+                reagent["name"] = reagent_names.get(definition)
+            reagents.append(reagent)
+        state["capacity_u"] = capacity
+        state["temperature_c"] = round(temperature, 1)
+        state["reagents"] = reagents
     if flags1 & 0x80:
-        cursor.take(18 if flags5 & 4 else 84)
+        compact_health = bool(flags5 & 4)
+        health = cursor.take(18 if compact_health else 84)
+        state["health_component_format"] = "compact" if compact_health else "full"
+        if compact_health:
+            state_id = health[0]
+            state["health_state_id"] = state_id
+            state["life_state"] = {0: "Alive", 1: "Unconscious", 2: "Critical", 3: "Dead"}.get(state_id, f"Unknown({state_id})")
+            health_flags = health[1]
+            limb_names = ("torso", "head", "groin", "left_arm", "right_arm", "left_hand", "right_hand", "left_leg", "right_leg", "left_foot", "right_foot")
+            state["shock_level"] = health[2]
+            state["revive_until_tick"] = int.from_bytes(health[3:7], "little")
+            state["health_flags"] = {"burst": bool(health_flags & 1), "resting": bool(health_flags & 2),
+                "sleeping": bool(health_flags & 4), "dnr": bool(health_flags & 8)}
+            state["limb_health"] = {name: {"brute_stage": health[7 + index] & 3,
+                "burn_stage": (health[7 + index] >> 2) & 3, "broken": bool(health[7 + index] & 16),
+                "splinted": bool(health[7 + index] & 32), "bleeding": bool(health[7 + index] & 64)}
+                for index, name in enumerate(limb_names)}
     if flags2 & 2:
         cursor.take(2)
     if flags2 & 1:
@@ -1192,7 +1240,7 @@ def main():
                         entry["decode_error"] = str(error)
                 elif message_id in (138, 152, 222, 223):
                     try:
-                        entry.update(parse_keyframe(framed[1:], compressed=message_id in (152, 223), repair=message_id in (222, 223), entity_names=entity_names, entity_definitions=entity_definitions))
+                        entry.update(parse_keyframe(framed[1:], compressed=message_id in (152, 223), repair=message_id in (222, 223), entity_names=entity_names, entity_definitions=entity_definitions, reagent_names=reagent_names))
                     except (ValueError, struct.error, OSError) as error:
                         entry["decode_error"] = str(error)
                 if fragment_meta and fragment_meta.get("status") == "completed":

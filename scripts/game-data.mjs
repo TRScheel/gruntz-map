@@ -1,7 +1,9 @@
 import { open, readFile, readdir } from 'node:fs/promises';
+import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import path from 'node:path';
 import os from 'node:os';
+import { fileURLToPath } from 'node:url';
 import { deflateSync, inflateSync, zstdDecompressSync } from 'node:zlib';
 import { createHazardLookup, mergeHazards } from './map-hazards.mjs';
 import { createItemComparisons } from './item-comparisons.mjs';
@@ -16,7 +18,12 @@ import { reactions } from '../src/chemistry-medicines.js';
 import { boozeDispenserReagents, dispenserReagents, sodaDispenserReagents, atmReagents, stockedMedicines, grinderSamples } from '../src/chemistry-practice.js';
 
 const defaultGameRoot = path.join(os.homedir(), 'Games/Ahwoo/Gruntz');
-export const gameRoot = process.env.AHWOO_GAME_DIR || defaultGameRoot;
+const localSettingsPath = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../packet-log/settings.local.json');
+let configuredGameRoot = '';
+try {
+  configuredGameRoot = JSON.parse(readFileSync(localSettingsPath, 'utf8')).gameDirectory || '';
+} catch { /* The local setup file is optional; use the default path or environment override. */ }
+export const gameRoot = process.env.AHWOO_GAME_DIR || configuredGameRoot || defaultGameRoot;
 const mapRoot = path.join(gameRoot, 'Content/Core/Maps');
 const defsRoot = path.join(gameRoot, 'Content/Core/Defs');
 const convertedDefsRoot = path.join(gameRoot, 'Content/Core/Converted/Defs');
@@ -122,7 +129,12 @@ export function getAircraftProfiles() {
 export async function getVehicleFootprints() {
   const files = ['Vehicles.xml', 'M113.xml'];
   const xmlFiles = await Promise.all(files.map((file) => readFile(path.join(defsRoot, file), 'utf8').catch(() => '')));
-  return xmlFiles.flatMap((xml) => [...xml.matchAll(/<VehicleHull\s+([^>]+)>/g)].flatMap(([, tag]) => {
+  const vehicleDefinitions = new Map([...xmlFiles[0].matchAll(/<Vehicle\s+([^>]+)>([\s\S]*?)<\/Vehicle>/g)]
+    .map(([, tag, body]) => {
+      const definition = parseAttributes(tag);
+      return [definition.Id, { body, parent: definition.Parent }];
+    }));
+  const hulls = xmlFiles.flatMap((xml) => [...xml.matchAll(/<VehicleHull\s+([^>]+)>/g)].flatMap(([, tag]) => {
     const attributes = parseAttributes(tag);
     const width = Number(attributes.Width), height = Number(attributes.Height);
     const def = attributes.Def;
@@ -130,6 +142,109 @@ export async function getVehicleFootprints() {
       ? [{ def: def.replace(/^Obj\./, '').replace(/\.Hull$/, ''), width, height }]
       : [];
   }));
+  const layoutByDefinition = new Map([
+    ['Vehicle.UH1H', 'UH1H'], ['Vehicle.UH1H.M60', 'UH1H'],
+    ['Vehicle.MH6J', 'MH6J'], ['Vehicle.AH6J', 'MH6J'],
+    ['Vehicle.AH1G', 'AH1G'], ['Vehicle.M113', 'M113'], ['Vehicle.M113.M60', 'M113'],
+  ]);
+  const layoutIds = [...new Set(hulls.map(({ def }) => layoutByDefinition.get(def)).filter(Boolean))];
+  const layouts = new Map();
+  for (const id of layoutIds) {
+    const xml = await readFile(path.join(mapRoot, `${id}.xml`), 'utf8');
+    const metadata = { ...parseMapHeader(xml), areaPalette: xmlElements(xml, 'AreaPalette', 'A') };
+    const terrainPalette = xmlElements(xml, 'TurfPalette', 'T').map((entry) => ({ def: entry.Def || 'Unknown' }));
+    const spawnPalette = xmlElements(xml, 'SpawnPalette', 'S');
+    const grid = await readFile(path.join(mapRoot, metadata.grid));
+    const terrain = decodeGrid(grid, metadata, spawnPalette, terrainPalette).terrain;
+    const interiorTiles = [];
+    const standableTerrain = /^(?:Turf\.Vehicle\.(?:Floor|Door(?:\.NoMount)?|Canopy\.[^.]+))$/i;
+    for (let y = 0; y < metadata.height; y++) for (let x = 0; x < metadata.width; x++) {
+      const terrainId = terrain.readUInt16LE((y * metadata.width + x) * 2);
+      if (standableTerrain.test(terrainPalette[terrainId]?.def || '')) interiorTiles.push({ x, y });
+    }
+    layouts.set(id, interiorTiles);
+  }
+  return hulls.map((hull) => {
+    let vehicle = vehicleDefinitions.get(hull.def);
+    let northFrame = null, northTailBox = null;
+    const visited = new Set();
+    while (vehicle && !visited.has(vehicle)) {
+      visited.add(vehicle);
+      northFrame = [...vehicle.body.matchAll(/<Frame\s+([^>]+?)\s*\/>/g)]
+        .map(([, tag]) => parseAttributes(tag)).find(({ Heading }) => Heading === 'North') || northFrame;
+      northTailBox = xmlElements(vehicle.body, 'Collision', 'Box')
+        .find(({ Heading, Part }) => Heading === 'North' && Part === 'TailRotor') || northTailBox;
+      if (northFrame && northTailBox) break;
+      vehicle = vehicleDefinitions.get(vehicle.parent);
+    }
+    const tailStrikeTiles = [];
+    if (northFrame && northTailBox) {
+      const left = Number(northTailBox.X) - Number(northFrame.OriginX);
+      const top = Number(northTailBox.Y) - Number(northFrame.OriginY);
+      const right = left + Number(northTailBox.Width);
+      const bottom = top + Number(northTailBox.Height);
+      if ([left, top, right, bottom].every(Number.isFinite)) {
+        for (let y = Math.floor(top / gameTilePixels); y < Math.ceil(bottom / gameTilePixels); y++) {
+          for (let x = Math.floor(left / gameTilePixels); x < Math.ceil(right / gameTilePixels); x++) tailStrikeTiles.push({ x, y });
+        }
+      }
+    }
+    return { ...hull, interiorTiles: layouts.get(layoutByDefinition.get(hull.def)) || [], tailStrikeTiles };
+  });
+}
+
+export async function getReplayVehicleSprites() {
+  const [xml, atlasStates] = await Promise.all([
+    readFile(path.join(defsRoot, 'Vehicles.xml'), 'utf8'), getAtlasStates(),
+  ]);
+  const vehicles = new Map([...xml.matchAll(/<Vehicle\s+([^>]+)>([\s\S]*?)<\/Vehicle>/g)]
+    .map(([, tag, body]) => [attribute(`<Vehicle ${tag}>`, 'Id'), { tag: `<Vehicle ${tag}>`, body }]));
+  const hulls = new Map([...xml.matchAll(/<VehicleHull\s+([^>]+)>/g)]
+    .map(([, tag]) => [attribute(tag, 'Def'), parseAttributes(tag)]));
+  const directionIndices = { North: 1, East: 2, South: 0, West: 3 };
+  const profileIds = ['Vehicle.UH1H', 'Vehicle.MH6J', 'Vehicle.AH1G'];
+  return profileIds.flatMap((id) => {
+    const vehicle = vehicles.get(id);
+    const hull = hulls.get(id);
+    if (!vehicle || !hull) return [];
+    const tag = vehicle.tag;
+    const body = vehicle.body;
+    const icon = attribute(tag, 'Icon');
+    const frameOrigins = Object.fromEntries([...body.matchAll(/<Frame\s+([^>]+?)\s*\/>/g)].map(([, frameTag]) => {
+      const frame = parseAttributes(frameTag);
+      return [frame.Heading, { x: Number(frame.OriginX), y: Number(frame.OriginY) }];
+    }));
+    const pivotRow = Number(body.match(/<Pivot\s+([^>]+?)\s*\/>/)?.[1]?.match(/\bRow="(\d+)"/)?.[1]);
+    const stateNames = {
+      body: attribute(body.match(/<Body\s+([^>]+?)\s*\/>/)?.[1] || '', 'State'),
+      bodyOverlay: attribute(body.match(/<BodyOverlay\s+([^>]+?)\s*\/>/)?.[1] || '', 'State'),
+      interior: attribute(body.match(/<Interior\s+([^>]+?)\s*\/>/)?.[1] || '', 'State'),
+      interiorOverlay: attribute(body.match(/<InteriorOverlay\s+([^>]+?)\s*\/>/)?.[1] || '', 'State'),
+      top: attribute(body.match(/<Top\s+([^>]+?)\s*\/>/)?.[1] || '', 'State'),
+      rotorStopped: attribute(body.match(/<Rotor\s+([^>]+?)>/)?.[1] || '', 'Stopped'),
+      rotorSlow: attribute(body.match(/<Rotor\s+([^>]+?)>/)?.[1] || '', 'Slow'),
+      rotorFast: attribute(body.match(/<Rotor\s+([^>]+?)>/)?.[1] || '', 'Fast'),
+      tailStopped: attribute(body.match(/<Tail\s+([^>]+?)>/)?.[1] || '', 'Stopped'),
+      tailNorth: attribute(body.match(/<Tail\s+([^>]+?)>/)?.[1] || '', 'North'),
+      tailEast: attribute(body.match(/<Tail\s+([^>]+?)>/)?.[1] || '', 'East'),
+      tailSouth: attribute(body.match(/<Tail\s+([^>]+?)>/)?.[1] || '', 'South'),
+      tailWest: attribute(body.match(/<Tail\s+([^>]+?)>/)?.[1] || '', 'West'),
+    };
+    const states = Object.fromEntries(Object.entries(stateNames).map(([name, stateName]) => {
+      if (!stateName) return [name, []];
+      const atlasState = atlasStates.get(`${icon}:${stateName}`);
+      if (!atlasState) return [name, []];
+      return [name, [directionIndices.North, directionIndices.East, directionIndices.South, directionIndices.West].map((direction) => {
+        const frameDirection = atlasState.directions === 1 ? 0 : direction;
+        const frame = atlasState.frames[frameDirection * atlasState.frameCount];
+        return frame ? { page: frame.page, x: frame.x, y: frame.y, width: frame.w, height: frame.h,
+          offsetX: frame.ox || 0, offsetY: frame.oy || 0, frameWidth: atlasState.frameWidth,
+          frameHeight: atlasState.frameHeight } : null;
+      })];
+    }));
+    return [{ id, def: id, icon, width: Number(hull.Width), height: Number(hull.Height),
+      pivotRow: Number.isInteger(pivotRow) ? pivotRow : null, frameOrigins, states }];
+  });
 }
 
 function readInventoryComponents(components) {

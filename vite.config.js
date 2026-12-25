@@ -37,8 +37,35 @@ function pageMetadataPlugin() {
   };
 }
 
+function replayOnlyPlugin() {
+  return {
+    name: 'gruntz-replay-only-local-site',
+    configureServer(server) {
+      if (process.env.GRUNTZ_REPLAY_ONLY !== '1') return;
+      server.middlewares.use((request, response, next) => {
+        const pathname = new URL(request.url || '/', 'http://localhost').pathname;
+        if (pathname === '/' || pathname === '/index.html') {
+          response.statusCode = 302;
+          response.setHeader('Location', '/replay');
+          response.end();
+          return;
+        }
+        const allowed = pathname === '/replay'
+          || pathname === '/map'
+          || pathname === '/favicon.svg'
+          || ['/api/', '/@', '/src/', '/scripts/', '/node_modules/', '/assets/'].some((prefix) => pathname.startsWith(prefix));
+        if (allowed) return next();
+        response.statusCode = 404;
+        response.setHeader('Content-Type', 'text/plain; charset=utf-8');
+        response.end('This local site only serves the replay viewer.');
+      });
+    },
+  };
+}
+
 export default defineConfig({
   plugins: [
+    replayOnlyPlugin(),
     {
       name: 'gruntz-dev-api',
       configureServer(server) {

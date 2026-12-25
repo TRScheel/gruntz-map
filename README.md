@@ -34,6 +34,7 @@ The viewer renders the native GMAP terrain and local game atlas. Khe Suong cave 
 
 ## Project documents
 
+- [Install and run the replay tools on Windows or Linux](packet-log/REPLAY_README.md)
 - [Project goals](docs/project-goals.md)
 - [Known bugs and issues](docs/known-issues.md)
 - [Cloudflare deployment](docs/deployment-cloudflare.md)

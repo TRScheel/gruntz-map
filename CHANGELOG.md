@@ -2,6 +2,27 @@
 
 ## Unreleased
 
+- Replay map detection now distinguishes Khe Suong from Sorokyne using captured chunk bounds when both share StrataGrass terrain.
+- Replay vehicles, including the M113, now use outlined cabin tiles over an outlined collision footprint, with a type letter centered in the passenger area; aircraft also show their data-defined tail strike hitbox.
+- Final replay results show every captured award, honor, promotion, and last-word record with a recipient name or player ID, and the tabs show how many records were received.
+- Replay honor decoding now recognizes the newer round-report layout even when its inserted counter is zero, preserving the complete honors list.
+- Add a Python recovery command to rebuild saved replay artifacts from retained round captures, with a dry-run preview and optional MP4 regeneration.
+- Add an interactive Python replay video tool with floor and time selection and optional 45-second Discord clips.
+- Add a single Python menu for live capture, replay reprocessing, video creation, and the replay-only local site.
+- Add a replay-only localhost site on port 5174 to the Python tools menu; its root opens `/replay` and other page routes are blocked.
+- Launch each master-menu tool in a separate terminal window so capture, replay processing, video rendering, and the replay site can run concurrently.
+- Add cross-platform replay setup and launchers for Windows and Linux, including a local game-path setup, Python virtual environment, and Node package install instructions. Replay MP4 rendering now uses FFmpeg and finds Chrome/Chromium on both platforms.
+- Add Windows live capture through Wireshark's `dumpcap` and Npcap; replay capture decoding also has a Python LZ4 fallback for Windows installs without a system `liblz4`.
+- Replay ERT detection now recognizes call-sign prefixes such as ENG…, Med…, USCM, and USMC consistently in markers, tile details, and round totals.
+- Replay aircraft now use their in-game atlas artwork and pivot, with riders projected from cabin tiles onto the matching vehicle floor.
+- Replay viewer now inlines aircraft atlas images into its canvas overlay, so browser SVG image loading does not hide the vehicle artwork.
+- Replay video renderer can produce a single floor at a fixed map region for focused clips.
+- Replay keyframes now expose compact health state, limb damage stages, appearance and reagent snapshots; this lets the unit timeline distinguish deaths even when no separate health-delta event was captured.
+- Replay unit states keep their team color: downed units get a yellow slash, and dead units get a yellow X.
+- Replay floor holes keep their black fill and now have a muted edge, so single-tile gaps read as square holes instead of stray black flecks.
+- Four-floor replay videos now crop every map overlay to the same camera as the terrain, keeping holes, structures, trenches, explosives, trails, vehicles, and event icons aligned while zooming and panning.
+- Four-floor replay video camera views stay centered on the player at maximum zoom, so nearby friendly markers can fall outside the view; persistent dead-player markers remain visible above the map.
+- Prerendered replay clips wait for map paints to settle, anchor medical callouts to the player when action packets omit coordinates, and show the current phase countdown opposite the map and mode.
 - Smoke grenade clouds now follow the captured per-tile smoke state instead of fading after ten seconds. Smoke stays visible while the server reports it and fades with its recorded density; the M40 emits for 60 seconds and its defined decay adds up to 10 seconds. Player roster entities also refresh their stale-dot timer from their updates, and replay captures are listed in round-start order.
 - An open replay now reloads its frame cache when that capture is rebuilt, so refreshed player dots and other artifact changes appear without a manual page reload.
 - Four-floor replay videos now wait for each map floor to load and apply the player-follow camera before a frame is captured. Built walls and trenches use connected planning-legend fills, while barricades and other structures no longer appear as unexplained white or pink squares.

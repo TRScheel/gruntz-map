@@ -5,7 +5,8 @@ import path from 'node:path';
 import readline from 'node:readline';
 import { gzipSync } from 'node:zlib';
 import { fileURLToPath } from 'node:url';
-import { getItemCatalog, getLoadoutIndex, getMapIndex, getRoundEndDefinitionIndexes, getTerrainInfo, getTurfDefinitionIndex, getVehicleFootprints } from './game-data.mjs';
+import { isErtName, isErtUnit } from '../src/replay-identity.mjs';
+import { getItemCatalog, getLoadoutIndex, getMapIndex, getReplayVehicleSprites, getRoundEndDefinitionIndexes, getTerrainInfo, getTurfDefinitionIndex, getVehicleFootprints } from './game-data.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const captureDir = path.join(root, 'packet-log/captures');
@@ -56,6 +57,69 @@ function spawnedEntityId(index, generation) {
   return String(generation === 0 ? index | 0 : generation * 0x100000000 + index);
 }
 function layerValue(value) { return Number.isInteger(value) && value !== 255 ? value : null; }
+
+function projectVehicleActor(actor, vehicles, mapLayers) {
+  if (actor?.layer == null || actor.layer < mapLayers || actor.x == null || actor.y == null) return actor;
+  const slot = actor.layer - mapLayers;
+  const vehicle = vehicles.find((item) => item.key.startsWith(`${slot}:`));
+  if (!vehicle) return null;
+  const width = Math.max(1, Number(vehicle.width) || 1);
+  const height = Math.max(1, Number(vehicle.height) || 1);
+  const pivotX = width * 16;
+  const pivotY = Number.isInteger(vehicle.pivotRow) && vehicle.pivotRow >= 0 && vehicle.pivotRow < height
+    ? vehicle.pivotRow * 32 + 16 : height * 16;
+  const localX = actor.x * 32 + 16 - pivotX;
+  const localY = (actor.y - 32768) * 32 + 16 - pivotY;
+  const heading = Number(vehicle.heading) & 3;
+  const [rotatedX, rotatedY] = heading === 1 ? [-localY, localX]
+    : heading === 2 ? [-localX, -localY]
+      : heading === 3 ? [localY, -localX] : [localX, localY];
+  const x = Math.floor((vehicle.x * 32 + rotatedX) / 32);
+  const y = Math.floor((vehicle.y * 32 + rotatedY) / 32);
+  return { ...actor, x, y, layer: vehicle.layer };
+}
+
+function vehicleTileWorldPosition(vehicle, tileX, tileY) {
+  const localX = tileX + 0.5 - vehicle.width / 2;
+  const localY = tileY + 0.5 - vehicle.height / 2;
+  const heading = Number(vehicle.heading) & 3;
+  const [rotatedX, rotatedY] = heading === 1 ? [-localY, localX]
+    : heading === 2 ? [-localX, -localY]
+      : heading === 3 ? [localY, -localX] : [localX, localY];
+  return { x: Math.floor(vehicle.x + rotatedX), y: Math.floor(vehicle.y + rotatedY) };
+}
+
+function vehicleOffsetWorldPosition(vehicle, tileX, tileY) {
+  const localX = tileX + 0.5;
+  const localY = tileY + 0.5;
+  const heading = Number(vehicle.heading) & 3;
+  const [rotatedX, rotatedY] = heading === 1 ? [-localY, localX]
+    : heading === 2 ? [-localX, -localY]
+      : heading === 3 ? [localY, -localX] : [localX, localY];
+  return { x: Math.floor(vehicle.x + rotatedX), y: Math.floor(vehicle.y + rotatedY) };
+}
+
+function vehicleFootprintMarkup(vehicle) {
+  const width = Math.max(1, Number(vehicle.width) || 1);
+  const height = Math.max(1, Number(vehicle.height) || 1);
+  const hullTiles = [];
+  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) hullTiles.push(vehicleTileWorldPosition(vehicle, x, y));
+  const interiorTiles = (vehicle.interiorTiles || []).map((tile) => vehicleTileWorldPosition(vehicle, tile.x, tile.y));
+  const tailStrikeTiles = (vehicle.tailStrikeTiles || []).map((tile) => vehicleOffsetWorldPosition(vehicle, tile.x, tile.y));
+  const tag = (tile, fill, opacity) => `<rect x="${tile.x}" y="${tile.y}" width="1" height="1" fill="${fill}" fill-opacity="${opacity}" stroke="#f4f6f2" stroke-width=".075"/>`;
+  const symbol = /M113/i.test(vehicle.definition || '') ? 'M'
+    : /AH1G/i.test(vehicle.definition || '') ? 'C'
+      : /(?:MH6J|AH6J)/i.test(vehicle.definition || '') ? 'L' : 'H';
+  let markup = tailStrikeTiles.map((tile) => `<rect x="${tile.x}" y="${tile.y}" width="1" height="1" fill="#ffbf47" fill-opacity=".34" stroke="#ffdc83" stroke-width=".095" stroke-dasharray=".16 .1"/>`).join('');
+  markup += hullTiles.map((tile) => tag(tile, '#68c9ef', '.68')).join('');
+  markup += interiorTiles.map((tile) => tag(tile, '#656b6d', '.96')).join('');
+  if (interiorTiles.length) {
+    const centerX = interiorTiles.reduce((sum, tile) => sum + tile.x + 0.5, 0) / interiorTiles.length;
+    const centerY = interiorTiles.reduce((sum, tile) => sum + tile.y + 0.5, 0) / interiorTiles.length;
+    markup += `<text x="${centerX.toFixed(3)}" y="${centerY.toFixed(3)}" fill="#fff" font-family="Arial,sans-serif" font-size=".72" font-weight="800" text-anchor="middle" dominant-baseline="central" stroke="#414748" stroke-width=".035" paint-order="stroke">${symbol}</text>`;
+  }
+  return markup;
+}
 function pct(value) { return Math.max(0, Math.min(1, value)); }
 function replayGroundColor(mapId, turf) {
   const definition = turf?.def || '';
@@ -89,6 +153,10 @@ function replayStructureGeometry(structure) {
     y: Number(structure.y) - (bunkerAnchorAtSouth ? Math.max(0, footprint.height - 1) : 0) };
 }
 function replayLifeState(event = {}, observedHealth = null) {
+  const keyframeState = event.life_state;
+  if (keyframeState === 'Dead' || keyframeState === 'Unconscious' || keyframeState === 'Critical' || keyframeState === 'Alive') {
+    return keyframeState === 'Unconscious' || keyframeState === 'Critical' ? 'Downed' : keyframeState;
+  }
   const state = event.life?.state;
   if (state === 'Dead' || event.health_state === 3) return 'Dead';
   if (state === 'Crit' || state === 'Critical' || state === 'Unconscious' || event.health_state === 1 || event.health_state === 2) return 'Downed';
@@ -181,7 +249,7 @@ function makeSvg(map, floor, marks, trails, vehicles, enemies, friendlies, own, 
     tags.push(`<rect x="${removed.x}" y="${removed.y}" width="1" height="1" fill="${removed.groundColor}" fill-opacity=".9"/>`);
   }
   for (const hole of holes) if (hole.layer === floor) {
-    tags.push(`<rect x="${hole.x}" y="${hole.y}" width="1" height="1" fill="#030504" stroke="#000" stroke-width=".04"/>`);
+    tags.push(`<rect x="${hole.x}" y="${hole.y}" width="1" height="1" fill="#030504" stroke="#788477" stroke-width=".065"/>`);
   }
   for (const terrain of terrainMarks) if (terrain.layer === floor) {
     if (/trench/i.test(terrain.definition)) {
@@ -307,12 +375,7 @@ function makeSvg(map, floor, marks, trails, vehicles, enemies, friendlies, own, 
   }
   for (const vehicle of vehicles) {
     if (vehicle.layer !== floor) continue;
-    const x = vehicle.x + 0.5, y = vehicle.y + 0.5;
-    const angle = (vehicle.heading || 0) * (Math.PI / 8);
-    const length = Math.max(vehicle.width || 1, vehicle.height || 1);
-    const breadth = Math.min(vehicle.width || 1, vehicle.height || 1);
-    const halfLength = length / 2, halfBreadth = breadth / 2;
-    tags.push(`<g transform="translate(${x} ${y}) rotate(${(angle * 180 / Math.PI).toFixed(1)})"><path d="M0,${-halfLength} L${halfBreadth * .38},${-halfLength * .78} L${halfBreadth * .5},${halfLength * .66} L0,${halfLength * .5} L${-halfBreadth * .5},${halfLength * .66} L${-halfBreadth * .38},${-halfLength * .78} Z" fill="#a6dbff" fill-opacity=".72" stroke="#07100a" stroke-width="0.12"/><path d="M0,${-halfLength * .72} L0,${halfLength * .55} M${-halfBreadth * .44},0 L${halfBreadth * .44},0" stroke="#d8f2ff" stroke-width="0.08"/><circle cx="0" cy="0" r="0.12" fill="#d8f2ff"/></g>`);
+    tags.push(vehicleFootprintMarkup(vehicle));
   }
   const addUnit = (item, color) => {
     if (item.layer !== floor) return;
@@ -322,8 +385,7 @@ function makeSvg(map, floor, marks, trails, vehicles, enemies, friendlies, own, 
     const state = item.state || 'Alive';
     group.states.push({ state, color, alpha: item.alpha ?? 1,
       greenSprout: Boolean(Number(item.rosterFlags || 0) & 1),
-      isErt: /^Loadout\.Ert\./i.test(String(item.rosterLoadoutId || ''))
-        || /^(?:ENG|USMC|Med)(?:\b|[._ -])/i.test(String(item.rosterName || '').trim()) });
+      isErt: isErtUnit({ rosterLoadoutId: item.rosterLoadoutId, rosterName: item.rosterName }) });
     if (state === 'Alive' && zombiePattern.test(item.definition || '')) group.zombies++;
   };
   for (const item of enemies) addUnit(item, '#ff6268');
@@ -355,20 +417,31 @@ function makeSvg(map, floor, marks, trails, vehicles, enemies, friendlies, own, 
       const [dx, dy] = offsets[index];
       const { state: unitState, color, alpha = 1 } = states[index];
       const cx = x + dx, cy = y + dy;
-      tags.push(`<circle cx="${cx.toFixed(2)}" cy="${cy.toFixed(2)}" r="${radius}" fill="${unitState === 'Downed' ? '#f7c95c' : color}" fill-opacity="${alpha.toFixed(3)}" stroke="#07100a" stroke-width="0.08" stroke-opacity="${alpha.toFixed(3)}"/>`);
+      const isDowned = unitState === 'Downed';
+      const isDead = unitState === 'Dead';
+      const markerColor = (isDowned || isDead) && color === '#44ee87' ? '#62aaff' : color;
+      tags.push(`<circle cx="${cx.toFixed(2)}" cy="${cy.toFixed(2)}" r="${radius}" fill="${markerColor}" fill-opacity="${alpha.toFixed(3)}" stroke="#07100a" stroke-width="0.08" stroke-opacity="${alpha.toFixed(3)}"/>`);
       if (count === 1 && states[index].greenSprout && color === '#62aaff') {
         tags.push(`<path d="M${cx},${(cy + .25).toFixed(2)} L${cx},${(cy - .25).toFixed(2)} M${cx},${(cy - .08).toFixed(2)} Q${(cx - .25).toFixed(2)},${(cy - .3).toFixed(2)} ${(cx - .29).toFixed(2)},${(cy - .12).toFixed(2)} Q${(cx - .16).toFixed(2)},${(cy + .02).toFixed(2)} ${cx},${(cy - .08).toFixed(2)} M${cx},${(cy - .18).toFixed(2)} Q${(cx + .21).toFixed(2)},${(cy - .4).toFixed(2)} ${(cx + .27).toFixed(2)},${(cy - .22).toFixed(2)} Q${(cx + .15).toFixed(2)},${(cy - .08).toFixed(2)} ${cx},${(cy - .18).toFixed(2)}" fill="#9be78c" stroke="#9be78c" stroke-width=".035"/>`);
       }
       if (states[index].isErt && color === '#62aaff') {
         tags.push(`<path d="M${(cx - radius * .65).toFixed(2)},${(cy + radius * .65).toFixed(2)} L${(cx + radius * .65).toFixed(2)},${(cy - radius * .65).toFixed(2)}" stroke="#c77dff" stroke-width=".11"/>`);
       }
-      if (unitState === 'Downed') tags.push(`<path d="M${(cx - 0.1).toFixed(2)},${(cy + 0.1).toFixed(2)} L${(cx + 0.1).toFixed(2)},${(cy - 0.1).toFixed(2)}" stroke="#172018" stroke-width="0.06"/>`);
+      if (isDowned || isDead) {
+        const diagonal = radius * 0.62;
+        const paths = [`M${(cx - diagonal).toFixed(2)},${(cy + diagonal).toFixed(2)} L${(cx + diagonal).toFixed(2)},${(cy - diagonal).toFixed(2)}`];
+        if (isDead) paths.push(`M${(cx - diagonal).toFixed(2)},${(cy - diagonal).toFixed(2)} L${(cx + diagonal).toFixed(2)},${(cy + diagonal).toFixed(2)}`);
+        tags.push(`<path d="${paths.join(' ')}" stroke="#ffe34d" stroke-width="0.12" stroke-linecap="round"/>`);
+      }
     });
   }
   for (const item of deadMarkers) {
     if (item.layer !== floor) continue;
     const x = item.x + 0.5, y = item.y + 0.5;
-    tags.push(`<path d="M${(x - .2).toFixed(2)},${(y - .15).toFixed(2)} Q${x.toFixed(2)},${(y - .28).toFixed(2)} ${(x + .2).toFixed(2)},${(y - .15).toFixed(2)} L${(x + .16).toFixed(2)},${(y + .12).toFixed(2)} L${(x - .16).toFixed(2)},${(y + .12).toFixed(2)} Z M${(x - .16).toFixed(2)},${(y + .16).toFixed(2)} L${(x + .16).toFixed(2)},${(y + .16).toFixed(2)} M${(x - .11).toFixed(2)},${(y - .1).toFixed(2)} l.05 .05 m.1 -.05 l.05 .05" fill="#e2e7d9" stroke="#111811" stroke-width="0.06"/>`);
+    const radius = 0.46, diagonal = radius * 0.62;
+    const color = item.player ? '#62aaff' : '#ff6268';
+    tags.push(`<circle cx="${x.toFixed(2)}" cy="${y.toFixed(2)}" r="${radius}" fill="${color}" stroke="#07100a" stroke-width="0.08"/>`);
+    tags.push(`<path d="M${(x - diagonal).toFixed(2)},${(y + diagonal).toFixed(2)} L${(x + diagonal).toFixed(2)},${(y - diagonal).toFixed(2)} M${(x - diagonal).toFixed(2)},${(y - diagonal).toFixed(2)} L${(x + diagonal).toFixed(2)},${(y + diagonal).toFixed(2)}" stroke="#ffe34d" stroke-width="0.12" stroke-linecap="round"/>`);
   }
   if (own?.layer === floor) {
     const x = own.x + 0.5, y = own.y + 0.5, radius = 0.49;
@@ -436,9 +509,10 @@ function readMapAssignment(row) {
   return { modeIndex, roundNumber: payload.readUInt16LE(modeOffset + 2), modeName: modeNames[modeIndex] || `Mode ${modeIndex}` };
 }
 
-async function detectCaptureMap(input, turfIndex, mapOverride = null) {
+async function detectCaptureMap(input, maps, turfIndex, mapOverride = null) {
   if (mapOverride) return { id: mapOverride, source: 'manual map assignment' };
-  let assigned = null, hasSorokyneTerrain = false, hasHybrisaAssets = false;
+  let assigned = null, hasStrataGrass = false, hasHybrisaAssets = false;
+  let maxChunkX = -1, maxChunkY = -1;
   const lines = readline.createInterface({ input: createReadStream(input, { encoding: 'utf8' }), crlfDelay: Infinity });
   for await (const line of lines) {
     if (!line) continue;
@@ -454,12 +528,21 @@ async function detectCaptureMap(input, turfIndex, mapOverride = null) {
         .filter((event) => event.event === 'TurfDelta')
         .map((event) => event.turf_definition_name || turfIndex.get(Number(event.turf_definition)) || ''),
     ];
-    if (turfDefinitions.some((definition) => /^Turf\.Open\.AutoTurf\.StrataGrass(?:\.|$)/i.test(definition))) hasSorokyneTerrain = true;
+    if (turfDefinitions.some((definition) => /^Turf\.Open\.AutoTurf\.StrataGrass(?:\.|$)/i.test(definition))) hasStrataGrass = true;
+    for (const chunk of row.chunks || []) {
+      maxChunkX = Math.max(maxChunkX, Number(chunk.cx) || 0);
+      maxChunkY = Math.max(maxChunkY, Number(chunk.cy) || 0);
+    }
     if ((row.entities || []).some((entity) => /\.Hybrisa\./i.test(entity.entity_name || ''))
       || (row.chunks || []).some((chunk) => (chunk.events || []).some((event) => /\.Hybrisa\./i.test(event.entity_name || '')))) hasHybrisaAssets = true;
   }
   if (assigned) return { id: assigned, source: 'captured network assignment' };
-  if (hasSorokyneTerrain) return { id: 'LV976', source: 'captured StrataGrass terrain fingerprint' };
+  if (hasStrataGrass) {
+    const stratalMaps = [...maps.values()].filter((map) => ['BR135', 'LV976'].includes(map.id));
+    const fittingMaps = stratalMaps.filter((map) => maxChunkX < Math.ceil(map.width / 16)
+      && maxChunkY < Math.ceil(map.height / 16));
+    if (fittingMaps.length === 1) return { id: fittingMaps[0].id, source: 'captured StrataGrass terrain and chunk bounds' };
+  }
   if (hasHybrisaAssets) return { id: 'LV759', source: 'Hybrisa asset fingerprint' };
   return null;
 }
@@ -470,10 +553,10 @@ async function writeJsonGz(file, value) {
   await rename(temp, file);
 }
 
-async function buildRound(input, maps, itemNames, vehicleProfiles, loadoutIndex, turfIndex, roundEndDefinitions, mapOverride = null) {
+async function buildRound(input, maps, itemNames, vehicleProfiles, vehicleSpriteProfiles, loadoutIndex, turfIndex, roundEndDefinitions, mapOverride = null) {
   const info = await stat(input);
   const id = path.basename(input).replace(/\.jsonl$/, '');
-  const mapEvidence = await detectCaptureMap(input, turfIndex, mapOverride);
+  const mapEvidence = await detectCaptureMap(input, maps, turfIndex, mapOverride);
   const outDir = path.join(captureDir, `${id}.replay`);
   const tempDir = `${outDir}.tmp`;
   await rm(tempDir, { recursive: true, force: true });
@@ -494,6 +577,7 @@ async function buildRound(input, maps, itemNames, vehicleProfiles, loadoutIndex,
     if (mode != null) modeEvidence.set(mode, (modeEvidence.get(mode) || 0) + 1);
   };
   const actors = new Map();
+  const lastKnownPositions = new Map();
   const healthEvidence = new Map();
   const deadMarkers = new Map();
   const structures = new Map();
@@ -505,7 +589,9 @@ async function buildRound(input, maps, itemNames, vehicleProfiles, loadoutIndex,
   const definitionNamesByIndex = new Map();
   const vehicles = new Map();
   const vehicleDefinitions = new Map();
+  const vehicleDefinitionsBySlot = new Map();
   const aircraftByDefinition = new Map(vehicleProfiles.map((profile) => [profile.def, profile]));
+  const vehicleSpritesByDefinition = new Map(vehicleSpriteProfiles.map((profile) => [profile.def, profile]));
   let ownLastPosition = null;
   let ownVehicleKey = null;
   const roster = new Map();
@@ -717,23 +803,25 @@ async function buildRound(input, maps, itemNames, vehicleProfiles, loadoutIndex,
       if (mark) best.set(`${mark.layer}:${mark.x},${mark.y}:smoke`, mark);
     }
     marks.push(...best.values());
+    const vehicleList = [...vehicles.values()];
     const enemyList = [], friendlyList = [], enemyEntries = [], friendlyEntries = [];
     let own = null;
     for (const [entity, actor] of actors) {
       const age = Math.max(0, t - (actor.lastSeen ?? t));
       if (age >= unitStaleAfterMs + unitFadeMs) continue;
-      actor.alpha = age <= unitStaleAfterMs ? 1 : 1 - (age - unitStaleAfterMs) / unitFadeMs;
-      if (actor.layer == null || actor.layer >= activeMap.layers || actor.x == null || actor.y == null
-        || actor.x < 0 || actor.y < 0 || actor.x >= activeMap.width || actor.y >= activeMap.height) continue;
-      if (entity === ownId) own = actor;
-      else if (enemyPattern.test(actor.definition)) { enemyList.push(actor); enemyEntries.push([entity, actor]); }
+      const projectedActor = projectVehicleActor(actor, vehicleList, activeMap.layers);
+      if (!projectedActor || projectedActor.layer == null || projectedActor.layer >= activeMap.layers
+        || projectedActor.x == null || projectedActor.y == null || projectedActor.x < 0 || projectedActor.y < 0
+        || projectedActor.x >= activeMap.width || projectedActor.y >= activeMap.height) continue;
+      projectedActor.alpha = age <= unitStaleAfterMs ? 1 : 1 - (age - unitStaleAfterMs) / unitFadeMs;
+      if (entity === ownId) own = projectedActor;
+      else if (enemyPattern.test(projectedActor.definition)) { enemyList.push(projectedActor); enemyEntries.push([entity, projectedActor]); }
       else {
         const person = roster.get(entity);
-        friendlyList.push({ ...actor, rosterName: person?.name || null, rosterFlags: person?.flags ?? null, rosterLoadoutId: person?.loadoutId || null });
-        friendlyEntries.push([entity, actor]);
+        friendlyList.push({ ...projectedActor, rosterName: person?.name || null, rosterFlags: person?.flags ?? null, rosterLoadoutId: person?.loadoutId || null });
+        friendlyEntries.push([entity, projectedActor]);
       }
     }
-    const vehicleList = [...vehicles.values()];
     let projectedOwn = own && own.layer != null && own.layer < activeMap.layers ? own : null;
     if (projectedOwn) {
       ownLastPosition = { layer: projectedOwn.layer, x: projectedOwn.x, y: projectedOwn.y };
@@ -751,13 +839,17 @@ async function buildRound(input, maps, itemNames, vehicleProfiles, loadoutIndex,
     }
     const playerList = [];
     for (const [entity, actor] of actors) {
+      if (t - (actor.lastSeen ?? t) > unitStaleAfterMs) continue;
       const person = roster.get(entity);
-      if (!person || actor.layer == null || actor.x == null || actor.y == null) continue;
+      const projectedActor = projectVehicleActor(actor, vehicleList, activeMap.layers);
+      if (!person || !projectedActor || projectedActor.layer == null || projectedActor.layer >= activeMap.layers
+        || projectedActor.x == null || projectedActor.y == null || projectedActor.x < 0 || projectedActor.y < 0
+        || projectedActor.x >= activeMap.width || projectedActor.y >= activeMap.height) continue;
       playerList.push({ entity, playerId: person.playerId, name: person.name,
         loadout: person.loadout, loadoutId: person.loadoutId, className: person.className,
         rosterStatus: person.status, flags: person.flags,
         rankPin: person.rankPin, rankName: definitionNamesByIndex.has(Number(person.rankPin)) ? friendlyDefinitionName(definitionNamesByIndex.get(Number(person.rankPin))) : null,
-        roleHours: person.roleHours, x: actor.x, y: actor.y, layer: actor.layer });
+        roleHours: person.roleHours, x: projectedActor.x, y: projectedActor.y, layer: projectedActor.layer });
     }
     if (projectedOwn && !playerList.some((player) => player.entity === ownId)) {
       const person = roster.get(ownId) || {};
@@ -778,8 +870,8 @@ async function buildRound(input, maps, itemNames, vehicleProfiles, loadoutIndex,
     });
     const floors = {};
     const counts = {};
+    const visibleDead = [...deadMarkers.values()].filter((marker) => marker.player || t - marker.at <= eventLifeMs);
     for (let layer = 0; layer < activeMap.layers; layer++) {
-      const visibleDead = [...deadMarkers.values()].filter((marker) => marker.player || t - marker.at <= eventLifeMs);
       const armedItems = [...objects.values()].filter((item) => item.holder == null && item.layer != null && item.x != null
         && /(?:grenade|explosive|c4|armed)/i.test(item.definition || '') && /armed/i.test(item.definition || ''));
       floors[layer] = makeSvg(activeMap, layer, marks, trails, vehicleList, enemyList, friendlyList, projectedOwn,
@@ -789,6 +881,8 @@ async function buildRound(input, maps, itemNames, vehicleProfiles, loadoutIndex,
         vehicles: vehicleList.filter((item) => item.layer === layer).length };
     }
     frameBatch.push({ t, floors, own: projectedOwn ? { layer: projectedOwn.layer, x: projectedOwn.x, y: projectedOwn.y } : null, ownVitals: ownVitalsState, counts, units,
+      deadMarkers: visibleDead.map((marker) => ({ x: marker.x, y: marker.y, layer: marker.layer, player: Boolean(marker.player),
+        alpha: marker.player ? 1 : Math.max(0, 1 - Math.max(0, t - marker.at) / eventLifeMs) })),
       structures: [...structures.values()].map(replayStructureGeometry),
       terrainTiles: [...terrainChanges.values()], holes: [...holes.values()],
       players: playerList.map(({ entity, x, y, layer }) => [entity, x, y, layer]) });
@@ -804,12 +898,20 @@ async function buildRound(input, maps, itemNames, vehicleProfiles, loadoutIndex,
     const layer = layerValue(event.layer) ?? layerValue(chunk.layer) ?? actor?.layer ?? null;
     const x = Number.isFinite(event.x) ? event.x : Number.isFinite(event.chunk_tile_x) && Number.isFinite(event.chunk_x) ? event.chunk_x * 16 + event.chunk_tile_x : actor?.x ?? null;
     const y = Number.isFinite(event.y) ? event.y : Number.isFinite(event.chunk_tile_y) && Number.isFinite(event.chunk_y) ? event.chunk_y * 16 + event.chunk_tile_y : actor?.y ?? null;
+    if (idValue != null && actor && layer != null && activeMap && layer < activeMap.layers
+      && Number.isFinite(x) && Number.isFinite(y)) {
+      actor.layer = layer;
+      actor.x = x;
+      actor.y = y;
+      actor.lastSeen = t;
+    }
+    if (idValue != null && layer != null && x != null && y != null) lastKnownPositions.set(idValue, { layer, x, y, at: t });
     if (idValue === ownId && kind === 'HealthDelta') {
       ownVitalsState = { ...(ownVitalsState || {}), ...(event.limbs ? { limbs: { ...(ownVitalsState?.limbs || {}), ...event.limbs } } : {}),
         ...(event.systemic ? { systemic: event.systemic } : {}), ...(event.organs ? { organs: event.organs } : {}),
         ...(event.life ? { life: event.life } : {}), ...(event.pain_tail ? { pain: event.pain_tail } : {}) };
     }
-    const summaryKeys = ['entity_name', 'definition', 'name', 'text', 'rounds', 'count', 'fire_level', 'smoke', 'capacity_u', 'temperature_c', 'impact_kind', 'zone', 'gun_definition', 'ammo_definition', 'explosion_definition', 'life', 'systemic', 'organs', 'limbs', 'limb_updates', 'limb_mask', 'health_state', 'pain_tail', 'needs', 'hunger_level', 'hydration_level', 'alcohol_level', 'appearance_colors', 'holder', 'body_entity', 'player', 'loadout', 'status', 'flags', 'rank_pin', 'role_hours', 'slot', 'facing', 'move_ticks', 'phase', 'reason', 'kind', 'surgery_gates'];
+    const summaryKeys = ['entity_name', 'definition', 'name', 'text', 'rounds', 'count', 'fire_level', 'smoke', 'capacity_u', 'temperature_c', 'impact_kind', 'zone', 'gun_definition', 'ammo_definition', 'explosion_definition', 'life', 'life_state', 'health_state_id', 'health_component_format', 'health_flags', 'shock_level', 'revive_until_tick', 'limb_health', 'systemic', 'organs', 'limbs', 'limb_updates', 'limb_mask', 'health_state', 'pain_tail', 'needs', 'hunger_level', 'hydration_level', 'alcohol_level', 'appearance_colors', 'holder', 'body_entity', 'player', 'loadout', 'status', 'flags', 'rank_pin', 'role_hours', 'slot', 'facing', 'move_ticks', 'phase', 'reason', 'kind', 'surgery_gates'];
     const details = {};
     const definitionKeys = new Set(['entity_name', 'definition', 'gun_definition', 'ammo_definition']);
     for (const key of summaryKeys) if (event[key] != null) {
@@ -876,7 +978,10 @@ async function buildRound(input, maps, itemNames, vehicleProfiles, loadoutIndex,
         if (idValue !== ownId && added.length) drugWasAdministered = true;
         const recipient = idValue === ownId ? 'self' : roster.get(idValue)?.name || 'teammate';
         if (added.length && (recipient === 'self' || (t - lastOwnInteractAt >= 0 && t - lastOwnInteractAt < 3_000))) {
-          const concise = added.slice(0, 2).map((reagent) => `${reagent.name || friendlyDefinitionName(String(reagent.definition))} ${reagent.delta.toFixed(1)}U`).join(' + ');
+          const concise = added.slice(0, 2).map((reagent) => {
+            const name = String(reagent.name || friendlyDefinitionName(String(reagent.definition))).replace(/\s*\[[^\]]+\]\s*/g, '').trim();
+            return `${name} ${reagent.delta.toFixed(1)}U`;
+          }).join(' + ');
           playerActions.push({ at: t, endAt: t, kind: recipient === 'self' ? 'consume' : 'administer',
             label: recipient === 'self' ? `${concise} · self` : `${concise} → ${recipient}`, layer, x, y });
         }
@@ -927,6 +1032,8 @@ async function buildRound(input, maps, itemNames, vehicleProfiles, loadoutIndex,
       objects.delete(idValue);
     }
     const priorCharacterState = idValue ? characterState.get(idValue) || {} : {};
+    const previousHealth = priorCharacterState.health || {};
+    const previousCompactHealth = priorCharacterState.compactHealth || {};
     const previousSurgeryGates = { ...(priorCharacterState.surgeryGates || {}) };
     if (idValue && roster.has(idValue)) {
       const state = characterState.get(idValue) || {};
@@ -978,8 +1085,8 @@ async function buildRound(input, maps, itemNames, vehicleProfiles, loadoutIndex,
       else if (state === 'Alive' && wasDown) milestones.push({ at: t, kind: 'Revived', source: kind });
       else if (state === 'Dead' && ownLifeState !== 'Dead') milestones.push({ at: t, kind: 'Dead', source: kind });
       ownLifeState = state;
-      const priorLifeState = priorCharacterState.health?.life?.state
-        || ({ 0: 'Alive', 1: 'Unconscious', 2: 'Critical', 3: 'Dead' })[priorCharacterState.compactHealth?.state];
+      const priorLifeState = previousHealth.life?.state
+        || ({ 0: 'Alive', 1: 'Unconscious', 2: 'Critical', 3: 'Dead' })[previousCompactHealth.state];
       if (state && state !== priorLifeState
         && (state !== 'Alive' || wasDown)) {
         const label = state === 'Dead' ? 'Dead' : state === 'Alive' ? 'Revived' : 'Downed';
@@ -987,7 +1094,7 @@ async function buildRound(input, maps, itemNames, vehicleProfiles, loadoutIndex,
           playerActions.push({ at: t, endAt: t, kind: 'life', label, layer, x, y });
         }
       }
-      const previousLimbs = priorCharacterState.health?.limbs || {};
+      const previousLimbs = previousHealth.limbs || {};
       for (const [limb, values] of Object.entries(event.limbs || {})) {
         const previous = previousLimbs[limb] || {};
         const label = values.broken && !previous.broken ? `Fracture: ${limb.replaceAll('_', ' ')}`
@@ -999,18 +1106,26 @@ async function buildRound(input, maps, itemNames, vehicleProfiles, loadoutIndex,
         if (label) playerActions.push({ at: t, endAt: t, kind: 'injury', label, layer, x, y });
       }
       for (const [organ, damage] of Object.entries(event.organs || {})) {
-        const previous = priorCharacterState.health?.organs?.[organ] || 0;
+        const previous = previousHealth.organs?.[organ] || 0;
         if (damage >= previous + 10) playerActions.push({ at: t, endAt: t, kind: 'injury', label: `Organ injury: ${organ}`, layer, x, y });
         else if (damage <= previous - 10) playerActions.push({ at: t, endAt: t, kind: 'injury', label: `Organ injury treated: ${organ}`, layer, x, y });
       }
     } else if (['HealthDelta', 'CompactHealthDelta'].includes(kind) && idValue !== ownId
-      && (priorCharacterState.health?.life?.state || ({ 0: 'Alive', 1: 'Unconscious', 2: 'Critical', 3: 'Dead' })[priorCharacterState.compactHealth?.state]) !== 'Alive'
+      && (previousHealth.life?.state || ({ 0: 'Alive', 1: 'Unconscious', 2: 'Critical', 3: 'Dead' })[previousCompactHealth.state]) !== 'Alive'
       && (event.life?.state || ({ 0: 'Alive', 1: 'Unconscious', 2: 'Critical', 3: 'Dead' })[event.health_state]) === 'Alive'
       && t - lastOwnInteractAt >= 0 && t - lastOwnInteractAt < 3_000
-      && idValue != null && actors.get(ownId)?.layer === layer
-      && Math.max(Math.abs((actors.get(ownId)?.x ?? Infinity) - (x ?? -Infinity)), Math.abs((actors.get(ownId)?.y ?? Infinity) - (y ?? -Infinity))) <= 1) {
-      const targetName = roster.get(idValue)?.name || 'teammate';
-      playerActions.push({ at: t, endAt: t, kind: 'revive-other', label: `Revived ${targetName}`, layer, x, y });
+      && idValue != null) {
+      const patient = actors.get(idValue) || lastKnownPositions.get(idValue);
+      const patientLayer = layer ?? patient?.layer;
+      const patientX = x ?? patient?.x;
+      const patientY = y ?? patient?.y;
+      const ownPosition = actors.get(ownId);
+      if (ownPosition?.layer === patientLayer && patientX != null && patientY != null
+        && Math.max(Math.abs((ownPosition.x ?? Infinity) - patientX), Math.abs((ownPosition.y ?? Infinity) - patientY)) <= 1) {
+        const targetName = roster.get(idValue)?.name || 'teammate';
+        playerActions.push({ at: t, endAt: t, kind: 'revive-other', label: `Revived ${targetName}`,
+          layer: patientLayer, x: patientX, y: patientY });
+      }
     }
     if (idValue === ownId && ['GunshotCue', 'GunAudio'].includes(kind)) {
       const weapon = activeWeapon();
@@ -1098,21 +1213,26 @@ async function buildRound(input, maps, itemNames, vehicleProfiles, loadoutIndex,
           roundEndSummary.waves = payload[cursor++];
           roundEndSummary.personalStats = Array.from({ length: 52 }, (_, index) => payload.readUInt32LE(cursor + index * 4));
           cursor += 208;
-          let count = payload[cursor];
-          // Recent reports append a four-byte round counter after the 52 personal
-          // stats and a two-byte value before manifestTotal. Detect that layout by
-          // the honor cap and the definition/player ids, rather than treating the
-          // counter's low byte as an honor count.
+          // Older reports put the honor count here. Newer reports first insert a
+          // four-byte counter, so the count moves forward four bytes. Validate
+          // both candidate layouts against the exact packet size and definition
+          // ids; the newer counter can be zero, so its value cannot identify the
+          // layout by itself.
+          const legacyCount = payload[cursor];
+          const legacyStart = cursor + 1;
           const shiftedCount = payload[cursor + 4];
           const shiftedStart = cursor + 5;
-          const shiftedFits = shiftedCount <= 12
-            && shiftedStart + shiftedCount * 8 + 4 <= payload.length
-            && Array.from({ length: shiftedCount }, (_, index) => {
-              const definitionId = payload.readUInt16LE(shiftedStart + index * 8);
-              return definitionId < roundEndDefinitions.honors.size;
-            }).every(Boolean);
-          if (count > 12 && shiftedFits) { cursor = shiftedStart; count = shiftedCount; }
-          else count = payload[cursor++];
+          const honorRecordsFit = (count, start) => count <= 12
+            && start + count * 8 + 4 === payload.length
+            && Array.from({ length: count }, (_, index) => payload.readUInt16LE(start + index * 8))
+              .every((definitionId) => definitionId < roundEndDefinitions.honors.size);
+          const legacyFits = honorRecordsFit(legacyCount, legacyStart);
+          const shiftedFits = honorRecordsFit(shiftedCount, shiftedStart);
+          let count;
+          if (shiftedFits && !legacyFits) { cursor = shiftedStart; count = shiftedCount; }
+          else if (legacyFits) { cursor = legacyStart; count = legacyCount; }
+          else if (shiftedFits) { cursor = shiftedStart; count = shiftedCount; }
+          else { count = legacyCount; cursor++; }
           for (let index = 0; index < count && cursor + 8 <= payload.length; index++, cursor += 8) {
             const definitionId = payload.readUInt16LE(cursor);
             roundEndSummary.honors.push({ definitionId, name: roundEndDefinitions.honors.get(definitionId)?.name || null,
@@ -1170,11 +1290,19 @@ async function buildRound(input, maps, itemNames, vehicleProfiles, loadoutIndex,
         const entity = spawnedEntityId(pose.slot, pose.generation);
         const layer = layerValue(pose.layer);
         if (layer == null || !activeMap || layer >= activeMap.layers) continue;
-        const x = Number(pose.position_x_raw) / 4096, y = Number(pose.position_y_raw) / 4096;
+        const x = Number(pose.position_x_raw) / 8192, y = Number(pose.position_y_raw) / 8192;
         if (x < 0 || y < 0 || x >= activeMap.width || y >= activeMap.height) { vehicles.delete(key); continue; }
-        const definition = vehicleDefinitions.get(key) || definitions.get(entity) || '';
-        const profile = aircraftByDefinition.get(definition) || aircraftByDefinition.get(definition.replace(/^Obj\./, '').replace(/\.Hull$/, ''));
-        vehicles.set(key, { key, layer, x, y, heading: pose.heading || 0, definition, width: profile?.width || 1, height: profile?.height || 1 });
+        const definition = vehicleDefinitionsBySlot.get(Number(pose.slot)) || vehicleDefinitions.get(key) || definitions.get(entity) || '';
+        const normalizedDefinition = definition.replace(/^Obj\./, '').replace(/\.Hull$/, '');
+        const profile = aircraftByDefinition.get(normalizedDefinition)
+          || (normalizedDefinition === 'Vehicle.UH1H.M60' ? aircraftByDefinition.get('Vehicle.UH1H') : null);
+        const spriteProfile = vehicleSpritesByDefinition.get(normalizedDefinition)
+          || (normalizedDefinition === 'Vehicle.UH1H.M60' ? vehicleSpritesByDefinition.get('Vehicle.UH1H') : null)
+          || (normalizedDefinition === 'Vehicle.AH6J' ? vehicleSpritesByDefinition.get('Vehicle.MH6J') : null);
+        vehicles.set(key, { key, layer, x, y, heading: pose.heading || 0, rotorRpm: pose.rotor_rpm_percent || 0, definition,
+          width: profile?.width || 1, height: profile?.height || 1, interiorTiles: profile?.interiorTiles || [],
+          tailStrikeTiles: profile?.tailStrikeTiles || [],
+          pivotRow: spriteProfile?.pivotRow ?? null });
       }
     }
     if (row.message === 'ChunkKeyframe' || row.message === 'ChunkKeyframeLz4') {
@@ -1201,14 +1329,19 @@ async function buildRound(input, maps, itemNames, vehicleProfiles, loadoutIndex,
         recordModeEvidence(definition);
         if (Number.isInteger(entity.definition) && entity.entity_name) definitionNamesByIndex.set(entity.definition, entity.entity_name);
         const key = entityId(entity.entity);
-        if (key != null && /^Obj\.Vehicle\.(?:UH1H|MH6J|AH6J|AH1G)(?:\.Hull)?$/i.test(definition)) {
+        if (key != null && /^Obj\.Vehicle\.(?:UH1H(?:\.M60)?|MH6J|AH6J|AH1G)(?:\.Hull)?$/i.test(definition)) {
           const vehicleKey = `${Number(key) >>> 0}:${Math.floor(Number(key) / 0x100000000)}`;
-          vehicleDefinitions.set(vehicleKey, definition.replace(/^Obj\./, '').replace(/\.Hull$/, ''));
+          const vehicleDefinition = definition.replace(/^Obj\./, '').replace(/\.Hull$/, '');
+          vehicleDefinitions.set(vehicleKey, vehicleDefinition);
+          const layer = layerValue(row.layer);
+          if (layer != null && layer >= activeMap.layers) vehicleDefinitionsBySlot.set(layer - activeMap.layers, vehicleDefinition);
         }
         if (key != null && /^(?:Obj\.|Item\.)/.test(definition)) {
           const item = objects.get(key) || {};
           item.definition = definition;
           if (entity.holder != null) item.holder = Number(entity.holder) === 0 ? null : entityId(entity.holder);
+          else if (entity.contained === false) item.holder = null;
+          else if (entity.contained === true && item.holder == null) item.holder = '__contained__';
           if (entity.holder_slot != null) item.slot = entity.holder_slot;
           objects.set(key, item);
         }
@@ -1218,13 +1351,21 @@ async function buildRound(input, maps, itemNames, vehicleProfiles, loadoutIndex,
             facing: entity.facing, visualDirection: entity.visual_direction,
           });
         }
-        if (key == null || !actorPattern.test(definition) || /Character\.Ghost/i.test(definition)
+        if (key == null || (!actorPattern.test(definition) && !roster.has(key)) || /Character\.Ghost/i.test(definition)
           || !Number.isFinite(entity.x) || !Number.isFinite(entity.y)) continue;
-        if (deadMarkers.has(key)) {
-          const marker = deadMarkers.get(key);
-          deadMarkers.set(key, { ...marker, layer: layerValue(row.layer), x: entity.x, y: entity.y });
+        const life = replayLifeState(entity);
+        if (life === 'Dead') {
+          deadMarkers.set(key, { ...(actors.get(key) || {}), layer: layerValue(row.layer), x: entity.x, y: entity.y,
+            definition, at: rel, player: roster.has(key) });
+          actors.delete(key);
         } else {
-          actors.set(key, { ...(actors.get(key) || {}), layer: layerValue(row.layer), x: entity.x, y: entity.y, definition, lastSeen: rel });
+          if (life === 'Alive') deadMarkers.delete(key);
+          if (!deadMarkers.has(key)) actors.set(key, { ...(actors.get(key) || {}), layer: layerValue(row.layer), x: entity.x, y: entity.y,
+            definition, state: life || actors.get(key)?.state || 'Unknown', lastSeen: rel });
+          else {
+            const marker = deadMarkers.get(key);
+            deadMarkers.set(key, { ...marker, layer: layerValue(row.layer), x: entity.x, y: entity.y });
+          }
         }
         definitions.set(key, definition);
       }
@@ -1266,7 +1407,9 @@ async function buildRound(input, maps, itemNames, vehicleProfiles, loadoutIndex,
           definitions.set(key, definition);
           if (/^Obj\.Vehicle\./i.test(definition)) {
             const vehicleKey = `${Number(key) >>> 0}:${Math.floor(Number(key) / 0x100000000)}`;
-            vehicleDefinitions.set(vehicleKey, definition.replace(/^Obj\./, '').replace(/\.Hull$/, ''));
+            const vehicleDefinition = definition.replace(/^Obj\./, '').replace(/\.Hull$/, '');
+            vehicleDefinitions.set(vehicleKey, vehicleDefinition);
+            if (layer != null && layer >= activeMap.layers) vehicleDefinitionsBySlot.set(layer - activeMap.layers, vehicleDefinition);
           }
           actor = actors.get(key) || { layer, x, y, definition };
           actor.definition = definition;
@@ -1334,10 +1477,16 @@ async function buildRound(input, maps, itemNames, vehicleProfiles, loadoutIndex,
   const modeIndex = modeInfo?.modeIndex ?? inferredMode;
   const peopleByPlayerId = new Map([...rosterStats.values()].map((player) => [Number(player.playerId), player]));
   for (const player of playerDirectory.values()) peopleByPlayerId.set(Number(player.playerId), { ...peopleByPlayerId.get(Number(player.playerId)), ...player });
+  const withRecipientName = (entry) => ({ ...entry,
+    recipientName: peopleByPlayerId.get(Number(entry.playerId))?.name || `Player ${entry.playerId}` });
+  roundEndSummary.honors = roundEndSummary.honors.map(withRecipientName);
+  roundEndSummary.awards = roundEndSummary.awards.map(withRecipientName);
+  roundEndSummary.promotions = roundEndSummary.promotions.map(withRecipientName);
+  roundEndSummary.lastWords = roundEndSummary.lastWords.map(withRecipientName);
   const manifestRows = roundEndSummary.manifest.map((entry) => ({ ...entry, player: peopleByPlayerId.get(Number(entry.playerId)) || null }));
   const hasManifest = manifestRows.length > 0;
   const participantRows = hasManifest ? manifestRows : [...peopleByPlayerId.values()].map((player) => ({ playerId: player.playerId, status: null, player }));
-  const isErtPlayer = (player) => /^(?:ENG|USMC|Med)(?:\b|[._-])/i.test(String(player?.name || '').trim());
+  const isErtPlayer = (player) => isErtUnit(player || {}) || isErtName(player?.name);
   const ertRows = participantRows.filter((entry) => isErtPlayer(entry.player));
   const playerRows = participantRows.filter((entry) => !isErtPlayer(entry.player));
   const knownPlayerRows = playerRows.filter((entry) => entry.player);
@@ -1412,15 +1561,15 @@ async function main() {
     else inputs.push(path.resolve(args[index]));
   }
   if (!inputs.length && !cleanup) { console.error('Usage: node scripts/build-replay.mjs [--map-id MAP_ID] [--prerender] [--cleanup] [round.jsonl ...]'); process.exit(2); }
-  const [mapIndex, itemCatalog, vehicleProfiles, loadoutIndex, turfIndex, roundEndDefinitions] = inputs.length
-    ? await Promise.all([getMapIndex(), getItemCatalog(), getVehicleFootprints(), getLoadoutIndex(), getTurfDefinitionIndex(), getRoundEndDefinitionIndexes()])
-    : [[], { items: [] }, [], [], new Map(), { honors: new Map(), awards: new Map() }];
+  const [mapIndex, itemCatalog, vehicleProfiles, vehicleSpriteProfiles, loadoutIndex, turfIndex, roundEndDefinitions] = inputs.length
+    ? await Promise.all([getMapIndex(), getItemCatalog(), getVehicleFootprints(), getReplayVehicleSprites(), getLoadoutIndex(), getTurfDefinitionIndex(), getRoundEndDefinitionIndexes()])
+    : [[], { items: [] }, [], [], [], new Map(), { honors: new Map(), awards: new Map() }];
   const maps = new Map(mapIndex.map((map) => [map.id, map]));
   const itemNames = new Map(itemCatalog.items.map((item) => [item.id, item.name]));
   const built = [];
   for (const input of inputs) {
     if (!input.startsWith(captureDir + path.sep)) throw new Error(`Capture must be inside ${captureDir}`);
-    const metadata = await buildRound(input, maps, itemNames, vehicleProfiles, loadoutIndex, turfIndex, roundEndDefinitions, mapOverride);
+    const metadata = await buildRound(input, maps, itemNames, vehicleProfiles, vehicleSpriteProfiles, loadoutIndex, turfIndex, roundEndDefinitions, mapOverride);
     built.push(metadata);
     console.log(`${metadata.id}: ${metadata.mapName || 'unknown map'}, ${Math.round(metadata.durationMs / 1000)}s, ${metadata.completeRound ? 'round end received' : 'incomplete'}, ${metadata.unknownCount} decode warnings; artifacts ready${metadata.safeToPruneRaw ? '' : '; raw retained'}`);
   }

@@ -4,6 +4,8 @@ Thumbs.db
 node_modules/
 dist/
 .vite/
+.venv/
+packet-log/settings.local.json
 loc-hook/bin/
 loc-hook/obj/
 loc-hook/publish/

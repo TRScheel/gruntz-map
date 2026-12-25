@@ -1,5 +1,7 @@
 # Local Gruntz traffic log
 
+For the end-user Windows/Linux installation steps, see [GRUNTZ Replay Tools](REPLAY_README.md). This document keeps the capture and replay implementation details.
+
 This local tool passively records UDP packets to and from a server address you provide. It does not inject packets, modify traffic, hook the game process, or upload captures. It cannot promise that the game or anti-cheat cannot detect OS-level capture. `captures/` is ignored by Git because packet captures can contain chat and other private game data.
 
 ## Capture
@@ -10,7 +12,7 @@ Find the server IP and, if known, its UDP port from the active game connection (
 ./packet-log/capture.sh SERVER_IP [SERVER_UDP_PORT]
 ```
 
-The script asks `sudo tcpdump` to capture only UDP traffic matching that server, saves a private `.pcap`, and writes a JSONL log beside it. The terminal shows a refreshing status panel with UDP packets received in the last ten seconds, decoded record count, current map, mode, phase and round time, replay artifacts created in this logger session, and the latest round boundary. Press Ctrl-C to stop.
+The Linux script asks `sudo tcpdump` to capture only UDP traffic matching that server, saves a private `.pcap`, and writes a JSONL log beside it. The Windows menu uses `capture_windows.py`, which captures with Wireshark's `dumpcap` and Npcap after the user chooses an interface. Both show a refreshing status panel with recent packet and decoded-event counts, current round details, replay artifacts, and the latest round boundary. Press Ctrl-C to stop.
 
 ## Decode an existing capture
 
@@ -24,11 +26,38 @@ While capture is running, `capture.sh` watches for the server's end-of-round res
 
 The builder writes `captures/<round>.replay/meta.json`, floor-specific 5 Hz frame images in 10-second gzip chunks, and a separate compressed event index in 30-second gzip chunks. Each frame is one SVG overlay per floor: transient event marks and vehicle positions first, enemy units next, then friendly players, and the local player's marker last. `VehiclePoses` uses its world tile coordinates and recorded floor, so helicopters stay on the main map. The replay page requests only the selected floor and nearby time window; tile lookups read the compact event index instead of rescanning the raw capture. Phase transitions and the local player's down/revive/death transitions are saved in metadata and shown as labeled, clickable timeline markers. Repeated medical events within three minutes are grouped into one compact marker with counts and symbols. Player movement history appears as dim green dots that fade over ten seconds; the current player marker stays bright green. Timeline labels scroll within the controls rather than widening the page. When a world-update block cannot be decoded, the timeline reports that phase history may be incomplete.
 
-The builder keeps raw logs by default. This is intentional while the artifacts are being checked. To remove older raw round JSONL files after review, run `node scripts/build-replay.mjs --cleanup packet-log/captures/ROUND.jsonl`; cleanup only removes fully decoded, complete rounds outside the newest three. It removes an archived session JSONL and pcap only when every split round from that session has a validated artifact; the newest three per-round JSONL files remain. Any parse errors, unknown or not field-decoded messages, partially decoded chunk events, missing map data, or missing round-end marker keep that session's raw files. Capture itself does not enable cleanup. A four-floor MP4 is planned as an additional artifact and must not replace these frame, event, item-history, character, or raw-log outputs.
+The builder keeps raw logs by default. This is intentional while the artifacts are being checked. To remove older raw round JSONL files after review, run `node scripts/build-replay.mjs --cleanup packet-log/captures/ROUND.jsonl`; cleanup only removes fully decoded, complete rounds outside the newest three. It removes an archived session JSONL and pcap only when every split round from that session has a validated artifact; the newest three per-round JSONL files remain. Any parse errors, unknown or not field-decoded messages, partially decoded chunk events, missing map data, or missing round-end marker keep that session's raw files. Capture itself does not enable cleanup. When prerendering is enabled, the four-floor MP4 is generated as an additional artifact and does not replace the frame, event, item-history, character, or raw-log outputs.
+
+To force a rebuild of existing replay artifacts from their retained round JSONL files, preview the selection and then run:
+
+```sh
+python3 packet-log/reprocess_replays.py --dry-run
+python3 packet-log/reprocess_replays.py
+```
+
+The command rebuilds every existing `.replay` directory that still has its matching raw round JSONL. It skips artifacts whose raw source was removed, never splits or deletes captures, and preserves an existing MP4 during a core-artifact rebuild. Add one or more replay IDs to limit the work. Pass `--prerender` to regenerate the MP4s too; that requires the replay-only local server at `http://127.0.0.1:5174`, Chrome/Chromium, and FFmpeg.
+
+To interactively render a replay video, choose a saved replay, all floors or one floor, a full-round or specific time range, and whether to split it into Discord-sized clips:
+
+```sh
+python3 packet-log/create_replay_video.py
+```
+
+Times are relative to the captured round start, with lobby time excluded. Videos go under `.worklog/videos/<replay-id>/` and include the map and mode in the filename. Discord mode creates sequential clips no longer than 45 seconds; the final clip can be shorter. Use `--dry-run` to preview the files without starting the renderer, or `--output-dir PATH` to save them elsewhere. The local replay server must be running at port 5174 while rendering.
+
+The four workflows are also available from one menu:
+
+```sh
+python3 packet-log/gruntz_toolbox.py
+```
+
+Choose live capture, replay reprocessing, replay video creation, or the replay-only localhost site. Each choice opens in its own terminal window, so the master menu stays available and multiple tools can run concurrently. The logger option asks for the server IP and optional UDP port before opening its terminal. A terminal emulator (`x-terminal-emulator`, GNOME Terminal, Konsole, or xterm) is required for concurrent launches; if none is installed, the menu reports that instead of blocking on one tool.
+
+The replay-only site runs at `http://127.0.0.1:5174/replay`, separate from the main site on port 5173. It redirects `/` to `/replay` and returns 404 for other page routes. `/map` remains available as an internal terrain background used by the replay viewer. Stop it with Ctrl-C in its terminal window. Port 5174 is strict: if it is already in use, the site reports the conflict rather than choosing a different port.
 
 Future replay work: map layers currently use the map's authored/static state. A later pass should replay construction, damage, and destruction of walls, windows, fences, and other map objects so the background changes as the round changes.
 
-The decoder handles classic pcap files, common Ethernet/Linux capture link types, RakNet connected frames (including split-message reassembly), and the game's own fragment messages. It reassembles game fragments by set and fragment index, so fragments can arrive out of order or interleave. It decodes chunk deltas and replay deltas, compressed and uncompressed keyframes, chunk subscriptions, vehicle poses, crew tracking/census, body verdicts, and client movement/aim/fire/throw inputs. Chunk events include movement, reagent and needs deltas, health, blood, gunfire, AI aggro, and many combat and structure updates. Reagent updates contain the holder's current reagent mix, not a dose-sized increment. Each decoded reagent has its local display name, definition ID, and amount in U; each event also has the server tick and an approximate tick time at 20 ticks per second. Entity IDs and global tile coordinates let you follow a holder across updates and compare its movement with your own position. The final summary reports incomplete or invalid game-fragment sets; these may indicate packets missed by the capture or a set split across capture boundaries.
+The decoder handles classic pcap files, common Ethernet/Linux capture link types, RakNet connected frames (including split-message reassembly), and the game's own fragment messages. It reassembles game fragments by set and fragment index, so fragments can arrive out of order or interleave. It decodes chunk deltas and replay deltas, compressed and uncompressed keyframes, chunk subscriptions, vehicle poses, crew tracking/census, body verdicts, and client movement/aim/fire/throw inputs. Chunk events include movement, reagent and needs deltas, health, blood, gunfire, AI aggro, and many combat and structure updates. Reagent updates contain the holder's current reagent mix, not a dose-sized increment. Each decoded reagent has its local display name, definition ID, and amount in U; each event also has the server tick and an approximate tick time at 20 ticks per second. Entity IDs and global tile coordinates let you follow a holder across updates and compare its movement with your own position. Keyframes expose compact health state and limb damage stages, appearance and limb configuration, and current reagent contents. The alternate 84-byte health component and other flag-controlled keyframe fields (including some inventory-slot and machine/object state) remain opaque in the structured output; the complete message payload is still retained in `payload_b64` for later decoding. The final summary reports incomplete or invalid game-fragment sets; these may indicate packets missed by the capture or a set split across capture boundaries.
 
 ## Coffee investigation
 

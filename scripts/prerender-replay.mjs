@@ -1,4 +1,5 @@
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import { access, mkdir, mkdtemp, readFile, rm, stat } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -13,15 +14,23 @@ const opts = new Map(process.argv.slice(3).map((arg) => {
   return [key, value.join('=') || 'true'];
 }));
 const fps = Number(opts.get('fps') || 5);
+const baseUrl = new URL(opts.get('base-url') || 'http://127.0.0.1:5174');
 const startMs = Number(opts.get('start-seconds') || 0) * 1000;
 const endMs = opts.has('end-seconds') ? Number(opts.get('end-seconds')) * 1000 : null;
 const durationLimit = opts.has('seconds') ? Number(opts.get('seconds')) * 1000 : null;
+const floorOption = opts.has('floor') ? Number(opts.get('floor')) : null;
+const boundsOption = opts.has('bounds') ? opts.get('bounds').split(',').map(Number) : null;
 const output = opts.get('output') ? path.resolve(opts.get('output')) : path.join(captures, `${id}.replay/video.mp4`);
 if (!id || !/^[\w-]+$/.test(id) || !Number.isFinite(fps) || fps <= 0 || fps > 20) {
-  throw new Error('Usage: node scripts/prerender-replay.mjs ROUND_ID [--fps=5] [--start-seconds=N] [--end-seconds=N | --seconds=N] [--output=/tmp/test.mp4]');
+  throw new Error('Usage: node scripts/prerender-replay.mjs ROUND_ID [--base-url=http://127.0.0.1:5174] [--fps=5] [--start-seconds=N] [--end-seconds=N | --seconds=N] [--floor=1-4] [--bounds=x,y,width,height] [--output=/tmp/test.mp4]');
 }
 if (!Number.isFinite(startMs) || startMs < 0 || (endMs != null && (!Number.isFinite(endMs) || endMs <= startMs))) {
   throw new Error('Replay render start/end times must be finite seconds with end later than start.');
+}
+if ((floorOption != null && (!Number.isInteger(floorOption) || floorOption < 1 || floorOption > 4))
+  || (boundsOption && (boundsOption.length !== 4 || !boundsOption.every(Number.isFinite)
+    || boundsOption[2] <= 0 || boundsOption[3] <= 0))) {
+  throw new Error('Floor must be 1–4 and bounds must be x,y,width,height with positive dimensions.');
 }
 const replayDirectory = path.join(captures, `${id}.replay`);
 await access(path.join(replayDirectory, 'meta.json'));
@@ -30,6 +39,13 @@ const metadata = JSON.parse(await readFile(path.join(replayDirectory, 'meta.json
 const endAtMs = Math.min(metadata.durationMs || 0, endMs ?? Infinity, startMs + (durationLimit ?? Infinity));
 const durationMs = endAtMs - startMs;
 if (durationMs <= 0) throw new Error('Replay duration is empty.');
+const chromeCommand = resolveExecutable('CHROME_PATH', process.platform === 'win32' ? [
+  process.env.PROGRAMFILES && path.join(process.env.PROGRAMFILES, 'Google/Chrome/Application/chrome.exe'),
+  process.env['PROGRAMFILES(X86)'] && path.join(process.env['PROGRAMFILES(X86)'], 'Google/Chrome/Application/chrome.exe'),
+  process.env.LOCALAPPDATA && path.join(process.env.LOCALAPPDATA, 'Google/Chrome/Application/chrome.exe'),
+  'chrome.exe',
+] : ['google-chrome', 'google-chrome-stable', 'chromium', 'chromium-browser']);
+const ffmpegCommand = resolveExecutable('FFMPEG_PATH', ['ffmpeg.exe', 'ffmpeg']);
 
 const temporaryProfile = await mkdtemp(path.join(os.tmpdir(), 'gruntz-replay-render-'));
 let chrome;
@@ -39,6 +55,17 @@ let nextCommand = 0;
 const pending = new Map();
 const messages = [];
 function exists(file) { return access(file).then(() => true, () => false); }
+function resolveExecutable(environmentKey, candidates) {
+  if (process.env[environmentKey]) return process.env[environmentKey];
+  const lookup = process.platform === 'win32' ? 'where.exe' : 'which';
+  for (const candidate of candidates.filter(Boolean)) {
+    if (path.isAbsolute(candidate) && existsSync(candidate)) return candidate;
+    const result = spawnSync(lookup, [candidate], { encoding: 'utf8', windowsHide: true });
+    const found = result.status === 0 ? result.stdout.trim().split(/\r?\n/)[0] : '';
+    if (found) return found;
+  }
+  throw new Error(`Could not find ${environmentKey === 'CHROME_PATH' ? 'Google Chrome or Chromium' : 'FFmpeg'}. Install it or set ${environmentKey} to its executable path.`);
+}
 function send(method, params = {}) {
   const id = ++nextCommand;
   return new Promise((resolve, reject) => {
@@ -77,13 +104,13 @@ try {
   let serverReady = false;
   for (let attempts = 0; attempts < 200; attempts++) {
     try {
-      const response = await fetch('http://127.0.0.1:5173/api/health.json');
+      const response = await fetch(new URL('/api/health.json', baseUrl));
       if (response.ok) { serverReady = true; break; }
     } catch { /* Wait for the localhost review server to become ready. */ }
     await new Promise((resolve) => setTimeout(resolve, 100));
   }
-  if (!serverReady) throw new Error('Start the localhost review server on port 5173 before prerendering.');
-  chrome = spawn('google-chrome', ['--headless=new', '--no-sandbox', '--disable-gpu', '--hide-scrollbars',
+  if (!serverReady) throw new Error('Start the localhost review server at ' + baseUrl.origin + ' before prerendering.');
+  chrome = spawn(chromeCommand, ['--headless=new', '--no-sandbox', '--disable-gpu', '--hide-scrollbars',
     '--window-size=1280,720', '--remote-debugging-port=0', `--user-data-dir=${temporaryProfile}`, 'about:blank'],
   { stdio: ['ignore', 'ignore', 'inherit'] });
   const activePortFile = path.join(temporaryProfile, 'DevToolsActivePort');
@@ -114,8 +141,11 @@ try {
   await send('Page.enable');
   await send('Runtime.enable');
   await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 720, deviceScaleFactor: 1, mobile: false });
-  const pageUrl = `http://127.0.0.1:5173/scripts/replay-prerender.html?capture=${encodeURIComponent(id)}`;
-  await send('Page.navigate', { url: pageUrl });
+  const pageUrl = new URL('/scripts/replay-prerender.html', baseUrl);
+  pageUrl.searchParams.set('capture', id);
+  if (floorOption != null) pageUrl.searchParams.set('floor', String(floorOption));
+  if (boundsOption) pageUrl.searchParams.set('bounds', boundsOption.join(','));
+  await send('Page.navigate', { url: pageUrl.toString() });
   await waitForMessage((message) => message.method === 'Page.loadEventFired');
   for (let attempts = 0; attempts < 300; attempts++) {
     const state = await evaluate('({ready: !!window.renderReady?.(), error: window.prerenderError || "", status: window.prerenderStatus || "starting"})');
@@ -125,15 +155,18 @@ try {
     if (attempts === 299) throw new Error(`Replay preview page did not finish loading (at ${state?.status || 'unknown'}).`);
   }
   await mkdir(path.dirname(output), { recursive: true });
-  encoder = spawn('gst-launch-1.0', ['-q', '-e', 'fdsrc', 'fd=0', '!', `image/jpeg,width=1280,height=720,framerate=${fps}/1`, '!', 'jpegparse', '!', 'jpegdec', '!',
-    'videoconvert', '!', `video/x-raw,format=I420,framerate=${fps}/1`, '!', 'x264enc', 'tune=zerolatency',
-    'speed-preset=ultrafast', `key-int-max=${Math.max(1, Math.round(fps * 2))}`, '!', 'h264parse', '!', 'qtmux', 'faststart=true',
-    '!', 'filesink', `location=${output}`],
+  encoder = spawn(ffmpegCommand, ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'image2pipe', '-framerate', String(fps),
+    '-vcodec', 'mjpeg', '-i', 'pipe:0', '-an', '-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p',
+    '-movflags', '+faststart', output],
   { stdio: ['pipe', 'ignore', 'inherit'] });
   const totalFrames = Math.ceil(durationMs / (1000 / fps));
   for (let index = 0; index < totalFrames; index++) {
     const at = Math.min(endAtMs, startMs + index * 1000 / fps);
     await evaluate(`window.renderAt(${at})`, true);
+    // The embedded map canvas can acknowledge a camera update before the
+    // browser compositor has finished painting every iframe. Let that paint
+    // settle so a transient horizontal redraw strip is not recorded in a frame.
+    await new Promise((resolve) => setTimeout(resolve, 60));
     const shot = await send('Page.captureScreenshot', { format: 'jpeg', quality: 85, fromSurface: true });
     const jpeg = Buffer.from(shot.data || '', 'base64');
     if (!jpeg.length) throw new Error(`Chrome returned an empty screenshot at ${at} ms.`);
@@ -147,7 +180,7 @@ try {
     encoder.once('error', reject);
     encoder.once('close', resolve);
   });
-  if (exitCode !== 0) throw new Error(`GStreamer exited with code ${exitCode}.`);
+  if (exitCode !== 0) throw new Error(`FFmpeg exited with code ${exitCode}.`);
   const fileInfo = await stat(output);
   process.stdout.write(`\nWrote additive replay MP4: ${output} (${fileInfo.size} bytes, ${totalFrames} frames).\n`);
 } finally {

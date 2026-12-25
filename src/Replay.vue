@@ -208,10 +208,10 @@
             <h3>Your round stats</h3><dl><template v-for="(value, index) in roundEndSummary.personalStats || []" :key="index"><template v-if="value"><dt>{{ roundStatName(index) }}</dt><dd>{{ formatRoundStat(index, value) }}</dd></template></template></dl>
           </section>
           <section v-else-if="finalResultsTab === 'manifest'"><h3>Round manifest · {{ roundEndSummary.manifest?.length || 0 }} of {{ roundEndSummary.manifestTotal ?? '?' }} recorded</h3><p v-if="(roundEndSummary.manifest?.length || 0) < (roundEndSummary.manifestTotal || 0)" class="replay-results-incomplete">Some manifest packets are missing from this capture.</p><ul><li v-for="(entry, index) in roundEndSummary.manifest || []" :key="`${entry.playerId}-${index}`"><strong>{{ entry.name || playerNameById(entry.playerId) }}</strong><span>{{ entry.status }}<template v-if="entry.status === 'Died'"> · {{ entry.cause }} · {{ formatTime(entry.deathSeconds * 1000) }}</template></span></li></ul></section>
-          <section v-else-if="finalResultsTab === 'awards'"><h3>Awards</h3><p v-if="!roundEndSummary.awards?.length" class="replay-tile-empty">No awards recorded.</p><ul v-else><li v-for="(entry, index) in roundEndSummary.awards" :key="index"><strong>{{ playerNameById(entry.playerId) }}</strong><span>{{ entry.name || `Award #${entry.awardId}` }} · ×{{ entry.count }}</span></li></ul></section>
-          <section v-else-if="finalResultsTab === 'honors'"><h3>Honors</h3><p v-if="!roundEndSummary.honors?.length" class="replay-tile-empty">No honors recorded.</p><ul v-else><li v-for="(entry, index) in roundEndSummary.honors" :key="index"><strong>{{ playerNameById(entry.playerId) }}</strong><span>{{ entry.name || `Honor #${entry.definitionId}` }} · {{ entry.value }}</span></li></ul></section>
-          <section v-else-if="finalResultsTab === 'promotions'"><h3>Promotions</h3><p v-if="!roundEndSummary.promotions?.length" class="replay-tile-empty">No promotions recorded.</p><ul v-else><li v-for="(entry, index) in roundEndSummary.promotions" :key="index"><strong>{{ playerNameById(entry.playerId) }}</strong><span>Rank {{ entry.from }} → {{ entry.to }}</span></li></ul></section>
-          <section v-else><h3>Last words</h3><p v-if="!roundEndSummary.lastWords?.length" class="replay-tile-empty">No last words recorded.</p><ul v-else><li v-for="entry in roundEndSummary.lastWords" :key="entry.playerId"><strong>{{ playerNameById(entry.playerId) }}</strong><span>{{ entry.text }}</span></li></ul></section>
+          <section v-else-if="finalResultsTab === 'awards'"><h3>Awards · {{ roundEndSummary.awards?.length || 0 }}</h3><p v-if="!roundEndSummary.awards?.length" class="replay-tile-empty">No awards recorded.</p><ul v-else><li v-for="(entry, index) in roundEndSummary.awards" :key="`${entry.playerId}-${entry.awardId}-${index}`"><strong>{{ entry.recipientName || playerNameById(entry.playerId) }}</strong><span>{{ entry.name || `Award #${entry.awardId}` }} · ×{{ entry.count }}</span></li></ul></section>
+          <section v-else-if="finalResultsTab === 'honors'"><h3>Honors · {{ roundEndSummary.honors?.length || 0 }}</h3><p v-if="!roundEndSummary.honors?.length" class="replay-tile-empty">No honors recorded.</p><ul v-else><li v-for="(entry, index) in roundEndSummary.honors" :key="`${entry.playerId}-${entry.definitionId}-${index}`"><strong>{{ entry.recipientName || playerNameById(entry.playerId) }}</strong><span>{{ entry.name || `Honor #${entry.definitionId}` }} · {{ entry.value }}</span></li></ul></section>
+          <section v-else-if="finalResultsTab === 'promotions'"><h3>Promotions · {{ roundEndSummary.promotions?.length || 0 }}</h3><p v-if="!roundEndSummary.promotions?.length" class="replay-tile-empty">No promotions recorded.</p><ul v-else><li v-for="(entry, index) in roundEndSummary.promotions" :key="`${entry.playerId}-${index}`"><strong>{{ entry.recipientName || playerNameById(entry.playerId) }}</strong><span>Rank {{ entry.from }} → {{ entry.to }}</span></li></ul></section>
+          <section v-else><h3>Last words · {{ roundEndSummary.lastWords?.length || 0 }}</h3><p v-if="!roundEndSummary.lastWords?.length" class="replay-tile-empty">No last words recorded.</p><ul v-else><li v-for="entry in roundEndSummary.lastWords" :key="entry.playerId"><strong>{{ entry.recipientName || playerNameById(entry.playerId) }}</strong><span>{{ entry.text }}</span></li></ul></section>
         </div>
       </section>
     </div>
@@ -220,6 +220,7 @@
 
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { isErtUnit } from './replay-identity.mjs';
 
 defineProps({ fullScreen: Boolean });
 
@@ -314,6 +315,7 @@ let framePendingKey = '';
 const frameWindowCache = new Map();
 const framePrefetches = new Map();
 const svgImageCache = new Map();
+const atlasDataUrlCache = new Map();
 let lastReadyOverlay = null;
 let drag = null;
 let scrubberSeeking = false;
@@ -345,19 +347,19 @@ const actionCalloutLayout = computed(() => {
   const width = area.clientWidth, height = area.clientHeight;
   const fallback = trackedPlayerPosition.value;
   const actionLayer = action.layer ?? fallback?.layer;
-  const actionX = action.x ?? fallback?.x;
-  const actionY = action.y ?? fallback?.y;
-  if (actionLayer !== floor.value - 1) {
-    // Explosions can affect the player across floors. Keep those callouts
-    // visible without suggesting their source is on the currently shown floor.
-    return { visible: action.kind === 'explosion', hasAnchor: false, style: { left: '50%', top: '12%' } };
-  }
+  const actionX = action.kind === 'explosion' ? action.x : action.x ?? fallback?.x;
+  const actionY = action.kind === 'explosion' ? action.y : action.y ?? fallback?.y;
   if (actionX == null || actionY == null) return { visible: false, hasAnchor: false, style: { left: '50%', top: '12%' } };
   const tile = Math.min(width / currentMap.width, height / currentMap.height) * zoom.value;
   const anchorX = (width - currentMap.width * tile) / 2 + pan.value.x + (actionX + 0.5) * tile;
   const anchorY = (height - currentMap.height * tile) / 2 + pan.value.y + (actionY + 0.5) * tile;
   const visible = anchorX >= 0 && anchorX < width && anchorY >= 0 && anchorY < height;
   if (!visible) return { visible: false, hasAnchor: false, style: { left: '50%', top: '12%' } };
+  if (actionLayer !== floor.value - 1) {
+    // Cross-floor explosions can still affect the player. Show the callout
+    // only when its map coordinates are on screen, without a misleading leader.
+    return { visible: action.kind === 'explosion', hasAnchor: false, style: { left: '50%', top: '12%' } };
+  }
   const cardWidth = Math.min(340, Math.max(140, width * 0.38), width - 36);
   const leaderLength = Math.min(width, height) * 0.15;
   const horizontal = leaderLength * 0.5;
@@ -1046,7 +1048,7 @@ function drawUnitMarkers(context, units, layer, left, top, scale) {
     const key = `${x}:${y}`;
     if (!groups.has(key)) groups.set(key, { x, y, states: [] });
     const color = team === 'own' ? '#44ee87' : team === 'enemy' ? '#ff6268' : team === 'guard' ? '#c77dff' : '#62aaff';
-    const isErt = /^Loadout\.Ert\./i.test(String(loadoutId || '')) || /^(?:ENG|USMC|Med)(?:\b|[._ -])/i.test(String(name || '').trim());
+    const isErt = isErtUnit({ loadoutId, name });
     groups.get(key).states.push({ state: state || 'Unknown', color, alpha, greenSprout: Boolean(Number(rosterFlags || 0) & 1), isErt });
   }
   for (const group of groups.values()) {
@@ -1072,11 +1074,23 @@ function drawUnitMarkers(context, units, layer, left, top, scale) {
       const y = top + (group.y + .5 + dy) * scale;
       context.globalAlpha = unit.alpha ?? 1;
       context.beginPath(); context.arc(x, y, radius, 0, Math.PI * 2);
-      context.fillStyle = unit.state === 'Downed' ? (unit.color === '#ff6268' ? '#ff9f43' : '#f7c95c') : unit.color;
+      const downed = unit.state === 'Downed';
+      const dead = unit.state === 'Dead';
+      const markerColor = (downed || dead) && unit.color === '#44ee87' ? '#62aaff' : unit.color;
+      context.fillStyle = markerColor;
       context.fill(); context.lineWidth = Math.max(1, scale * .08); context.strokeStyle = '#07100a'; context.stroke();
-      if (unit.state === 'Downed') {
-        context.beginPath(); context.moveTo(x - scale * .1, y + scale * .1); context.lineTo(x + scale * .1, y - scale * .1);
-        context.lineWidth = Math.max(1, scale * .06); context.strokeStyle = '#172018'; context.stroke();
+      if (downed || dead) {
+        context.beginPath();
+        context.moveTo(x - radius * .62, y + radius * .62);
+        context.lineTo(x + radius * .62, y - radius * .62);
+        if (dead) {
+          context.moveTo(x - radius * .62, y - radius * .62);
+          context.lineTo(x + radius * .62, y + radius * .62);
+        }
+        context.lineWidth = Math.max(2, scale * .11);
+        context.strokeStyle = '#ffe34d';
+        context.lineCap = 'round';
+        context.stroke();
       } else if (unit.state === 'Unknown') {
         context.beginPath(); context.arc(x, y, radius * .8, 0, Math.PI * 2);
         context.lineWidth = Math.max(1, scale * .06); context.setLineDash([Math.max(1, scale * .07), Math.max(1, scale * .05)]);
@@ -1163,10 +1177,36 @@ function overlayImage(svg) {
   if (!svg) return null;
   if (svgImageCache.has(svg)) return svgImageCache.get(svg);
   const image = new Image();
-  const objectUrl = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));
-  image.onload = () => { URL.revokeObjectURL(objectUrl); scheduleDraw(); };
-  image.onerror = () => URL.revokeObjectURL(objectUrl);
-  image.src = objectUrl;
+  const attachSvg = (source) => {
+    const objectUrl = URL.createObjectURL(new Blob([source], { type: 'image/svg+xml' }));
+    image.onload = () => { URL.revokeObjectURL(objectUrl); scheduleDraw(); };
+    image.onerror = () => { URL.revokeObjectURL(objectUrl); scheduleDraw(); };
+    image.src = objectUrl;
+  };
+  const atlasPaths = [...new Set([...svg.matchAll(/href="(\/api\/atlas\/(\d+)\.png)"/g)].map((match) => match[1]))];
+  if (!atlasPaths.length) attachSvg(svg);
+  else {
+    Promise.all(atlasPaths.map(async (atlasPath) => {
+      if (!atlasDataUrlCache.has(atlasPath)) {
+        atlasDataUrlCache.set(atlasPath, fetch(atlasPath).then((response) => {
+          if (!response.ok) throw new Error(`Replay atlas request failed (${response.status}).`);
+          return response.blob();
+        }).then((blob) => new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(reader.result);
+          reader.onerror = () => reject(reader.error || new Error('Could not read replay atlas image.'));
+          reader.readAsDataURL(blob);
+        })));
+      }
+      return [atlasPath, await atlasDataUrlCache.get(atlasPath)];
+    })).then((sources) => {
+      const inlineSvg = sources.reduce((source, [atlasPath, dataUrl]) => source.replaceAll(`href="${atlasPath}"`, `href="${dataUrl}"`), svg);
+      attachSvg(inlineSvg);
+    }).catch((error) => {
+      console.error('Could not load replay vehicle artwork:', error);
+      attachSvg(svg);
+    });
+  }
   svgImageCache.set(svg, image);
   if (svgImageCache.size > 100) svgImageCache.delete(svgImageCache.keys().next().value);
   return image;
@@ -1406,7 +1446,7 @@ onBeforeUnmount(() => { if (frame) cancelAnimationFrame(frame); if (drawTimer) c
 .replay-tile-inspector li span { grid-column: 1 / -1; color: #b5c4b2; overflow-wrap: anywhere; }
 .replay-controls { display: grid; min-width: 0; gap: 7px; padding: 9px 14px max(9px, env(safe-area-inset-bottom)); border-top: 1px solid #3e5440; background: #152018; }
 .replay-buttons { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
-.replay-buttons button { min-width: 42px; min-height: 36px; padding: 5px 10px; border: 1px solid #536c55; border-radius: 6px; color: #eff5ec; background: #253529; font: inherit; cursor: pointer; }
+.replay-buttons button { display:inline-flex; align-items:center; justify-content:center; min-width: 42px; min-height: 36px; padding: 5px 10px; border: 1px solid #536c55; border-radius: 6px; color: #eff5ec; background: #253529; font: inherit; line-height:1; cursor: pointer; }
 .replay-buttons button:disabled { opacity: .45; cursor: default; }
 .replay-buttons .replay-play { min-width: 76px; color: #122116; background: #a8e99a; border-color: #a8e99a; font-weight: 700; }
 .replay-speed { display: flex; align-items: center; gap: 6px; margin-left: 5px; color: #b8c9b5; font-size: .8rem; }
