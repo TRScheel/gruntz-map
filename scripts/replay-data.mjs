@@ -107,12 +107,12 @@ export async function listReplayCaptures() {
     catch (error) { if (error.code !== 'ENOENT') throw error; }
     const modified = (await stat(path.join(captureDirectory, name, 'meta.json'))).mtime;
     const rawRetained = await exists(capturePath(id));
-    return { id, label: `${localCaptureStamp(metadata.start)} ${metadata.modeName || 'Unknown mode'} - ${metadata.mapName || metadata.mapId || 'Unknown map'}`,
+    return { id, start: metadata.start, label: `${localCaptureStamp(metadata.start)} ${metadata.modeName || 'Unknown mode'} - ${metadata.mapName || metadata.mapId || 'Unknown map'}`,
       bytes, artifactBytes: bytes, sourceBytes: rawRetained ? metadata.sourceBytes || 0 : 0,
       modified: modified.toISOString(), mapId: metadata.mapId, modeName: metadata.modeName, durationMs: metadata.durationMs,
       completeRound: metadata.completeRound, rawRetained };
   }));
-  return entries.filter(Boolean).sort((left, right) => right.modified.localeCompare(left.modified));
+  return entries.filter(Boolean).sort((left, right) => left.start.localeCompare(right.start));
 }
 
 export async function readReplayCapture(id) {

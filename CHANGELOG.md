@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Smoke grenade clouds now follow the captured per-tile smoke state instead of fading after ten seconds. Smoke stays visible while the server reports it and fades with its recorded density; the M40 emits for 60 seconds and its defined decay adds up to 10 seconds. Player roster entities also refresh their stale-dot timer from their updates, and replay captures are listed in round-start order.
 - Four-floor replay videos now wait for each map floor to load and apply the player-follow camera before a frame is captured. Built walls and trenches use connected planning-legend fills, while barricades and other structures no longer appear as unexplained white or pink squares.
 - Replay capture splitting now keeps the final result packets, so player stats, manifest, honors, awards, promotions, and last words can be opened without playing lobby traffic. The map replay includes captured floor holes and player-built defenses, and capture processing can add a four-floor MP4 alongside the existing replay artifacts.
 - Replay round splitting now excludes lobby traffic and discovers/builds completed rounds while a capture is still running. Pickup callouts require a transfer from the world into the player's inventory, and replay unit markers distinguish downed units, group crowded tiles, and leave persistent player-death markers.

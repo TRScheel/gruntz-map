@@ -14,6 +14,7 @@ const enemyPattern = /(?:\.East(?:\.|$)|Zombie|Xeno|Anomaly|Pavn|PAVN|Enemy\.)/i
 const zombiePattern = /Zombie/i;
 const sampleMs = 200;
 const eventLifeMs = 10_000;
+const smokeMarkLifetimeMs = 70_000;
 const unitStaleAfterMs = 60_000;
 const unitFadeMs = 10_000;
 const trailLifeMs = 10_000;
@@ -136,12 +137,18 @@ function priority(kind) {
 }
 function eventMark(event, now, map) {
   const { t, kind, layer, x, y } = event;
+  const isSmoke = /SmokeDelta|Smoke/i.test(kind);
+  const lifeMs = isSmoke ? smokeMarkLifetimeMs : eventLifeMs;
   if (['Enter', 'NeedsDelta', 'ReagentDelta', 'HealthDelta', 'SnowCleared', 'SootDelta', 'BloodDelta', 'Facing'].includes(kind)) return null;
   const hasVisual = /Explosion|Detonation|Mortar|Blast|Fire|Flame|Ignite|Cook.?off|Gunshot|Shot|Bullet|Projectile|Attack|Melee|Bite|Acid|Spit|Smoke|Surgery|Transfusion|DrugAdministered|Revive|Dead|Down|Spawn|Throw|Pickup|Drop/i.test(kind);
   if (!hasVisual) return null;
-  if (kind === 'Move' || event.playerMove || now - t > eventLifeMs || layer == null || x == null || y == null || x < 0 || y < 0 || x >= map.width || y >= map.height) return null;
+  if (kind === 'Move' || event.playerMove || now - t > lifeMs || layer == null || x == null || y == null || x < 0 || y < 0 || x >= map.width || y >= map.height) return null;
   const age = now - t;
-  const alpha = pct(1 - age / eventLifeMs);
+  const encodedSmoke = Number(event.smoke) || 0;
+  const smokeDensity = encodedSmoke >= 48 ? encodedSmoke - 48 : encodedSmoke;
+  const alpha = isSmoke
+    ? pct(0.16 + Math.min(11, smokeDensity) / 11 * 0.72)
+    : pct(1 - age / lifeMs);
   const color = /Explosion|Detonation|Mortar|Blast|Fire|Flame|Ignite|Cook.?off/i.test(kind) ? '#ff765e'
     : /Gunshot|Shot|Bullet|Projectile|Attack|Melee|Bite|Acid|Spit/i.test(kind) ? '#ffd166'
       : /Health|Blood|Revive|Dead|Fall|Down|Revival|Surgery|DrugAdministered/i.test(kind) ? '#f07ac3' : '#72d8f1';
@@ -692,12 +699,22 @@ async function buildRound(input, maps, itemNames, vehicleProfiles, loadoutIndex,
     const marks = [];
     const trails = movementTrails(events, t, activeMap);
     const best = new Map();
+    const latestSmoke = new Map();
     for (const event of events) {
+      if (/SmokeDelta|Smoke/i.test(event.kind)) {
+        if (event.t <= t) latestSmoke.set(`${event.layer}:${event.x},${event.y}`, event);
+        continue;
+      }
       const mark = eventMark(event, t, activeMap);
       if (!mark) continue;
       const key = `${mark.layer}:${mark.x},${mark.y}:${mark.t}`;
       const previous = best.get(key);
       if (!previous || priority(mark.kind) > priority(previous.kind) || (priority(mark.kind) === priority(previous.kind) && mark.t > previous.t)) best.set(key, mark);
+    }
+    for (const event of latestSmoke.values()) {
+      if (!(Number(event.smoke) > 0)) continue;
+      const mark = eventMark(event, t, activeMap);
+      if (mark) best.set(`${mark.layer}:${mark.x},${mark.y}:smoke`, mark);
     }
     marks.push(...best.values());
     const enemyList = [], friendlyList = [], enemyEntries = [], friendlyEntries = [];
@@ -934,7 +951,8 @@ async function buildRound(input, maps, itemNames, vehicleProfiles, loadoutIndex,
         label: `${held?.name || friendlyDefinitionName(held?.definition || 'Surgery')} ${zones[Number(changed)] || 'patient'} · ${roster.get(idValue)?.name || 'patient'}`,
         layer, x, y });
     }
-    if (layer != null && x != null && y != null) events.push({ t, kind: drugWasAdministered ? 'DrugAdministered' : kind, layer, x, y, entity: idValue, playerMove: isPlayerMove });
+    if (layer != null && x != null && y != null) events.push({ t, kind: drugWasAdministered ? 'DrugAdministered' : kind, layer, x, y, entity: idValue,
+      ...(kind === 'SmokeDelta' ? { smoke: event.smoke } : {}), playerMove: isPlayerMove });
     if (kind === 'Detonation' && layer != null && x != null && y != null) {
       const detonation = { t, layer, x, y };
       while (recentExplosiveDespawns.length && t - recentExplosiveDespawns[0].t > 1_500) recentExplosiveDespawns.shift();
@@ -1253,7 +1271,7 @@ async function buildRound(input, maps, itemNames, vehicleProfiles, loadoutIndex,
           actor = actors.get(key) || { layer, x, y, definition };
           actor.definition = definition;
         }
-        if (key != null && actorPattern.test(definition) && !/Character\.Ghost/i.test(definition)) {
+        if (key != null && (actorPattern.test(definition) || roster.has(key)) && !/Character\.Ghost/i.test(definition)) {
           let observedHealth = healthEvidence.get(key);
           if (kind === 'HealthDelta') {
             observedHealth = { ...(observedHealth || {}),
@@ -1302,7 +1320,7 @@ async function buildRound(input, maps, itemNames, vehicleProfiles, loadoutIndex,
       }
     }
     if (events.length) {
-      const oldest = rel - Math.max(eventLifeMs, trailLifeMs);
+      const oldest = rel - Math.max(eventLifeMs, smokeMarkLifetimeMs, trailLifeMs);
       while (events.length && events[0].t < oldest) events.shift();
     }
   }
@@ -1353,7 +1371,7 @@ async function buildRound(input, maps, itemNames, vehicleProfiles, loadoutIndex,
     ownCharacter: ownId == null ? null : Number(ownId), eventCount: totalEvents,
     playerActions: playerActions.sort((a, b) => a.at - b.at),
     eventTypes,
-    frameFormatVersion: 6, frameIntervalMs: sampleMs, eventIconDurationMs: eventLifeMs, unitStaleAfterMs, unitFadeMs, itemHistoryChunkMs: eventChunkMs,
+    frameFormatVersion: 6, frameIntervalMs: sampleMs, eventIconDurationMs: eventLifeMs, smokeMarkLifetimeMs, unitStaleAfterMs, unitFadeMs, itemHistoryChunkMs: eventChunkMs,
     trailFadeDurationMs: trailLifeMs, characterSnapshotMs, phases, milestones,
     playerDirectory: [...playerDirectory.values()].map((player) => ({ ...player,
       rankName: player.rankPin == null || Number(player.rankPin) === 65535 ? null
