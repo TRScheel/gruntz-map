@@ -41,13 +41,13 @@ Choose **Replay storage options** from the master menu to set the number of reta
 
 The default estimate is based on local samples: complete replay artifacts, including their MP4s, range from about 119 MB to 595 MB, and raw round logs range from about 311 MB to 2.03 GB. Ten artifacts plus three raw rounds are estimated at about 2.1–12.0 GB. A 15 GB default cap gives about 25% headroom above the high estimate. User captures can be larger or smaller.
 
-To interactively render a replay video, choose a saved replay, all floors or one floor, a full-round or specific time range, and whether to split it into Discord-sized clips:
+To interactively render a replay video, choose a saved replay, all floors or one floor, a full-round or specific time range, the zoom, the camera center behavior, and whether to split it into Discord-sized clips:
 
 ```sh
 python3 packet-log/create_replay_video.py
 ```
 
-Times are relative to the captured round start, with lobby time excluded. Videos go under `.worklog/videos/<replay-id>/` and include the map and mode in the filename. Discord mode creates sequential clips no longer than 45 seconds; the final clip can be shorter. Use `--dry-run` to preview the files without starting the renderer, or `--output-dir PATH` to save them elsewhere. The local replay server must be running at port 5174 while rendering.
+Times are relative to the captured round start, with lobby time excluded. Zoom can be maximum, fit map, or a chosen number of tiles high. The camera can follow the local player or stay centered on a map tile you enter. Videos go under `.worklog/videos/<replay-id>/` and include the map and mode in the filename. Discord mode creates sequential clips no longer than 45 seconds; the final clip can be shorter. Use `--dry-run` to preview the files without starting the renderer, or `--output-dir PATH` to save them elsewhere. The local replay server must be running at port 5174 while rendering.
 
 The four workflows are also available from one menu:
 

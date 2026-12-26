@@ -58,8 +58,9 @@ open to start another tool while one is running.
    replay if its raw file is no longer kept.
 
 3. Create replay videos
-   Choose the replay, floor, time range, and optional Discord clips up to
-   45 seconds each. Chrome/Chromium and FFmpeg are required.
+   Choose the replay, floor, time range, zoom (maximum, fit map, or a tile
+   height), camera (follow the player or use a fixed map center), and optional
+   Discord clips up to 45 seconds each. Chrome/Chromium and FFmpeg are required.
 
 4. Replay-only local site
    Open http://127.0.0.1:5174/replay in your browser. Stop the site with

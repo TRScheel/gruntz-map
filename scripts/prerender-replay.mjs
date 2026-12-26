@@ -20,6 +20,10 @@ const endMs = opts.has('end-seconds') ? Number(opts.get('end-seconds')) * 1000 :
 const durationLimit = opts.has('seconds') ? Number(opts.get('seconds')) * 1000 : null;
 const floorOption = opts.has('floor') ? Number(opts.get('floor')) : null;
 const boundsOption = opts.has('bounds') ? opts.get('bounds').split(',').map(Number) : null;
+const zoomOption = opts.get('zoom') || 'max';
+const tilesHighOption = opts.has('tiles-high') ? Number(opts.get('tiles-high')) : null;
+const cameraOption = opts.get('camera') || 'follow';
+const centerOption = opts.has('center') ? opts.get('center').split(',').map(Number) : null;
 const output = opts.get('output') ? path.resolve(opts.get('output')) : path.join(captures, `${id}.replay/video.mp4`);
 if (!id || !/^[\w-]+$/.test(id) || !Number.isFinite(fps) || fps <= 0 || fps > 20) {
   throw new Error('Usage: node scripts/prerender-replay.mjs ROUND_ID [--base-url=http://127.0.0.1:5174] [--fps=5] [--start-seconds=N] [--end-seconds=N | --seconds=N] [--floor=1-4] [--bounds=x,y,width,height] [--output=/tmp/test.mp4]');
@@ -29,8 +33,13 @@ if (!Number.isFinite(startMs) || startMs < 0 || (endMs != null && (!Number.isFin
 }
 if ((floorOption != null && (!Number.isInteger(floorOption) || floorOption < 1 || floorOption > 4))
   || (boundsOption && (boundsOption.length !== 4 || !boundsOption.every(Number.isFinite)
-    || boundsOption[2] <= 0 || boundsOption[3] <= 0))) {
-  throw new Error('Floor must be 1–4 and bounds must be x,y,width,height with positive dimensions.');
+    || boundsOption[2] <= 0 || boundsOption[3] <= 0))
+  || !['max', 'fit', 'tiles'].includes(zoomOption)
+  || (zoomOption === 'tiles' && (!Number.isFinite(tilesHighOption) || tilesHighOption < 1))
+  || !['follow', 'fixed'].includes(cameraOption)
+  || (centerOption && (centerOption.length !== 2 || !centerOption.every(Number.isFinite)))
+  || (cameraOption === 'fixed' && !centerOption)) {
+  throw new Error('Use floor 1–4, bounds x,y,width,height, zoom max|fit|tiles (with --tiles-high=N), and camera follow|fixed (fixed requires --center=x,y).');
 }
 const replayDirectory = path.join(captures, `${id}.replay`);
 await access(path.join(replayDirectory, 'meta.json'));
@@ -145,6 +154,10 @@ try {
   pageUrl.searchParams.set('capture', id);
   if (floorOption != null) pageUrl.searchParams.set('floor', String(floorOption));
   if (boundsOption) pageUrl.searchParams.set('bounds', boundsOption.join(','));
+  pageUrl.searchParams.set('zoom', zoomOption);
+  if (tilesHighOption != null) pageUrl.searchParams.set('tilesHigh', String(tilesHighOption));
+  pageUrl.searchParams.set('camera', cameraOption);
+  if (centerOption) pageUrl.searchParams.set('center', centerOption.join(','));
   await send('Page.navigate', { url: pageUrl.toString() });
   await waitForMessage((message) => message.method === 'Page.loadEventFired');
   for (let attempts = 0; attempts < 300; attempts++) {

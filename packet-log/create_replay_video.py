@@ -112,6 +112,35 @@ def ask_timespan(duration_seconds):
             return start, end
 
 
+def ask_zoom():
+    while True:
+        answer = input("Zoom (max, fit map, or number of tiles high): ").strip().lower()
+        if answer in {"max", "m", "maximum"}:
+            return "max", None
+        if answer in {"fit", "fit map", "map", "f"}:
+            return "fit", None
+        if re.fullmatch(r"\d+(?:\.\d+)?", answer):
+            tiles_high = float(answer)
+            if tiles_high >= 1:
+                return "tiles", tiles_high
+        print("Enter 'max', 'fit map', or a tile count of 1 or more (for example, 24).")
+
+
+def ask_camera():
+    while True:
+        answer = input("Camera (follow player or fixed position center): ").strip().lower()
+        if answer in {"follow", "follow player", "player", "f"}:
+            return "follow", None
+        if answer in {"fixed", "fixed position", "fixed center", "fixed position center", "center", "c"}:
+            while True:
+                coordinates = input("Fixed center tile (X,Y): ").strip()
+                match = re.fullmatch(r"\s*(-?\d+)\s*[, ]\s*(-?\d+)\s*", coordinates)
+                if match:
+                    return "fixed", (int(match.group(1)), int(match.group(2)))
+                print("Enter the map tile as X,Y (for example, 150,72).")
+        print("Enter 'follow player' or 'fixed position center'.")
+
+
 def unique_output_path(path):
     if not path.exists():
         return path
@@ -128,7 +157,7 @@ def slug(value):
     return cleaned or "unknown"
 
 
-def render_jobs(replay, floor, start, end, discord, output_dir, dry_run, base_url):
+def render_jobs(replay, floor, start, end, discord, zoom, tiles_high, camera, center, output_dir, dry_run, base_url):
     replay_dir = output_dir / replay["id"]
     floor_label = "all-floors" if floor is None else f"floor-{floor}"
     total = end - start
@@ -149,12 +178,21 @@ def render_jobs(replay, floor, start, end, discord, output_dir, dry_run, base_ur
             f"--start-seconds={clip_start}",
             f"--end-seconds={clip_end}",
             f"--output={output}",
+            f"--zoom={zoom}",
+            f"--camera={camera}",
         ]
+        if tiles_high is not None:
+            command.append(f"--tiles-high={tiles_high:g}")
+        if center is not None:
+            command.append(f"--center={center[0]},{center[1]}")
         if floor is not None:
             command.append(f"--floor={floor}")
         jobs.append((command, output, clip_start, clip_end))
 
     print(f"Output folder: {replay_dir}")
+    zoom_label = "maximum" if zoom == "max" else "fit map" if zoom == "fit" else f"{tiles_high:g} tiles high"
+    camera_label = "following the player" if camera == "follow" else f"fixed at tile {center[0]},{center[1]}"
+    print(f"Zoom: {zoom_label} · Camera: {camera_label}")
     print(f"Planned video file(s): {len(jobs)}")
     for _command, output, clip_start, clip_end in jobs:
         print(f"  {output.name} · {format_time(clip_start)}–{format_time(clip_end)}")
@@ -188,9 +226,12 @@ def main():
     floor = ask_floor()
     duration_seconds = math.ceil(replay["duration"] / 1000)
     start, end = ask_timespan(duration_seconds)
+    zoom, tiles_high = ask_zoom()
+    camera, center = ask_camera()
     discord = ask_choice("Split for Discord into clips up to 45 seconds? (y/n): ", {"y", "n"}) == "y"
     return render_jobs(
-        replay, floor, start, end, discord, args.output_dir.resolve(), args.dry_run, args.base_url,
+        replay, floor, start, end, discord, zoom, tiles_high, camera, center,
+        args.output_dir.resolve(), args.dry_run, args.base_url,
     )
 
 

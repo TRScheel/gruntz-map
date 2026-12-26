@@ -39,6 +39,10 @@
     const params = new URLSearchParams(location.search);
     const selectedFloor = Number(params.get('floor')) || null;
     const fixedBounds = params.has('bounds') ? params.get('bounds').split(',').map(Number) : null;
+    const zoomMode = params.get('zoom') || 'max';
+    const tilesHigh = Number(params.get('tilesHigh')) || 24;
+    const cameraMode = params.get('camera') || 'follow';
+    const fixedCenter = params.has('center') ? params.get('center').split(',').map(Number) : null;
     const floorRoot = document.querySelector('#floors');
     const floorViews = [];
     let metadata, map, timeline = [], frameData = [], loadedWindow = -1;
@@ -131,7 +135,11 @@
         scale: Math.min(width / fixedBounds[2], height / fixedBounds[3]) };
       }
       const fit = Math.min(width / map.width, height / map.height);
-      const defaultScale = fit * Math.min(48, Math.max(1, Math.min(width, height) / 20 / fit));
+      const maxScale = fit * 8;
+      const scale = zoomMode === 'fit' ? fit : zoomMode === 'tiles' ? height / tilesHigh : maxScale;
+      if (cameraMode === 'fixed' && fixedCenter?.length === 2 && fixedCenter.every(Number.isFinite)) {
+        return { center: { x: fixedCenter[0], y: fixedCenter[1] }, scale };
+      }
       const points = [];
       if (ownPosition && Number.isFinite(ownPosition.x) && Number.isFinite(ownPosition.y)) points.push(ownPosition);
       for (const unit of units || []) {
@@ -142,7 +150,7 @@
         if (!marker.player || marker.layer !== layer || !Number.isFinite(marker.x) || !Number.isFinite(marker.y)) continue;
         points.push({ x: marker.x, y: marker.y });
       }
-      if (!points.length) return { center: { x: (map.width - 1) / 2, y: (map.height - 1) / 2 }, scale: defaultScale };
+      if (!points.length) return { center: { x: (map.width - 1) / 2, y: (map.height - 1) / 2 }, scale };
       const minX = Math.min(...points.map((point) => point.x));
       const maxX = Math.max(...points.map((point) => point.x));
       const minY = Math.min(...points.map((point) => point.y));
@@ -150,10 +158,10 @@
       const center = ownPosition && Number.isFinite(ownPosition.x) && Number.isFinite(ownPosition.y)
         ? { x: ownPosition.x, y: ownPosition.y }
         : { x: (minX + maxX) / 2, y: (minY + maxY) / 2 };
-      // Keep all four replay quadrants at the requested maximum zoom. The
+      // Keep all replay floors at the requested maximum zoom. The
       // player remains the camera center; nearby friendly positions do not
       // zoom the map back out to fit the group.
-      return { center, scale: defaultScale };
+      return { center, scale };
     }
     function drawUnitMarkers(view, units, deadMarkers, layer, camera, ownPosition) {
       const canvas = view.canvas;
