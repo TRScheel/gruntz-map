@@ -105,13 +105,11 @@ def prune(captures=CAPTURES, settings=None, quiet=False, protected=()):
         sessions = captures / "sessions"
         if sessions.is_dir():
             total += sum(path.stat().st_size for path in sessions.iterdir() if path.is_file())
-        protected_resolved = {Path(item).resolve() for item in protected}
         for path in captures.glob("gruntz-*.pcap"):
-            if path.resolve() not in protected_resolved:
-                total += path.stat().st_size
-                session_jsonl = path.with_suffix(".jsonl")
-                if session_jsonl.is_file() and session_jsonl.resolve() not in protected_resolved:
-                    total += session_jsonl.stat().st_size
+            total += path.stat().st_size
+            session_jsonl = path.with_suffix(".jsonl")
+            if session_jsonl.is_file():
+                total += session_jsonl.stat().st_size
         return total
 
     current = used_bytes()
@@ -144,6 +142,8 @@ def prune(captures=CAPTURES, settings=None, quiet=False, protected=()):
             if path.exists():
                 remove(path, f"disk cap ({max_bytes / GB:.0f} GB)")
         current = used_bytes()
+    if current > max_bytes and not quiet:
+        print("The remaining overage is in protected active capture data; it was left intact.", file=sys.stderr)
     return removed, current
 
 

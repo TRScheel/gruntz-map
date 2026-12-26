@@ -74,8 +74,9 @@ open to start another tool while one is running.
    Choose how many raw rounds and replay artifacts to retain, and set the
    maximum saved replay storage in GB. Defaults are 3 raw rounds, 10 artifacts,
    and a 15 GB cap. The cap removes the oldest saved replay data when needed.
-   It is enforced after completed rounds are processed; an active capture is
-   kept intact until it is finalized.
+   Active capture files count toward the cap but are protected from deletion;
+   older saved replays are removed first. If one active capture alone goes
+   over the cap, it is kept intact and the tool reports the overage.
 
    The estimate uses local samples: complete artifacts, including their MP4s,
    were about 119–595 MB each, and raw round logs were about 311 MB–2.03 GB
