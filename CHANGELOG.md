@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Read map and game mode from the server's early `JoinResponse`, retain that packet in split round files, and ignore post-round world updates as new replay starts.
 - Replay map detection now distinguishes Khe Suong from Sorokyne using captured chunk bounds when both share StrataGrass terrain.
 - Replay vehicles, including the M113, now use outlined cabin tiles over an outlined collision footprint, with a type letter centered in the passenger area; aircraft also show their data-defined tail strike hitbox.
 - Final replay results show every captured award, honor, promotion, and last-word record with a recipient name or player ID, and the tabs show how many records were received.

@@ -5,6 +5,7 @@ import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import { gunzipSync } from 'node:zlib';
 import { getTerrainInfo } from './game-data.mjs';
+import { readNetworkAssignment } from './replay-assignment.mjs';
 import { isErtUnit } from '../src/replay-identity.mjs';
 
 const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -192,10 +193,11 @@ export async function readReplayCapture(id) {
     if (!Number.isFinite(timestamp)) continue;
     captureStart = Math.min(captureStart, timestamp);
     captureEnd = Math.max(captureEnd, timestamp);
-    if (row.message === 'MapAssigned') {
+    if (row.message === 'MapAssigned' || row.message === 'JoinResponse') {
+      const assignment = readNetworkAssignment(row);
       const payload = Buffer.from(row.payload_b64 || '', 'base64').toString('latin1');
-      const mapId = row.map_id || payload.match(/\b[A-Z]{2,}\d{2,}\b/)?.[0];
-      if (mapId) mapAssignments.push({ time: timestamp, mapId, source: 'network assignment' });
+      const mapId = row.map_id || assignment?.mapId || payload.match(/\b[A-Z]{2,}\d{2,}\b/)?.[0];
+      if (mapId) mapAssignments.push({ time: timestamp, mapId, source: assignment?.source || 'network assignment' });
     } else if (row.message === 'SpawnGrant' && row.payload_b64) {
       const payload = Buffer.from(row.payload_b64, 'base64');
       if (payload.length >= 11) {

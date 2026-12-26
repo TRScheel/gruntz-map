@@ -14,6 +14,7 @@ from pathlib import Path
 
 MAP_ID = re.compile(r"\b[A-Z]{2,}\d{2,}\b")
 ROUND_START_MESSAGES = {"MapAssigned", "SpawnGrant"}
+JOIN_RESPONSE_MESSAGE = "JoinResponse"
 ROUND_END_SUMMARY_MESSAGES = {
     "RoundEndReport", "RoundEndManifest", "RoundEndLastWords",
     "RoundEndPromotions", "RoundEndAwards",
@@ -22,7 +23,20 @@ WORLD_MESSAGES = {"ChunkDeltas", "ChunkDeltasReplay", "ChunkKeyframe", "ChunkKey
 
 
 def assigned_map(row):
-    if row.get("message") != "MapAssigned":
+    message = row.get("message")
+    if message == JOIN_RESPONSE_MESSAGE:
+        try:
+            payload = base64.b64decode(row.get("payload_b64", ""), validate=False)
+            length_offset = 18
+            if len(payload) < length_offset + 2:
+                return None
+            map_length = int.from_bytes(payload[length_offset:length_offset + 2], "little")
+            map_offset = length_offset + 2
+            map_id = payload[map_offset:map_offset + map_length].decode("ascii")
+            return map_id if MAP_ID.fullmatch(map_id) else None
+        except (ValueError, UnicodeDecodeError, TypeError):
+            return None
+    if message != "MapAssigned":
         return None
     if row.get("map_id"):
         return row["map_id"]
@@ -42,6 +56,7 @@ def segment_starts(source, limit=None, finalize_pending=True):
     round_end = None
     awaiting_summary = False
     current_map = None
+    latest_join_response = None
     first_world_offset = None
     offset = 0
     with source.open("rb") as stream:
@@ -62,18 +77,11 @@ def segment_starts(source, limit=None, finalize_pending=True):
                 first_world_offset = offset
             if awaiting_summary and begins_round:
                 if round_start is not None and round_end is not None:
-                    segments.append((round_start, round_end, current_map))
+                    segments.append((round_start, round_end, current_map, latest_join_response))
                 round_start = offset
                 round_end = None
                 awaiting_summary = False
                 first_world_offset = None
-            elif awaiting_summary and row.get("direction") == "server>client" and message in WORLD_MESSAGES:
-                if round_start is not None and round_end is not None:
-                    segments.append((round_start, round_end, current_map))
-                round_start = None
-                round_end = None
-                awaiting_summary = False
-                first_world_offset = offset
             elif awaiting_summary and row.get("direction") == "server>client" and message in ROUND_END_SUMMARY_MESSAGES:
                 round_end = offset + len(line)
             if begins_round and round_start is None:
@@ -92,9 +100,11 @@ def segment_starts(source, limit=None, finalize_pending=True):
             new_map = assigned_map(row)
             if new_map:
                 current_map = new_map
+            if row.get("direction") == "server>client" and message == JOIN_RESPONSE_MESSAGE:
+                latest_join_response = line
             offset += len(line)
     if finalize_pending and awaiting_summary and round_start is not None and round_end is not None:
-        segments.append((round_start, round_end, current_map))
+        segments.append((round_start, round_end, current_map, latest_join_response))
     return segments, limit
 
 
@@ -115,10 +125,11 @@ def round_stamp(stream, start, stop):
     return fallback
 
 
-def same_range(stream, start, stop, path):
-    if not path.is_file() or path.stat().st_size != stop - start:
+def same_range(stream, start, stop, path, prefix=b""):
+    if not path.is_file() or path.stat().st_size != stop - start + len(prefix):
         return False
     source_hash = hashlib.sha256()
+    source_hash.update(prefix)
     stream.seek(start)
     remaining = stop - start
     while remaining:
@@ -149,8 +160,9 @@ def split_session(source, archive_dir, keep_source=False, finalize_pending=True)
         return []
     out_paths = []
     build_paths = set()
+    rewrite_paths = set()
     with source.open("rb") as stream:
-        for index, (start, stop, _round_map) in enumerate(segments, start=1):
+        for index, (start, stop, _round_map, join_response) in enumerate(segments, start=1):
             stamp = timestamp_name(round_stamp(stream, start, stop))
             if not stamp:
                 raise ValueError(f"Could not determine a round start time for round {index}.")
@@ -164,12 +176,15 @@ def split_session(source, archive_dir, keep_source=False, finalize_pending=True)
                 out_path = source.with_name(f"{Path(stamp).stem}-round-{index:02d}.jsonl")
             suffix = 1
             while out_path.exists() and out_path != source:
-                if same_range(stream, start, stop, out_path):
+                if same_range(stream, start, stop, out_path, join_response or b""):
+                    break
+                if join_response and same_range(stream, start, stop, out_path):
+                    rewrite_paths.add(out_path)
                     break
                 suffix += 1
                 out_path = out_path.with_name(f"{Path(stamp).stem}-round-{index:02d}-{suffix}.jsonl")
             out_paths.append(out_path)
-            if not out_path.exists():
+            if not out_path.exists() or out_path in rewrite_paths:
                 build_paths.add(out_path)
     if not keep_source:
         archive_dir.mkdir(parents=True, exist_ok=True)
@@ -182,14 +197,16 @@ def split_session(source, archive_dir, keep_source=False, finalize_pending=True)
     staged = []
     try:
         with source.open("rb") as stream:
-            for index, (start, stop, _round_map) in enumerate(segments):
+            for index, (start, stop, _round_map, join_response) in enumerate(segments):
                 out_path = out_paths[index]
-                if out_path == source or out_path.exists():
+                if out_path == source or (out_path.exists() and out_path not in rewrite_paths):
                     continue
                 stream.seek(start)
                 stream.seek(start)
                 temp_path = out_path.with_name(f".{out_path.name}.tmp")
                 with temp_path.open("wb") as output:
+                    if join_response:
+                        output.write(join_response)
                     remaining = stop - start
                     while remaining > 0:
                         block = stream.read(min(1024 * 1024, remaining))

@@ -52,6 +52,25 @@ def mode_for_definition(value):
     return None
 
 
+def mode_from_payload(row):
+    offsets = {"JoinResponse": 18, "MapAssigned": 5}
+    length_offset = offsets.get(row.get("message"))
+    if length_offset is None:
+        return None
+    try:
+        payload = base64.b64decode(row.get("payload_b64", ""), validate=False)
+        if len(payload) < length_offset + 2:
+            return None
+        map_length = int.from_bytes(payload[length_offset:length_offset + 2], "little")
+        mode_offset = length_offset + 2 + map_length + 8
+        if len(payload) < mode_offset + 2:
+            return None
+        mode = int.from_bytes(payload[mode_offset:mode_offset + 2], "little")
+        return mode if 0 <= mode < len(MODE_NAMES) else None
+    except (ValueError, TypeError):
+        return None
+
+
 class PcapTail:
     def __init__(self, path):
         self.path = path
@@ -170,6 +189,9 @@ def main():
                         detected_map = map_from_payload(row)
                         if detected_map:
                             current_map = detected_map
+                        network_mode = mode_from_payload(row)
+                        if network_mode is not None:
+                            current_mode = network_mode
                         if message in ROUND_START_MESSAGES:
                             round_started = row.get("time") or round_started
                             current_phase = "Lobby"
@@ -201,7 +223,9 @@ def main():
         replay_names = {path.name for path in args.captures.glob("*.replay")}
         new_replays = replay_names - initial_replays
         status = read_watch_status(args.watch_log)
-        mode_value = max(range(len(mode_scores)), key=mode_scores.__getitem__) if max(mode_scores, default=0) else None
+        mode_value = current_mode
+        if mode_value is None and max(mode_scores, default=0):
+            mode_value = max(range(len(mode_scores)), key=mode_scores.__getitem__)
         mode_label = MODE_NAMES[mode_value] if mode_value is not None else "Detecting from world units"
         map_label = f"{current_map} · {MAP_NAMES.get(current_map, 'Unknown map')}" if current_map else "Waiting for assignment"
         if server_round_time is not None:

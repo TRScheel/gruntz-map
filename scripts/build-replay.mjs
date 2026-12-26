@@ -6,6 +6,7 @@ import readline from 'node:readline';
 import { gzipSync } from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { isErtName, isErtUnit } from '../src/replay-identity.mjs';
+import { readNetworkAssignment } from './replay-assignment.mjs';
 import { getItemCatalog, getLoadoutIndex, getMapIndex, getReplayVehicleSprites, getRoundEndDefinitionIndexes, getTerrainInfo, getTurfDefinitionIndex, getVehicleFootprints } from './game-data.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -497,18 +498,6 @@ function readPayloadU32(row, offset) {
   const payload = Buffer.from(row.payload_b64, 'base64');
   return payload.length >= offset + 4 ? payload.readUInt32LE(offset) : null;
 }
-function readMapAssignment(row) {
-  if (!row.payload_b64) return null;
-  const payload = Buffer.from(row.payload_b64, 'base64');
-  if (payload.length < 21) return null;
-  const offset = 1 + 4;
-  const idLength = payload.readUInt16LE(offset);
-  const modeOffset = offset + 2 + idLength + 8;
-  if (modeOffset + 4 > payload.length) return null;
-  const modeIndex = payload.readUInt16LE(modeOffset);
-  return { modeIndex, roundNumber: payload.readUInt16LE(modeOffset + 2), modeName: modeNames[modeIndex] || `Mode ${modeIndex}` };
-}
-
 async function detectCaptureMap(input, maps, turfIndex, mapOverride = null) {
   if (mapOverride) return { id: mapOverride, source: 'manual map assignment' };
   let assigned = null, hasStrataGrass = false, hasHybrisaAssets = false;
@@ -518,8 +507,10 @@ async function detectCaptureMap(input, maps, turfIndex, mapOverride = null) {
     if (!line) continue;
     let row;
     try { row = JSON.parse(line); } catch { continue; }
-    if (row.message === 'MapAssigned') {
-      const id = row.map_id || Buffer.from(row.payload_b64 || '', 'base64').toString('latin1').match(/\b[A-Z]{2,}\d{2,}\b/)?.[0];
+    if (row.message === 'MapAssigned' || row.message === 'JoinResponse') {
+      const assignment = readNetworkAssignment(row);
+      const id = row.map_id || assignment?.mapId
+        || Buffer.from(row.payload_b64 || '', 'base64').toString('latin1').match(/\b[A-Z]{2,}\d{2,}\b/)?.[0];
       if (id) assigned = id;
     }
     const turfDefinitions = [
@@ -1186,9 +1177,11 @@ async function buildRound(input, maps, itemNames, vehicleProfiles, vehicleSprite
     }
     const problem = decodeProblem(row);
     if (problem) { unknownCount++; if (unknownSamples.length < 12) unknownSamples.push({ at: timestamp, message: row.message, problem }); }
-    if (row.message === 'MapAssigned') {
-      modeInfo = readMapAssignment(row) || modeInfo;
-      const found = row.map_id || Buffer.from(row.payload_b64 || '', 'base64').toString('latin1').match(/\b[A-Z]{2,}\d{2,}\b/)?.[0];
+    if (row.message === 'MapAssigned' || row.message === 'JoinResponse') {
+      const assignment = readNetworkAssignment(row);
+      if (assignment?.modeIndex != null) modeInfo = assignment;
+      const found = row.map_id || assignment?.mapId
+        || Buffer.from(row.payload_b64 || '', 'base64').toString('latin1').match(/\b[A-Z]{2,}\d{2,}\b/)?.[0];
       if (found) { mapId = found; mapSource = 'captured network assignment'; }
     }
     if (!mapId && (row.entities || []).some((entity) => /\.Hybrisa\./i.test(entity.entity_name || ''))) {
@@ -1513,7 +1506,7 @@ async function buildRound(input, maps, itemNames, vehicleProfiles, vehicleSprite
     id, source: path.basename(input), sourceBytes: info.size, mapId, mapSource, mapName: activeMap?.name || mapId,
     modeIndex, modeName: modeInfo?.modeName || (modeIndex == null ? null : modeNames[modeIndex] || `Mode ${modeIndex}`),
     modeId: modeIndex == null ? null : modeIds[modeIndex] || null,
-    modeSource: modeInfo ? 'network round assignment' : modeIndex == null ? null : 'captured enemy-unit definitions',
+    modeSource: modeInfo?.source || (modeIndex == null ? null : 'captured enemy-unit definitions'),
     roundNumber: modeInfo?.roundNumber ?? null,
     width: activeMap?.width || null, height: activeMap?.height || null, layers: activeMap?.layers || null,
     start: new Date(start).toISOString(), startSource, end: new Date(end).toISOString(), durationMs: Math.max(0, end - start),
