@@ -1,15 +1,20 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-if [[ $# -lt 1 || $# -gt 2 ]]; then
-  echo "Usage: $0 <server-ip> [server-port]" >&2
+if [[ $# -gt 2 ]]; then
+  echo "Usage: $0 [server-ip-or-url] [server-port]" >&2
   exit 2
 fi
 
-server_ip="$1"
+server_input="${1:-uswest.playgruntz.net}"
 server_port="${2:-}"
+server_ip="$(python3 "$(dirname -- "$0")/capture_common.py" "$server_input")"
 capture_dir="$(cd -- "$(dirname -- "$0")" && pwd)/captures"
 stamp="$(date -u +%Y%m%dT%H%M%SZ)"
+
+# Ask before starting the watcher and status UI. If the user declines, there
+# are no child processes or partial capture files to clean up.
+sudo -v
 mkdir -p "$capture_dir"
 pcap_path="$capture_dir/gruntz-$stamp.pcap"
 log_path="$capture_dir/gruntz-$stamp.jsonl"

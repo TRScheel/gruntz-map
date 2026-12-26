@@ -2,7 +2,7 @@
 """Capture a Gruntz server on Windows with Wireshark's dumpcap and decode live."""
 
 import atexit
-import ipaddress
+import ctypes
 import json
 import os
 import re
@@ -13,6 +13,8 @@ import sys
 import time
 from datetime import datetime, timezone
 from pathlib import Path
+
+from capture_common import DEFAULT_SERVER, resolve_server, server_hostname
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -58,13 +60,38 @@ def select_interface(dumpcap):
         print("Enter one of the listed interface numbers.")
 
 
+def is_administrator():
+    try:
+        return bool(ctypes.windll.shell32.IsUserAnAdmin())
+    except (AttributeError, OSError):
+        return False
+
+
+def request_administrator():
+    python_exe = sys.executable
+    if Path(python_exe).stem.lower() == "pythonw":
+        python_exe = str(Path(python_exe).with_name("python.exe"))
+    arguments = subprocess.list2cmdline([str(Path(__file__).resolve()), *sys.argv[1:]])
+    shell_execute = ctypes.windll.shell32.ShellExecuteW
+    shell_execute.restype = ctypes.c_void_p
+    result = shell_execute(None, "runas", python_exe, arguments, str(ROOT), 1)
+    if result is None or result <= 32:
+        print("Administrator permission was not granted. The logger did not start.", file=sys.stderr)
+        return False
+    return True
+
+
 def ask_server():
     while True:
-        value = input("Game server IP: ").strip()
+        value = input(f"Game server IP or URL [{DEFAULT_SERVER}]: ").strip() or DEFAULT_SERVER
         try:
-            return str(ipaddress.ip_address(value))
-        except ValueError:
-            print("Enter the server's IPv4 or IPv6 address.")
+            address = resolve_server(value)
+            hostname = server_hostname(value)
+            if hostname != address:
+                print(f"Resolved {hostname} to {address}.")
+            return address
+        except ValueError as error:
+            print(error)
 
 
 def ask_port():
@@ -96,6 +123,9 @@ def stop_process(process):
 
 
 def main():
+    if os.name == "nt" and not is_administrator():
+        print("Windows will ask for administrator permission to capture network traffic.", flush=True)
+        return 0 if request_administrator() else 1
     dumpcap = find_dumpcap()
     if not dumpcap:
         print("Wireshark dumpcap was not found. Install Wireshark with Npcap, then run the logger again.", file=sys.stderr)

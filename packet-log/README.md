@@ -6,13 +6,13 @@ This local tool passively records UDP packets to and from a server address you p
 
 ## Capture
 
-Find the server IP and, if known, its UDP port from the active game connection (on Linux, `ss -uapn` can help identify the Gruntz UDP endpoint). Then run:
+The tool defaults to `uswest.playgruntz.net`, resolves it to an IP address, and captures that endpoint. You can enter another IPv4/IPv6 address or URL host if the game server changes. The optional UDP port is separate from any port written in a URL.
 
 ```sh
-./packet-log/capture.sh SERVER_IP [SERVER_UDP_PORT]
+./packet-log/capture.sh [SERVER_IP_OR_URL] [SERVER_UDP_PORT]
 ```
 
-The Linux script asks `sudo tcpdump` to capture only UDP traffic matching that server, saves a private `.pcap`, and writes a JSONL log beside it. The Windows menu uses `capture_windows.py`, which captures with Wireshark's `dumpcap` and Npcap after the user chooses an interface. Both show a refreshing status panel with recent packet and decoded-event counts, current round details, replay artifacts, and the latest round boundary. Press Ctrl-C to stop.
+Linux requests sudo permission before creating the logger UI and watcher, then uses `tcpdump` to capture only UDP traffic matching the resolved server IP. Windows requests administrator permission through UAC before listing interfaces or starting Wireshark's `dumpcap` with Npcap. Both save a private `.pcap`, write a JSONL log beside it, and show a refreshing status panel with recent packet and decoded-event counts, current round details, replay artifacts, and the latest round boundary. Press Ctrl-C to stop.
 
 ## Decode an existing capture
 

@@ -12,7 +12,8 @@ WHAT YOU NEED
 3. Node.js 22.12 or newer, including npm.
 4. Your own Ahwoo Gruntz installation.
 5. For MP4 videos: Google Chrome or Chromium and FFmpeg.
-6. For live capture on Windows: Wireshark with Npcap.
+6. For live capture: Wireshark with Npcap on Windows, or tcpdump and sudo on
+   Linux. The logger requests administrator permission before capture starts.
 
 INSTALL
 -------
@@ -48,9 +49,11 @@ Each choice opens in its own terminal or console window. Keep the main menu
 open to start another tool while one is running.
 
 1. Live packet logger
-   Records game traffic and builds replay files. Linux uses tcpdump and may ask
-   for your administrator password. Windows uses Wireshark's dumpcap, asks you
-   to choose the active network interface, and needs Npcap.
+   Records game traffic and builds replay files. It defaults to
+   uswest.playgruntz.net, resolves it to an IP, and asks you to choose the
+   active network interface. You can enter another IP address or URL host.
+   Linux asks for sudo permission before capture; Windows opens a UAC prompt
+   before listing interfaces and starting Npcap capture.
 
 2. Rebuild retained replay artifacts
    Rebuilds older saved replays from retained raw round JSONL files. This is
@@ -115,3 +118,7 @@ FFMPEG_PATH to the executable files before opening the tools menu.
 
 If Windows capture cannot find your server, check that Wireshark/Npcap is
 installed and choose the network adapter currently used by your game.
+
+If capture permission was declined, choose the live logger again and approve
+the Windows UAC prompt or enter your Linux sudo password. No capture starts
+without that permission.

@@ -11,6 +11,7 @@
 - Replay map detection now distinguishes Khe Suong from Sorokyne using captured chunk bounds when both share StrataGrass terrain.
 - Replay vehicles, including the M113, now use outlined cabin tiles over an outlined collision footprint, with a type letter centered in the passenger area; aircraft also show their data-defined tail strike hitbox.
 - Replay vehicle occupants now project from local cabin tiles, vehicle footprints and tail boxes follow the recorded 32-step heading, removed Xeno embryos render as dead enemies, and unrostered actors use a neutral marker instead of a friendly-player dot.
+- The live replay logger defaults to `uswest.playgruntz.net`, accepts an IP or URL host, resolves the capture address, and requests administrator privileges before starting packet capture.
 - Final replay results show every captured award, honor, promotion, and last-word record with a recipient name or player ID, and the tabs show how many records were received.
 - Replay honor decoding now recognizes the newer round-report layout even when its inserted counter is zero, preserving the complete honors list.
 - Add a Python recovery command to rebuild saved replay artifacts from retained round captures, with a dry-run preview and optional MP4 regeneration.

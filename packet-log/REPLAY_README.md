@@ -9,7 +9,7 @@ This folder contains a local replay viewer and tools for rebuilding and making v
 - Node.js 22.12 or newer, including npm. npm installs the website's JavaScript packages.
 - Your own Ahwoo Gruntz installation. Its files stay where they are; setup only saves the folder path.
 - For MP4 creation: Google Chrome or Chromium, and FFmpeg available on your PATH. If they are installed somewhere unusual, set `CHROME_PATH` and `FFMPEG_PATH` to their executable files before launching the tools.
-- For live packet capture on Windows: Wireshark with Npcap installed. Capture permissions depend on the Npcap setup; if capture fails, follow Wireshark's installer instructions or launch the tool with the permissions requested by your administrator.
+- For live packet capture: Wireshark with Npcap installed on Windows, or `tcpdump` and `sudo` on Linux. The logger requests administrator permission on Windows and sudo permission on Linux before capture starts.
 
 ## Install
 
@@ -35,7 +35,7 @@ Setup needs an internet connection while pip and npm download the decoder and we
 
 The menu opens each selection in a separate terminal or console window. Leave the menu open to start another tool while the first one runs.
 
-1. **Live packet logger** — records and builds rounds while you play. Linux uses `tcpdump` and may ask for your administrator password. Windows uses Wireshark's `dumpcap`, asks you to choose the active network interface, and needs Npcap.
+1. **Live packet logger** — records and builds rounds while you play. It defaults to `uswest.playgruntz.net`, resolves it to an IP address, and asks you to choose the active network interface. You can enter another IP address or URL host if needed. Linux asks for sudo permission before capture; Windows opens a UAC administrator prompt before listing interfaces and starting Npcap capture.
 2. **Rebuild retained replay artifacts** — rebuilds older saved replays from retained raw round JSONL files. This is useful after a replay-tool update. It lists what it can rebuild and skips any replay whose raw file is no longer kept.
 3. **Create replay videos** — choose a replay, floor selection, time range, zoom, camera behavior, and optional 45-second Discord clips. Zoom can be maximum, fit map, or a chosen tile height. Enter `F` to follow the local player or `C` to use a fixed map center, then enter its tile coordinate. Requires Chrome/Chromium and FFmpeg.
 4. **Replay-only local site** — starts the viewer at [http://127.0.0.1:5174/replay](http://127.0.0.1:5174/replay). It does not replace the main website on port 5173. Open that URL in your browser; press Ctrl-C in the site's terminal to stop it.
@@ -61,3 +61,4 @@ Captures and `.worklog` are ignored by Git. Packet captures can contain player n
 - **Video says Chrome or FFmpeg is missing**: install Chrome/Chromium and FFmpeg, or set `CHROME_PATH` / `FFMPEG_PATH` to the executable paths and restart the menu.
 - **Port 5174 is in use**: stop the other replay viewer window first.
 - **Windows logger cannot see the server**: select the network adapter that carries your game traffic (usually the active Wi-Fi or Ethernet adapter). Make sure Wireshark/Npcap is installed and permitted to capture.
+- **Capture permission was declined**: choose the live logger again and approve the Windows UAC prompt or enter your Linux sudo password. No capture starts without that permission.

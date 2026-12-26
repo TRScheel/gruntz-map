@@ -8,6 +8,8 @@ import sys
 import shutil
 from pathlib import Path
 
+from capture_common import DEFAULT_SERVER, resolve_server, server_hostname
+
 
 ROOT = Path(__file__).resolve().parents[1]
 PACKET_LOG = ROOT / "packet-log"
@@ -70,10 +72,15 @@ def start_logger():
         launch_terminal("live packet logger", [sys.executable, str(PACKET_LOG / "capture_windows.py")])
         return
     while True:
-        server = input("Game server IP: ").strip()
-        if server:
+        server_input = input(f"Game server IP or URL [{DEFAULT_SERVER}]: ").strip() or DEFAULT_SERVER
+        try:
+            server = resolve_server(server_input)
+            hostname = server_hostname(server_input)
+            if hostname != server:
+                print(f"Resolved {hostname} to {server}.")
             break
-        print("Enter the server IP used by the game.")
+        except ValueError as error:
+            print(error)
 
     while True:
         port = input("Server UDP port (leave blank to capture all UDP ports for this IP): ").strip()
