@@ -45,11 +45,11 @@ The default estimate uses sizes measured from local samples: complete artifacts,
 
 The local site serves only the replay viewer. Item-reference links and the player's loadout button open the matching pages on [gruntzmapper.com](https://gruntzmapper.com). A loadout link carries the selected class and captured inventory in its URL fragment; the hosted Loadout Builder reads it, imports the inventory, and clears the fragment from the address bar. Anyone you share that link with can see the captured player name and inventory until the link is opened, so treat it like replay data.
 
-The viewer and video tool use port 5174. If it is already occupied, stop the other program using that port before trying again. Reprocessing does not need the viewer unless you select MP4 regeneration.
+The viewer and video tool use port 5174. The video tool starts the local replay server automatically when it is not already running. If another program has occupied port 5174, stop it before rendering. Reprocessing does not need the viewer unless you select MP4 regeneration.
 
 ## Replay files and privacy
 
-The menu looks in `packet-log/captures/`. Put replay artifact folders (`*.replay`) there. Keep the matching raw `.jsonl` file there too if you want to reprocess that replay. Storage settings are saved privately in `packet-log/settings.local.json`. Video output is saved under `.worklog/videos/`.
+The menu looks in `packet-log/captures/`. Put replay artifact folders (`*.replay`) there. Keep the matching raw `.jsonl` file there too if you want to reprocess that replay. Storage settings are saved privately in `packet-log/settings.local.json`. Video output is saved under `videos/<map>_<mode>_<replay-id>/<video-request>/`. Each request gets its own folder, including all its Discord clips.
 
 Captures and `.worklog` are ignored by Git. Packet captures can contain player names, chat, and positions. Keep them private and do not add them to a public release or commit.
 

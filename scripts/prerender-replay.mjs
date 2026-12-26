@@ -55,6 +55,17 @@ const chromeCommand = resolveExecutable('CHROME_PATH', process.platform === 'win
   'chrome.exe',
 ] : ['google-chrome', 'google-chrome-stable', 'chromium', 'chromium-browser']);
 const ffmpegCommand = resolveExecutable('FFMPEG_PATH', ['ffmpeg.exe', 'ffmpeg']);
+await mkdir(path.dirname(output), { recursive: true });
+const ffmpegProbePath = path.join(path.dirname(output), `.gruntz-ffmpeg-probe-${process.pid}.mp4`);
+const ffmpegProbe = spawnSync(ffmpegCommand, [
+  '-hide_banner', '-loglevel', 'error', '-f', 'lavfi', '-i', 'color=c=black:s=16x16:d=0.04:r=1',
+  '-frames:v', '1', '-an', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', ffmpegProbePath,
+], { encoding: 'utf8', windowsHide: true, timeout: 10_000 });
+await rm(ffmpegProbePath, { force: true });
+if (ffmpegProbe.error || ffmpegProbe.status !== 0) {
+  const detail = ffmpegProbe.error?.message || ffmpegProbe.stderr?.trim() || `exited with status ${ffmpegProbe.status}`;
+  throw new Error(`FFmpeg at ${ffmpegCommand} could not create a test MP4 in ${path.dirname(output)}: ${detail}. Install a working FFmpeg build or set FFMPEG_PATH to one that can write to this folder.`);
+}
 
 const temporaryProfile = await mkdtemp(path.join(os.tmpdir(), 'gruntz-replay-render-'));
 let chrome;
@@ -104,8 +115,21 @@ function evaluate(expression, awaitPromise = false) {
 }
 function writeWithBackpressure(stream, chunk) {
   return new Promise((resolve, reject) => {
-    if (stream.destroyed) return reject(new Error('MP4 encoder exited before the video finished.'));
-    stream.write(chunk, (error) => error ? reject(error) : resolve());
+    if (stream.destroyed) return reject(stream.errored || new Error('MP4 encoder exited before the video finished.'));
+    let settled = false;
+    const onError = (error) => {
+      if (settled) return;
+      settled = true;
+      reject(error);
+    };
+    stream.once('error', onError);
+    stream.write(chunk, (error) => {
+      if (settled) return;
+      settled = true;
+      stream.off('error', onError);
+      if (error) reject(error);
+      else resolve();
+    });
   });
 }
 
@@ -172,6 +196,9 @@ try {
     '-vcodec', 'mjpeg', '-i', 'pipe:0', '-an', '-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p',
     '-movflags', '+faststart', output],
   { stdio: ['pipe', 'ignore', 'inherit'] });
+  let encoderError = null;
+  encoder.on('error', (error) => { encoderError = error; });
+  encoder.stdin.on('error', (error) => { encoderError ||= error; });
   const totalFrames = Math.ceil(durationMs / (1000 / fps));
   for (let index = 0; index < totalFrames; index++) {
     const at = Math.min(endAtMs, startMs + index * 1000 / fps);
@@ -189,10 +216,8 @@ try {
     }
   }
   encoder.stdin.end();
-  const exitCode = await new Promise((resolve, reject) => {
-    encoder.once('error', reject);
-    encoder.once('close', resolve);
-  });
+  const exitCode = await new Promise((resolve) => encoder.once('close', resolve));
+  if (encoderError) throw new Error(`FFmpeg failed while rendering: ${encoderError.message}`);
   if (exitCode !== 0) throw new Error(`FFmpeg exited with code ${exitCode}.`);
   const fileInfo = await stat(output);
   process.stdout.write(`\nWrote additive replay MP4: ${output} (${fileInfo.size} bytes, ${totalFrames} frames).\n`);

@@ -4,16 +4,23 @@
 import argparse
 import json
 import math
+import os
 import re
+import signal
 import subprocess
 import sys
+import time
+from datetime import datetime
+import urllib.error
+import urllib.parse
+import urllib.request
 from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parents[1]
 CAPTURES_DIR = ROOT / "packet-log" / "captures"
 RENDERER = ROOT / "scripts" / "prerender-replay.mjs"
-DEFAULT_OUTPUT_DIR = ROOT / ".worklog" / "videos"
+DEFAULT_OUTPUT_DIR = ROOT / "videos"
 DISCORD_CLIP_SECONDS = 45
 
 
@@ -141,12 +148,12 @@ def ask_camera():
         print("Enter F to follow the player or C to use a fixed position center.")
 
 
-def unique_output_path(path):
+def unique_request_dir(path):
     if not path.exists():
         return path
     index = 2
     while True:
-        candidate = path.with_name(f"{path.stem}-{index}{path.suffix}")
+        candidate = path.with_name(f"{path.name}-{index}")
         if not candidate.exists():
             return candidate
         index += 1
@@ -157,9 +164,83 @@ def slug(value):
     return cleaned or "unknown"
 
 
+def replay_server_ready(base_url):
+    health_url = urllib.parse.urljoin(base_url.rstrip("/") + "/", "api/health.json")
+    try:
+        with urllib.request.urlopen(health_url, timeout=1) as response:
+            return 200 <= response.status < 300
+    except (OSError, urllib.error.URLError, ValueError):
+        return False
+
+
+def start_replay_server(base_url):
+    parsed = urllib.parse.urlparse(base_url)
+    if parsed.hostname not in {"127.0.0.1", "localhost", "::1"} or parsed.port != 5174:
+        raise RuntimeError(f"Could not connect to the replay server at {base_url}.")
+    print("Starting the local replay server for video rendering…", flush=True)
+    environment = os.environ.copy()
+    environment["GRUNTZ_REPLAY_ONLY"] = "1"
+    environment["PORT"] = "5174"
+    if os.name == "nt":
+        command = ["cmd", "/d", "/c", "npm run dev -- --host 127.0.0.1 --port 5174 --strictPort"]
+        process = subprocess.Popen(
+            command, cwd=ROOT, env=environment, creationflags=subprocess.CREATE_NEW_PROCESS_GROUP,
+        )
+    else:
+        command = ["npm", "run", "dev", "--", "--host", "127.0.0.1", "--port", "5174", "--strictPort"]
+        process = subprocess.Popen(
+            command, cwd=ROOT, env=environment, start_new_session=True,
+        )
+    for _attempt in range(300):
+        if replay_server_ready(base_url):
+            print("Replay server is ready.", flush=True)
+            return process
+        if process.poll() is not None:
+            stop_replay_server(process)
+            raise RuntimeError("Could not start the local replay server. Check that Node.js/npm are installed and port 5174 is free.")
+        time.sleep(0.1)
+    stop_replay_server(process)
+    raise RuntimeError("The local replay server did not become ready on port 5174 within 30 seconds.")
+
+
+def stop_replay_server(process):
+    if process is None or process.poll() is not None:
+        return
+    try:
+        if os.name == "nt":
+            subprocess.run(
+                ["taskkill", "/PID", str(process.pid), "/T", "/F"],
+                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False,
+            )
+        else:
+            os.killpg(process.pid, signal.SIGTERM)
+    except OSError:
+        process.terminate()
+    try:
+        process.wait(timeout=5)
+    except subprocess.TimeoutExpired:
+        if os.name == "nt":
+            process.kill()
+        else:
+            try:
+                os.killpg(process.pid, signal.SIGKILL)
+            except OSError:
+                process.kill()
+        process.wait()
+
+
 def render_jobs(replay, floor, start, end, discord, zoom, tiles_high, camera, center, output_dir, dry_run, base_url):
-    replay_dir = output_dir / replay["id"]
+    replay_name = f"{slug(replay['map'])}_{slug(replay['mode'])}_{replay['id']}"
     floor_label = "all-floors" if floor is None else f"floor-{floor}"
+    zoom_label = "max" if zoom == "max" else "fit-map" if zoom == "fit" else f"{tiles_high:g}-tiles-high"
+    camera_label = "follow-player" if camera == "follow" else f"fixed-{center[0]}-{center[1]}"
+    split_label = "discord-45s" if discord else "single-video"
+    request_label = slug(
+        f"{floor_label}_{format_time(start)}-{format_time(end)}_{zoom_label}_{camera_label}_{split_label}_"
+        f"{datetime.now().strftime('%Y%m%d-%H%M%S-%f')}"
+    )
+    replay_dir = output_dir / replay_name
+    request_dir = unique_request_dir(replay_dir / request_label)
     total = end - start
     clip_count = math.ceil(total / DISCORD_CLIP_SECONDS) if discord else 1
     jobs = []
@@ -171,7 +252,7 @@ def render_jobs(replay, floor, start, end, discord, zoom, tiles_high, camera, ce
             f"{slug(replay['map'])}_{slug(replay['mode'])}_{floor_label}_"
             f"{clip_start:06d}-{clip_end:06d}.mp4"
         )
-        output = unique_output_path(replay_dir / filename)
+        output = request_dir / filename
         command = [
             "node", str(RENDERER), replay["id"],
             f"--base-url={base_url}",
@@ -189,25 +270,31 @@ def render_jobs(replay, floor, start, end, discord, zoom, tiles_high, camera, ce
             command.append(f"--floor={floor}")
         jobs.append((command, output, clip_start, clip_end))
 
-    print(f"Output folder: {replay_dir}")
-    zoom_label = "maximum" if zoom == "max" else "fit map" if zoom == "fit" else f"{tiles_high:g} tiles high"
-    camera_label = "following the player" if camera == "follow" else f"fixed at tile {center[0]},{center[1]}"
-    print(f"Zoom: {zoom_label} · Camera: {camera_label}")
+    print(f"Output folder: {request_dir}")
+    zoom_display = "maximum" if zoom == "max" else "fit map" if zoom == "fit" else f"{tiles_high:g} tiles high"
+    camera_display = "following the player" if camera == "follow" else f"fixed at tile {center[0]},{center[1]}"
+    print(f"Zoom: {zoom_display} · Camera: {camera_display}")
     print(f"Planned video file(s): {len(jobs)}")
     for _command, output, clip_start, clip_end in jobs:
         print(f"  {output.name} · {format_time(clip_start)}–{format_time(clip_end)}")
     if dry_run:
         return 0
 
-    replay_dir.mkdir(parents=True, exist_ok=True)
-    for command, _output, clip_start, clip_end in jobs:
-        print(f"\nRendering {format_time(clip_start)}–{format_time(clip_end)}…", flush=True)
-        result = subprocess.run(command, cwd=ROOT, check=False)
-        if result.returncode:
-            print(f"Renderer exited with status {result.returncode}.", file=sys.stderr)
-            return result.returncode
-    print(f"\nFinished {len(jobs)} video file(s) in {replay_dir}.")
-    return 0
+    server_process = None
+    try:
+        if not replay_server_ready(base_url):
+            server_process = start_replay_server(base_url)
+        request_dir.mkdir(parents=True, exist_ok=True)
+        for command, _output, clip_start, clip_end in jobs:
+            print(f"\nRendering {format_time(clip_start)}–{format_time(clip_end)}…", flush=True)
+            result = subprocess.run(command, cwd=ROOT, check=False)
+            if result.returncode:
+                print(f"Renderer exited with status {result.returncode}.", file=sys.stderr)
+                return result.returncode
+        print(f"\nFinished {len(jobs)} video file(s) in {request_dir}.")
+        return 0
+    finally:
+        stop_replay_server(server_process)
 
 
 def main():
@@ -215,24 +302,35 @@ def main():
     parser.add_argument("--output-dir", type=Path, default=DEFAULT_OUTPUT_DIR, help="where rendered MP4 files are saved")
     parser.add_argument("--base-url", default="http://127.0.0.1:5174", help="running local replay server")
     parser.add_argument("--dry-run", action="store_true", help="show the render plan without starting Chrome or the encoder")
+    parser.add_argument("--pause-on-exit", action="store_true", help="wait for Enter before closing the terminal")
     args = parser.parse_args()
 
-    replays = load_replays(CAPTURES_DIR)
-    if not replays:
-        print(f"No replay metadata found in {CAPTURES_DIR}.", file=sys.stderr)
-        return 1
+    try:
+        replays = load_replays(CAPTURES_DIR)
+        if not replays:
+            print(f"No replay metadata found in {CAPTURES_DIR}.", file=sys.stderr)
+            return 1
 
-    replay = ask_replay(replays)
-    floor = ask_floor()
-    duration_seconds = math.ceil(replay["duration"] / 1000)
-    start, end = ask_timespan(duration_seconds)
-    zoom, tiles_high = ask_zoom()
-    camera, center = ask_camera()
-    discord = ask_choice("Split for Discord into clips up to 45 seconds? (y/n): ", {"y", "n"}) == "y"
-    return render_jobs(
-        replay, floor, start, end, discord, zoom, tiles_high, camera, center,
-        args.output_dir.resolve(), args.dry_run, args.base_url,
-    )
+        replay = ask_replay(replays)
+        floor = ask_floor()
+        duration_seconds = math.ceil(replay["duration"] / 1000)
+        start, end = ask_timespan(duration_seconds)
+        zoom, tiles_high = ask_zoom()
+        camera, center = ask_camera()
+        discord = ask_choice("Split for Discord into clips up to 45 seconds? (y/n): ", {"y", "n"}) == "y"
+        return render_jobs(
+            replay, floor, start, end, discord, zoom, tiles_high, camera, center,
+            args.output_dir.resolve(), args.dry_run, args.base_url,
+        )
+    except (OSError, RuntimeError, ValueError) as error:
+        print(f"Video creation failed: {error}", file=sys.stderr)
+        return 1
+    finally:
+        if args.pause_on_exit and sys.stdin.isatty():
+            try:
+                input("\nPress Enter to close this window.")
+            except EOFError:
+                pass
 
 
 if __name__ == "__main__":

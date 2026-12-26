@@ -109,7 +109,7 @@ def main():
         elif choice == "2":
             launch_terminal("replay reprocessing", [sys.executable, str(REPROCESS_SCRIPT)])
         elif choice == "3":
-            launch_terminal("replay video creation", [sys.executable, str(VIDEO_SCRIPT)])
+            launch_terminal("replay video creation", [sys.executable, str(VIDEO_SCRIPT), "--pause-on-exit"])
         elif choice == "4":
             launch_terminal("replay-only localhost site", [sys.executable, str(REPLAY_SITE_SCRIPT)])
         elif choice == "5":

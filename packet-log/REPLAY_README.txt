@@ -92,7 +92,9 @@ REPLAY FILES AND PRIVACY
 ------------------------
 
 Replay files belong in packet-log/captures. To rebuild a replay, keep its
-matching raw .jsonl file there too. Video files are saved under .worklog/videos.
+matching raw .jsonl file there too. Video files are saved under videos, grouped
+by map, game mode, replay, and a unique folder for each video request. All
+clips from one Discord request are kept together.
 Storage settings are saved privately in packet-log/settings.local.json.
 
 Captures can contain player names, chat, and positions. Keep them private and

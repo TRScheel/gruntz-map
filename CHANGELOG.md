@@ -5,6 +5,7 @@
 - Replay Tools now expose a main-menu command to rebuild retained old replay artifacts and storage options for raw-round count, artifact count, and a hard saved-data cap. Defaults are 3 raw rounds, 10 artifacts, and 15 GB; the cap cannot be set below 1 GB and prunes the oldest saved replay data when needed.
 - Replay video creation now asks for a zoom level (maximum, fit map, or chosen tile height) and camera behavior (follow the player or hold a fixed map center).
 - Replay video camera choices use the short answers F (follow) and C (fixed center).
+- Replay video creation starts its local renderer server when needed, keeps error output visible, and groups each render request under `videos/` instead of `.worklog/`.
 - Replay storage estimates use observed local sizes: complete artifacts including MP4s around 119–595 MB and raw round logs around 311 MB–2.03 GB. The default choices estimate to about 2.1–12.0 GB, with the 15 GB cap providing about 25% headroom.
 - Read map and game mode from the server's early `JoinResponse`, retain that packet in split round files, and ignore post-round world updates as new replay starts.
 - Replay map detection now distinguishes Khe Suong from Sorokyne using captured chunk bounds when both share StrataGrass terrain.
