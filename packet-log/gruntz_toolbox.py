@@ -15,6 +15,7 @@ CAPTURE_SCRIPT = PACKET_LOG / "capture.sh"
 REPROCESS_SCRIPT = PACKET_LOG / "reprocess_replays.py"
 VIDEO_SCRIPT = PACKET_LOG / "create_replay_video.py"
 REPLAY_SITE_SCRIPT = PACKET_LOG / "replay_site.py"
+STORAGE_SCRIPT = PACKET_LOG / "replay_storage.py"
 LOCAL_SETTINGS = PACKET_LOG / "settings.local.json"
 
 try:
@@ -89,9 +90,10 @@ def start_logger():
 def print_menu():
     print("\nGRUNTZ REPLAY TOOLS")
     print("  1. Start live logger")
-    print("  2. Reprocess saved replays")
+    print("  2. Rebuild retained replay artifacts")
     print("  3. Create replay videos")
     print("  4. Open replay-only localhost site (port 5174)")
+    print("  5. Replay storage options")
     print("  0. Exit")
 
 
@@ -110,8 +112,10 @@ def main():
             launch_terminal("replay video creation", [sys.executable, str(VIDEO_SCRIPT)])
         elif choice == "4":
             launch_terminal("replay-only localhost site", [sys.executable, str(REPLAY_SITE_SCRIPT)])
+        elif choice == "5":
+            launch_terminal("replay storage options", [sys.executable, str(STORAGE_SCRIPT)])
         else:
-            print("Choose 1, 2, 3, 4, or 0.")
+            print("Choose 1, 2, 3, 4, 5, or 0.")
 
 
 if __name__ == "__main__":

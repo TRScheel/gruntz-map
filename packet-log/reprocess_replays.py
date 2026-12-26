@@ -13,6 +13,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_CAPTURES = ROOT / "packet-log" / "captures"
 DEFAULT_BUILDER = ROOT / "scripts" / "build-replay.mjs"
+STORAGE_SCRIPT = ROOT / "packet-log" / "replay_storage.py"
 
 
 def discover_replays(captures_dir, requested_ids=None):
@@ -113,7 +114,11 @@ def main():
     if result.returncode:
         print(f"Replay builder exited with status {result.returncode}.", file=sys.stderr)
         return result.returncode
-    print(f"Reprocessed {len(entries)} replay(s). Raw captures were left in place.")
+    retention = subprocess.run([sys.executable, str(STORAGE_SCRIPT), "--apply"], cwd=ROOT, check=False)
+    if retention.returncode:
+        print(f"Replays were rebuilt, but storage cleanup exited with status {retention.returncode}.", file=sys.stderr)
+        return retention.returncode
+    print(f"Reprocessed {len(entries)} replay(s). Saved retention limits were applied.")
     return 0
 
 

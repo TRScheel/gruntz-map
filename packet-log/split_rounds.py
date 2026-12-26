@@ -20,6 +20,15 @@ ROUND_END_SUMMARY_MESSAGES = {
     "RoundEndPromotions", "RoundEndAwards",
 }
 WORLD_MESSAGES = {"ChunkDeltas", "ChunkDeltasReplay", "ChunkKeyframe", "ChunkKeyframeLz4", "VehiclePoses"}
+STORAGE_SCRIPT = Path(__file__).with_name("replay_storage.py")
+
+
+def apply_storage_limits(protected=None):
+    command = [sys.executable, str(STORAGE_SCRIPT), "--apply"]
+    if protected is not None:
+        for path in protected:
+            command.extend(["--protect", str(path.resolve())])
+    subprocess.run(command, check=True)
 
 
 def assigned_map(row):
@@ -286,6 +295,7 @@ def main():
                         if args.prerender:
                             command.append("--prerender")
                         subprocess.run(command, check=True)
+                        apply_storage_limits(protected=(args.jsonl, args.jsonl.with_suffix(".pcap")))
                 time.sleep(max(2, args.interval))
         except KeyboardInterrupt:
             return 0
@@ -305,6 +315,9 @@ def main():
         if args.prerender:
             command.append("--prerender")
         subprocess.run(command, check=True)
+        apply_storage_limits(
+            protected=(args.jsonl, args.jsonl.with_suffix(".pcap")) if args.snapshot else None
+        )
     if args.snapshot:
         print("Kept the session files in place for ongoing capture.")
     else:

@@ -52,8 +52,10 @@ open to start another tool while one is running.
    for your administrator password. Windows uses Wireshark's dumpcap, asks you
    to choose the active network interface, and needs Npcap.
 
-2. Reprocess saved replays
-   Rebuilds replay files from matching raw JSONL capture files.
+2. Rebuild retained replay artifacts
+   Rebuilds older saved replays from retained raw round JSONL files. This is
+   useful after a replay-tool update. It lists what it can rebuild and skips a
+   replay if its raw file is no longer kept.
 
 3. Create replay videos
    Choose the replay, floor, time range, and optional Discord clips up to
@@ -68,11 +70,27 @@ open to start another tool while one is running.
    it and then clears the fragment from the address bar. Anyone you share the
    link with can see the captured player name and inventory until it is opened.
 
+5. Replay storage options
+   Choose how many raw rounds and replay artifacts to retain, and set the
+   maximum saved replay storage in GB. Defaults are 3 raw rounds, 10 artifacts,
+   and a 15 GB cap. The cap removes the oldest saved replay data when needed.
+   It is enforced after completed rounds are processed; an active capture is
+   kept intact until it is finalized.
+
+   The estimate uses local samples: complete artifacts, including their MP4s,
+   were about 119–595 MB each, and raw round logs were about 311 MB–2.03 GB
+   each. Ten artifacts and three raw rounds need roughly 2.1–12.0 GB. The
+   15 GB cap leaves about 25% headroom above that estimate. Your rounds may
+   differ, so the cap is the final limit. The max size on disk cannot be set
+   below 1 GB; smaller limits can be too small for one useful raw replay and
+   its artifacts.
+
 REPLAY FILES AND PRIVACY
 ------------------------
 
 Replay files belong in packet-log/captures. To rebuild a replay, keep its
 matching raw .jsonl file there too. Video files are saved under .worklog/videos.
+Storage settings are saved privately in packet-log/settings.local.json.
 
 Captures can contain player names, chat, and positions. Keep them private and
 do not send or publish them with the tool.

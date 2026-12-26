@@ -35,7 +35,11 @@ python3 packet-log/reprocess_replays.py --dry-run
 python3 packet-log/reprocess_replays.py
 ```
 
-The command rebuilds every existing `.replay` directory that still has its matching raw round JSONL. It skips artifacts whose raw source was removed, never splits or deletes captures, and preserves an existing MP4 during a core-artifact rebuild. Add one or more replay IDs to limit the work. Pass `--prerender` to regenerate the MP4s too; that requires the replay-only local server at `http://127.0.0.1:5174`, Chrome/Chromium, and FFmpeg.
+The main menu includes **Rebuild retained replay artifacts** for this operation. The command rebuilds every existing `.replay` directory that still has its matching raw round JSONL. It skips artifacts whose raw source was removed and preserves an existing MP4 during a core-artifact rebuild. Add one or more replay IDs to limit the work. Pass `--prerender` to regenerate the MP4s too; that requires the replay-only local server at `http://127.0.0.1:5174`, Chrome/Chromium, and FFmpeg. Saved storage limits are applied after rebuilding.
+
+Choose **Replay storage options** from the master menu to set the number of retained raw round logs, retained replay artifact folders, and maximum saved replay size in GB. Defaults are 3 raw rounds, 10 artifacts, and 15 GB. A size cap removes the oldest saved replay pair until the retained data fits; archived session logs and pcaps also count toward the cap and are removed oldest-first if needed. Current in-progress capture files are protected until the capture is finalized. The cap has a 1 GB minimum.
+
+The default estimate is based on local samples: complete replay artifacts, including their MP4s, range from about 119 MB to 595 MB, and raw round logs range from about 311 MB to 2.03 GB. Ten artifacts plus three raw rounds are estimated at about 2.1–12.0 GB. A 15 GB default cap gives about 25% headroom above the high estimate. User captures can be larger or smaller.
 
 To interactively render a replay video, choose a saved replay, all floors or one floor, a full-round or specific time range, and whether to split it into Discord-sized clips:
 

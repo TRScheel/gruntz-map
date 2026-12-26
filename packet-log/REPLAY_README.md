@@ -36,9 +36,12 @@ Setup needs an internet connection while pip and npm download the decoder and we
 The menu opens each selection in a separate terminal or console window. Leave the menu open to start another tool while the first one runs.
 
 1. **Live packet logger** — records and builds rounds while you play. Linux uses `tcpdump` and may ask for your administrator password. Windows uses Wireshark's `dumpcap`, asks you to choose the active network interface, and needs Npcap.
-2. **Reprocess saved replays** — rebuilds replay artifacts from retained raw round JSONL files.
+2. **Rebuild retained replay artifacts** — rebuilds older saved replays from retained raw round JSONL files. This is useful after a replay-tool update. It lists what it can rebuild and skips any replay whose raw file is no longer kept.
 3. **Create replay videos** — choose a replay, floor selection, time range, and optional 45-second Discord clips. Requires Chrome/Chromium and FFmpeg.
 4. **Replay-only local site** — starts the viewer at [http://127.0.0.1:5174/replay](http://127.0.0.1:5174/replay). It does not replace the main website on port 5173. Open that URL in your browser; press Ctrl-C in the site's terminal to stop it.
+5. **Replay storage options** — choose how many raw rounds and replay artifacts to retain, and set the maximum saved replay storage in GB. Defaults are 3 raw rounds, 10 artifacts, and a 15 GB cap. The cap removes the oldest saved replay data when needed. It is enforced after completed rounds are processed; an active capture is kept intact until it is finalized.
+
+The default estimate uses sizes measured from local samples: complete artifacts, including their MP4s, were about 119–595 MB each, and raw round logs were about 311 MB–2.03 GB each. With 10 artifacts and 3 raw rounds, that gives a rough total of 2.1–12.0 GB. The 15 GB cap leaves about 25% headroom above that estimate. Your rounds can be larger or smaller, so the cap is the final limit. **The max size on disk cannot be set below 1 GB.** Smaller limits can be too small for even one useful raw replay and its artifacts.
 
 The local site serves only the replay viewer. Item-reference links and the player's loadout button open the matching pages on [gruntzmapper.com](https://gruntzmapper.com). A loadout link carries the selected class and captured inventory in its URL fragment; the hosted Loadout Builder reads it, imports the inventory, and clears the fragment from the address bar. Anyone you share that link with can see the captured player name and inventory until the link is opened, so treat it like replay data.
 
@@ -46,7 +49,7 @@ The viewer and video tool use port 5174. If it is already occupied, stop the oth
 
 ## Replay files and privacy
 
-The menu looks in `packet-log/captures/`. Put replay artifact folders (`*.replay`) there. Keep the matching raw `.jsonl` file there too if you want to reprocess that replay. Video output is saved under `.worklog/videos/`.
+The menu looks in `packet-log/captures/`. Put replay artifact folders (`*.replay`) there. Keep the matching raw `.jsonl` file there too if you want to reprocess that replay. Storage settings are saved privately in `packet-log/settings.local.json`. Video output is saved under `.worklog/videos/`.
 
 Captures and `.worklog` are ignored by Git. Packet captures can contain player names, chat, and positions. Keep them private and do not add them to a public release or commit.
 

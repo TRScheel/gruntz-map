@@ -14,6 +14,8 @@ mkdir -p "$capture_dir"
 pcap_path="$capture_dir/gruntz-$stamp.pcap"
 log_path="$capture_dir/gruntz-$stamp.jsonl"
 status_log="$capture_dir/gruntz-$stamp.status.log"
+active_marker="$capture_dir/.active-capture.json"
+printf '{"paths":["%s","%s"]}\n' "$log_path" "$pcap_path" > "$active_marker"
 
 if [[ -n "$server_port" ]]; then
   filter="udp and host $server_ip and port $server_port"
@@ -44,7 +46,7 @@ stop_children() {
   wait "$ui_pid" 2>/dev/null || true
   if [[ -t 1 ]]; then printf '\033[?25h\033[0m\n'; fi
 }
-trap stop_children EXIT
+trap 'stop_children; rm -f "$active_marker"' EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
@@ -66,3 +68,5 @@ trap - EXIT INT TERM
 
 python3 "$(dirname -- "$0")/split_rounds.py" "$log_path" --archive-dir "$capture_dir/sessions" \
   --build-script "$(dirname -- "$0")/../scripts/build-replay.mjs" --prerender
+rm -f "$active_marker"
+python3 "$(dirname -- "$0")/replay_storage.py" --apply

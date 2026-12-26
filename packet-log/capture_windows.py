@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Capture a Gruntz server on Windows with Wireshark's dumpcap and decode live."""
 
+import atexit
 import ipaddress
+import json
 import os
 import re
 import shutil
@@ -104,6 +106,9 @@ def main():
     timestamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     capture_id = f"gruntz-{timestamp}"
     CAPTURES.mkdir(parents=True, exist_ok=True)
+    active_marker = CAPTURES / ".active-capture.json"
+    active_marker.write_text(json.dumps({"paths": [str(CAPTURES / f"{capture_id}.jsonl"), str(CAPTURES / f"{capture_id}.pcap")]}), encoding="utf-8")
+    atexit.register(lambda: active_marker.unlink(missing_ok=True))
     pcap_path = CAPTURES / f"{capture_id}.pcap"
     log_path = CAPTURES / f"{capture_id}.jsonl"
     status_path = CAPTURES / f"{capture_id}.status.log"
@@ -168,13 +173,16 @@ def main():
         print(f"dumpcap exited with status {dump.returncode}.", file=sys.stderr)
         return dump.returncode
     result = subprocess.run(
-        [sys.executable, str(PACKET_LOG / "split_rounds.py"), str(log_path), "--build-script", str(BUILDER)],
+        [sys.executable, str(PACKET_LOG / "split_rounds.py"), str(log_path),
+         "--archive-dir", str(CAPTURES / "sessions"), "--build-script", str(BUILDER)],
         cwd=ROOT,
         check=False,
     )
+    active_marker.unlink(missing_ok=True)
+    retention = subprocess.run([sys.executable, str(PACKET_LOG / "replay_storage.py"), "--apply"], cwd=ROOT, check=False)
     print(f"Capture saved: {pcap_path}")
     print(f"Decoded log saved: {log_path}")
-    return result.returncode
+    return result.returncode or retention.returncode
 
 
 if __name__ == "__main__":
