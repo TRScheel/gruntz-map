@@ -910,7 +910,8 @@ function replayUnitStateLabel(state) {
   return state === 'Alive' ? 'Alive' : 'State not captured';
 }
 function replayUnitTeamLabel(team) {
-  return team === 'own' ? 'You' : team === 'enemy' ? 'Enemy' : team === 'guard' ? 'Extraction guard' : 'Friendly';
+  return team === 'own' ? 'You' : team === 'enemy' ? 'Enemy' : team === 'guard' ? 'Extraction guard'
+    : team === 'unknown' ? 'Unidentified entity' : 'Friendly';
 }
 
 function itemHolderLabel(entity) {
@@ -1039,7 +1040,8 @@ function drawUnitMarkers(context, units, layer, left, top, scale) {
     if (unitLayer !== layer || !Number.isFinite(x) || !Number.isFinite(y)) continue;
     const key = `${x}:${y}`;
     if (!groups.has(key)) groups.set(key, { x, y, states: [] });
-    const color = team === 'own' ? '#44ee87' : team === 'enemy' ? '#ff6268' : team === 'guard' ? '#c77dff' : '#62aaff';
+    const color = team === 'own' ? '#44ee87' : team === 'enemy' ? '#ff6268' : team === 'guard' ? '#c77dff'
+      : team === 'unknown' ? '#aeb7ac' : '#62aaff';
     const isErt = isErtUnit({ loadoutId, name });
     groups.get(key).states.push({ state: state || 'Unknown', color, alpha, greenSprout: Boolean(Number(rosterFlags || 0) & 1), isErt });
   }

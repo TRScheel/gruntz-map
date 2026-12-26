@@ -177,19 +177,21 @@ export async function getVehicleFootprints() {
       if (northFrame && northTailBox) break;
       vehicle = vehicleDefinitions.get(vehicle.parent);
     }
-    const tailStrikeTiles = [];
+    let tailStrikeBounds = null;
     if (northFrame && northTailBox) {
       const left = Number(northTailBox.X) - Number(northFrame.OriginX);
       const top = Number(northTailBox.Y) - Number(northFrame.OriginY);
-      const right = left + Number(northTailBox.Width);
-      const bottom = top + Number(northTailBox.Height);
-      if ([left, top, right, bottom].every(Number.isFinite)) {
-        for (let y = Math.floor(top / gameTilePixels); y < Math.ceil(bottom / gameTilePixels); y++) {
-          for (let x = Math.floor(left / gameTilePixels); x < Math.ceil(right / gameTilePixels); x++) tailStrikeTiles.push({ x, y });
-        }
+      const width = Number(northTailBox.Width);
+      const height = Number(northTailBox.Height);
+      if ([left, top, width, height].every(Number.isFinite) && width > 0 && height > 0) {
+        // Keep the sprite-pixel rectangle intact. Rasterizing relative to the
+        // origin here loses the vehicle pose's fractional tile offset and can
+        // shift the displayed tail rotor box sideways by a tile.
+        tailStrikeBounds = { x: left / gameTilePixels, y: top / gameTilePixels,
+          width: width / gameTilePixels, height: height / gameTilePixels };
       }
     }
-    return { ...hull, interiorTiles: layouts.get(layoutByDefinition.get(hull.def)) || [], tailStrikeTiles };
+    return { ...hull, interiorTiles: layouts.get(layoutByDefinition.get(hull.def)) || [], tailStrikeBounds };
   });
 }
 

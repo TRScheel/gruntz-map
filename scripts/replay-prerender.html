@@ -177,7 +177,8 @@
         if (unitLayer !== layer || !Number.isFinite(x) || !Number.isFinite(y)) continue;
         const key = `${x}:${y}`;
         if (!groups.has(key)) groups.set(key, { x, y, states: [] });
-        groups.get(key).states.push({ state: state || 'Alive', color: team === 'own' ? '#44ee87' : team === 'enemy' ? '#ff6268' : '#62aaff' });
+        groups.get(key).states.push({ state: state || 'Alive', color: team === 'own' ? '#44ee87'
+          : team === 'enemy' ? '#ff6268' : team === 'guard' ? '#c77dff' : team === 'unknown' ? '#aeb7ac' : '#62aaff' });
       }
       for (const marker of deadMarkers || []) {
         if (marker.layer !== layer || !Number.isFinite(marker.x) || !Number.isFinite(marker.y)) continue;

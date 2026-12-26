@@ -14,6 +14,7 @@ const captureDir = path.join(root, 'packet-log/captures');
 const actorPattern = /^(?:Character\.|Mob\.|Enemy\.|Creature\.|Zombie\.|Xeno\.|Pavn\.|PAVN\.|Anomaly\.)/i;
 const enemyPattern = /(?:\.East(?:\.|$)|Zombie|Xeno|Anomaly|Pavn|PAVN|Enemy\.)/i;
 const zombiePattern = /Zombie/i;
+const removedEmbryoDefinition = /(?:^|\.)Xeno\.Embryo\.Removed(?:\.|$)/i;
 const sampleMs = 200;
 const eventLifeMs = 10_000;
 const smokeMarkLifetimeMs = 70_000;
@@ -64,59 +65,70 @@ function projectVehicleActor(actor, vehicles, mapLayers) {
   const slot = actor.layer - mapLayers;
   const vehicle = vehicles.find((item) => item.key.startsWith(`${slot}:`));
   if (!vehicle) return null;
-  const width = Math.max(1, Number(vehicle.width) || 1);
-  const height = Math.max(1, Number(vehicle.height) || 1);
-  const pivotX = width * 16;
-  const pivotY = Number.isInteger(vehicle.pivotRow) && vehicle.pivotRow >= 0 && vehicle.pivotRow < height
-    ? vehicle.pivotRow * 32 + 16 : height * 16;
-  const localX = actor.x * 32 + 16 - pivotX;
-  const localY = (actor.y - 32768) * 32 + 16 - pivotY;
-  const heading = Number(vehicle.heading) & 3;
-  const [rotatedX, rotatedY] = heading === 1 ? [-localY, localX]
-    : heading === 2 ? [-localX, -localY]
-      : heading === 3 ? [localY, -localX] : [localX, localY];
-  const x = Math.floor((vehicle.x * 32 + rotatedX) / 32);
-  const y = Math.floor((vehicle.y * 32 + rotatedY) / 32);
-  return { ...actor, x, y, layer: vehicle.layer };
+  // Vehicle interiors are small local maps. Their Y coordinate is sometimes
+  // serialized with the signed-map origin (32768) and sometimes already local.
+  const localY = actor.y >= 32768 ? actor.y - 32768 : actor.y;
+  const x = Math.floor(actor.x), y = Math.floor(localY);
+  if (x < 0 || y < 0 || x >= vehicle.width || y >= vehicle.height) return null;
+  const world = vehicleTileWorldPosition(vehicle, x, y);
+  return { ...actor, x: world.x, y: world.y, layer: vehicle.layer };
+}
+
+function vehicleRotation(vehicle) {
+  const step = Number.isInteger(vehicle.headingStep) ? ((vehicle.headingStep % 32) + 32) % 32
+    : ((Number(vehicle.heading) & 3) * 8);
+  const angle = step * Math.PI / 16;
+  return { cosine: Math.cos(angle), sine: Math.sin(angle) };
+}
+
+function rotateVehicleOffset(vehicle, localX, localY) {
+  const { cosine, sine } = vehicleRotation(vehicle);
+  return { x: localX * cosine - localY * sine, y: localX * sine + localY * cosine };
 }
 
 function vehicleTileWorldPosition(vehicle, tileX, tileY) {
   const localX = tileX + 0.5 - vehicle.width / 2;
   const localY = tileY + 0.5 - vehicle.height / 2;
-  const heading = Number(vehicle.heading) & 3;
-  const [rotatedX, rotatedY] = heading === 1 ? [-localY, localX]
-    : heading === 2 ? [-localX, -localY]
-      : heading === 3 ? [localY, -localX] : [localX, localY];
-  return { x: Math.floor(vehicle.x + rotatedX), y: Math.floor(vehicle.y + rotatedY) };
+  const rotated = rotateVehicleOffset(vehicle, localX, localY);
+  return { x: Math.floor(vehicle.x + rotated.x), y: Math.floor(vehicle.y + rotated.y) };
 }
 
-function vehicleOffsetWorldPosition(vehicle, tileX, tileY) {
-  const localX = tileX + 0.5;
-  const localY = tileY + 0.5;
-  const heading = Number(vehicle.heading) & 3;
-  const [rotatedX, rotatedY] = heading === 1 ? [-localY, localX]
-    : heading === 2 ? [-localX, -localY]
-      : heading === 3 ? [localY, -localX] : [localX, localY];
-  return { x: Math.floor(vehicle.x + rotatedX), y: Math.floor(vehicle.y + rotatedY) };
+function vehicleRectangleWorldPolygon(vehicle, localX, localY, width, height) {
+  if (![localX, localY, width, height].every(Number.isFinite) || width <= 0 || height <= 0) return [];
+  const corners = [
+    [localX, localY], [localX + width, localY],
+    [localX, localY + height], [localX + width, localY + height],
+  ];
+  return corners.map(([localX, localY]) => {
+    const rotated = rotateVehicleOffset(vehicle, localX, localY);
+    return { x: vehicle.x + rotated.x, y: vehicle.y + rotated.y };
+  });
 }
 
 function vehicleFootprintMarkup(vehicle) {
   const width = Math.max(1, Number(vehicle.width) || 1);
   const height = Math.max(1, Number(vehicle.height) || 1);
-  const hullTiles = [];
-  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) hullTiles.push(vehicleTileWorldPosition(vehicle, x, y));
-  const interiorTiles = (vehicle.interiorTiles || []).map((tile) => vehicleTileWorldPosition(vehicle, tile.x, tile.y));
-  const tailStrikeTiles = (vehicle.tailStrikeTiles || []).map((tile) => vehicleOffsetWorldPosition(vehicle, tile.x, tile.y));
-  const tag = (tile, fill, opacity) => `<rect x="${tile.x}" y="${tile.y}" width="1" height="1" fill="${fill}" fill-opacity="${opacity}" stroke="#f4f6f2" stroke-width=".075"/>`;
+  const polygon = (points, fill, opacity, stroke, strokeWidth, dash = '') =>
+    `<polygon points="${points.map(({ x, y }) => `${x.toFixed(3)},${y.toFixed(3)}`).join(' ')}" fill="${fill}" fill-opacity="${opacity}" stroke="${stroke}" stroke-width="${strokeWidth}"${dash ? ` stroke-dasharray="${dash}"` : ''}/>`;
+  const hull = vehicleRectangleWorldPolygon(vehicle, -width / 2, -height / 2, width, height);
+  const interiorTiles = (vehicle.interiorTiles || []).map((tile) =>
+    vehicleRectangleWorldPolygon(vehicle, tile.x - width / 2, tile.y - height / 2, 1, 1));
+  const tailBounds = vehicle.tailStrikeBounds;
+  const tailStrike = tailBounds
+    ? vehicleRectangleWorldPolygon(vehicle, tailBounds.x, tailBounds.y, tailBounds.width, tailBounds.height) : [];
   const symbol = /M113/i.test(vehicle.definition || '') ? 'M'
     : /AH1G/i.test(vehicle.definition || '') ? 'C'
       : /(?:MH6J|AH6J)/i.test(vehicle.definition || '') ? 'L' : 'H';
-  let markup = tailStrikeTiles.map((tile) => `<rect x="${tile.x}" y="${tile.y}" width="1" height="1" fill="#ffbf47" fill-opacity=".34" stroke="#ffdc83" stroke-width=".095" stroke-dasharray=".16 .1"/>`).join('');
-  markup += hullTiles.map((tile) => tag(tile, '#68c9ef', '.68')).join('');
-  markup += interiorTiles.map((tile) => tag(tile, '#656b6d', '.96')).join('');
+  let markup = tailStrike.length ? polygon(tailStrike, '#ffbf47', '.34', '#ffdc83', '.095', '.16 .1') : '';
+  if (hull.length) markup += polygon(hull, '#68c9ef', '.68', '#f4f6f2', '.075');
+  markup += interiorTiles.map((tile) => polygon(tile, '#656b6d', '.96', '#f4f6f2', '.075')).join('');
   if (interiorTiles.length) {
-    const centerX = interiorTiles.reduce((sum, tile) => sum + tile.x + 0.5, 0) / interiorTiles.length;
-    const centerY = interiorTiles.reduce((sum, tile) => sum + tile.y + 0.5, 0) / interiorTiles.length;
+    const centers = interiorTiles.map((tile) => ({
+      x: tile.reduce((sum, point) => sum + point.x, 0) / tile.length,
+      y: tile.reduce((sum, point) => sum + point.y, 0) / tile.length,
+    }));
+    const centerX = centers.reduce((sum, point) => sum + point.x, 0) / centers.length;
+    const centerY = centers.reduce((sum, point) => sum + point.y, 0) / centers.length;
     markup += `<text x="${centerX.toFixed(3)}" y="${centerY.toFixed(3)}" fill="#fff" font-family="Arial,sans-serif" font-size=".72" font-weight="800" text-anchor="middle" dominant-baseline="central" stroke="#414748" stroke-width=".035" paint-order="stroke">${symbol}</text>`;
   }
   return markup;
@@ -390,7 +402,8 @@ function makeSvg(map, floor, marks, trails, vehicles, enemies, friendlies, own, 
     if (state === 'Alive' && zombiePattern.test(item.definition || '')) group.zombies++;
   };
   for (const item of enemies) addUnit(item, '#ff6268');
-  for (const item of friendlies) addUnit(item, '#62aaff');
+  for (const item of friendlies) addUnit(item, item.team === 'unknown' ? '#aeb7ac'
+    : item.team === 'guard' ? '#c77dff' : '#62aaff');
   if (own?.layer === floor) addUnit(own, '#44ee87');
   for (const group of groups.values()) {
     const { x, y } = group;
@@ -439,10 +452,10 @@ function makeSvg(map, floor, marks, trails, vehicles, enemies, friendlies, own, 
   for (const item of deadMarkers) {
     if (item.layer !== floor) continue;
     const x = item.x + 0.5, y = item.y + 0.5;
-    const radius = 0.46, diagonal = radius * 0.62;
+    const radius = 0.46, diagonal = radius * 0.62, alpha = Math.max(0, Math.min(1, item.alpha ?? 1));
     const color = item.player ? '#62aaff' : '#ff6268';
-    tags.push(`<circle cx="${x.toFixed(2)}" cy="${y.toFixed(2)}" r="${radius}" fill="${color}" stroke="#07100a" stroke-width="0.08"/>`);
-    tags.push(`<path d="M${(x - diagonal).toFixed(2)},${(y + diagonal).toFixed(2)} L${(x + diagonal).toFixed(2)},${(y - diagonal).toFixed(2)} M${(x - diagonal).toFixed(2)},${(y - diagonal).toFixed(2)} L${(x + diagonal).toFixed(2)},${(y + diagonal).toFixed(2)}" stroke="#ffe34d" stroke-width="0.12" stroke-linecap="round"/>`);
+    tags.push(`<circle cx="${x.toFixed(2)}" cy="${y.toFixed(2)}" r="${radius}" fill="${color}" fill-opacity="${alpha.toFixed(3)}" stroke="#07100a" stroke-width="0.08" stroke-opacity="${alpha.toFixed(3)}"/>`);
+    tags.push(`<path d="M${(x - diagonal).toFixed(2)},${(y + diagonal).toFixed(2)} L${(x + diagonal).toFixed(2)},${(y - diagonal).toFixed(2)} M${(x - diagonal).toFixed(2)},${(y - diagonal).toFixed(2)} L${(x + diagonal).toFixed(2)},${(y + diagonal).toFixed(2)}" stroke="#ffe34d" stroke-width="0.12" stroke-linecap="round" stroke-opacity="${alpha.toFixed(3)}"/>`);
   }
   if (own?.layer === floor) {
     const x = own.x + 0.5, y = own.y + 0.5, radius = 0.49;
@@ -809,7 +822,8 @@ async function buildRound(input, maps, itemNames, vehicleProfiles, vehicleSprite
       else if (enemyPattern.test(projectedActor.definition)) { enemyList.push(projectedActor); enemyEntries.push([entity, projectedActor]); }
       else {
         const person = roster.get(entity);
-        friendlyList.push({ ...projectedActor, rosterName: person?.name || null, rosterFlags: person?.flags ?? null, rosterLoadoutId: person?.loadoutId || null });
+        const team = person ? 'friendly' : /^(?:Character\.Human\.Guard(?:\.|$))/i.test(projectedActor.definition || '') ? 'guard' : 'unknown';
+        friendlyList.push({ ...projectedActor, team, rosterName: person?.name || null, rosterFlags: person?.flags ?? null, rosterLoadoutId: person?.loadoutId || null });
         friendlyEntries.push([entity, projectedActor]);
       }
     }
@@ -854,14 +868,20 @@ async function buildRound(input, maps, itemNames, vehicleProfiles, vehicleSprite
     const playerByEntity = new Map(playerList.map((player) => [player.entity, player]));
     const unitEntries = [...enemyEntries.map(([entity, actor]) => [entity, actor, 'enemy']),
       ...friendlyEntries.map(([entity, actor]) => [entity, actor, String(entity) === String(ownId) ? 'own'
-        : /^(?:Character\.Human\.Guard(?:\.|$))/i.test(actor.definition || '') ? 'guard' : 'friendly'])];
+        : roster.has(entity) ? 'friendly'
+          : /^(?:Character\.Human\.Guard(?:\.|$))/i.test(actor.definition || '') ? 'guard' : 'unknown'])];
     const units = unitEntries.map(([entity, actor, team]) => {
       const person = playerByEntity.get(String(entity));
       return [entity, actor.x, actor.y, actor.layer, actor.definition, person?.name || null, person?.playerId ?? null, team, actor.state || 'Unknown', person?.flags ?? null, person?.loadoutId || null, actor.alpha ?? 1];
     });
     const floors = {};
     const counts = {};
-    const visibleDead = [...deadMarkers.values()].filter((marker) => marker.player || t - marker.at <= eventLifeMs);
+    const visibleDead = [...deadMarkers.values()].flatMap((marker) => {
+      if (marker.player) return [{ ...marker, alpha: 1 }];
+      const age = Math.max(0, t - marker.at);
+      if (age >= unitStaleAfterMs + unitFadeMs) return [];
+      return [{ ...marker, alpha: age <= unitStaleAfterMs ? 1 : 1 - (age - unitStaleAfterMs) / unitFadeMs }];
+    });
     for (let layer = 0; layer < activeMap.layers; layer++) {
       const armedItems = [...objects.values()].filter((item) => item.holder == null && item.layer != null && item.x != null
         && /(?:grenade|explosive|c4|armed)/i.test(item.definition || '') && /armed/i.test(item.definition || ''));
@@ -872,8 +892,8 @@ async function buildRound(input, maps, itemNames, vehicleProfiles, vehicleSprite
         vehicles: vehicleList.filter((item) => item.layer === layer).length };
     }
     frameBatch.push({ t, floors, own: projectedOwn ? { layer: projectedOwn.layer, x: projectedOwn.x, y: projectedOwn.y } : null, ownVitals: ownVitalsState, counts, units,
-      deadMarkers: visibleDead.map((marker) => ({ x: marker.x, y: marker.y, layer: marker.layer, player: Boolean(marker.player),
-        alpha: marker.player ? 1 : Math.max(0, 1 - Math.max(0, t - marker.at) / eventLifeMs) })),
+      deadMarkers: visibleDead.map((marker) => ({ x: marker.x, y: marker.y, layer: marker.layer,
+        player: Boolean(marker.player), alpha: marker.alpha })),
       structures: [...structures.values()].map(replayStructureGeometry),
       terrainTiles: [...terrainChanges.values()], holes: [...holes.values()],
       players: playerList.map(({ entity, x, y, layer }) => [entity, x, y, layer]) });
@@ -1292,9 +1312,9 @@ async function buildRound(input, maps, itemNames, vehicleProfiles, vehicleSprite
         const spriteProfile = vehicleSpritesByDefinition.get(normalizedDefinition)
           || (normalizedDefinition === 'Vehicle.UH1H.M60' ? vehicleSpritesByDefinition.get('Vehicle.UH1H') : null)
           || (normalizedDefinition === 'Vehicle.AH6J' ? vehicleSpritesByDefinition.get('Vehicle.MH6J') : null);
-        vehicles.set(key, { key, layer, x, y, heading: pose.heading || 0, rotorRpm: pose.rotor_rpm_percent || 0, definition,
+        vehicles.set(key, { key, layer, x, y, heading: pose.heading || 0, headingStep: pose.heading_step, rotorRpm: pose.rotor_rpm_percent || 0, definition,
           width: profile?.width || 1, height: profile?.height || 1, interiorTiles: profile?.interiorTiles || [],
-          tailStrikeTiles: profile?.tailStrikeTiles || [],
+          tailStrikeBounds: profile?.tailStrikeBounds || null,
           pivotRow: spriteProfile?.pivotRow ?? null });
       }
     }
@@ -1346,7 +1366,7 @@ async function buildRound(input, maps, itemNames, vehicleProfiles, vehicleSprite
         }
         if (key == null || (!actorPattern.test(definition) && !roster.has(key)) || /Character\.Ghost/i.test(definition)
           || !Number.isFinite(entity.x) || !Number.isFinite(entity.y)) continue;
-        const life = replayLifeState(entity);
+        const life = removedEmbryoDefinition.test(definition) ? 'Dead' : replayLifeState(entity);
         if (life === 'Dead') {
           deadMarkers.set(key, { ...(actors.get(key) || {}), layer: layerValue(row.layer), x: entity.x, y: entity.y,
             definition, at: rel, player: roster.has(key) });
@@ -1415,7 +1435,9 @@ async function buildRound(input, maps, itemNames, vehicleProfiles, vehicleSprite
               systemic: { ...(observedHealth?.systemic || {}), ...(event.systemic || {}) } };
             healthEvidence.set(key, observedHealth);
           }
-          const life = replayLifeState(event, observedHealth);
+          const removedEmbryo = removedEmbryoDefinition.test(definition)
+            || (kind === 'Removed' && /(?:^|\.)Xeno\.Embryo(?:\.|$)/i.test(definition));
+          const life = removedEmbryo ? 'Dead' : replayLifeState(event, observedHealth);
           if (deadMarkers.has(key) && life !== 'Alive') {
             const marker = deadMarkers.get(key);
             deadMarkers.set(key, { ...marker, layer: layer ?? marker.layer, x: x ?? marker.x, y: y ?? marker.y });

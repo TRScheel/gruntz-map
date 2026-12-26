@@ -251,7 +251,9 @@ export async function readReplayCapture(id) {
 
         const actorName = definition || event.entity_name || '';
         const reportsDeath = (kind === 'HealthDelta' && event.life?.state === 'Dead')
-          || (kind === 'CompactHealthDelta' && event.health_state === 3);
+          || (kind === 'CompactHealthDelta' && event.health_state === 3)
+          || /(?:^|\.)Xeno\.Embryo\.Removed(?:\.|$)/i.test(actorName)
+          || (kind === 'Removed' && /(?:^|\.)Xeno\.Embryo(?:\.|$)/i.test(actorName));
         if (entity != null && reportsDeath && actorDefinition.test(actorName)) {
           events.push([timestamp, 2, entity, eventLayer, eventX, eventY, actorName, null, null]);
           positions.delete(entity);
