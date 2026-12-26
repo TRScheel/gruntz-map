@@ -128,7 +128,7 @@ def ask_zoom():
 
 def ask_camera():
     while True:
-        answer = input("Camera (follow player or fixed position center): ").strip().lower()
+        answer = input("Camera (F = follow player, C = fixed position center): ").strip().lower()
         if answer in {"follow", "follow player", "player", "f"}:
             return "follow", None
         if answer in {"fixed", "fixed position", "fixed center", "fixed position center", "center", "c"}:
@@ -138,7 +138,7 @@ def ask_camera():
                 if match:
                     return "fixed", (int(match.group(1)), int(match.group(2)))
                 print("Enter the map tile as X,Y (for example, 150,72).")
-        print("Enter 'follow player' or 'fixed position center'.")
+        print("Enter F to follow the player or C to use a fixed position center.")
 
 
 def unique_output_path(path):

@@ -47,7 +47,7 @@ To interactively render a replay video, choose a saved replay, all floors or one
 python3 packet-log/create_replay_video.py
 ```
 
-Times are relative to the captured round start, with lobby time excluded. Zoom can be maximum, fit map, or a chosen number of tiles high. The camera can follow the local player or stay centered on a map tile you enter. Videos go under `.worklog/videos/<replay-id>/` and include the map and mode in the filename. Discord mode creates sequential clips no longer than 45 seconds; the final clip can be shorter. Use `--dry-run` to preview the files without starting the renderer, or `--output-dir PATH` to save them elsewhere. The local replay server must be running at port 5174 while rendering.
+Times are relative to the captured round start, with lobby time excluded. Zoom can be maximum, fit map, or a chosen number of tiles high. For the camera, enter `F` to follow the local player or `C` to keep a fixed map center; the fixed option asks for a tile coordinate. Videos go under `.worklog/videos/<replay-id>/` and include the map and mode in the filename. Discord mode creates sequential clips no longer than 45 seconds; the final clip can be shorter. Use `--dry-run` to preview the files without starting the renderer, or `--output-dir PATH` to save them elsewhere. The local replay server must be running at port 5174 while rendering.
 
 The four workflows are also available from one menu:
 
