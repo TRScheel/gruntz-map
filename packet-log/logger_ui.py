@@ -23,6 +23,7 @@ MODE_NAMES = ["Extended", "Zombie Survival", "Xeno Survival", "Anomaly", "Incurs
 PHASE_NAMES = ["Lobby", "Preparation", "Wave Assault", "Extraction", "End of Round", "Containment"]
 ROUND_START_MESSAGES = {"MapAssigned", "SpawnGrant"}
 ROUND_END_MESSAGES = {"RoundEndReport", "RoundEndManifest", "RoundEndLastWords", "RoundEndPromotions", "RoundEndAwards"}
+DISCONNECT_MESSAGES = {"RakNetDisconnectionNotification", "RakNetConnectionLost"}
 
 
 def map_from_payload(row):
@@ -133,6 +134,9 @@ def read_watch_status(path):
     except OSError:
         return "Waiting for replay splitter"
     for line in reversed(lines):
+        if line.startswith("LOGGER_STATUS:"):
+            return line.removeprefix("LOGGER_STATUS:").strip()[-110:]
+    for line in reversed(lines):
         if line.strip():
             return line.strip()[-110:]
     return "Waiting for replay splitter"
@@ -198,7 +202,9 @@ def main():
                             last_round_name = round_started or "—"
                             last_boundary = f"New round start · {last_round_name}"
                         if message in ROUND_END_MESSAGES:
-                            last_boundary = f"Round result packet received · {message}"
+                            last_boundary = f"Match complete · server sent {message}"
+                        if message in DISCONNECT_MESSAGES:
+                            last_boundary = "Client disconnected · finalizing played match"
                         for chunk_row in row.get("chunks", []):
                             for event in chunk_row.get("events", []):
                                 event_name = event.get("event")

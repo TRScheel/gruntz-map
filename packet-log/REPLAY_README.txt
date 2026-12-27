@@ -54,6 +54,11 @@ open to start another tool while one is running.
    active network interface. You can enter another IP address or URL host.
    Linux asks for sudo permission before capture; Windows opens a UAC prompt
    before listing interfaces and starting Npcap capture.
+   The status display reports when a match is complete and when its replay is
+   processing, ready, or failed. If you disconnect before the server sends
+   match results, the logger processes the round when it has seen evidence
+   that you entered gameplay. Leaving from the lobby alone does not create a
+   replay.
 
 2. Rebuild retained replay artifacts
    Rebuilds older saved replays from retained raw round JSONL files. This is

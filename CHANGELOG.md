@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- The live logger now clearly reports when a match is complete, a new match starts, and replay processing begins, succeeds, or fails. It also finalizes a played match when the client disconnects before the server's round-end summary arrives; lobby-only disconnects do not create replay files.
 - Replay Tools now expose a main-menu command to rebuild retained old replay artifacts and storage options for raw-round count, artifact count, and a hard saved-data cap. Defaults are 3 raw rounds, 10 artifacts, and 15 GB; the cap cannot be set below 1 GB and prunes the oldest saved replay data when needed.
 - Replay video creation now asks for a zoom level (maximum, fit map, or chosen tile height) and camera behavior (follow the player or hold a fixed map center).
 - Replay video camera choices use the short answers F (follow) and C (fixed center).

@@ -20,6 +20,7 @@ ROUND_END_SUMMARY_MESSAGES = {
     "RoundEndPromotions", "RoundEndAwards",
 }
 WORLD_MESSAGES = {"ChunkDeltas", "ChunkDeltasReplay", "ChunkKeyframe", "ChunkKeyframeLz4", "VehiclePoses"}
+DISCONNECT_MESSAGES = {"RakNetDisconnectionNotification", "RakNetConnectionLost"}
 STORAGE_SCRIPT = Path(__file__).with_name("replay_storage.py")
 
 
@@ -67,6 +68,7 @@ def segment_starts(source, limit=None, finalize_pending=True):
     current_map = None
     latest_join_response = None
     first_world_offset = None
+    played_round = False
     offset = 0
     with source.open("rb") as stream:
         while offset < limit:
@@ -82,6 +84,14 @@ def segment_starts(source, limit=None, finalize_pending=True):
             message = row.get("message")
             begins_round = row.get("direction") == "server>client" and message in ROUND_START_MESSAGES
             is_world = row.get("direction") == "server>client" and message in WORLD_MESSAGES
+            is_disconnect = message in DISCONNECT_MESSAGES
+            if row.get("direction") == "server>client" and message == "SpawnGrant":
+                played_round = True
+            if row.get("direction") == "server>client":
+                for chunk_row in row.get("chunks", []):
+                    for event in chunk_row.get("events", []):
+                        if event.get("event") == "RoundPhase" and event.get("phase", 0) > 0:
+                            played_round = True
             if is_world and first_world_offset is None:
                 first_world_offset = offset
             if awaiting_summary and begins_round:
@@ -91,6 +101,7 @@ def segment_starts(source, limit=None, finalize_pending=True):
                 round_end = None
                 awaiting_summary = False
                 first_world_offset = None
+                played_round = message == "SpawnGrant"
             elif awaiting_summary and row.get("direction") == "server>client" and message in ROUND_END_SUMMARY_MESSAGES:
                 round_end = offset + len(line)
             if begins_round and round_start is None:
@@ -105,6 +116,18 @@ def segment_starts(source, limit=None, finalize_pending=True):
                 if round_start is not None:
                     round_end = offset + len(line)
                     awaiting_summary = True
+
+            # A client can leave without receiving the server's post-round
+            # summary burst. Only finalize when the stream proves it entered
+            # play, so closing the logger from the lobby cannot produce a replay.
+            if is_disconnect and round_start is None and first_world_offset is not None and played_round:
+                round_start = first_world_offset
+            if is_disconnect and round_start is not None and played_round and not awaiting_summary:
+                segments.append((round_start, offset + len(line), current_map, latest_join_response))
+                round_start = None
+                round_end = None
+                first_world_offset = None
+                played_round = False
 
             new_map = assigned_map(row)
             if new_map:
@@ -253,10 +276,12 @@ def main():
     archive_dir = args.archive_dir or args.jsonl.parent / "sessions"
     if args.watch:
         import time
-        print(f"Watching {args.jsonl} for completed rounds every {args.interval:g}s", flush=True)
+        print(f"LOGGER_STATUS: Watching capture for a completed match · {args.jsonl.name}", flush=True)
         cursor = 0
         pending = b""
         last_end_packet_at = None
+        last_disconnect_at = None
+        new_match_detected_at = None
         report_quiet_seconds = max(10, args.interval)
         try:
             while True:
@@ -279,23 +304,53 @@ def main():
                                     continue
                                 if row.get("direction") == "server>client" and row.get("message") in ROUND_END_SUMMARY_MESSAGES:
                                     last_end_packet_at = time.monotonic()
+                                if row.get("direction") == "server>client" and row.get("message") in ROUND_START_MESSAGES:
+                                    if last_end_packet_at is not None:
+                                        new_match_detected_at = row.get("time")
+                                if row.get("message") in DISCONNECT_MESSAGES:
+                                    last_disconnect_at = time.monotonic()
                 # The server may send no more world updates after the post-round
                 # summary. Publish after its packet burst settles so an idle lobby
                 # does not leave the latest completed round invisible until another round starts.
-                finalize = last_end_packet_at is not None and time.monotonic() - last_end_packet_at >= report_quiet_seconds
+                summary_quiet = last_end_packet_at is not None and time.monotonic() - last_end_packet_at >= report_quiet_seconds
+                disconnected = last_disconnect_at is not None and time.monotonic() - last_disconnect_at >= 1
+                new_match = new_match_detected_at is not None
+                finalize = summary_quiet or disconnected or new_match
                 parts = split_session(args.jsonl, archive_dir, keep_source=True, finalize_pending=finalize) if finalize else []
-                if finalize:
+                if summary_quiet or new_match:
                     last_end_packet_at = None
+                if disconnected:
+                    last_disconnect_at = None
                 if parts:
+                    if new_match:
+                        print(f"LOGGER_STATUS: New match detected · {new_match_detected_at} · previous match complete; processing its replay now", flush=True)
+                    elif disconnected:
+                        print("LOGGER_STATUS: Client disconnected · played match complete; processing its replay now", flush=True)
+                    else:
+                        print("LOGGER_STATUS: Match complete · server results received; processing replay now", flush=True)
+                    reason = "client disconnected after playing" if disconnected else "new match detected" if new_match else "round end confirmed by server"
                     print(f"Ready to build {len(parts)} completed round log(s):", flush=True)
                     for part in parts:
                         print(f"  {part}", flush=True)
                     if args.build_script:
+                        print(f"LOGGER_STATUS: Processing replay · {parts[0].name} · {reason}", flush=True)
                         command = ["node", str(args.build_script.resolve()), *(str(part.resolve()) for part in parts)]
                         if args.prerender:
                             command.append("--prerender")
-                        subprocess.run(command, check=True)
+                        result = subprocess.run(command, check=False)
+                        if result.returncode:
+                            print(f"LOGGER_STATUS: Replay processing failed · exit {result.returncode} · {parts[0].name}", flush=True)
+                            continue
                         apply_storage_limits(protected=(args.jsonl, args.jsonl.with_suffix(".pcap")))
+                        print(f"LOGGER_STATUS: Replay processing complete · {len(parts)} replay(s) ready", flush=True)
+                    else:
+                        print(f"LOGGER_STATUS: Replay logs split · {len(parts)} completed match(es) ready to build", flush=True)
+                    new_match_detected_at = None
+                elif summary_quiet:
+                    print("LOGGER_STATUS: Match end confirmed by server · checking for a complete played round", flush=True)
+                elif new_match:
+                    print(f"LOGGER_STATUS: New match detected · {new_match_detected_at} · previous match had no complete played replay to build", flush=True)
+                    new_match_detected_at = None
                 time.sleep(max(2, args.interval))
         except KeyboardInterrupt:
             return 0

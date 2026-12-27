@@ -66,6 +66,14 @@ MESSAGE_NAMES = {
     240: "Commend", 241: "CommendState", 242: "MvpBallot",
 }
 
+# RakNet control messages can be carried inside reliable datagram frames. They
+# are below the game's application message range, so retain names for the two
+# transport events that tell us the client has left the server.
+RAKNET_CONTROL_NAMES = {
+    0x1B: "RakNetDisconnectionNotification",
+    0x1C: "RakNetConnectionLost",
+}
+
 CHUNK_EVENT_NAMES = {
     1: "Move", 2: "Spawn", 3: "Despawn", 4: "Enter", 5: "Leave",
     6: "Containment", 7: "ActiveHand", 8: "DefChange", 9: "Say",
@@ -1176,6 +1184,10 @@ def main():
             time = dt.datetime.fromtimestamp(stamp, dt.timezone.utc).isoformat(timespec="milliseconds")
             if args.include_raw:
                 emit({"time": time, "direction": direction, "kind": "wire_packet", "source": source, "source_port": source_port, "target": target, "target_port": target_port, "udp_bytes": len(payload), "udp_payload_b64": base64.b64encode(payload).decode("ascii")})
+            # Some RakNet implementations send the close notification as a
+            # standalone datagram rather than an encapsulated reliable frame.
+            if payload[0] in RAKNET_CONTROL_NAMES:
+                emit({"time": time, "direction": direction, "kind": "raknet_control", "message_id": payload[0], "message": RAKNET_CONTROL_NAMES[payload[0]], "bytes": len(payload) - 1})
             for framed in app_frames(payload, fragments, direction):
                 message_id = framed[0]
                 captured_frame = framed
@@ -1193,7 +1205,7 @@ def main():
                     framed = assembled
                     message_id = framed[0]
                 if message_id < 134:
-                    entry = {"time": time, "direction": direction, "kind": "raknet_payload", "message_id": message_id, "bytes": len(framed)}
+                    entry = {"time": time, "direction": direction, "kind": "raknet_payload", "message_id": message_id, "message": RAKNET_CONTROL_NAMES.get(message_id), "bytes": len(framed)}
                     if args.include_raw:
                         entry["payload_b64"] = base64.b64encode(framed).decode("ascii")
                     emit(entry)
