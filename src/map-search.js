@@ -174,8 +174,10 @@ export function describeMapSearchCandidate(candidate) {
 
 export function mapSearchDisplayName(candidate) {
   if (candidate.cashRegister) {
-    const { minimumPlayers, referencePlayers } = candidate.cashRegister;
-    const amount = 'random cash amount';
+    const { minimumCount, maximumCount, minimumPlayers, referencePlayers } = candidate.cashRegister;
+    const amount = Number.isFinite(minimumCount) && Number.isFinite(maximumCount)
+      ? `random $${minimumCount.toLocaleString('en-US')}–$${maximumCount.toLocaleString('en-US')}`
+      : 'random cash amount';
     const reference = referencePlayers
       ? ` (${referencePlayers}-player reference${minimumPlayers ? `; minimum ${minimumPlayers} players` : ''})` : '';
     return `${candidate.name || 'Cash register'} · ${amount}${reference}`;

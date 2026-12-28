@@ -64,6 +64,7 @@ MESSAGE_NAMES = {
     234: "Showcase", 235: "ShowcaseUnseen", 236: "RoundEndAwards",
     237: "ConsoleDropRequest", 238: "ServerShutdown", 239: "DivisionAnnouncement",
     240: "Commend", 241: "CommendState", 242: "MvpBallot",
+    243: "RoundEndLooks",
 }
 
 # RakNet control messages can be carried inside reliable datagram frames. They

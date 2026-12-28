@@ -17,7 +17,7 @@ ROUND_START_MESSAGES = {"MapAssigned", "SpawnGrant"}
 JOIN_RESPONSE_MESSAGE = "JoinResponse"
 ROUND_END_SUMMARY_MESSAGES = {
     "RoundEndReport", "RoundEndManifest", "RoundEndLastWords",
-    "RoundEndPromotions", "RoundEndAwards",
+    "RoundEndPromotions", "RoundEndAwards", "RoundEndLooks",
 }
 WORLD_MESSAGES = {"ChunkDeltas", "ChunkDeltasReplay", "ChunkKeyframe", "ChunkKeyframeLz4", "VehiclePoses"}
 DISCONNECT_MESSAGES = {"RakNetDisconnectionNotification", "RakNetConnectionLost"}

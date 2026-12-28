@@ -572,7 +572,7 @@ async function buildRound(input, maps, itemNames, vehicleProfiles, vehicleSprite
   let unknownCount = 0;
   const unknownSamples = [];
   const roundEndSummary = { verdict: null, roundSeconds: null, waves: null, manifestTotal: null,
-    personalStats: null, honors: [], manifest: [], promotions: [], awards: [], lastWords: [] };
+    lookTotal: null, personalStats: null, honors: [], manifest: [], promotions: [], awards: [], lastWords: [] };
   const modeEvidence = new Map();
   const recordModeEvidence = (definition = '') => {
     const mode = /Zombie/i.test(definition) ? 1 : /Xeno/i.test(definition) ? 2
@@ -1224,34 +1224,44 @@ async function buildRound(input, maps, itemNames, vehicleProfiles, vehicleSprite
           roundEndSummary.verdict = ['Colony lost', 'Partial extraction', 'Full extraction', 'Anomaly overrun', 'Operatives lost', 'Anomaly contained', 'Anomaly contained without extraction'][payload[cursor++]] || `Verdict ${payload[1]}`;
           roundEndSummary.roundSeconds = payload.readUInt32LE(cursor); cursor += 4;
           roundEndSummary.waves = payload[cursor++];
-          roundEndSummary.personalStats = Array.from({ length: 52 }, (_, index) => payload.readUInt32LE(cursor + index * 4));
-          cursor += 208;
+          const statsStart = cursor;
           // Older reports put the honor count here. Newer reports first insert a
           // four-byte counter, so the count moves forward four bytes. Validate
-          // both candidate layouts against the exact packet size and definition
-          // ids; the newer counter can be zero, so its value cannot identify the
-          // layout by itself.
-          const legacyCount = payload[cursor];
-          const legacyStart = cursor + 1;
-          const shiftedCount = payload[cursor + 4];
-          const shiftedStart = cursor + 5;
-          const honorRecordsFit = (count, start) => count <= 12
-            && start + count * 8 + 4 === payload.length
-            && Array.from({ length: count }, (_, index) => payload.readUInt16LE(start + index * 8))
-              .every((definitionId) => definitionId < roundEndDefinitions.honors.size);
-          const legacyFits = honorRecordsFit(legacyCount, legacyStart);
-          const shiftedFits = honorRecordsFit(shiftedCount, shiftedStart);
-          let count;
-          if (shiftedFits && !legacyFits) { cursor = shiftedStart; count = shiftedCount; }
-          else if (legacyFits) { cursor = legacyStart; count = legacyCount; }
-          else if (shiftedFits) { cursor = shiftedStart; count = shiftedCount; }
-          else { count = legacyCount; cursor++; }
+          // every known layout against packet size and honor definition ids.
+          // The current report adds JungleSeconds and a look count after the
+          // manifest count; older reports have 52 stats and no look count.
+          const layouts = [];
+          for (const statsCount of [53, 52]) {
+            for (const countPrefixBytes of [0, 4]) {
+              const countAt = statsStart + statsCount * 4 + countPrefixBytes;
+              if (countAt >= payload.length) continue;
+              const count = payload[countAt];
+              if (count > 12) continue;
+              const recordsAt = countAt + 1;
+              const tailAt = recordsAt + count * 8;
+              if (tailAt + 2 <= payload.length && tailAt + 2 === payload.length) {
+                layouts.push({ statsCount, count, recordsAt, tailAt, lookBytes: 0 });
+              }
+              if (tailAt + 4 === payload.length) {
+                layouts.push({ statsCount, count, recordsAt, tailAt, lookBytes: 2 });
+              }
+            }
+          }
+          const validLayouts = layouts.filter(({ count, recordsAt }) =>
+            Array.from({ length: count }, (_, index) => payload.readUInt16LE(recordsAt + index * 8))
+              .every((definitionId) => definitionId < roundEndDefinitions.honors.size));
+          const layout = validLayouts.sort((a, b) => b.statsCount - a.statsCount || a.lookBytes - b.lookBytes)[0];
+          if (!layout) throw new Error('no supported round-end report layout matched');
+          roundEndSummary.personalStats = Array.from({ length: layout.statsCount }, (_, index) => payload.readUInt32LE(statsStart + index * 4));
+          cursor = layout.recordsAt;
+          const { count } = layout;
           for (let index = 0; index < count && cursor + 8 <= payload.length; index++, cursor += 8) {
             const definitionId = payload.readUInt16LE(cursor);
             roundEndSummary.honors.push({ definitionId, name: roundEndDefinitions.honors.get(definitionId)?.name || null,
               playerId: payload.readUInt16LE(cursor + 2), value: payload.readUInt32LE(cursor + 4) });
           }
-          if (payload.length >= 2) roundEndSummary.manifestTotal = payload.readUInt16LE(payload.length - 2);
+          roundEndSummary.manifestTotal = payload.readUInt16LE(layout.tailAt);
+          if (layout.lookBytes) roundEndSummary.lookTotal = payload.readUInt16LE(layout.tailAt + 2);
         } else if (id === 202 && payload.length >= 2) {
           const count = payload[1];
           for (let index = 0, cursor = 2; index < count && cursor + 8 <= payload.length; index++, cursor += 8) {

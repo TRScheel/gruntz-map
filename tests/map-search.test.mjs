@@ -92,7 +92,7 @@ test('cash searches include registers as random till amounts', () => {
     cashRegister: { minimumCount: 500, maximumCount: 1000, referencePlayers: 50, minimumPlayers: 50 },
   });
   assert(prepareMapSearch(normalizeMapSearch('cash')).rank(register) >= 0);
-  assert.equal(mapSearchDisplayName(register), 'digital cash register · random cash amount (50-player reference; minimum 50 players)');
+  assert.equal(mapSearchDisplayName(register), 'digital cash register · random $500–$1,000 (50-player reference; minimum 50 players)');
   assert.equal(prepareMapSearch(normalizeMapSearch('cash')).rank(describeMapSearchCandidate({
     def: 'Obj.Structure.Prop.CashRegister.Broken', name: 'digital cash register', category: 'structures',
   })), -1);

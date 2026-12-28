@@ -22,7 +22,7 @@ MAP_NAMES = {
 MODE_NAMES = ["Extended", "Zombie Survival", "Xeno Survival", "Anomaly", "Incursion"]
 PHASE_NAMES = ["Lobby", "Preparation", "Wave Assault", "Extraction", "End of Round", "Containment"]
 ROUND_START_MESSAGES = {"MapAssigned", "SpawnGrant"}
-ROUND_END_MESSAGES = {"RoundEndReport", "RoundEndManifest", "RoundEndLastWords", "RoundEndPromotions", "RoundEndAwards"}
+ROUND_END_MESSAGES = {"RoundEndReport", "RoundEndManifest", "RoundEndLastWords", "RoundEndPromotions", "RoundEndAwards", "RoundEndLooks"}
 DISCONNECT_MESSAGES = {"RakNetDisconnectionNotification", "RakNetConnectionLost"}
 
 
