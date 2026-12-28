@@ -3,9 +3,12 @@
 ## Unreleased
 
 - Map planning now shows placed invisible walls as unbreakable wall tiles with a pink diagonal mark, and identifies them in the wall-strength legend.
-- Cash searches now find registers and show their random $500–$1,000 till amount at the 50-player reference.
+- Cash searches find register tills and show their random $500–$1,000 amount at the 50-player reference; the amount scales with round-start population.
 - Replay data now reads the current jungle-time stat and keeps manifest totals aligned with the updated end-of-round packet.
 - The Incursion guide now includes the latest conditional concealment rule for unaware PAVN and unlit prone targets.
+- The Incursion guide now reflects the updated PAVN stealth rules for suppressed sound range, exact firing tiles for soldiers who hear it, fuzzy hit-location guesses, crawling noise, and wall-blocked sound.
+- Replay final results now decode RoundEndLooks snapshots, including appearance, worn definition IDs, wounds, and surgery/decay state.
+- The New Player Guide explains the +100% drying-speed heat bonus, its rain/water conditions, and the permanent fire barrels at extraction flares.
 - WASD keys now pan the map when the map view is active.
 - The live logger now clearly reports when a match is complete, a new match starts, and replay processing begins, succeeds, or fails. It also finalizes a played match when the client disconnects before the server's round-end summary arrives; lobby-only disconnects do not create replay files.
 - Replay Tools now expose a main-menu command to rebuild retained old replay artifacts and storage options for raw-round count, artifact count, and a hard saved-data cap. Defaults are 3 raw rounds, 10 artifacts, and 15 GB; the cap cannot be set below 1 GB and prunes the oldest saved replay data when needed.

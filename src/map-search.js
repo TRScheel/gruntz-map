@@ -179,7 +179,7 @@ export function mapSearchDisplayName(candidate) {
       ? `random $${minimumCount.toLocaleString('en-US')}–$${maximumCount.toLocaleString('en-US')}`
       : 'random cash amount';
     const reference = referencePlayers
-      ? ` (${referencePlayers}-player reference${minimumPlayers ? `; minimum ${minimumPlayers} players` : ''})` : '';
+      ? ` (${referencePlayers}-player reference; scales with round-start population${minimumPlayers ? `; minimum ${minimumPlayers} players` : ''})` : '';
     return `${candidate.name || 'Cash register'} · ${amount}${reference}`;
   }
   if (candidate.name?.toLowerCase() !== 'pill') return candidate.name;

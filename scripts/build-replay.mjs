@@ -24,7 +24,7 @@ const trailLifeMs = 10_000;
 const frameChunkMs = 10_000;
 const eventChunkMs = 30_000;
 const characterSnapshotMs = 5_000;
-const interpretedMessages = new Set([137, 138, 140, 141, 151, 152, 153, 154, 172, 182, 202, 203, 206, 207, 209, 212, 221, 222, 223, 232, 236]);
+const interpretedMessages = new Set([137, 138, 140, 141, 151, 152, 153, 154, 172, 182, 202, 203, 206, 207, 209, 212, 221, 222, 223, 232, 236, 243]);
 const phaseNames = ['Lobby', 'Preparation', 'Wave Assault', 'Extraction', 'End of Round', 'Containment'];
 const phaseLabels = ['Lobby', 'Prep starts', 'Prep ends · Assault starts', 'Extraction starts', 'Round ends', 'Containment starts'];
 const modeNames = ['Extended', 'Zombie Survival', 'Xeno Survival', 'Anomaly', 'Incursion'];
@@ -59,6 +59,54 @@ function spawnedEntityId(index, generation) {
   return String(generation === 0 ? index | 0 : generation * 0x100000000 + index);
 }
 function layerValue(value) { return Number.isInteger(value) && value !== 255 ? value : null; }
+
+function decodeRoundEndLooks(payload) {
+  let cursor = 0;
+  const need = (length) => {
+    if (cursor + length > payload.length) throw new Error('truncated RoundEndLooks packet');
+  };
+  const u8 = () => { need(1); return payload[cursor++]; };
+  const u16 = () => { need(2); const value = payload.readUInt16LE(cursor); cursor += 2; return value; };
+  const u32 = () => { need(4); const value = payload.readUInt32LE(cursor); cursor += 4; return value; };
+  const color = () => `#${u32().toString(16).padStart(8, '0')}`;
+  const count = u8();
+  const looks = [];
+  for (let row = 0; row < count; row++) {
+    const boardId = u16();
+    const sourceId = u8();
+    if (!boardId || sourceId > 3) throw new Error(`invalid RoundEndLooks row ${row}`);
+    const source = ['None', 'Body', 'Extracted', 'Fallen'][sourceId];
+    if (sourceId === 0) {
+      looks.push({ boardId, source, mobDef: null });
+      continue;
+    }
+    const mobDef = u16();
+    const appearance = {
+      body: u8(), size: u8(), build: u8(), skin: u8(), hair: u8(), gradient: u8(), facial: u8(),
+      underwear: u8(), undershirt: u8(), hairColor: color(), gradientColor: color(), facialColor: color(),
+      eyeColor: color(), limbs: u32(),
+    };
+    const wornMask = u32();
+    const worn = [];
+    for (let slot = 0; slot < 17; slot++) if (wornMask & (1 << slot)) worn.push({ slot, definitionId: u16() });
+    const hostCount = u8();
+    if (hostCount > 15) throw new Error(`invalid accessory host count in RoundEndLooks row ${row}`);
+    const hosts = Array.from({ length: hostCount }, () => ({ slot: u8(), count: u8() }));
+    const accessoryCount = hosts.reduce((total, host) => total + host.count, 0);
+    if (accessoryCount > 64) throw new Error(`invalid accessory count in RoundEndLooks row ${row}`);
+    const accessories = Array.from({ length: accessoryCount }, u16);
+    const garbCount = u8();
+    if (garbCount > 12) throw new Error(`invalid garb count in RoundEndLooks row ${row}`);
+    const garb = Array.from({ length: garbCount }, () => ({ definitionId: u16(), host: u8() }));
+    const wounds = Array.from({ length: 11 }, u8);
+    const chestGate = u8();
+    const headGate = u8();
+    const decay = { husk: u16(), bone: u16() };
+    looks.push({ boardId, source, mobDef, appearance, worn, hosts, accessories, garb, wounds, chestGate, headGate, decay });
+  }
+  if (cursor !== payload.length) throw new Error(`RoundEndLooks has ${payload.length - cursor} trailing bytes`);
+  return looks;
+}
 
 function projectVehicleActor(actor, vehicles, mapLayers) {
   if (actor?.layer == null || actor.layer < mapLayers || actor.x == null || actor.y == null) return actor;
@@ -572,7 +620,7 @@ async function buildRound(input, maps, itemNames, vehicleProfiles, vehicleSprite
   let unknownCount = 0;
   const unknownSamples = [];
   const roundEndSummary = { verdict: null, roundSeconds: null, waves: null, manifestTotal: null,
-    lookTotal: null, personalStats: null, honors: [], manifest: [], promotions: [], awards: [], lastWords: [] };
+    lookTotal: null, personalStats: null, honors: [], manifest: [], promotions: [], awards: [], lastWords: [], looks: [] };
   const modeEvidence = new Map();
   const recordModeEvidence = (definition = '') => {
     const mode = /Zombie/i.test(definition) ? 1 : /Xeno/i.test(definition) ? 2
@@ -1282,6 +1330,8 @@ async function buildRound(input, maps, itemNames, vehicleProfiles, vehicleSprite
             roundEndSummary.awards.push({ boardId: payload.readUInt16LE(cursor), playerId: payload.readUInt16LE(cursor + 2), loadout: payload.readUInt16LE(cursor + 4), awardId,
               name: roundEndDefinitions.awards.get(awardId)?.name || null, count: payload[cursor + 8] });
           }
+        } else if (id === 243 && payload.length >= 1) {
+          roundEndSummary.looks = decodeRoundEndLooks(payload);
         } else if (id === 203 && payload.length >= 2) {
           const count = payload[1];
           for (let index = 0, cursor = 2; index < count && cursor + 4 <= payload.length; index++) {
