@@ -686,8 +686,10 @@ const wallHatchCounts = new Map([
 ]);
 const weakestWallHatchCount = Math.max(...wallHatchCounts.values());
 const unbreakableWall = { label: 'Unbreakable', bordered: true };
+const invisibleWall = { label: 'Invisible wall', bordered: true, invisible: true };
 const wallDurabilityLegendEntries = [
   unbreakableWall,
+  invisibleWall,
   ...Array.from(wallHatchCounts, ([healthCenti, dashes]) => ({
     label: `${(healthCenti / 100).toLocaleString()} HP`, dashes,
   })),
@@ -722,9 +724,25 @@ function drawWallDurabilitySample(ctx, x, y, size, level, palette) {
     ctx.strokeStyle = palette.border;
     ctx.lineWidth = border;
     ctx.strokeRect(border / 2, border / 2, size - border, size - border);
+    if (level.invisible) drawInvisibleWallMark(ctx, 0, 0, size);
   } else {
     drawTileHatches(ctx, 0, 0, size, level.dashes, palette.hatch);
   }
+  ctx.restore();
+}
+
+function drawInvisibleWallMark(ctx, x, y, size) {
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(x, y, size, size);
+  ctx.clip();
+  ctx.strokeStyle = '#ff72c6';
+  ctx.lineWidth = size * 0.18;
+  ctx.lineCap = 'butt';
+  ctx.beginPath();
+  ctx.moveTo(x + size * 0.18, y + size * 0.82);
+  ctx.lineTo(x + size * 0.82, y + size * 0.18);
+  ctx.stroke();
   ctx.restore();
 }
 
@@ -1473,11 +1491,12 @@ function buildWallCanvas(map, wallAt, palette, fillWalls = false) {
       const wall = wallAt(x, y);
       if (!wall) continue;
       const left = x * size, top = y * size;
-      if (fillWalls) {
+      if (fillWalls || wall.invisible) {
         ctx.fillStyle = palette.fill;
         ctx.fillRect(left, top, size, size);
       }
       if (wall.dashes) drawTileHatches(ctx, left, top, size, wall.dashes, palette.hatch);
+      if (wall.invisible) drawInvisibleWallMark(ctx, left, top, size);
       if (!wall.bordered) continue;
       ctx.fillStyle = palette.border;
       const north = wallAt(x, y - 1)?.bordered;
@@ -1698,6 +1717,7 @@ function paintMapPlacements() {
   const windowTiles = Array.from({ length: map.layers }, () => new Map());
   const glassDoorEdges = Array.from({ length: map.layers }, () => new Map());
   const aircraftFixtureObstacles = Array.from({ length: map.layers }, () => new Set());
+  const invisibleWallTiles = Array.from({ length: map.layers }, () => new Set());
   const addEdgeBar = (x, y, floor, direction, color, dashed, iconId) => {
     const edge = tileEdgesByDirection[direction];
     if (edge) edgeBars[floor].set((y * map.width + x) * 4 + direction, { x, y, edge, color, fraction: 1 / 5, dashed, iconId });
@@ -1752,6 +1772,9 @@ function paintMapPlacements() {
     const key = y * map.width + x;
     if (/^Obj\.Structure\.Blocker\.(?:InvisibleWall|Forcefield)(?:\.|$)/i.test(entry.def)) {
       aircraftFixtureObstacles[floor].add(key);
+    }
+    if (/^Obj\.Structure\.Blocker\.InvisibleWall(?:\.|$)/i.test(entry.def)) {
+      invisibleWallTiles[floor].add(key);
     }
     if (entry.hoverObstacle) hoverObstacleTiles[floor].add(key);
     if (vegetation) vegetationTiles[floor].add(key);
@@ -1900,6 +1923,9 @@ function paintMapPlacements() {
   vegetationByFloor.value = vegetationTiles;
   otherPropsByFloor.value = otherPropTiles;
   atmLandmarks.value = [...atms.values()];
+  for (let floor = 0; floor < map.layers; floor++) {
+    for (const key of invisibleWallTiles[floor]) wallOverrides[floor].set(key, invisibleWall);
+  }
   const wallLookups = buildWallLookups(map, data.terrainPalette, cells, wallOverrides);
   planningOverlaySources.value = wallLookups.map((wallAt, floor) => {
     const overheadFloorCounts = new Uint8Array(floorSize);
