@@ -84,6 +84,20 @@ test('cash amounts match only the requested denomination', () => {
   assert.equal(matches('moneybag', 'Obj.Item.Storage.Moneybag', 'Money bag'), true);
 });
 
+test('cash searches include registers as random till amounts', () => {
+  const register = describeMapSearchCandidate({
+    def: 'Obj.Structure.Prop.CashRegister',
+    name: 'digital cash register',
+    category: 'structures',
+    cashRegister: { minimumCount: 500, maximumCount: 1000, referencePlayers: 50, minimumPlayers: 50 },
+  });
+  assert(prepareMapSearch(normalizeMapSearch('cash')).rank(register) >= 0);
+  assert.equal(mapSearchDisplayName(register), 'digital cash register · random cash amount (50-player reference; minimum 50 players)');
+  assert.equal(prepareMapSearch(normalizeMapSearch('cash')).rank(describeMapSearchCandidate({
+    def: 'Obj.Structure.Prop.CashRegister.Broken', name: 'digital cash register', category: 'structures',
+  })), -1);
+});
+
 test('visible names rank exact first, whole words second, and partial matches third', () => {
   const { rank } = prepareMapSearch(normalizeMapSearch('wire'));
   const classify = (name) => describeMapSearchCandidate({ def: 'Obj.Item.Tool.Wire', category: 'items', name });

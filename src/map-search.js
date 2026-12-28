@@ -159,7 +159,7 @@ function containsWords(name, query) {
 }
 
 export function describeMapSearchCandidate(candidate) {
-  const displayName = mapSearchDisplayName(candidate) || '';
+  const displayName = (candidate.cashRegister ? candidate.name : mapSearchDisplayName(candidate)) || '';
   return {
     def: candidate.def,
     name: words(displayName).join(' '),
@@ -168,10 +168,18 @@ export function describeMapSearchCandidate(candidate) {
     fixture: candidate.fixture,
     category: candidate.category,
     denomination: candidate.spacecashValue ?? spacecashDenomination(candidate.def),
+    cashRegister: candidate.cashRegister,
   };
 }
 
 export function mapSearchDisplayName(candidate) {
+  if (candidate.cashRegister) {
+    const { minimumPlayers, referencePlayers } = candidate.cashRegister;
+    const amount = 'random cash amount';
+    const reference = referencePlayers
+      ? ` (${referencePlayers}-player reference${minimumPlayers ? `; minimum ${minimumPlayers} players` : ''})` : '';
+    return `${candidate.name || 'Cash register'} · ${amount}${reference}`;
+  }
   if (candidate.name?.toLowerCase() !== 'pill') return candidate.name;
   const medicine = Object.keys(medicines).find((key) => medicines[key].ids.test(candidate.def));
   return medicine ? `${medicine} pill` : candidate.name;
@@ -185,7 +193,8 @@ function simpleMapSearch(key) {
   if (!key) return () => false;
   if (objectDefinition.test(key)) return ({ def }) => def.toLowerCase() === key;
   if (/^\$\d+$/.test(key)) return ({ denomination, category }) => category === 'cash' && denomination === Number(key.slice(1));
-  if (key === 'cash') return ({ denomination, category }) => category === 'cash' && denomination !== null;
+  if (key === 'cash') return ({ denomination, category, cashRegister }) =>
+    (category === 'cash' && denomination !== null) || Boolean(cashRegister);
   if (key === 'item') return ({ category }) => category === 'items' || category === 'cash';
   if (key === 'weapon') return ({ def }) => realGun.test(def) || carryWeapon.test(def);
   if (key === 'medical') return ({ def, category }) => category === 'items'
@@ -332,7 +341,7 @@ export function prepareMapSearch(key) {
     return {
       allowsProps: false,
       rank(candidate) {
-        if (candidate.prop) return -1;
+        if (candidate.prop && !(key === 'cash' && candidate.cashRegister)) return -1;
         if (!matches) return byName(candidate);
         return matches(candidate) ? Math.max(0, byName(candidate)) : -1;
       },

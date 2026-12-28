@@ -2047,7 +2047,7 @@ function collectSearchResults() {
   const paletteMatches = data.palette.map((entry) => {
     const searchable = [...(entry.startingContents || [])];
     if (isItemPlacement(entry) || (allowsProps && isSearchableMapProp(entry))
-      || results.some(({ itemIds }) => itemIds?.includes(entry.def))) {
+      || results.some(({ kind, itemIds }) => itemIds?.includes(entry.def) || (kind === 'cash' && entry.cashRegister))) {
       searchable.push({ ...entry, count: 1, fixture: allowsProps ? mapFixtureKind(entry) : undefined });
     }
     if (!searchable.length) return null;
@@ -2062,11 +2062,12 @@ function collectSearchResults() {
       if (!matches.length) continue;
       const itemName = searchItemName(candidate, denomination);
       for (const { search, rank } of matches) {
-        if (!totals.has(search)) totals.set(search, { count: 0, cashValue: 0, items: new Map() });
+        if (!totals.has(search)) totals.set(search, { count: 0, cashValue: 0, randomCash: false, items: new Map() });
         const total = totals.get(search);
         addSearchTileItem(total.items, itemName, candidate.count, rank);
         total.count += candidate.count;
         if (denomination !== null) total.cashValue += denomination * candidate.count;
+        if (candidate.cashRegister) total.randomCash = true;
       }
     }
     return totals.size ? totals : null;
@@ -2081,12 +2082,13 @@ function collectSearchResults() {
       search.count += total.count;
       let tile = search.tiles.get(key);
       if (!tile) {
-        tile = { count: 0, cashValue: 0, items: new Map() };
+        tile = { count: 0, cashValue: 0, randomCash: false, items: new Map() };
         search.tiles.set(key, tile);
       }
       for (const [name, { count, rank }] of total.items) addSearchTileItem(tile.items, name, count, rank);
       tile.count += total.count;
       tile.cashValue += total.cashValue;
+      tile.randomCash ||= total.randomCash;
     }
   }
   return results;
@@ -2465,11 +2467,11 @@ function projectMapMarkers({ tile, left, top }, box) {
     }
   }
   for (const { color, kind, tiles } of visibleSearchResults.value) {
-    for (const [key, { count, cashValue }] of tiles) {
+    for (const [key, { count, cashValue, randomCash }] of tiles) {
       const marker = markerAt(key);
       if (!marker) continue;
       const value = kind === 'cash' ? cashValue : count;
-      const label = value ? (kind === 'cash' ? `$${value}` : String(value)) : '';
+      const label = randomCash ? '?' : value ? (kind === 'cash' ? `$${value}` : String(value)) : '';
       marker.searchDots.push({ color, label });
     }
   }

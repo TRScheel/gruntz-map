@@ -299,6 +299,16 @@ function getGameDefinitions() {
             const denomination = spacecashDenomination(entity.Id);
             const spacecashValue = denomination === null ? null
               : (Number(attribute(components.match(/<Stack\b[^>]*>/)?.[0] || '', 'Count')) || denomination);
+            const cashRegisterTag = components.match(/<CashRegister\b[^>]*>[\s\S]*?<\/CashRegister>/)?.[0];
+            const cashRegisterNode = cashRegisterTag ? readDefinitionTree(cashRegisterTag, parseAttributes) : null;
+            const cashTill = cashRegisterNode?.children.find(({ name }) => name === 'Till');
+            const randomCashCount = cashTill?.children.find(({ name }) => name === 'RandomCount');
+            const cashRegister = cashTill && randomCashCount ? {
+              minimumCount: Number(randomCashCount.attributes.Minimum),
+              maximumCount: Number(randomCashCount.attributes.Maximum),
+              referencePlayers: Number(cashTill.attributes.ReferencePlayers) || null,
+              minimumPlayers: Number(cashTill.attributes.MinimumPlayers) || null,
+            } : null;
             const blockingProp = /^Obj\.Structure\./i.test(entity.Id) && entity.Dense === 'true'
               && entity.Border !== 'true' && entity.Hidden !== 'true' && !shuttlePart && !fence
               && !/<(?:Door|DoorControl|EdgeJoin)\b/.test(components);
@@ -311,6 +321,7 @@ function getGameDefinitions() {
               source,
               declaration,
               spacecashValue,
+              cashRegister,
               inventory: readInventoryComponents(components),
               hazardComponents: Object.fromEntries(
                 [...components.matchAll(/<(Explode|Fuse|CookOff|Activate|AmmoBox|Magazine|Fuel)\b([^>]*)>/g)]
@@ -1162,6 +1173,7 @@ async function loadMap(id) {
     for (const [index, entry] of spawnEntries.entries()) {
       const definition = entityDefinitions.get(entry.Def);
       if (definition?.name) palette[index].name = definition.name;
+      if (definition?.cashRegister) palette[index].cashRegister = definition.cashRegister;
       if (definition?.spacecashValue != null) palette[index].spacecashValue = definition.spacecashValue;
       const startingContents = getStartingContents(entry.Def);
       if (startingContents.length) palette[index].startingContents = startingContents;
