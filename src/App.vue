@@ -4950,6 +4950,19 @@ function handlePlanningHistoryKeydown(event) {
     resetCallout();
     return;
   }
+  if (selectedMap.value && !mapLoading.value && !replayBackgroundMode && !event.altKey && !event.ctrlKey && !event.metaKey) {
+    const direction = { w: [0, 1], a: [1, 0], s: [0, -1], d: [-1, 0] }[event.key.toLowerCase()];
+    if (direction) {
+      const box = stage.value?.getBoundingClientRect();
+      if (!box) return;
+      const step = Math.max(24, Math.min(80, mapFitTile(box, selectedMap.value) * zoom.value * 3));
+      pan.x += direction[0] * step;
+      pan.y += direction[1] * step;
+      event.preventDefault();
+      drawMap();
+      return;
+    }
+  }
   if (!planningMode.value || !(event.ctrlKey || event.metaKey) || event.altKey) return;
   if (event.target instanceof HTMLElement && event.target.closest('input, textarea, select, [contenteditable="true"], .q-field')) return;
   const key = event.key.toLowerCase();
