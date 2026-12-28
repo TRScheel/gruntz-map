@@ -738,10 +738,10 @@ function drawInvisibleWallMark(ctx, x, y, size) {
   ctx.clip();
   ctx.strokeStyle = '#ff72c6';
   ctx.lineWidth = size * 0.18;
-  ctx.lineCap = 'butt';
+  ctx.lineCap = 'square';
   ctx.beginPath();
-  ctx.moveTo(x + size * 0.18, y + size * 0.82);
-  ctx.lineTo(x + size * 0.82, y + size * 0.18);
+  ctx.moveTo(x, y + size);
+  ctx.lineTo(x + size, y);
   ctx.stroke();
   ctx.restore();
 }
@@ -1496,7 +1496,6 @@ function buildWallCanvas(map, wallAt, palette, fillWalls = false) {
         ctx.fillRect(left, top, size, size);
       }
       if (wall.dashes) drawTileHatches(ctx, left, top, size, wall.dashes, palette.hatch);
-      if (wall.invisible) drawInvisibleWallMark(ctx, left, top, size);
       if (!wall.bordered) continue;
       ctx.fillStyle = palette.border;
       const north = wallAt(x, y - 1)?.bordered;
@@ -1512,6 +1511,9 @@ function buildWallCanvas(map, wallAt, palette, fillWalls = false) {
       if (north && east && !wallAt(x + 1, y - 1)?.bordered) ctx.fillRect(left + size - border, top, border, border);
       if (south && west && !wallAt(x - 1, y + 1)?.bordered) ctx.fillRect(left, top + size - border, border, border);
       if (south && east && !wallAt(x + 1, y + 1)?.bordered) ctx.fillRect(left + size - border, top + size - border, border, border);
+      // Draw the edge-to-edge slash over shared borders so runs of invisible
+      // wall tiles read as one continuous diagonal pattern.
+      if (wall.invisible) drawInvisibleWallMark(ctx, left, top, size);
     }
   }
   return layer;
