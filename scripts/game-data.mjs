@@ -591,9 +591,10 @@ async function buildEnemySprites() {
     } : null;
   };
   const definitions = await getEntityDefinitions();
-  const loadoutsXml = await readFile(path.join(defsRoot, 'Loadouts.xml'), 'utf8');
-  const loadouts = new Map([...loadoutsXml.matchAll(/<Loadout\s+([^>]+)>([\s\S]*?)<\/Loadout>/g)]
-    .map(([, tag, body]) => [attribute(`<Loadout ${tag}>`, 'Id'), body]));
+  const loadoutFiles = (await readdir(defsRoot)).filter((file) => /^Loadouts(?:\..+)?\.xml$/i.test(file));
+  const loadoutsXml = await Promise.all(loadoutFiles.map((file) => readFile(path.join(defsRoot, file), 'utf8')));
+  const loadouts = new Map(loadoutsXml.flatMap((xml) => [...xml.matchAll(/<Loadout\s+([^>]+)>([\s\S]*?)<\/Loadout>/g)]
+    .map(([, tag, body]) => [attribute(`<Loadout ${tag}>`, 'Id'), body])));
   const wearableSlots = ['Uniform', 'Id', 'Shoes', 'Gloves', 'Suit', 'Eyes', 'Belt', 'Back', 'SuitStorage', 'EarLeft', 'EarRight', 'Mask', 'Head', 'RightHand', 'LeftHand'];
   const bodyParts = ['torso_avg_lean_m', 'groin', 'head', 'left_arm', 'right_arm', 'left_leg', 'right_leg', 'left_hand', 'right_hand', 'left_foot', 'right_foot'];
   const humanBodyForDirection = (direction = 0) => bodyParts.map((part) => stateSprite('icons/mob/humans/species/r_human.dmi', `tan2_${part}`, direction)).filter(Boolean);

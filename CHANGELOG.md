@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- PAVN portraits now load their faction-specific loadouts, so the unit sprites include their actual uniforms, armor, and held gear.
 - Map planning now shows placed invisible walls as unbreakable wall tiles with a pink diagonal mark, and identifies them in the wall-strength legend.
 - Cash searches find register tills and show their random $500–$1,000 amount at the 50-player reference; the amount scales with round-start population.
 - Replay data now reads the current jungle-time stat and keeps manifest totals aligned with the updated end-of-round packet.
