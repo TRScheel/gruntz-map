@@ -148,14 +148,10 @@
               <p class="danger-control-note"><strong>Never bring loose ammunition or explosives to the frontline, and never leave full magazines, loaded belts or holsters, grenades, or other explosives lying around.</strong></p>
             </section>
             <section class="what-now-card">
-              <h3>Stay with the team and fight safely</h3>
-              <p>Keep out of friendly firing lanes and mounted weapon arcs. Save ammunition for the threat in front of you and keep spare ammunition behind the frontline. Check that teammates and nearby structures are clear before using explosives. If a fight turns bad, break line of sight and regroup instead of taking on a group alone.</p>
-            </section>
-            <section class="what-now-card">
               <h3>Look after your condition</h3>
               <p>Drink before severe dehydration sets in. Use a health analyzer and get a medic for serious findings; internal bleeding and oxygen damage may not be obvious. Examine yourself or a body and check the DAMAGE, WARMTH, and TEMPERATURE tabs for injuries and exposure.</p>
               <p>If you feel unusually slow, check your movement chips and the LADEN list. Movement penalties add together, and crawling is affected less by them.</p>
-              <h4>Common moodles</h4>
+              <h4>Important moodles</h4>
               <ul class="what-now-moodle-list">
                 <li><strong>Hungry / thirsty:</strong> These worsen through stages: peckish to hungry to starving, and thirsty to parched to dehydrated. Eat or drink before they become severe; dehydration can stun you.</li>
                 <li><strong>Cold / hypothermia:</strong> Your core temperature is dropping. Cold slows you and hurts your aim. <strong class="inline-warning-text">Freezing comes before hypothermia. If you reach freezing, seek warmth immediately.</strong> Severe hypothermia can make you pass out, drop what you are holding, or die. Get dry, get out of wind, put on warmer clothing, and stand near a fire or heater.</li>
@@ -164,9 +160,11 @@
                 <li><strong>Breathing trouble:</strong> Prolonged shooting in a confined space like a pillbox, or exposure to a smoke grenade, can make you cough or struggle to breathe. Move to fresh air. <strong class="inline-warning-text">Breathing trouble can also be a sign of IB (internal bleeding), a serious condition that needs medical attention immediately.</strong> If you cannot immediately connect the breathing trouble to smoke exposure or prolonged shooting in a confined space, get a medic urgently.</li>
                 <li><strong>Coughing blood:</strong> This is likely a sign of damaged internal organs, which need medical intervention. Treat it as urgent: <strong class="inline-warning-text">get immediate medical evaluation.</strong></li>
                 <li><strong>Unconscious:</strong> Randomly passing out is never normal. It can signal brain injury; severe pain or sedatives can also cause it. <strong class="inline-warning-text">Get immediate medical assistance.</strong></li>
-                <li><strong>Suppressed:</strong> Rounds are passing close enough to shake your aim and blur your view. Get prone and into cover; it fades after the firing stops.</li>
-                <li><strong>LADEN:</strong> Your carried load is slowing you down. Check the LADEN list and put away or drop gear you do not need right now.</li>
               </ul>
+            </section>
+            <section class="what-now-card">
+              <h3>Stay with the team and fight safely</h3>
+              <p>Keep out of friendly firing lanes and mounted weapon arcs. Save ammunition for the threat in front of you and keep spare ammunition behind the frontline. Check that teammates and nearby structures are clear before using explosives. If a fight turns bad, break line of sight and regroup instead of taking on a group alone.</p>
             </section>
           </div>
         </section>
