@@ -16,7 +16,7 @@
       <q-tab-panel name="first-steps" class="guide-panel">
         <section aria-labelledby="first-steps-title">
           <h2 id="first-steps-title">Learn these before heading out</h2>
-          <p class="section-intro">These controls cover the basics you will use right away: interaction modes, switching hands, steadying a weapon, choosing where to aim, controlling fire, getting low, and climbing.</p>
+          <p class="section-intro">These controls cover the basics you will use right away: interaction modes, handling items, using and inspecting tools, aiming, firing, moving, and climbing.</p>
           <ol class="control-list">
             <li>
               <kbd>1 · 2 · 3 · 4</kbd>
@@ -45,6 +45,18 @@
             <li>
               <kbd>C</kbd>
               <div><h3>Climb</h3><p>Press C to climb. You can climb any rough-hewn wall, but not a man-made wall, when there is a floor tile to step onto in the direction you are moving. While prone, you can climb over half-height barriers such as sandbags and metal barriers. Stand up to climb a wall or get into a helicopter.</p></div>
+            </li>
+            <li>
+              <kbd>Q · R</kbd>
+              <div><h3>Drop with Q; throw with R</h3><p>Q drops the item you are holding or the item under your cursor. R throws the item in your active hand. Check which item is selected before pressing either key.</p></div>
+            </li>
+            <li>
+              <kbd>CLICK</kbd>
+              <div><h3>Use with left-click; inspect with right-click</h3><p>Left-click a tile or object to use the item in your active hand on it: shoot, place C4, or scan a body, for example. Left-click the item in your hand to use it on yourself. Right-click a tile to see every object and person there; right-click an inventory item to see its available interactions.</p></div>
+            </li>
+            <li>
+              <kbd>DRAG</kbd>
+              <div><h3>Drag items to reload and store them</h3><p>Drag ammunition onto a gun to reload it. Drag an item into a bag or supply closet to put it away.</p><p class="important-control-note"><strong>Putting C4 away?</strong> Drag it into the supply closet. Clicking with C4 in hand can place it on the closet instead of storing it.</p></div>
             </li>
           </ol>
           <aside class="aim-medical-callout" aria-labelledby="aim-medical-title">
