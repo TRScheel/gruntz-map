@@ -60,7 +60,7 @@
             </li>
             <li>
               <kbd>SHIFT + C</kbd>
-              <div><h3>Dive into or out of a trench</h3><p>Shift+C instantly takes you over a half-height wall and into or out of a trench. Use it to get behind cover fast or escape an incoming grenade.</p><p class="important-control-note"><strong>Danger:</strong> The dive hurts you and knocks you out for about a second.</p></div>
+              <div><h3>GRENADE! Immediately dive into or out of a trench</h3><p>Shift+C instantly takes you over a half-height wall and into or out of a trench. Use it to get behind cover fast or escape an incoming grenade.</p><p class="important-control-note"><strong>Danger:</strong> The dive hurts you and knocks you out for about a second.</p></div>
             </li>
             <li>
               <kbd>PGUP<br>PGDN</kbd>
