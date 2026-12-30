@@ -60,7 +60,7 @@
             </li>
             <li>
               <kbd>SHIFT + C</kbd>
-              <div><h3>Dive out of immediate danger</h3><p>Press Shift+C to dive. Diving can hurt you, but it is far better than taking a grenade blast. Save it for an emergency when a dive could keep you alive.</p></div>
+              <div><h3>Dive out of immediate danger</h3><p>Press Shift+C when you need to get out of danger fast.</p><p class="important-control-note"><strong>Emergency move:</strong> Shift+C instantly moves you into or out of a trench over a half-height wall. Use it to escape an incoming grenade or reach cover fast. The dive hurts you and knocks you out for about a second, so save it for a moment when staying put could get you killed.</p></div>
             </li>
             <li>
               <kbd>PGUP<br>PGDN</kbd>
