@@ -139,9 +139,12 @@
             <section class="what-now-card">
               <h3>Ask where you are needed</h3>
               <p>Tell your team you are new and ask what needs doing. Follow team chat and the current hold or extraction call. If you spot an enemy approach, a broken barrier, a fire, or someone who needs medical help, call it out with the location and what help is needed.</p>
-              <p><strong>Fill sandbags.</strong> Hold empty sandbags in one hand and a shovel or expanded entrenching tool in the other, then click a dirt tile with the tool. Filled sandbags are always useful.</p>
-              <p><strong>Stage fire extinguishers around the FOB.</strong> Turn their safeties OFF and leave them where teammates can grab one quickly. With the safety off, an extinguisher is ready to use as soon as someone picks it up during an emergency.</p>
-              <p class="important-control-note"><strong>Store loose ammunition and fuel safely.</strong> Loose ammo, fuel, grenade boxes, and other explosive supplies can cook off, causing explosions that injure people and destroy gear. Put them in a supply closet or dedicated bunker, away from fires and the frontline. If you are unsure where they belong, ask someone before storing them.</p>
+              <p>At the FOB and not sure what to do? These jobs are always useful:</p>
+              <ul class="what-now-task-list">
+                <li><strong>Fill sandbags.</strong> Hold empty sandbags in one hand and a shovel or expanded entrenching tool in the other, then click a dirt tile with the tool.</li>
+                <li><strong>Stage fire extinguishers around the FOB.</strong> Turn their safeties OFF and leave them where teammates can grab one quickly. With the safety off, an extinguisher is ready to use as soon as someone picks it up during an emergency.</li>
+                <li><strong>Store loose ammunition and fuel safely.</strong> Loose ammo, fuel, grenade boxes, and other explosive supplies can cook off, causing explosions that injure people and destroy gear. Put them in a supply closet or dedicated bunker, away from fires and the frontline. If you are unsure where they belong, ask someone before storing them.</li>
+              </ul>
               <p class="danger-control-note"><strong>Never bring loose ammunition or explosives to the frontline, and never leave full magazines, loaded belts or holsters, grenades, or other explosives lying around.</strong></p>
             </section>
             <section class="what-now-card">
@@ -244,6 +247,8 @@ const section = ref('first-steps');
 .what-now-card h3 { margin: 0 0 6px; font-size: 1.05rem; }
 .what-now-card p { margin: 0 0 9px; color: var(--color-text-soft); line-height: 1.6; }
 .what-now-card p:last-child { margin-bottom: 0; }
+.what-now-task-list { display: grid; gap: 9px; margin: 0 0 10px; padding-left: 20px; color: var(--color-text-soft); line-height: 1.6; }
+.what-now-task-list strong { color: var(--color-text-primary); }
 .what-now-card a { color: var(--color-positive-outline); text-underline-offset: 3px; }
 .control-list { display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; counter-reset: controls; }
 .control-list li { display: grid; grid-template-columns: minmax(88px, auto) minmax(0, 1fr); align-items: start; gap: 14px; padding: 16px 18px; border: 1px solid var(--color-border-divider); border-radius: var(--radius-card); background: var(--color-surface-panel); }
