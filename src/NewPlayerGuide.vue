@@ -123,7 +123,7 @@
             </section>
             <section class="what-now-card">
               <h3>Keep your ammo pouches open in a firefight</h3>
-              <p>Open your ammo pouches before fighting so you can grab magazines and reload quickly.</p>
+              <p>Open your ammo pouches before fighting so you can grab magazines and reload quickly. When you press F12 once to reduce UI clutter, your open ammo bags stay visible and available to use.</p>
             </section>
             <section class="what-now-card">
               <h3>Get your food and drink from an MRE</h3>
