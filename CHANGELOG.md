@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- The New Player Guide now opens with a first-steps controls tab and keeps future topics in a bulleted planning scratchpad.
 - Replay building now reads the round number from join packets, combines reconnect captures from the same map and round, and marks the missing time between those segments on the timeline.
 - Replay maps keep the replay player and followed player green, draw player markers above enemies, group dead markers into crowded-tile triangles, and place enemy death markers beneath other map details.
 - Replay tools now show saved replay limits and current usage in the main menu; the rebuilder prunes expired files before rebuilding, and Q/Escape requests clean shutdown or closes finished tool windows.

@@ -53,7 +53,7 @@ export const pageMetadata = new Map([
   }],
   ['/new-player-guide', {
     title: 'New Player Guide',
-    description: 'Learn practical Gruntz survival basics, from staying hydrated and using an extinguisher to handling ammunition hazards and getting help.',
+    description: 'Learn essential Gruntz controls for hands, two-handed weapons, aim zones, fire modes, going prone, and climbing.',
   }],
   ['/tools/replay-logger', {
     title: 'Replay Logger',
