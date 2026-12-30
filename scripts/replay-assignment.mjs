@@ -24,7 +24,11 @@ function assignmentFromPayload(payload, mapLengthOffset, source) {
 
 export function readNetworkAssignment(row) {
   const payload = payloadFor(row);
-  if (row?.message === 'JoinResponse') return assignmentFromPayload(payload, 18, 'join response');
+  if (row?.message === 'JoinResponse') {
+    const assignment = assignmentFromPayload(payload, 18, 'join response');
+    if (assignment && payload.length >= 2) assignment.roundNumber = payload.readUInt16LE(payload.length - 2);
+    return assignment;
+  }
   if (row?.message !== 'MapAssigned') return null;
   const assignment = assignmentFromPayload(payload, 5, 'network round assignment');
   if (assignment) {

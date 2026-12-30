@@ -36,21 +36,25 @@ def discover_replays(captures_dir, requested_ids=None):
             skipped.append((replay_id, f"cannot read metadata: {error}"))
             continue
 
-        source_name = metadata.get("source") or f"{replay_id}.jsonl"
-        if Path(source_name).name != source_name:
+        source_names = metadata.get("sources") or [metadata.get("source") or f"{replay_id}.jsonl"]
+        if any(Path(source_name).name != source_name for source_name in source_names):
             skipped.append((replay_id, "metadata source is not a filename"))
             continue
-        source = next((candidate for candidate in (
-            captures_dir / source_name,
-            captures_dir / "sessions" / source_name,
-        ) if candidate.is_file()), None)
-        if source is None:
-            skipped.append((replay_id, f"raw JSONL not found ({source_name})"))
+        sources = []
+        missing = []
+        for source_name in source_names:
+            source = next((candidate for candidate in (
+                captures_dir / source_name,
+                captures_dir / "sessions" / source_name,
+            ) if candidate.is_file()), None)
+            if source is None:
+                missing.append(source_name)
+            else:
+                sources.append(source)
+        if missing:
+            skipped.append((replay_id, f"raw JSONL not found ({', '.join(missing)})"))
             continue
-        if source.stem != replay_id:
-            skipped.append((replay_id, f"source would build as {source.stem}, not {replay_id}"))
-            continue
-        entries.append((replay_id, replay_dir, source))
+        entries.append((replay_id, replay_dir, sources))
 
     for replay_id in sorted(requested - found_ids):
         skipped.append((replay_id, "no matching .replay artifact directory"))
@@ -90,8 +94,8 @@ def main():
         return 1
 
     print(f"Rebuilding {len(entries)} replay(s):")
-    for replay_id, _replay_dir, source in entries:
-        print(f"  {replay_id} <- {source}")
+    for replay_id, _replay_dir, sources in entries:
+        print(f"  {replay_id} <- {', '.join(str(source) for source in sources)}")
     if args.dry_run:
         return 0
 
@@ -109,7 +113,7 @@ def main():
         command = [args.node, str(builder)]
         if args.prerender:
             command.append("--prerender")
-        command.extend(str(source) for _replay_id, _replay_dir, source in entries)
+        command.extend(str(source) for _replay_id, _replay_dir, sources in entries for source in sources)
         try:
             result_code = run_until_exit_key(command, cwd=ROOT)
         except OSError as error:

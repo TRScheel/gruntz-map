@@ -319,6 +319,7 @@ function eventMark(event, now, map) {
 
 function makeSvg(map, floor, marks, trails, vehicles, enemies, friendlies, own, deadMarkers = [], structures = [], armedItems = [], holes = [], terrainMarks = [], removedWalls = [], now = 0) {
   const tags = [];
+  const enemyDeathTags = [];
   const fills = new Map();
   const fillColors = { wall: '#ff6b6b', sandbagTrench: '#ffd166', concreteTrench: '#48cae4' };
   const addFill = (kind, x, y) => {
@@ -458,51 +459,48 @@ function makeSvg(map, floor, marks, trails, vehicles, enemies, friendlies, own, 
     if (vehicle.layer !== floor) continue;
     tags.push(vehicleFootprintMarkup(vehicle));
   }
-  const addUnit = (item, color) => {
+  const addUnit = (item, color, team = item.team) => {
     if (item.layer !== floor) return;
     const key = `${item.x}:${item.y}`;
     if (!groups.has(key)) groups.set(key, { x: item.x + 0.5, y: item.y + 0.5, states: [], zombies: 0 });
     const group = groups.get(key);
     const state = item.state || 'Alive';
-    group.states.push({ state, color, alpha: item.alpha ?? 1,
+    const player = team === 'friendly' || team === 'own';
+    group.states.push({ state, color, alpha: item.alpha ?? 1, player,
+      priority: team === 'own' ? 0 : player ? 1 : team === 'enemy' ? 3 : 2,
       greenSprout: Boolean(Number(item.rosterFlags || 0) & 1),
       isErt: isErtUnit({ rosterLoadoutId: item.rosterLoadoutId, rosterName: item.rosterName }) });
     if (state === 'Alive' && zombiePattern.test(item.definition || '')) group.zombies++;
   };
-  for (const item of enemies) addUnit(item, '#ff6268');
+  for (const item of enemies) addUnit(item, '#ff6268', 'enemy');
   for (const item of friendlies) addUnit(item, item.team === 'unknown' ? '#aeb7ac'
     : item.team === 'guard' ? '#c77dff' : '#62aaff');
-  if (own?.layer === floor) addUnit(own, '#44ee87');
+  if (own?.layer === floor) addUnit(own, '#44ee87', 'own');
+  for (const item of deadMarkers) {
+    if (item.layer !== floor) continue;
+    const key = `${item.x}:${item.y}`;
+    if (!groups.has(key)) groups.set(key, { x: item.x + 0.5, y: item.y + 0.5, states: [], zombies: 0 });
+    groups.get(key).states.push({ state: 'Dead', color: item.player ? '#62aaff' : '#ff6268', alpha: item.alpha ?? 1,
+      playerDeath: Boolean(item.player), enemyDeath: !item.player, priority: item.player ? 1 : 4 });
+  }
   for (const group of groups.values()) {
     const { x, y } = group;
     const count = group.states.length;
     if (group.zombies >= 5) tags.push(`<rect x="${(x - .47).toFixed(2)}" y="${(y - .47).toFixed(2)}" width=".94" height=".94" rx=".08" fill="#bd252788" stroke="#ff554d" stroke-width=".09"/><path d="M${(x - .2).toFixed(2)},${(y - .16).toFixed(2)} Q${x.toFixed(2)},${(y - .29).toFixed(2)} ${(x + .2).toFixed(2)},${(y - .16).toFixed(2)} L${(x + .16).toFixed(2)},${(y + .13).toFixed(2)} L${(x - .16).toFixed(2)},${(y + .13).toFixed(2)} Z" fill="#fff1dc" stroke="#320a0a" stroke-width=".07"/>`);
-    let states = group.states;
-    if (count > 3) {
-      const byStatus = new Map();
-      for (const unit of group.states) {
-        if (!byStatus.has(unit.state)) byStatus.set(unit.state, unit);
-      }
-      if (byStatus.size >= 3) states = [...byStatus.values()].slice(0, 3);
-      else {
-        const totals = new Map();
-        for (const unit of group.states) totals.set(unit.state, (totals.get(unit.state) || 0) + 1);
-        const ordered = [...totals.entries()].sort((left, right) => right[1] - left[1]);
-        const majority = byStatus.get(ordered[0][0]);
-        const minority = ordered[1] ? byStatus.get(ordered[1][0]) : majority;
-        states = [majority, majority, minority];
-      }
-    }
+    const states = [...group.states].sort((left, right) => left.priority - right.priority).slice(0, 3);
     const offsets = count === 1 ? [[0, 0]] : count === 2 ? [[-0.18, 0.1], [0.18, -0.1]] : [[0, -0.2], [-0.2, 0.16], [0.2, 0.16]];
     const radius = count === 1 ? 0.46 : 0.36;
-    states.forEach((state, index) => {
+    const renderStates = states.map((state, index) => ({ state, index })).sort((left, right) => right.state.priority - left.state.priority);
+    renderStates.forEach(({ state, index }) => {
       const [dx, dy] = offsets[index];
       const { state: unitState, color, alpha = 1 } = states[index];
       const cx = x + dx, cy = y + dy;
       const isDowned = unitState === 'Downed';
       const isDead = unitState === 'Dead';
       const markerColor = (isDowned || isDead) && color === '#44ee87' ? '#62aaff' : color;
-      tags.push(`<circle cx="${cx.toFixed(2)}" cy="${cy.toFixed(2)}" r="${radius}" fill="${markerColor}" fill-opacity="${alpha.toFixed(3)}" stroke="#07100a" stroke-width="0.08" stroke-opacity="${alpha.toFixed(3)}"/>`);
+      if (states[index].playerDeath) return;
+      const markerTag = `<circle cx="${cx.toFixed(2)}" cy="${cy.toFixed(2)}" r="${radius}" fill="${markerColor}" fill-opacity="${alpha.toFixed(3)}" stroke="#07100a" stroke-width="0.08" stroke-opacity="${alpha.toFixed(3)}"/>`;
+      (states[index].enemyDeath ? enemyDeathTags : tags).push(markerTag);
       if (count === 1 && states[index].greenSprout && color === '#62aaff') {
         tags.push(`<path d="M${cx},${(cy + .25).toFixed(2)} L${cx},${(cy - .25).toFixed(2)} M${cx},${(cy - .08).toFixed(2)} Q${(cx - .25).toFixed(2)},${(cy - .3).toFixed(2)} ${(cx - .29).toFixed(2)},${(cy - .12).toFixed(2)} Q${(cx - .16).toFixed(2)},${(cy + .02).toFixed(2)} ${cx},${(cy - .08).toFixed(2)} M${cx},${(cy - .18).toFixed(2)} Q${(cx + .21).toFixed(2)},${(cy - .4).toFixed(2)} ${(cx + .27).toFixed(2)},${(cy - .22).toFixed(2)} Q${(cx + .15).toFixed(2)},${(cy - .08).toFixed(2)} ${cx},${(cy - .18).toFixed(2)}" fill="#9be78c" stroke="#9be78c" stroke-width=".035"/>`);
       }
@@ -513,18 +511,11 @@ function makeSvg(map, floor, marks, trails, vehicles, enemies, friendlies, own, 
         const diagonal = radius * 0.62;
         const paths = [`M${(cx - diagonal).toFixed(2)},${(cy + diagonal).toFixed(2)} L${(cx + diagonal).toFixed(2)},${(cy - diagonal).toFixed(2)}`];
         if (isDead) paths.push(`M${(cx - diagonal).toFixed(2)},${(cy - diagonal).toFixed(2)} L${(cx + diagonal).toFixed(2)},${(cy + diagonal).toFixed(2)}`);
-        tags.push(`<path d="${paths.join(' ')}" stroke="#ffe34d" stroke-width="0.12" stroke-linecap="round"/>`);
+        (states[index].enemyDeath ? enemyDeathTags : tags).push(`<path d="${paths.join(' ')}" stroke="#ffe34d" stroke-width="0.12" stroke-linecap="round"/>`);
       }
     });
   }
-  for (const item of deadMarkers) {
-    if (item.layer !== floor) continue;
-    const x = item.x + 0.5, y = item.y + 0.5;
-    const radius = 0.46, diagonal = radius * 0.62, alpha = Math.max(0, Math.min(1, item.alpha ?? 1));
-    const color = item.player ? '#62aaff' : '#ff6268';
-    tags.push(`<circle cx="${x.toFixed(2)}" cy="${y.toFixed(2)}" r="${radius}" fill="${color}" fill-opacity="${alpha.toFixed(3)}" stroke="#07100a" stroke-width="0.08" stroke-opacity="${alpha.toFixed(3)}"/>`);
-    tags.push(`<path d="M${(x - diagonal).toFixed(2)},${(y + diagonal).toFixed(2)} L${(x + diagonal).toFixed(2)},${(y - diagonal).toFixed(2)} M${(x - diagonal).toFixed(2)},${(y - diagonal).toFixed(2)} L${(x + diagonal).toFixed(2)},${(y + diagonal).toFixed(2)}" stroke="#ffe34d" stroke-width="0.12" stroke-linecap="round" stroke-opacity="${alpha.toFixed(3)}"/>`);
-  }
+  tags.unshift(...enemyDeathTags);
   if (own?.layer === floor) {
     const x = own.x + 0.5, y = own.y + 0.5, radius = 0.49;
     tags.push(`<circle cx="${x.toFixed(2)}" cy="${y.toFixed(2)}" r="${radius}" fill="none" stroke="#44ee87" stroke-width="0.09" opacity="0.8"/>`);
@@ -625,9 +616,27 @@ async function writeJsonGz(file, value) {
   await rename(temp, file);
 }
 
-async function buildRound(input, maps, itemNames, vehicleProfiles, vehicleSpriteProfiles, loadoutIndex, turfIndex, roundEndDefinitions, mapOverride = null) {
-  const info = await stat(input);
-  const id = path.basename(input).replace(/\.jsonl$/, '');
+async function readCaptureIdentity(input) {
+  let latest = null;
+  const lines = readline.createInterface({ input: createReadStream(input, { encoding: 'utf8' }), crlfDelay: Infinity });
+  for await (const line of lines) {
+    let row;
+    try { row = JSON.parse(line); } catch { continue; }
+    if (row.message !== 'MapAssigned' && row.message !== 'JoinResponse') continue;
+    const assignment = readNetworkAssignment(row);
+    if (assignment?.roundNumber == null) continue;
+    const timestamp = parseTime(row.time) ?? 0;
+    if (!latest || timestamp >= latest.timestamp) latest = { mapId: row.map_id || assignment.mapId || null,
+      roundNumber: assignment.roundNumber, timestamp };
+  }
+  return latest;
+}
+
+async function buildRound(inputs, maps, itemNames, vehicleProfiles, vehicleSpriteProfiles, loadoutIndex, turfIndex, roundEndDefinitions, mapOverride = null, replayId = null) {
+  const sources = [...inputs];
+  const info = await Promise.all(sources.map((input) => stat(input)));
+  const id = replayId || path.basename(sources[0]).replace(/\.jsonl$/, '');
+  const sourceBytes = info.reduce((sum, file) => sum + file.size, 0);
   let lastProgress = -1;
   const reportProgress = (percent, phase = 'Building replay', force = false) => {
     const complete = Math.max(0, Math.min(100, Math.floor(percent)));
@@ -636,7 +645,11 @@ async function buildRound(input, maps, itemNames, vehicleProfiles, vehicleSprite
     console.log(`LOGGER_STATUS: ${phase} · ${id} · ${complete}%`);
   };
   reportProgress(0, 'Preparing replay', true);
-  const mapEvidence = await detectCaptureMap(input, maps, turfIndex, mapOverride);
+  let mapEvidence = null;
+  for (const input of sources) {
+    mapEvidence = await detectCaptureMap(input, maps, turfIndex, mapOverride);
+    if (mapEvidence) break;
+  }
   reportProgress(5, 'Building replay', true);
   const outDir = path.join(captureDir, `${id}.replay`);
   const tempDir = `${outDir}.tmp`;
@@ -793,12 +806,13 @@ async function buildRound(input, maps, itemNames, vehicleProfiles, vehicleSprite
     return activeMap;
   }
   let lastTimestamp = null;
+  const dataGaps = [];
   let processedRows = 0;
   let processedInputBytes = 0;
   let totalEvents = 0;
   const updateBuildProgress = (line) => {
     processedInputBytes += Buffer.byteLength(line, 'utf8') + 1;
-    reportProgress(5 + Math.min(1, processedInputBytes / Math.max(1, info.size)) * 85);
+    reportProgress(5 + Math.min(1, processedInputBytes / Math.max(1, sourceBytes)) * 85);
   };
 
   async function flushFrames() {
@@ -975,7 +989,7 @@ async function buildRound(input, maps, itemNames, vehicleProfiles, vehicleSprite
         vehicles: vehicleList.filter((item) => item.layer === layer).length };
     }
     frameBatch.push({ t, floors, own: projectedOwn ? { layer: projectedOwn.layer, x: projectedOwn.x, y: projectedOwn.y } : null, ownVitals: ownVitalsState, counts, units,
-      deadMarkers: visibleDead.map((marker) => ({ x: marker.x, y: marker.y, layer: marker.layer,
+      deadMarkers: visibleDead.map((marker) => ({ entity: marker.entity ?? null, x: marker.x, y: marker.y, layer: marker.layer,
         player: Boolean(marker.player), alpha: marker.alpha })),
       structures: [...structures.values()].map(replayStructureGeometry),
       terrainTiles: [...terrainChanges.values()], holes: [...holes.values()],
@@ -1261,324 +1275,341 @@ async function buildRound(input, maps, itemNames, vehicleProfiles, vehicleSprite
     }
   }
 
-  const stream = createReadStream(input, { encoding: 'utf8' });
-  const lines = readline.createInterface({ input: stream, crlfDelay: Infinity });
-  for await (const line of lines) {
-    if (!line) { updateBuildProgress(line); continue; }
-    let row;
-    try { row = JSON.parse(line); } catch { parseErrors++; updateBuildProgress(line); continue; }
-    processedRows++;
-    const timestamp = parseTime(row.time);
-    if (timestamp == null) { updateBuildProgress(line); continue; }
-    lastTimestamp = timestamp;
-    if (start == null && (row.message === 'MapAssigned' || row.message === 'SpawnGrant')) {
-      start = timestamp;
-      startSource = 'network round-start marker';
-    } else if (start == null && ['ChunkDeltas', 'ChunkDeltasReplay', 'ChunkKeyframe', 'ChunkKeyframeLz4', 'VehiclePoses'].includes(row.message)) {
-      start = timestamp;
-      startSource = 'first captured world update';
-    }
-    const problem = decodeProblem(row);
-    if (problem) { unknownCount++; if (unknownSamples.length < 12) unknownSamples.push({ at: timestamp, message: row.message, problem }); }
-    if (row.message === 'MapAssigned' || row.message === 'JoinResponse') {
-      const assignment = readNetworkAssignment(row);
-      if (assignment?.modeIndex != null) modeInfo = assignment;
-      const found = row.map_id || assignment?.mapId
-        || Buffer.from(row.payload_b64 || '', 'base64').toString('latin1').match(/\b[A-Z]{2,}\d{2,}\b/)?.[0];
-      if (found) { mapId = found; mapSource = 'captured network assignment'; }
-    }
-    if (!mapId && (row.entities || []).some((entity) => /\.Hybrisa\./i.test(entity.entity_name || ''))) {
-      mapId = 'LV759';
-      mapSource = 'Hybrisa asset fingerprint';
-    }
-    if (row.message === 'SpawnGrant') {
-      const index = readPayloadU32(row, 1);
-      const payload = Buffer.from(row.payload_b64 || '', 'base64');
-      const generation = payload.length >= 7 ? payload.readUInt16LE(5) : 0;
-      if (index != null) ownId = spawnedEntityId(index, generation);
-    }
-    if (row.message === 'RoundEndReport' && row.direction === 'server>client') { ended = true; end = timestamp; }
-    if (row.direction === 'server>client' && row.payload_b64) {
-      const payload = Buffer.from(row.payload_b64, 'base64');
-      const id = Number(row.message_id);
-      try {
-        if (id === 182 && payload.length >= 217) {
-          let cursor = 1;
-          roundEndSummary.verdict = ['Colony lost', 'Partial extraction', 'Full extraction', 'Anomaly overrun', 'Operatives lost', 'Anomaly contained', 'Anomaly contained without extraction'][payload[cursor++]] || `Verdict ${payload[1]}`;
-          roundEndSummary.roundSeconds = payload.readUInt32LE(cursor); cursor += 4;
-          roundEndSummary.waves = payload[cursor++];
-          const statsStart = cursor;
-          // Older reports put the honor count here. Newer reports first insert a
-          // four-byte counter, so the count moves forward four bytes. Validate
-          // every known layout against packet size and honor definition ids.
-          // The current report adds JungleSeconds and a look count after the
-          // manifest count; older reports have 52 stats and no look count.
-          const layouts = [];
-          for (const statsCount of [53, 52]) {
-            for (const countPrefixBytes of [0, 4]) {
-              const countAt = statsStart + statsCount * 4 + countPrefixBytes;
-              if (countAt >= payload.length) continue;
-              const count = payload[countAt];
-              if (count > 12) continue;
-              const recordsAt = countAt + 1;
-              const tailAt = recordsAt + count * 8;
-              if (tailAt + 2 <= payload.length && tailAt + 2 === payload.length) {
-                layouts.push({ statsCount, count, recordsAt, tailAt, lookBytes: 0 });
-              }
-              if (tailAt + 4 === payload.length) {
-                layouts.push({ statsCount, count, recordsAt, tailAt, lookBytes: 2 });
+  for (let sourceIndex = 0; sourceIndex < sources.length; sourceIndex++) {
+    const stream = createReadStream(sources[sourceIndex], { encoding: 'utf8' });
+    const lines = readline.createInterface({ input: stream, crlfDelay: Infinity });
+    let sourceBoundaryPending = sourceIndex > 0;
+    for await (const line of lines) {
+      if (!line) { updateBuildProgress(line); continue; }
+      let row;
+      try { row = JSON.parse(line); } catch { parseErrors++; updateBuildProgress(line); continue; }
+      processedRows++;
+      const timestamp = parseTime(row.time);
+      if (timestamp == null) { updateBuildProgress(line); continue; }
+      if (sourceIndex > 0 && lastTimestamp != null && timestamp <= lastTimestamp) { updateBuildProgress(line); continue; }
+      if (sourceBoundaryPending && lastTimestamp != null && start != null) {
+        const from = Math.max(0, lastTimestamp - start);
+        const to = Math.max(from, timestamp - start);
+        if (to > from) {
+          dataGaps.push({ from, to });
+          nextFrame = Math.ceil((timestamp - start) / sampleMs) * sampleMs;
+          actors.clear(); lastKnownPositions.clear(); healthEvidence.clear(); deadMarkers.clear();
+          structures.clear(); holes.clear(); terrainChanges.clear(); removedWalls.clear(); currentTerrain.clear();
+          vehicles.clear(); objects.clear(); events.length = 0; ownLastPosition = null; ownVehicleKey = null;
+          ownId = null; ownLifeState = null;
+        }
+        sourceBoundaryPending = false;
+      }
+      lastTimestamp = timestamp;
+      if (start == null && (row.message === 'MapAssigned' || row.message === 'SpawnGrant')) {
+        start = timestamp;
+        startSource = 'network round-start marker';
+      } else if (start == null && ['ChunkDeltas', 'ChunkDeltasReplay', 'ChunkKeyframe', 'ChunkKeyframeLz4', 'VehiclePoses'].includes(row.message)) {
+        start = timestamp;
+        startSource = 'first captured world update';
+      }
+      const problem = decodeProblem(row);
+      if (problem) { unknownCount++; if (unknownSamples.length < 12) unknownSamples.push({ at: timestamp, message: row.message, problem }); }
+      if (row.message === 'MapAssigned' || row.message === 'JoinResponse') {
+        const assignment = readNetworkAssignment(row);
+        if (assignment?.modeIndex != null) modeInfo = assignment;
+        const found = row.map_id || assignment?.mapId
+          || Buffer.from(row.payload_b64 || '', 'base64').toString('latin1').match(/\b[A-Z]{2,}\d{2,}\b/)?.[0];
+        if (found) { mapId = found; mapSource = 'captured network assignment'; }
+      }
+      if (!mapId && (row.entities || []).some((entity) => /\.Hybrisa\./i.test(entity.entity_name || ''))) {
+        mapId = 'LV759';
+        mapSource = 'Hybrisa asset fingerprint';
+      }
+      if (row.message === 'SpawnGrant') {
+        const index = readPayloadU32(row, 1);
+        const payload = Buffer.from(row.payload_b64 || '', 'base64');
+        const generation = payload.length >= 7 ? payload.readUInt16LE(5) : 0;
+        if (index != null) ownId = spawnedEntityId(index, generation);
+      }
+      if (row.message === 'RoundEndReport' && row.direction === 'server>client') { ended = true; end = timestamp; }
+      if (row.direction === 'server>client' && row.payload_b64) {
+        const payload = Buffer.from(row.payload_b64, 'base64');
+        const id = Number(row.message_id);
+        try {
+          if (id === 182 && payload.length >= 217) {
+            let cursor = 1;
+            roundEndSummary.verdict = ['Colony lost', 'Partial extraction', 'Full extraction', 'Anomaly overrun', 'Operatives lost', 'Anomaly contained', 'Anomaly contained without extraction'][payload[cursor++]] || `Verdict ${payload[1]}`;
+            roundEndSummary.roundSeconds = payload.readUInt32LE(cursor); cursor += 4;
+            roundEndSummary.waves = payload[cursor++];
+            const statsStart = cursor;
+            // Older reports put the honor count here. Newer reports first insert a
+            // four-byte counter, so the count moves forward four bytes. Validate
+            // every known layout against packet size and honor definition ids.
+            // The current report adds JungleSeconds and a look count after the
+            // manifest count; older reports have 52 stats and no look count.
+            const layouts = [];
+            for (const statsCount of [53, 52]) {
+              for (const countPrefixBytes of [0, 4]) {
+                const countAt = statsStart + statsCount * 4 + countPrefixBytes;
+                if (countAt >= payload.length) continue;
+                const count = payload[countAt];
+                if (count > 12) continue;
+                const recordsAt = countAt + 1;
+                const tailAt = recordsAt + count * 8;
+                if (tailAt + 2 <= payload.length && tailAt + 2 === payload.length) {
+                  layouts.push({ statsCount, count, recordsAt, tailAt, lookBytes: 0 });
+                }
+                if (tailAt + 4 === payload.length) {
+                  layouts.push({ statsCount, count, recordsAt, tailAt, lookBytes: 2 });
+                }
               }
             }
+            const validLayouts = layouts.filter(({ count, recordsAt }) =>
+              Array.from({ length: count }, (_, index) => payload.readUInt16LE(recordsAt + index * 8))
+                .every((definitionId) => definitionId < roundEndDefinitions.honors.size));
+            const layout = validLayouts.sort((a, b) => b.statsCount - a.statsCount || a.lookBytes - b.lookBytes)[0];
+            if (!layout) throw new Error('no supported round-end report layout matched');
+            roundEndSummary.personalStats = Array.from({ length: layout.statsCount }, (_, index) => payload.readUInt32LE(statsStart + index * 4));
+            cursor = layout.recordsAt;
+            const { count } = layout;
+            for (let index = 0; index < count && cursor + 8 <= payload.length; index++, cursor += 8) {
+              const definitionId = payload.readUInt16LE(cursor);
+              roundEndSummary.honors.push({ definitionId, name: roundEndDefinitions.honors.get(definitionId)?.name || null,
+                playerId: payload.readUInt16LE(cursor + 2), value: payload.readUInt32LE(cursor + 4) });
+            }
+            roundEndSummary.manifestTotal = payload.readUInt16LE(layout.tailAt);
+            if (layout.lookBytes) roundEndSummary.lookTotal = payload.readUInt16LE(layout.tailAt + 2);
+          } else if (id === 202 && payload.length >= 2) {
+            const count = payload[1];
+            for (let index = 0, cursor = 2; index < count && cursor + 8 <= payload.length; index++, cursor += 8) {
+              roundEndSummary.manifest.push({ playerId: payload.readUInt16LE(cursor), loadout: payload.readUInt16LE(cursor + 2),
+                status: ['Survived', 'Extracted', 'Died'][payload[cursor + 4]] || `Status ${payload[cursor + 4]}`,
+                cause: ['None', 'Mauled', 'Shot', 'Burned', 'Bled out', 'Blast', 'Other', 'Delimbed', 'Burst', 'Overdose', 'Fell', 'Irradiated', 'Unmade', 'Crushed', 'Alcohol', 'Decapitated', 'Gibbed', 'Suffocated', 'Froze', 'Rotted'][payload[cursor + 5]] || 'Unknown',
+                deathSeconds: payload.readUInt16LE(cursor + 6) });
+            }
+          } else if (id === 221 && payload.length >= 2) {
+            const count = payload[1];
+            for (let index = 0, cursor = 2; index < count && cursor + 12 <= payload.length; index++, cursor += 12) {
+              roundEndSummary.promotions.push({ boardId: payload.readUInt16LE(cursor), playerId: payload.readUInt16LE(cursor + 2), loadout: payload.readUInt16LE(cursor + 4), from: payload[cursor + 6], to: payload[cursor + 7], seconds: payload.readUInt32LE(cursor + 8) });
+            }
+          } else if (id === 236 && payload.length >= 2) {
+            const count = payload[1];
+            for (let index = 0, cursor = 2; index < count && cursor + 9 <= payload.length; index++, cursor += 9) {
+              const awardId = payload.readUInt16LE(cursor + 6);
+              roundEndSummary.awards.push({ boardId: payload.readUInt16LE(cursor), playerId: payload.readUInt16LE(cursor + 2), loadout: payload.readUInt16LE(cursor + 4), awardId,
+                name: roundEndDefinitions.awards.get(awardId)?.name || null, count: payload[cursor + 8] });
+            }
+          } else if (id === 243 && payload.length >= 1) {
+            roundEndSummary.looks = decodeRoundEndLooks(payload);
+          } else if (id === 203 && payload.length >= 2) {
+            const count = payload[1];
+            for (let index = 0, cursor = 2; index < count && cursor + 4 <= payload.length; index++) {
+              const playerId = payload.readUInt16LE(cursor); const length = payload.readUInt16LE(cursor + 2); cursor += 4;
+              if (cursor + length > payload.length) break;
+              roundEndSummary.lastWords.push({ playerId, text: payload.toString('utf8', cursor, cursor + length) }); cursor += length;
+            }
           }
-          const validLayouts = layouts.filter(({ count, recordsAt }) =>
-            Array.from({ length: count }, (_, index) => payload.readUInt16LE(recordsAt + index * 8))
-              .every((definitionId) => definitionId < roundEndDefinitions.honors.size));
-          const layout = validLayouts.sort((a, b) => b.statsCount - a.statsCount || a.lookBytes - b.lookBytes)[0];
-          if (!layout) throw new Error('no supported round-end report layout matched');
-          roundEndSummary.personalStats = Array.from({ length: layout.statsCount }, (_, index) => payload.readUInt32LE(statsStart + index * 4));
-          cursor = layout.recordsAt;
-          const { count } = layout;
-          for (let index = 0; index < count && cursor + 8 <= payload.length; index++, cursor += 8) {
-            const definitionId = payload.readUInt16LE(cursor);
-            roundEndSummary.honors.push({ definitionId, name: roundEndDefinitions.honors.get(definitionId)?.name || null,
-              playerId: payload.readUInt16LE(cursor + 2), value: payload.readUInt32LE(cursor + 4) });
-          }
-          roundEndSummary.manifestTotal = payload.readUInt16LE(layout.tailAt);
-          if (layout.lookBytes) roundEndSummary.lookTotal = payload.readUInt16LE(layout.tailAt + 2);
-        } else if (id === 202 && payload.length >= 2) {
-          const count = payload[1];
-          for (let index = 0, cursor = 2; index < count && cursor + 8 <= payload.length; index++, cursor += 8) {
-            roundEndSummary.manifest.push({ playerId: payload.readUInt16LE(cursor), loadout: payload.readUInt16LE(cursor + 2),
-              status: ['Survived', 'Extracted', 'Died'][payload[cursor + 4]] || `Status ${payload[cursor + 4]}`,
-              cause: ['None', 'Mauled', 'Shot', 'Burned', 'Bled out', 'Blast', 'Other', 'Delimbed', 'Burst', 'Overdose', 'Fell', 'Irradiated', 'Unmade', 'Crushed', 'Alcohol', 'Decapitated', 'Gibbed', 'Suffocated', 'Froze', 'Rotted'][payload[cursor + 5]] || 'Unknown',
-              deathSeconds: payload.readUInt16LE(cursor + 6) });
-          }
-        } else if (id === 221 && payload.length >= 2) {
-          const count = payload[1];
-          for (let index = 0, cursor = 2; index < count && cursor + 12 <= payload.length; index++, cursor += 12) {
-            roundEndSummary.promotions.push({ boardId: payload.readUInt16LE(cursor), playerId: payload.readUInt16LE(cursor + 2), loadout: payload.readUInt16LE(cursor + 4), from: payload[cursor + 6], to: payload[cursor + 7], seconds: payload.readUInt32LE(cursor + 8) });
-          }
-        } else if (id === 236 && payload.length >= 2) {
-          const count = payload[1];
-          for (let index = 0, cursor = 2; index < count && cursor + 9 <= payload.length; index++, cursor += 9) {
-            const awardId = payload.readUInt16LE(cursor + 6);
-            roundEndSummary.awards.push({ boardId: payload.readUInt16LE(cursor), playerId: payload.readUInt16LE(cursor + 2), loadout: payload.readUInt16LE(cursor + 4), awardId,
-              name: roundEndDefinitions.awards.get(awardId)?.name || null, count: payload[cursor + 8] });
-          }
-        } else if (id === 243 && payload.length >= 1) {
-          roundEndSummary.looks = decodeRoundEndLooks(payload);
-        } else if (id === 203 && payload.length >= 2) {
-          const count = payload[1];
-          for (let index = 0, cursor = 2; index < count && cursor + 4 <= payload.length; index++) {
-            const playerId = payload.readUInt16LE(cursor); const length = payload.readUInt16LE(cursor + 2); cursor += 4;
-            if (cursor + length > payload.length) break;
-            roundEndSummary.lastWords.push({ playerId, text: payload.toString('utf8', cursor, cursor + length) }); cursor += length;
-          }
+        } catch (error) {
+          unknownSamples.push({ at: timestamp, message: row.message, problem: `end-of-round summary parse failed: ${error.message}` });
         }
-      } catch (error) {
-        unknownSamples.push({ at: timestamp, message: row.message, problem: `end-of-round summary parse failed: ${error.message}` });
       }
-    }
-    if (start == null) { updateBuildProgress(line); continue; }
-    const rel = Math.max(0, timestamp - start);
-    await ensureActiveMap();
-    if (row.direction === 'client>server' && row.message === 'Interact') lastOwnInteractAt = rel;
-    if (row.direction === 'client>server' && (row.message === 'FireInput' || row.message_id === 151)) recordFireInput(rel);
-    if (row.direction === 'client>server' && [162, 166, 174, 176, 186].includes(Number(row.message_id))) {
-      const labels = { 162: 'Used chemistry dispenser', 166: 'Used cooking station', 174: 'Used ATM',
-        176: 'Used slot machine', 186: 'Used ATM' };
-      const player = actors.get(ownId);
-      playerActions.push({ at: rel, endAt: rel, kind: 'station', label: labels[Number(row.message_id)],
-        layer: player?.layer ?? null, x: player?.x ?? null, y: player?.y ?? null });
-    }
-
-    if (row.message === 'VehiclePoses') {
-      for (const pose of row.vehicle_poses || []) {
-        const key = `${pose.slot}:${pose.generation}`;
-        const entity = spawnedEntityId(pose.slot, pose.generation);
-        const layer = layerValue(pose.layer);
-        if (layer == null || !activeMap || layer >= activeMap.layers) continue;
-        const x = Number(pose.position_x_raw) / 8192, y = Number(pose.position_y_raw) / 8192;
-        if (x < 0 || y < 0 || x >= activeMap.width || y >= activeMap.height) { vehicles.delete(key); continue; }
-        const definition = vehicleDefinitionsBySlot.get(Number(pose.slot)) || vehicleDefinitions.get(key) || definitions.get(entity) || '';
-        const normalizedDefinition = definition.replace(/^Obj\./, '').replace(/\.Hull$/, '');
-        const profile = aircraftByDefinition.get(normalizedDefinition)
-          || (normalizedDefinition === 'Vehicle.UH1H.M60' ? aircraftByDefinition.get('Vehicle.UH1H') : null);
-        const spriteProfile = vehicleSpritesByDefinition.get(normalizedDefinition)
-          || (normalizedDefinition === 'Vehicle.UH1H.M60' ? vehicleSpritesByDefinition.get('Vehicle.UH1H') : null)
-          || (normalizedDefinition === 'Vehicle.AH6J' ? vehicleSpritesByDefinition.get('Vehicle.MH6J') : null);
-        vehicles.set(key, { key, layer, x, y, heading: pose.heading || 0, headingStep: pose.heading_step, rotorRpm: pose.rotor_rpm_percent || 0, definition,
-          width: profile?.width || 1, height: profile?.height || 1, interiorTiles: profile?.interiorTiles || [],
-          tailStrikeBounds: profile?.tailStrikeBounds || null,
-          pivotRow: spriteProfile?.pivotRow ?? null });
-      }
-    }
-    if (row.message === 'ChunkKeyframe' || row.message === 'ChunkKeyframeLz4') {
+      if (start == null) { updateBuildProgress(line); continue; }
+      const rel = Math.max(0, timestamp - start);
       await ensureActiveMap();
-      for (const turfTile of row.tile_sections?.turf || []) {
-        const tileIndex = Number(turfTile.tile_index);
-        const layer = layerValue(row.layer);
-        if (layer == null || !Number.isInteger(tileIndex) || tileIndex < 0 || tileIndex >= 256) continue;
-        const x = Number(row.cx) * 16 + tileIndex % 16;
-        const y = Number(row.cy) * 16 + Math.floor(tileIndex / 16);
-        if (x < 0 || y < 0 || x >= activeMap.width || y >= activeMap.height) continue;
-        const definition = turfIndex.get(Number(turfTile.definition)) || '';
-        if (!definition) continue;
-        const key = `${layer}:${x}:${y}`;
-        currentTerrain.set(key, definition);
-        if (/^Turf\.Open\.Trench(?:\.|$)/i.test(definition) || isBuiltMetalWall(definition)) {
-          terrainChanges.set(key, { layer, x, y, definition });
-        } else terrainChanges.delete(key);
-        if (isHoleTurf(definition)) holes.set(key, { layer, x, y });
-        else holes.delete(key);
+      if (row.direction === 'client>server' && row.message === 'Interact') lastOwnInteractAt = rel;
+      if (row.direction === 'client>server' && (row.message === 'FireInput' || row.message_id === 151)) recordFireInput(rel);
+      if (row.direction === 'client>server' && [162, 166, 174, 176, 186].includes(Number(row.message_id))) {
+        const labels = { 162: 'Used chemistry dispenser', 166: 'Used cooking station', 174: 'Used ATM',
+          176: 'Used slot machine', 186: 'Used ATM' };
+        const player = actors.get(ownId);
+        playerActions.push({ at: rel, endAt: rel, kind: 'station', label: labels[Number(row.message_id)],
+          layer: player?.layer ?? null, x: player?.x ?? null, y: player?.y ?? null });
       }
-      for (const entity of row.entities || []) {
-        const definition = entity.entity_name || String(entity.definition ?? '');
-        recordModeEvidence(definition);
-        if (Number.isInteger(entity.definition) && entity.entity_name) definitionNamesByIndex.set(entity.definition, entity.entity_name);
-        const key = entityId(entity.entity);
-        if (key != null && /^Obj\.Vehicle\.(?:UH1H(?:\.M60)?|MH6J|AH6J|AH1G)(?:\.Hull)?$/i.test(definition)) {
-          const vehicleKey = `${Number(key) >>> 0}:${Math.floor(Number(key) / 0x100000000)}`;
-          const vehicleDefinition = definition.replace(/^Obj\./, '').replace(/\.Hull$/, '');
-          vehicleDefinitions.set(vehicleKey, vehicleDefinition);
+
+      if (row.message === 'VehiclePoses') {
+        for (const pose of row.vehicle_poses || []) {
+          const key = `${pose.slot}:${pose.generation}`;
+          const entity = spawnedEntityId(pose.slot, pose.generation);
+          const layer = layerValue(pose.layer);
+          if (layer == null || !activeMap || layer >= activeMap.layers) continue;
+          const x = Number(pose.position_x_raw) / 8192, y = Number(pose.position_y_raw) / 8192;
+          if (x < 0 || y < 0 || x >= activeMap.width || y >= activeMap.height) { vehicles.delete(key); continue; }
+          const definition = vehicleDefinitionsBySlot.get(Number(pose.slot)) || vehicleDefinitions.get(key) || definitions.get(entity) || '';
+          const normalizedDefinition = definition.replace(/^Obj\./, '').replace(/\.Hull$/, '');
+          const profile = aircraftByDefinition.get(normalizedDefinition)
+            || (normalizedDefinition === 'Vehicle.UH1H.M60' ? aircraftByDefinition.get('Vehicle.UH1H') : null);
+          const spriteProfile = vehicleSpritesByDefinition.get(normalizedDefinition)
+            || (normalizedDefinition === 'Vehicle.UH1H.M60' ? vehicleSpritesByDefinition.get('Vehicle.UH1H') : null)
+            || (normalizedDefinition === 'Vehicle.AH6J' ? vehicleSpritesByDefinition.get('Vehicle.MH6J') : null);
+          vehicles.set(key, { key, layer, x, y, heading: pose.heading || 0, headingStep: pose.heading_step, rotorRpm: pose.rotor_rpm_percent || 0, definition,
+            width: profile?.width || 1, height: profile?.height || 1, interiorTiles: profile?.interiorTiles || [],
+            tailStrikeBounds: profile?.tailStrikeBounds || null,
+            pivotRow: spriteProfile?.pivotRow ?? null });
+        }
+      }
+      if (row.message === 'ChunkKeyframe' || row.message === 'ChunkKeyframeLz4') {
+        await ensureActiveMap();
+        for (const turfTile of row.tile_sections?.turf || []) {
+          const tileIndex = Number(turfTile.tile_index);
           const layer = layerValue(row.layer);
-          if (layer != null && layer >= activeMap.layers) vehicleDefinitionsBySlot.set(layer - activeMap.layers, vehicleDefinition);
-        }
-        if (key != null && /^(?:Obj\.|Item\.)/.test(definition)) {
-          const item = objects.get(key) || {};
-          item.definition = definition;
-          if (entity.holder != null) item.holder = Number(entity.holder) === 0 ? null : entityId(entity.holder);
-          else if (entity.contained === false) item.holder = null;
-          else if (entity.contained === true && item.holder == null) item.holder = '__contained__';
-          if (entity.holder_slot != null) item.slot = entity.holder_slot;
-          objects.set(key, item);
-        }
-        if (key != null && isReplayFortification(definition) && Number.isFinite(entity.x) && Number.isFinite(entity.y)) {
-          structures.set(key, {
-            entity: key, definition, x: entity.x, y: entity.y, layer: layerValue(row.layer),
-            facing: entity.facing, visualDirection: entity.visual_direction,
-          });
-        }
-        if (key == null || (!actorPattern.test(definition) && !roster.has(key)) || /Character\.Ghost/i.test(definition)
-          || !Number.isFinite(entity.x) || !Number.isFinite(entity.y)) continue;
-        const life = removedEmbryoDefinition.test(definition) ? 'Dead' : replayLifeState(entity);
-        if (life === 'Dead') {
-          deadMarkers.set(key, { ...(actors.get(key) || {}), layer: layerValue(row.layer), x: entity.x, y: entity.y,
-            definition, at: rel, player: roster.has(key) });
-          actors.delete(key);
-        } else {
-          if (life === 'Alive') deadMarkers.delete(key);
-          if (!deadMarkers.has(key)) actors.set(key, { ...(actors.get(key) || {}), layer: layerValue(row.layer), x: entity.x, y: entity.y,
-            definition, state: life || actors.get(key)?.state || 'Unknown', lastSeen: rel });
-          else {
-            const marker = deadMarkers.get(key);
-            deadMarkers.set(key, { ...marker, layer: layerValue(row.layer), x: entity.x, y: entity.y });
-          }
-        }
-        definitions.set(key, definition);
-      }
-    }
-    for (let chunkIndex = 0; chunkIndex < (row.chunks || []).length; chunkIndex++) {
-      const chunk = row.chunks[chunkIndex];
-      for (let eventIndex = 0; eventIndex < (chunk.events || []).length; eventIndex++) {
-        const event = chunk.events[eventIndex];
-        const key = entityId(event.entity);
-        const kind = event.event;
-        let actor = key == null ? null : actors.get(key);
-        const definition = event.entity_name || definitions.get(key) || actor?.definition || '';
-        recordModeEvidence(definition);
-        const x = Number.isFinite(event.x) ? event.x
-          : Number.isFinite(event.chunk_tile_x) && Number.isFinite(event.chunk_x) ? event.chunk_x * 16 + event.chunk_tile_x : null;
-        const y = Number.isFinite(event.y) ? event.y
-          : Number.isFinite(event.chunk_tile_y) && Number.isFinite(event.chunk_y) ? event.chunk_y * 16 + event.chunk_tile_y : null;
-        const layer = layerValue(event.layer) ?? layerValue(chunk.layer);
-        if (kind === 'TurfDelta' && x != null && y != null && layer != null) {
-          const turf = String(event.turf_definition_name || turfIndex.get(Number(event.turf_definition)) || '');
+          if (layer == null || !Number.isInteger(tileIndex) || tileIndex < 0 || tileIndex >= 256) continue;
+          const x = Number(row.cx) * 16 + tileIndex % 16;
+          const y = Number(row.cy) * 16 + Math.floor(tileIndex / 16);
+          if (x < 0 || y < 0 || x >= activeMap.width || y >= activeMap.height) continue;
+          const definition = turfIndex.get(Number(turfTile.definition)) || '';
+          if (!definition) continue;
           const key = `${layer}:${x}:${y}`;
-          const cellIndex = layer * activeMap.width * activeMap.height + y * activeMap.width + x;
-          const previousIndex = terrainIndexAt(activeMap.terrain, cellIndex);
-          const previous = currentTerrain.get(key) || terrainChanges.get(key)?.definition
-            || activeMap.terrainPalette?.[previousIndex]?.def || '';
-          if (turf) currentTerrain.set(key, turf);
-          const nextTerrain = activeMap.terrainPalette?.find((entry) => entry.def === turf);
-          const wasWall = /^Turf\.Closed\./i.test(previous);
-          const isWall = /^Turf\.Closed\./i.test(turf);
-          if (wasWall && !isWall && !isHoleTurf(turf)) {
-            removedWalls.set(key, { layer, x, y, groundColor: replayGroundColor(mapId, nextTerrain) });
-          } else if (isWall || isHoleTurf(turf)) removedWalls.delete(key);
-          if (isHoleTurf(turf)) holes.set(key, { layer, x, y });
-          else if (turf) holes.delete(key);
-          if (/^Turf\.Open\.Trench(?:\.|$)/i.test(turf) || isBuiltMetalWall(turf)) terrainChanges.set(key, { layer, x, y, definition: turf });
-          else if (turf) terrainChanges.delete(key);
+          currentTerrain.set(key, definition);
+          if (/^Turf\.Open\.Trench(?:\.|$)/i.test(definition) || isBuiltMetalWall(definition)) {
+            terrainChanges.set(key, { layer, x, y, definition });
+          } else terrainChanges.delete(key);
+          if (isHoleTurf(definition)) holes.set(key, { layer, x, y });
+          else holes.delete(key);
         }
-        if (key != null && (kind === 'Spawn' || kind === 'Enter' || kind === 'DefChange') && definition) {
-          definitions.set(key, definition);
-          if (/^Obj\.Vehicle\./i.test(definition)) {
+        for (const entity of row.entities || []) {
+          const definition = entity.entity_name || String(entity.definition ?? '');
+          recordModeEvidence(definition);
+          if (Number.isInteger(entity.definition) && entity.entity_name) definitionNamesByIndex.set(entity.definition, entity.entity_name);
+          const key = entityId(entity.entity);
+          if (key != null && /^Obj\.Vehicle\.(?:UH1H(?:\.M60)?|MH6J|AH6J|AH1G)(?:\.Hull)?$/i.test(definition)) {
             const vehicleKey = `${Number(key) >>> 0}:${Math.floor(Number(key) / 0x100000000)}`;
             const vehicleDefinition = definition.replace(/^Obj\./, '').replace(/\.Hull$/, '');
             vehicleDefinitions.set(vehicleKey, vehicleDefinition);
+            const layer = layerValue(row.layer);
             if (layer != null && layer >= activeMap.layers) vehicleDefinitionsBySlot.set(layer - activeMap.layers, vehicleDefinition);
           }
-          actor = actors.get(key) || { layer, x, y, definition };
-          actor.definition = definition;
-        }
-        if (key != null && (actorPattern.test(definition) || roster.has(key)) && !/Character\.Ghost/i.test(definition)) {
-          let observedHealth = healthEvidence.get(key);
-          if (kind === 'HealthDelta') {
-            observedHealth = { ...(observedHealth || {}),
-              limbs: { ...(observedHealth?.limbs || {}), ...(event.limbs || {}) },
-              systemic: { ...(observedHealth?.systemic || {}), ...(event.systemic || {}) } };
-            healthEvidence.set(key, observedHealth);
+          if (key != null && /^(?:Obj\.|Item\.)/.test(definition)) {
+            const item = objects.get(key) || {};
+            item.definition = definition;
+            if (entity.holder != null) item.holder = Number(entity.holder) === 0 ? null : entityId(entity.holder);
+            else if (entity.contained === false) item.holder = null;
+            else if (entity.contained === true && item.holder == null) item.holder = '__contained__';
+            if (entity.holder_slot != null) item.slot = entity.holder_slot;
+            objects.set(key, item);
           }
-          const removedEmbryo = removedEmbryoDefinition.test(definition)
-            || (kind === 'Removed' && /(?:^|\.)Xeno\.Embryo(?:\.|$)/i.test(definition));
-          const life = removedEmbryo ? 'Dead' : replayLifeState(event, observedHealth);
-          if (deadMarkers.has(key) && life !== 'Alive') {
-            const marker = deadMarkers.get(key);
-            deadMarkers.set(key, { ...marker, layer: layer ?? marker.layer, x: x ?? marker.x, y: y ?? marker.y });
-            actors.delete(key);
-          } else if (life === 'Dead') {
-            deadMarkers.set(key, { ...(actor || {}), layer: layer ?? actor?.layer, x: x ?? actor?.x, y: y ?? actor?.y, definition, at: rel, player: roster.has(key) });
-            actors.delete(key);
-          } else if (life === 'Alive') {
-            deadMarkers.delete(key);
-            if (x != null && y != null) actors.set(key, { ...actor, layer: layer ?? actor?.layer, x, y, definition, state: 'Alive', lastSeen: rel });
-            else if (actor) actors.set(key, { ...actor, layer: layer ?? actor.layer, definition, state: 'Alive', lastSeen: rel });
-          } else if (kind === 'Leave' || kind === 'Despawn') actors.delete(key);
-          else if (x != null && y != null) actors.set(key, { ...actor, layer: layer ?? actor?.layer, x, y, definition, state: life || actor?.state || 'Unknown', lastSeen: rel });
-          else if (actor) actors.set(key, { ...actor, layer: layer ?? actor.layer, definition, state: life || actor.state || 'Unknown', lastSeen: rel });
-        }
-        if (key != null && isReplayFortification(definition)) {
-          if (kind === 'Despawn') structures.delete(key);
-          else if (['Spawn', 'Enter'].includes(kind) && x != null && y != null) {
+          if (key != null && isReplayFortification(definition) && Number.isFinite(entity.x) && Number.isFinite(entity.y)) {
             structures.set(key, {
-              entity: key, definition, x, y, layer: layer ?? chunk.layer,
-              facing: event.facing, visualDirection: event.visual_direction,
+              entity: key, definition, x: entity.x, y: entity.y, layer: layerValue(row.layer),
+              facing: entity.facing, visualDirection: entity.visual_direction,
             });
-          } else if (structures.has(key)) structures.set(key, {
-            ...structures.get(key), definition, layer: layer ?? structures.get(key).layer,
-            facing: event.facing ?? structures.get(key).facing,
-            visualDirection: event.visual_direction ?? structures.get(key).visualDirection,
-          });
+          }
+          if (key == null || (!actorPattern.test(definition) && !roster.has(key)) || /Character\.Ghost/i.test(definition)
+            || !Number.isFinite(entity.x) || !Number.isFinite(entity.y)) continue;
+          const life = removedEmbryoDefinition.test(definition) ? 'Dead' : replayLifeState(entity);
+          if (life === 'Dead') {
+            deadMarkers.set(key, { entity: key, ...(actors.get(key) || {}), layer: layerValue(row.layer), x: entity.x, y: entity.y,
+              definition, at: rel, player: roster.has(key) });
+            actors.delete(key);
+          } else {
+            if (life === 'Alive') deadMarkers.delete(key);
+            if (!deadMarkers.has(key)) actors.set(key, { ...(actors.get(key) || {}), layer: layerValue(row.layer), x: entity.x, y: entity.y,
+              definition, state: life || actors.get(key)?.state || 'Unknown', lastSeen: rel });
+            else {
+              const marker = deadMarkers.get(key);
+              deadMarkers.set(key, { ...marker, layer: layerValue(row.layer), x: entity.x, y: entity.y });
+            }
+          }
+          definitions.set(key, definition);
         }
-        await appendEvent(rel, chunk, event, null, chunkIndex, eventIndex, actor);
       }
-    }
-    if (nextFrame == null && start != null) nextFrame = 0;
-    if (nextFrame != null && activeMap) {
-      const frameThrough = ended && end != null ? Math.min(rel, end - start) : rel;
-      while (nextFrame <= frameThrough) {
-        await appendFrame(nextFrame);
-        nextFrame += sampleMs;
+      for (let chunkIndex = 0; chunkIndex < (row.chunks || []).length; chunkIndex++) {
+        const chunk = row.chunks[chunkIndex];
+        for (let eventIndex = 0; eventIndex < (chunk.events || []).length; eventIndex++) {
+          const event = chunk.events[eventIndex];
+          const key = entityId(event.entity);
+          const kind = event.event;
+          let actor = key == null ? null : actors.get(key);
+          const definition = event.entity_name || definitions.get(key) || actor?.definition || '';
+          recordModeEvidence(definition);
+          const x = Number.isFinite(event.x) ? event.x
+            : Number.isFinite(event.chunk_tile_x) && Number.isFinite(event.chunk_x) ? event.chunk_x * 16 + event.chunk_tile_x : null;
+          const y = Number.isFinite(event.y) ? event.y
+            : Number.isFinite(event.chunk_tile_y) && Number.isFinite(event.chunk_y) ? event.chunk_y * 16 + event.chunk_tile_y : null;
+          const layer = layerValue(event.layer) ?? layerValue(chunk.layer);
+          if (kind === 'TurfDelta' && x != null && y != null && layer != null) {
+            const turf = String(event.turf_definition_name || turfIndex.get(Number(event.turf_definition)) || '');
+            const key = `${layer}:${x}:${y}`;
+            const cellIndex = layer * activeMap.width * activeMap.height + y * activeMap.width + x;
+            const previousIndex = terrainIndexAt(activeMap.terrain, cellIndex);
+            const previous = currentTerrain.get(key) || terrainChanges.get(key)?.definition
+              || activeMap.terrainPalette?.[previousIndex]?.def || '';
+            if (turf) currentTerrain.set(key, turf);
+            const nextTerrain = activeMap.terrainPalette?.find((entry) => entry.def === turf);
+            const wasWall = /^Turf\.Closed\./i.test(previous);
+            const isWall = /^Turf\.Closed\./i.test(turf);
+            if (wasWall && !isWall && !isHoleTurf(turf)) {
+              removedWalls.set(key, { layer, x, y, groundColor: replayGroundColor(mapId, nextTerrain) });
+            } else if (isWall || isHoleTurf(turf)) removedWalls.delete(key);
+            if (isHoleTurf(turf)) holes.set(key, { layer, x, y });
+            else if (turf) holes.delete(key);
+            if (/^Turf\.Open\.Trench(?:\.|$)/i.test(turf) || isBuiltMetalWall(turf)) terrainChanges.set(key, { layer, x, y, definition: turf });
+            else if (turf) terrainChanges.delete(key);
+          }
+          if (key != null && (kind === 'Spawn' || kind === 'Enter' || kind === 'DefChange') && definition) {
+            definitions.set(key, definition);
+            if (/^Obj\.Vehicle\./i.test(definition)) {
+              const vehicleKey = `${Number(key) >>> 0}:${Math.floor(Number(key) / 0x100000000)}`;
+              const vehicleDefinition = definition.replace(/^Obj\./, '').replace(/\.Hull$/, '');
+              vehicleDefinitions.set(vehicleKey, vehicleDefinition);
+              if (layer != null && layer >= activeMap.layers) vehicleDefinitionsBySlot.set(layer - activeMap.layers, vehicleDefinition);
+            }
+            actor = actors.get(key) || { layer, x, y, definition };
+            actor.definition = definition;
+          }
+          if (key != null && (actorPattern.test(definition) || roster.has(key)) && !/Character\.Ghost/i.test(definition)) {
+            let observedHealth = healthEvidence.get(key);
+            if (kind === 'HealthDelta') {
+              observedHealth = { ...(observedHealth || {}),
+                limbs: { ...(observedHealth?.limbs || {}), ...(event.limbs || {}) },
+                systemic: { ...(observedHealth?.systemic || {}), ...(event.systemic || {}) } };
+              healthEvidence.set(key, observedHealth);
+            }
+            const removedEmbryo = removedEmbryoDefinition.test(definition)
+              || (kind === 'Removed' && /(?:^|\.)Xeno\.Embryo(?:\.|$)/i.test(definition));
+            const life = removedEmbryo ? 'Dead' : replayLifeState(event, observedHealth);
+            if (deadMarkers.has(key) && life !== 'Alive') {
+              const marker = deadMarkers.get(key);
+              deadMarkers.set(key, { ...marker, layer: layer ?? marker.layer, x: x ?? marker.x, y: y ?? marker.y });
+              actors.delete(key);
+            } else if (life === 'Dead') {
+              deadMarkers.set(key, { entity: key, ...(actor || {}), layer: layer ?? actor?.layer, x: x ?? actor?.x, y: y ?? actor?.y, definition, at: rel, player: roster.has(key) });
+              actors.delete(key);
+            } else if (life === 'Alive') {
+              deadMarkers.delete(key);
+              if (x != null && y != null) actors.set(key, { ...actor, layer: layer ?? actor?.layer, x, y, definition, state: 'Alive', lastSeen: rel });
+              else if (actor) actors.set(key, { ...actor, layer: layer ?? actor.layer, definition, state: 'Alive', lastSeen: rel });
+            } else if (kind === 'Leave' || kind === 'Despawn') actors.delete(key);
+            else if (x != null && y != null) actors.set(key, { ...actor, layer: layer ?? actor?.layer, x, y, definition, state: life || actor?.state || 'Unknown', lastSeen: rel });
+            else if (actor) actors.set(key, { ...actor, layer: layer ?? actor.layer, definition, state: life || actor.state || 'Unknown', lastSeen: rel });
+          }
+          if (key != null && isReplayFortification(definition)) {
+            if (kind === 'Despawn') structures.delete(key);
+            else if (['Spawn', 'Enter'].includes(kind) && x != null && y != null) {
+              structures.set(key, {
+                entity: key, definition, x, y, layer: layer ?? chunk.layer,
+                facing: event.facing, visualDirection: event.visual_direction,
+              });
+            } else if (structures.has(key)) structures.set(key, {
+              ...structures.get(key), definition, layer: layer ?? structures.get(key).layer,
+              facing: event.facing ?? structures.get(key).facing,
+              visualDirection: event.visual_direction ?? structures.get(key).visualDirection,
+            });
+          }
+          await appendEvent(rel, chunk, event, null, chunkIndex, eventIndex, actor);
+        }
       }
+      if (nextFrame == null && start != null) nextFrame = 0;
+      if (nextFrame != null && activeMap) {
+        const frameThrough = ended && end != null ? Math.min(rel, end - start) : rel;
+        while (nextFrame <= frameThrough) {
+          await appendFrame(nextFrame);
+          nextFrame += sampleMs;
+        }
+      }
+      if (events.length) {
+        const oldest = rel - Math.max(eventLifeMs, smokeMarkLifetimeMs, trailLifeMs);
+        while (events.length && events[0].t < oldest) events.shift();
+      }
+      updateBuildProgress(line);
     }
-    if (events.length) {
-      const oldest = rel - Math.max(eventLifeMs, smokeMarkLifetimeMs, trailLifeMs);
-      while (events.length && events[0].t < oldest) events.shift();
-    }
-    updateBuildProgress(line);
   }
-  if (start == null) throw new Error(`${path.basename(input)} has no captured world updates; no replay start could be established.`);
+  if (start == null) throw new Error(`${path.basename(sources[0])} has no captured world updates; no replay start could be established.`);
   if (!end) end = lastTimestamp || start;
   reportProgress(92, 'Writing replay files', true);
   await flushFrames();
@@ -1623,7 +1654,8 @@ async function buildRound(input, maps, itemNames, vehicleProfiles, vehicleSprite
   };
   if (!roundEndSummary.manifestTotal && roundEndSummary.manifest.length) roundEndSummary.manifestTotal = roundEndSummary.manifest.length;
   const metadata = {
-    id, source: path.basename(input), sourceBytes: info.size, mapId, mapSource, mapName: activeMap?.name || mapId,
+    id, source: path.basename(sources[0]), sources: sources.map((source) => path.basename(source)),
+    sourceBytes, dataGaps, mapId, mapSource, mapName: activeMap?.name || mapId,
     modeIndex, modeName: modeInfo?.modeName || (modeIndex == null ? null : modeNames[modeIndex] || `Mode ${modeIndex}`),
     modeId: modeIndex == null ? null : modeIds[modeIndex] || null,
     modeSource: modeInfo?.source || (modeIndex == null ? null : 'captured enemy-unit definitions'),
@@ -1645,7 +1677,7 @@ async function buildRound(input, maps, itemNames, vehicleProfiles, vehicleSprite
     ].sort((a, b) => a.at - b.at),
     completeRound: ended, parseErrors, unknownCount, unknownSamples,
     safeToPruneRaw: ended && startSource === 'network round-start marker' && parseErrors === 0 && unknownCount === 0 && Boolean(activeMap),
-    layersOrder: ['events-and-vehicles', 'enemies', 'friendlies', 'own-player'],
+    layersOrder: ['enemy-death-markers', 'events-and-vehicles', 'enemies', 'friendlies', 'own-player'],
   };
   await writeFile(path.join(tempDir, 'meta.json'), JSON.stringify(metadata, null, 2) + '\n');
   const backupDir = `${outDir}.previous`;
@@ -1684,12 +1716,58 @@ async function main() {
     : [[], { items: [] }, [], [], [], new Map(), { honors: new Map(), awards: new Map() }];
   const maps = new Map(mapIndex.map((map) => [map.id, map]));
   const itemNames = new Map(itemCatalog.items.map((item) => [item.id, item.name]));
-  const built = [];
   for (const input of inputs) {
     if (!input.startsWith(captureDir + path.sep)) throw new Error(`Capture must be inside ${captureDir}`);
-    const metadata = await buildRound(input, maps, itemNames, vehicleProfiles, vehicleSpriteProfiles, loadoutIndex, turfIndex, roundEndDefinitions, mapOverride);
+  }
+  const groupedInputs = new Map();
+  const standalone = [];
+  for (const input of inputs) {
+    const identity = await readCaptureIdentity(input);
+    if (identity?.roundNumber == null) { standalone.push({ sources: [input], id: null }); continue; }
+    const key = `${identity.mapId || 'unknown'}:${identity.roundNumber}`;
+    if (!groupedInputs.has(key)) groupedInputs.set(key, { identity, sources: new Set(), id: null, previousIds: new Set() });
+    groupedInputs.get(key).sources.add(input);
+  }
+  for (const group of groupedInputs.values()) {
+    for (const name of await readdir(captureDir)) {
+      if (!name.endsWith('.replay')) continue;
+      const replayId = name.slice(0, -'.replay'.length);
+      try {
+        const metadata = JSON.parse(await readFile(path.join(captureDir, name, 'meta.json'), 'utf8'));
+        if (Number(metadata.roundNumber) !== Number(group.identity.roundNumber)
+          || (group.identity.mapId && metadata.mapId && metadata.mapId !== group.identity.mapId)) continue;
+        const retainedSources = [];
+        let allSourcesAvailable = true;
+        for (const sourceName of metadata.sources || [metadata.source].filter(Boolean)) {
+          let retained = null;
+          for (const source of [path.join(captureDir, sourceName), path.join(captureDir, 'sessions', sourceName)]) {
+            if (!await exists(source)) continue;
+            retained = source;
+            break;
+          }
+          if (retained) retainedSources.push(retained);
+          else allSourcesAvailable = false;
+        }
+        if (!allSourcesAvailable) continue;
+        group.id ||= metadata.id || replayId;
+        group.previousIds.add(metadata.id || replayId);
+        for (const source of retainedSources) group.sources.add(source);
+      } catch { /* Ignore incomplete artifact metadata. */ }
+    }
+  }
+  const buildGroups = [...groupedInputs.values()].map((group) => ({
+    sources: [...group.sources].sort((left, right) => path.basename(left).localeCompare(path.basename(right))),
+    id: group.id || path.basename([...group.sources].sort((left, right) => path.basename(left).localeCompare(path.basename(right)))[0]).replace(/\.jsonl$/, ''),
+    previousIds: group.previousIds,
+  })).concat(standalone).sort((left, right) => left.sources[0].localeCompare(right.sources[0]));
+  const built = [];
+  for (const group of buildGroups) {
+    const metadata = await buildRound(group.sources, maps, itemNames, vehicleProfiles, vehicleSpriteProfiles, loadoutIndex, turfIndex, roundEndDefinitions, mapOverride, group.id);
     built.push(metadata);
-    console.log(`${metadata.id}: ${metadata.mapName || 'unknown map'}, ${Math.round(metadata.durationMs / 1000)}s, ${metadata.completeRound ? 'round end received' : 'incomplete'}, ${metadata.unknownCount} decode warnings; artifacts ready${metadata.safeToPruneRaw ? '' : '; raw retained'}`);
+    for (const duplicateId of group.previousIds || []) {
+      if (duplicateId !== metadata.id) await rm(path.join(captureDir, `${duplicateId}.replay`), { recursive: true, force: true });
+    }
+    console.log(`${metadata.id}: ${metadata.mapName || 'unknown map'}, ${Math.round(metadata.durationMs / 1000)}s, ${metadata.completeRound ? 'round end received' : 'incomplete'}, ${metadata.unknownCount} decode warnings; ${metadata.sources.length} capture segment(s), ${metadata.dataGaps.length} timeline gap(s); artifacts ready${metadata.safeToPruneRaw ? '' : '; raw retained'}`);
   }
   if (prerender) {
     const { spawn } = await import('node:child_process');
@@ -1713,8 +1791,10 @@ async function main() {
     await rm(path.join(captureDir, entry.directory), { recursive: true, force: true });
     console.log(`Removed replay artifacts outside five-round retention: ${entry.directory}`);
     if (entry.metadata.safeToPruneRaw) {
-      await rm(path.join(captureDir, entry.metadata.source), { force: true });
-      console.log(`Removed processed raw round outside five-round retention: ${entry.metadata.source}`);
+      for (const sourceName of entry.metadata.sources || [entry.metadata.source].filter(Boolean)) {
+        await rm(path.join(captureDir, sourceName), { force: true });
+        console.log(`Removed processed raw round outside five-round retention: ${sourceName}`);
+      }
     }
   }
   const sessionsDir = path.join(captureDir, 'sessions');
@@ -1725,9 +1805,8 @@ async function main() {
     if (!roundFiles.length) continue;
     let safe = true;
     for (const roundFile of roundFiles) {
-      const artifact = path.join(captureDir, `${roundFile.slice(0, -'.jsonl'.length)}.replay`, 'meta.json');
-      try { safe &&= JSON.parse(await readFile(artifact, 'utf8')).safeToPruneRaw === true; }
-      catch { safe = false; }
+      const artifact = all.find((entry) => (entry.metadata.sources || [entry.metadata.source]).includes(roundFile));
+      safe &&= Boolean(artifact?.metadata.safeToPruneRaw && preserve.has(artifact.directory));
     }
     if (!safe) continue;
     await rm(path.join(sessionsDir, name), { force: true });

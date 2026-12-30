@@ -167,6 +167,7 @@
       <div class="replay-scrubber-wrap">
         <input class="replay-scrubber" type="range" min="0" :max="duration || 1" step="50" v-model.number="position" aria-label="Replay position" @pointerdown="beginTimelineSeek" @pointerup="endTimelineSeek" @pointercancel="endTimelineSeek" @change="endTimelineSeek" @input="seek(position)" />
         <div class="replay-timeline-rail" aria-label="Major round events">
+          <div v-for="(gap, index) in captureDataGaps" :key="`capture-gap-${index}`" class="replay-capture-gap-span" :style="unknownSpanStyle(gap)" :title="`No replay data recorded during this disconnect · ${formatTime(gap.from)}–${formatTime(gap.to)}`" aria-label="No replay data recorded during this disconnect"></div>
           <div v-for="(gap, index) in playerUnknownSegments" :key="`unknown-${index}`" class="replay-unknown-span" :style="unknownSpanStyle(gap)" :title="`No recorded position for ${selectedReplayPlayerName} · ${formatTime(gap.from)}–${formatTime(gap.to)}`" aria-label="No recorded player position in this span"></div>
           <q-icon v-for="(marker, index) in displayTimelineMarkers" :key="`icon-${marker.at}-${index}`" :name="timelineIcon(marker)" class="replay-timeline-icon" :class="`marker-${marker.category}`" :style="timelineMarkerStyle(marker, index)" aria-hidden="true" />
           <i v-for="(marker, index) in displayTimelineMarkers" :key="`stem-${marker.at}-${index}`" class="replay-timeline-stem" :class="`lane-${timelineLane(index)}`" :style="timelineMarkerStyle(marker, index)" aria-hidden="true"></i>
@@ -234,6 +235,7 @@ const captures = ref([]);
 const selectedCapture = ref('');
 const mapAssignments = ref([]);
 const timelineMarkers = ref([]);
+const captureDataGaps = ref([]);
 const ownCharacter = ref(null);
 const selectedReplayPlayer = ref(null);
 const playerOptions = ref([]);
@@ -530,6 +532,7 @@ async function loadCapture() {
     eventTypes.value = data.eventTypes || [];
     mapAssignments.value = data.mapAssignments || [];
     timelineMarkers.value = data.timelineMarkers || [];
+    captureDataGaps.value = data.dataGaps || [];
     roundEndSummary.value = data.roundEndSummary || null;
     finalResultsTab.value = 'overview';
     showFinalResults.value = false;
@@ -1034,36 +1037,50 @@ function jumpFromTimeline(value) {
   });
 }
 
-function drawUnitMarkers(context, units, layer, left, top, scale) {
+function drawUnitMarkers(context, units, deadMarkers, ownPosition, layer, left, top, scale, focusedEntity) {
   const groups = new Map();
   for (const unit of units || []) {
-    const [, x, y, unitLayer, , name, , team, state, rosterFlags, loadoutId, alpha = 1] = unit;
+    const [entity, x, y, unitLayer, , name, , team, state, rosterFlags, loadoutId, alpha = 1] = unit;
     if (unitLayer !== layer || !Number.isFinite(x) || !Number.isFinite(y)) continue;
     const key = `${x}:${y}`;
     if (!groups.has(key)) groups.set(key, { x, y, states: [] });
-    const color = team === 'own' ? '#44ee87' : team === 'enemy' ? '#ff6268' : team === 'guard' ? '#c77dff'
+    const focused = (ownCharacter.value != null && String(entity) === String(ownCharacter.value))
+      || (focusedEntity != null && String(entity) === String(focusedEntity));
+    const color = focused ? '#44ee87' : team === 'own' ? '#44ee87' : team === 'enemy' ? '#ff6268' : team === 'guard' ? '#c77dff'
       : team === 'unknown' ? '#aeb7ac' : '#62aaff';
     const isErt = isErtUnit({ loadoutId, name });
-    groups.get(key).states.push({ state: state || 'Unknown', color, alpha, greenSprout: Boolean(Number(rosterFlags || 0) & 1), isErt });
+    const player = focused || team === 'own' || team === 'friendly';
+    groups.get(key).states.push({ state: state || 'Unknown', color, alpha, focused, player,
+      priority: focused ? 0 : player ? 1 : team === 'enemy' ? 3 : 2,
+      greenSprout: Boolean(Number(rosterFlags || 0) & 1), isErt });
+  }
+  for (const marker of deadMarkers || []) {
+    if (marker.layer !== layer || !Number.isFinite(marker.x) || !Number.isFinite(marker.y)) continue;
+    const key = `${marker.x}:${marker.y}`;
+    if (!groups.has(key)) groups.set(key, { x: marker.x, y: marker.y, states: [] });
+    if (!marker.player) {
+      groups.get(key).states.push({ state: 'Dead', color: '#ff6268', alpha: marker.alpha ?? 1,
+        enemyDeath: true, priority: 4 });
+      continue;
+    }
+    const focused = (ownCharacter.value != null && String(marker.entity) === String(ownCharacter.value))
+      || (focusedEntity != null && String(marker.entity) === String(focusedEntity));
+    groups.get(key).states.push({ state: 'Dead', color: focused ? '#44ee87' : '#62aaff', alpha: marker.alpha ?? 1,
+      focused, player: true, priority: focused ? 0 : 1 });
+  }
+  if (ownPosition?.layer === layer && Number.isFinite(ownPosition.x) && Number.isFinite(ownPosition.y)) {
+    const key = `${ownPosition.x}:${ownPosition.y}`;
+    if (!groups.has(key)) groups.set(key, { x: ownPosition.x, y: ownPosition.y, states: [] });
+    groups.get(key).states.push({ state: 'Alive', color: '#44ee87', focused: true, player: true, priority: 0 });
   }
   for (const group of groups.values()) {
     const count = group.states.length;
-    let states = group.states;
-    if (count > 3) {
-      const byStatus = new Map();
-      for (const unit of states) if (!byStatus.has(unit.state)) byStatus.set(unit.state, unit);
-      if (byStatus.size >= 3) states = [...byStatus.values()].slice(0, 3);
-      else {
-        const totals = new Map();
-        for (const unit of group.states) totals.set(unit.state, (totals.get(unit.state) || 0) + 1);
-        const ordered = [...totals.entries()].sort((a, b) => b[1] - a[1]);
-        const majority = byStatus.get(ordered[0][0]);
-        states = [majority, majority, ordered[1] ? byStatus.get(ordered[1][0]) : majority];
-      }
-    }
+    const states = [...group.states].sort((left, right) => left.priority - right.priority).slice(0, 3);
     const offsets = count === 1 ? [[0, 0]] : count === 2 ? [[-.18, .1], [.18, -.1]] : [[0, -.2], [-.2, .16], [.2, .16]];
     const radius = scale * (count === 1 ? .46 : .36);
-    states.forEach((unit, index) => {
+    const renderStates = states.map((unit, index) => ({ unit, index })).sort((left, right) => right.unit.priority - left.unit.priority);
+    renderStates.forEach(({ unit, index }) => {
+      if (unit.enemyDeath) return;
       const [dx, dy] = offsets[index];
       const x = left + (group.x + .5 + dx) * scale;
       const y = top + (group.y + .5 + dy) * scale;
@@ -1071,7 +1088,7 @@ function drawUnitMarkers(context, units, layer, left, top, scale) {
       context.beginPath(); context.arc(x, y, radius, 0, Math.PI * 2);
       const downed = unit.state === 'Downed';
       const dead = unit.state === 'Dead';
-      const markerColor = (downed || dead) && unit.color === '#44ee87' ? '#62aaff' : unit.color;
+      const markerColor = (downed || dead) && unit.color === '#44ee87' && !unit.focused ? '#62aaff' : unit.color;
       context.fillStyle = markerColor;
       context.fill(); context.lineWidth = Math.max(1, scale * .08); context.strokeStyle = '#07100a'; context.stroke();
       if (downed || dead) {
@@ -1134,14 +1151,15 @@ function draw() {
   if (overlay?.complete && overlay.naturalWidth) lastReadyOverlay = overlay;
   const visibleOverlay = overlay?.complete && overlay.naturalWidth ? overlay : lastReadyOverlay;
   if (visibleOverlay?.complete && visibleOverlay.naturalWidth) context.drawImage(visibleOverlay, left, top, mapWidth, mapHeight);
-  drawUnitMarkers(context, currentFrame.value?.units, floor.value - 1, left, top, scale);
+  drawUnitMarkers(context, currentFrame.value?.units, currentFrame.value?.deadMarkers, currentFrame.value?.own,
+    floor.value - 1, left, top, scale, selectedReplayPlayer.value);
   if (selectedReplayPlayer.value && trackedPlayerPosition.value
     && !(currentFrame.value?.players || []).some((player) => String(player.entity) === String(selectedReplayPlayer.value))
     && trackedPlayerPosition.value.layer === floor.value - 1) {
     const tracked = trackedPlayerPosition.value;
     const x = left + (tracked.x + 0.5) * scale, y = top + (tracked.y + 0.5) * scale;
     context.beginPath(); context.arc(x, y, Math.max(4, markerSize), 0, Math.PI * 2);
-    context.fillStyle = '#62aaff'; context.fill(); context.lineWidth = 2; context.strokeStyle = '#e8f3ff'; context.stroke();
+    context.fillStyle = '#44ee87'; context.fill(); context.lineWidth = 2; context.strokeStyle = '#e8f3ff'; context.stroke();
   }
   if (selectedEvent.value && selectedEvent.value[3] === floor.value - 1 && selectedEvent.value[4] != null && selectedEvent.value[5] != null) {
     const x = left + (selectedEvent.value[4] + 0.5) * scale, y = top + (selectedEvent.value[5] + 0.5) * scale;
@@ -1451,6 +1469,7 @@ onBeforeUnmount(() => { if (frame) cancelAnimationFrame(frame); if (drawTimer) c
 .replay-scrubber-wrap { position: relative; box-sizing: border-box; width: 100%; min-width: 0; max-width: 100%; padding: 0; }
 .replay-timeline-rail { position:relative; box-sizing:border-box; width:100%; min-width:0; height:134px; margin-top:2px; }
 .replay-unknown-span { position:absolute; z-index:0; top:57px; height:12px; box-sizing:border-box; border-top:1px solid #df686b; border-bottom:1px solid #df686b; background:repeating-linear-gradient(135deg,#d3494c55 0 4px,#5a252a88 4px 8px); pointer-events:none; }
+.replay-capture-gap-span { position:absolute; z-index:0; top:57px; height:12px; box-sizing:border-box; border-top:1px solid #df686b; border-bottom:1px solid #df686b; background:repeating-linear-gradient(135deg,#d3494c55 0 4px,#5a252a88 4px 8px); pointer-events:none; }
 .replay-scrubber { position:absolute; z-index:1; top:62px; left:0; width:100%; height:16px; margin:0; padding:0; appearance:none; background:transparent; cursor:pointer; }
 .replay-scrubber::-webkit-slider-runnable-track { height:4px; border-radius:2px; background:#536751; }
 .replay-scrubber::-moz-range-track { height:4px; border-radius:2px; background:#536751; }

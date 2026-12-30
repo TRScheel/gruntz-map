@@ -108,9 +108,17 @@ export async function listReplayCaptures() {
     try { bytes += (await stat(path.join(captureDirectory, name, 'video.mp4'))).size; }
     catch (error) { if (error.code !== 'ENOENT') throw error; }
     const modified = (await stat(path.join(captureDirectory, name, 'meta.json'))).mtime;
-    const rawRetained = await exists(capturePath(id));
+    let rawRetainedBytes = 0;
+    for (const sourceName of metadata.sources || [metadata.source].filter(Boolean)) {
+      for (const file of [capturePath(path.basename(sourceName)), path.join(captureDirectory, 'sessions', path.basename(sourceName))]) {
+        if (!file) continue;
+        try { rawRetainedBytes += (await stat(file)).size; break; }
+        catch (error) { if (error.code !== 'ENOENT') throw error; }
+      }
+    }
+    const rawRetained = rawRetainedBytes > 0;
     return { id, start: metadata.start, label: `${localCaptureStamp(metadata.start)} ${metadata.modeName || 'Unknown mode'} - ${metadata.mapName || metadata.mapId || 'Unknown map'}`,
-      bytes, artifactBytes: bytes, sourceBytes: rawRetained ? metadata.sourceBytes || 0 : 0,
+      bytes, artifactBytes: bytes, sourceBytes: rawRetainedBytes,
       modified: modified.toISOString(), mapId: metadata.mapId, modeName: metadata.modeName, durationMs: metadata.durationMs,
       completeRound: metadata.completeRound, rawRetained };
   }));
@@ -133,6 +141,7 @@ export async function readReplayCapture(id) {
       roundEndSummary: metadata.roundEndSummary || null,
       playerActions: metadata.playerActions || [],
       players: metadata.playerDirectory || [],
+      dataGaps: metadata.dataGaps || [],
       mapAssignments: metadata.mapId ? [{ at: 0, mapId: metadata.mapId, source: metadata.mapSource || 'captured round assignment' }] : [],
       phases, milestones: metadata.milestones || [], timelineMarkers,
       sampleIntervalMs: metadata.frameIntervalMs,

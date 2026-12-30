@@ -173,49 +173,43 @@
       const { center, scale } = camera;
       const groups = new Map();
       for (const unit of units || []) {
-        const [, x, y, unitLayer, , , , team, state] = unit;
+        const [entity, x, y, unitLayer, , , , team, state] = unit;
         if (unitLayer !== layer || !Number.isFinite(x) || !Number.isFinite(y)) continue;
         const key = `${x}:${y}`;
         if (!groups.has(key)) groups.set(key, { x, y, states: [] });
+        const player = team === 'friendly' || team === 'own';
         groups.get(key).states.push({ state: state || 'Alive', color: team === 'own' ? '#44ee87'
-          : team === 'enemy' ? '#ff6268' : team === 'guard' ? '#c77dff' : team === 'unknown' ? '#aeb7ac' : '#62aaff' });
+          : team === 'enemy' ? '#ff6268' : team === 'guard' ? '#c77dff' : team === 'unknown' ? '#aeb7ac' : '#62aaff',
+        player, priority: team === 'own' ? 0 : player ? 1 : team === 'enemy' ? 3 : 2, entity });
       }
       for (const marker of deadMarkers || []) {
         if (marker.layer !== layer || !Number.isFinite(marker.x) || !Number.isFinite(marker.y)) continue;
         const key = `${marker.x}:${marker.y}`;
         if (!groups.has(key)) groups.set(key, { x: marker.x, y: marker.y, states: [] });
-        groups.get(key).states.push({ state: 'Dead', color: marker.player ? '#62aaff' : '#ff6268', alpha: marker.alpha ?? 1 });
+        groups.get(key).states.push({ state: 'Dead', color: marker.player ? '#62aaff' : '#ff6268', alpha: marker.alpha ?? 1,
+          enemyDeath: !marker.player, player: Boolean(marker.player), priority: marker.player ? 1 : 4, entity: marker.entity });
       }
       if (ownPosition?.layer === layer && Number.isFinite(ownPosition.x) && Number.isFinite(ownPosition.y)) {
         const key = `${ownPosition.x}:${ownPosition.y}`;
         if (!groups.has(key)) groups.set(key, { x: ownPosition.x, y: ownPosition.y, states: [] });
-        groups.get(key).states.push({ state: 'Alive', color: '#44ee87' });
+        groups.get(key).states.push({ state: 'Alive', color: '#44ee87', player: true, priority: 0 });
       }
       for (const group of groups.values()) {
         const count = group.states.length;
-        let states = group.states;
-        if (count > 3) {
-          const byStatus = new Map();
-          for (const unit of states) if (!byStatus.has(unit.state)) byStatus.set(unit.state, unit);
-          if (byStatus.size >= 3) states = [...byStatus.values()].slice(0, 3);
-          else {
-            const totals = new Map();
-            for (const unit of group.states) totals.set(unit.state, (totals.get(unit.state) || 0) + 1);
-            const ordered = [...totals.entries()].sort((a, b) => b[1] - a[1]);
-            const majority = byStatus.get(ordered[0][0]);
-            states = [majority, majority, ordered[1] ? byStatus.get(ordered[1][0]) : majority];
-          }
-        }
+        const states = [...group.states].sort((left, right) => left.priority - right.priority).slice(0, 3);
         const offsets = count === 1 ? [[0, 0]] : count === 2 ? [[-.18, .1], [.18, -.1]] : [[0, -.2], [-.2, .16], [.2, .16]];
         const radius = scale * (count === 1 ? .46 : .36);
-        states.forEach((unit, index) => {
+        const renderStates = states.map((unit, index) => ({ unit, index })).sort((left, right) => right.unit.priority - left.unit.priority);
+        renderStates.forEach(({ unit, index }) => {
+          if (unit.enemyDeath) return;
           const [dx, dy] = offsets[index];
           const x = width / 2 + (group.x - center.x + dx) * scale;
           const y = height / 2 + (group.y - center.y + dy) * scale;
           context.beginPath(); context.arc(x, y, radius, 0, Math.PI * 2);
           const downed = unit.state === 'Downed';
           const dead = unit.state === 'Dead';
-          const markerColor = (downed || dead) && unit.color === '#44ee87' ? '#62aaff' : unit.color;
+          const focused = ownPosition && (String(unit.entity) === String(metadata.ownCharacter));
+          const markerColor = focused ? '#44ee87' : (downed || dead) && unit.color === '#44ee87' ? '#62aaff' : unit.color;
           context.fillStyle = markerColor;
           context.fill(); context.lineWidth = Math.max(1, scale * .08); context.strokeStyle = '#07100a'; context.stroke();
           if (downed || dead) {
