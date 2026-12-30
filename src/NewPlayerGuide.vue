@@ -9,6 +9,7 @@
     <q-tabs v-model="section" align="left" no-caps active-color="positive" indicator-color="positive"
       aria-label="New Player Guide sections" class="guide-tabs">
       <q-tab name="first-steps" label="First steps" />
+      <q-tab name="what-now" label="What now?" />
       <q-tab name="scratchpad" label="Scratchpad" />
     </q-tabs>
 
@@ -107,6 +108,13 @@
             <h3>Move game windows to another monitor</h3>
             <p>Drag chat, the health analyzer, the crew monitor, and other game windows to a second monitor. They lose the CRT effect there, which can make them easier to read, especially chat.</p>
           </aside>
+        </section>
+      </q-tab-panel>
+
+      <q-tab-panel name="what-now" class="guide-panel">
+        <section aria-labelledby="what-now-title">
+          <h2 id="what-now-title">I don't know what to do with my hands</h2>
+          <p class="section-intro">General advice for finding useful work during a round.</p>
         </section>
       </q-tab-panel>
 
