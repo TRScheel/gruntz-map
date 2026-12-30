@@ -139,6 +139,8 @@
             <section class="what-now-card">
               <h3>Ask where you are needed</h3>
               <p>Tell your team you are new and ask what needs doing. Follow team chat and the current hold or extraction call. If you spot an enemy approach, a broken barrier, a fire, or someone who needs medical help, call it out with the location and what help is needed.</p>
+              <p><strong>Fill sandbags.</strong> Hold empty sandbags in one hand and a shovel or expanded entrenching tool in the other, then click a dirt tile with the tool. Filled sandbags are always useful.</p>
+              <p><strong>Stage fire extinguishers around the FOB.</strong> Turn their safeties OFF and leave them where teammates can grab one quickly. With the safety off, an extinguisher is ready to use as soon as someone picks it up during an emergency.</p>
             </section>
             <section class="what-now-card">
               <h3>Stay with the team and fight safely</h3>
