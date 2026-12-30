@@ -40,7 +40,7 @@ echo "Press Ctrl-C to stop. No packets are sent or modified."
 # Publish completed rounds while capture stays active. The watcher uses snapshots,
 # so it never moves the live JSONL/pcap files; finalization below archives them.
 python3 "$(dirname -- "$0")/split_rounds.py" "$log_path" --watch --interval 15 \
-  --build-script "$(dirname -- "$0")/../scripts/build-replay.mjs" --prerender >"$status_log" 2>&1 &
+  --build-script "$(dirname -- "$0")/../scripts/build-replay.mjs" >"$status_log" 2>&1 &
 watcher_pid=$!
 python3 "$(dirname -- "$0")/logger_ui.py" "$log_path" "$pcap_path" "$capture_dir" "$status_log" &
 ui_pid=$!
@@ -72,6 +72,6 @@ stop_children
 trap - EXIT INT TERM
 
 python3 "$(dirname -- "$0")/split_rounds.py" "$log_path" --archive-dir "$capture_dir/sessions" \
-  --build-script "$(dirname -- "$0")/../scripts/build-replay.mjs" --prerender
+  --build-script "$(dirname -- "$0")/../scripts/build-replay.mjs"
 rm -f "$active_marker"
 python3 "$(dirname -- "$0")/replay_storage.py" --apply
