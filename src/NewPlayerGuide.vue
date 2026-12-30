@@ -114,7 +114,31 @@
       <q-tab-panel name="what-now" class="guide-panel">
         <section aria-labelledby="what-now-title">
           <h2 id="what-now-title">I don't know what to do with my hands</h2>
-          <p class="section-intro">General advice for finding useful work during a round.</p>
+          <p class="section-intro">Check in with your team, find the biggest need nearby, and help with that.</p>
+          <div class="what-now-sections">
+            <section class="what-now-card">
+              <h3>Check your kit and get oriented</h3>
+              <p>Before leaving spawn, check your active hand, weapon, ammunition, role tools, food, and water. Use quick inventory actions such as Unload All for bags and pouches. Open the F2 map to find your FOB and extraction points. Ask where your team’s fallback, medical, and supply areas are.</p>
+            </section>
+            <section class="what-now-card">
+              <h3>Ask where you are needed</h3>
+              <p>Tell your team you are new and ask what needs doing. Follow team chat and the current hold or extraction call. If you spot an enemy approach, a broken barrier, a fire, or someone who needs medical help, call it out with the location and what help is needed.</p>
+            </section>
+            <section class="what-now-card">
+              <h3>Stay with the team and fight safely</h3>
+              <p>Keep out of friendly firing lanes and mounted weapon arcs. Save ammunition for the threat in front of you and keep spare ammunition behind the frontline. Check that teammates and nearby structures are clear before using explosives. If a fight turns bad, break line of sight and regroup instead of taking on a group alone.</p>
+            </section>
+            <section class="what-now-card">
+              <h3>Look after your condition</h3>
+              <p>Drink before severe dehydration sets in. Use a health analyzer and get a medic for serious findings; internal bleeding and oxygen damage may not be obvious. Examine yourself or a body and check the DAMAGE, WARMTH, and TEMPERATURE tabs for injuries and exposure.</p>
+              <p>If you feel unusually slow, check your movement chips and the LADEN list. Movement penalties add together, and crawling is affected less by them.</p>
+            </section>
+            <section class="what-now-card">
+              <h3>Learn from the people and tools around you</h3>
+              <p>Right-click a character and choose Examine to check their equipment and condition. Aircraft can be examined for their weapons and status too. Commend helpful players: you can give three commendations per round, one to each person.</p>
+              <p>For role gear and other basics, see <a href="/classes">Classes</a>, <a href="/loadout">Loadout Builder</a>, <a href="/medical">Medical Reference</a>, <a href="/triage">Triage Training</a>, and the <a href="/chemistry/food">Food Guide</a>.</p>
+            </section>
+          </div>
         </section>
       </q-tab-panel>
 
@@ -129,19 +153,10 @@
           </div>
 
           <ul class="scratchpad-list">
-            <li><strong>First round and basic habits</strong>
-              <ul>
-                <li>Check your kit, active hand, weapon, ammunition, role tools, food, and water before leaving spawn.</li>
-                <li>Find the team’s fallback, medical, and supply areas; ask where to regroup.</li>
-                <li>Say you are new; learn quick inventory actions such as Unload All for bags and pouches.</li>
-                <li>Check the map and team chat, follow the hold and extraction calls, and report problems with a location and the help needed.</li>
-              </ul>
-            </li>
             <li><strong>Fire, fuel, and explosives</strong>
               <ul>
                 <li>Extinguishers start with the safety on; keep one accessible and switch the safety off before use.</li>
                 <li>Keep fuel cells, ammunition, grenade boxes, and other cook-off hazards away from fires and frontline positions.</li>
-                <li>Account for teammates, structures, and nearby hazards before throwing explosives.</li>
                 <li>If a grenade lands outside a trench, stay down in cover; trench protection reduces some blast and fragment damage but does not make the blast harmless.</li>
                 <li>Report a dangerous pile or fire and let an engineer or experienced teammate handle it.</li>
               </ul>
@@ -149,18 +164,8 @@
             <li><strong>Weapons and firing lines</strong>
               <ul>
                 <li>Use controlled fire and the fire mode that suits the weapon; scope and accuracy effects vary by weapon and traits.</li>
-                <li>Keep out of teammates’ firing lanes, mounted weapon arcs, and turret lanes.</li>
-                <li>Save ammunition for the threat in front of you and store reserves behind the frontline.</li>
                 <li>Consider close-range options carefully: melee damage depends on weapon and traits; a bayoneted gun in Harm intent can hit a teammate on the clicked tile.</li>
                 <li>Shotgun shots can be heard at long range; the sound range does not mean AI hears them from the same distance.</li>
-              </ul>
-            </li>
-            <li><strong>Medical basics and personal needs</strong>
-              <ul>
-                <li>Use a health analyzer and get a medic for serious findings; internal bleeding and oxygen damage may not be obvious.</li>
-                <li>Do not ignore repeated blackouts, sudden weakness, fractures, or bleeding. Splint fractures and treat internal bleeding to reduce added stress.</li>
-                <li>Drink before severe dehydration, which can stun; keep medical tools easy to reach.</li>
-                <li>Examine bodies and use the DAMAGE, WARMTH, and TEMPERATURE tabs to check injuries, clothing coverage, and exposure.</li>
               </ul>
             </li>
             <li><strong>Cold-weather survival on LV759</strong>
@@ -175,18 +180,8 @@
                 <li>Snow clothing is ordered from the supply console; parkas and snow suits close their pockets while worn.</li>
               </ul>
             </li>
-            <li><strong>Teamwork, map, and movement</strong>
+            <li><strong>End of round and service</strong>
               <ul>
-                <li>Call out enemy approaches, broken barriers, fire, and medical needs early.</li>
-                <li>Break line of sight and regroup when a fight turns bad instead of taking on a horde alone.</li>
-                <li>Movement penalties add together; inspect movement chips and the LADEN list. Crawling takes a smaller share of the summed penalty.</li>
-                <li>Follow your team’s route and fallback plan. Generic advice should not override a local hold plan.</li>
-              </ul>
-            </li>
-            <li><strong>Examine, commendations, and service</strong>
-              <ul>
-                <li>Right-click a character and choose Examine to inspect equipment and condition; aircraft can also be examined for weapons and status.</li>
-                <li>Commend helpful players; three commendations are available per round, one per person.</li>
                 <li>Explain citation voting requirements and the end-of-round board.</li>
                 <li>Describe service ribbons and the hours or actions counted toward their milestones.</li>
               </ul>
@@ -200,10 +195,8 @@
                 <li>Check code or reproduce in game before turning uncertain details into rules.</li>
               </ul>
             </li>
-            <li><strong>Community advice and next steps</strong>
+            <li><strong>Research and verification</strong>
               <ul>
-                <li>Encourage experienced players to help new players and explain local procedures.</li>
-                <li>Point readers to Classes and starting gear, Medical Reference, Triage Training, Food, Supply Planning, and Gear Reference.</li>
                 <li>Research note: <code>docs/discord-new-player-research.md</code> records the claim-by-claim review and items needing in-game reproduction.</li>
               </ul>
             </li>
@@ -232,6 +225,12 @@ const section = ref('first-steps');
 .guide-panel { padding: 14px 0 0; }
 .guide-panel h2 { margin: 0 0 7px; font-size: clamp(1.35rem, 3vw, 1.8rem); }
 .section-intro { margin: 0 0 20px; }
+.what-now-sections { display: grid; gap: 12px; }
+.what-now-card { padding: 16px 18px; border: 1px solid var(--color-border-divider); border-radius: var(--radius-card); background: var(--color-surface-panel); }
+.what-now-card h3 { margin: 0 0 6px; font-size: 1.05rem; }
+.what-now-card p { margin: 0 0 9px; color: var(--color-text-soft); line-height: 1.6; }
+.what-now-card p:last-child { margin-bottom: 0; }
+.what-now-card a { color: var(--color-positive-outline); text-underline-offset: 3px; }
 .control-list { display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; counter-reset: controls; }
 .control-list li { display: grid; grid-template-columns: minmax(88px, auto) minmax(0, 1fr); align-items: start; gap: 14px; padding: 16px 18px; border: 1px solid var(--color-border-divider); border-radius: var(--radius-card); background: var(--color-surface-panel); }
 .control-list kbd { align-self: start; justify-self: start; min-width: 58px; margin-top: 12px; padding: 6px 9px; border: 1px solid var(--color-border-divider); border-radius: 6px; background: var(--color-surface-app); color: var(--color-positive-outline); font-family: inherit; font-size: .85rem; font-weight: 700; line-height: 1.2; text-align: center; white-space: nowrap; }
