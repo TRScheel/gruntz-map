@@ -72,7 +72,7 @@
             </li>
             <li>
               <kbd>F12</kbd>
-              <div><h3>Hide or restore the HUD</h3><p>Press F12 to hide the on-screen interface for a clearer view. Press it again to bring the HUD back.</p></div>
+              <div><h3>Cycle through UI layouts</h3><p>Press F12 repeatedly to cycle through the available UI states and return to the normal game view.</p><p class="important-control-note"><strong>In a trench firefight:</strong> Press F12 at least once to clear UI clutter. If you are fighting north or south, press it again to clear even more, especially when facing south.</p></div>
             </li>
             <li>
               <kbd>Q · R</kbd>
