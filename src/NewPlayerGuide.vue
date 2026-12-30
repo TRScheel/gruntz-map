@@ -16,8 +16,12 @@
       <q-tab-panel name="first-steps" class="guide-panel">
         <section aria-labelledby="first-steps-title">
           <h2 id="first-steps-title">Learn these before heading out</h2>
-          <p class="section-intro">These six controls cover the basics you will use right away: switching hands, steadying a weapon, choosing where to aim, controlling fire, getting low, and climbing.</p>
+          <p class="section-intro">These controls cover the basics you will use right away: interaction modes, switching hands, steadying a weapon, choosing where to aim, controlling fire, getting low, and climbing.</p>
           <ol class="control-list">
+            <li>
+              <kbd>1 · 2 · 3 · 4</kbd>
+              <div><h3>Choose your interaction mode</h3><p>1 is Help, 2 is Disarm, 3 is Grab, and 4 is Harm. Leave Help selected for everyday movement and interactions. Switch to Harm when you are attacking with melee; use Disarm or Grab for those specific actions.</p><p class="important-control-note"><strong>Pushing friendlies around? Stuck against a small group of zombies?</strong> You are probably in Harm mode. Press 1 to return to Help and move through friendlies and past smaller zombie groups.</p></div>
+            </li>
             <li>
               <kbd>X</kbd>
               <div><h3>Switch your active hand</h3><p>Use this to choose which hand is active when you use, aim, or attack with something you are holding. Check which item is active before you use it.</p></div>
@@ -28,7 +32,7 @@
             </li>
             <li>
               <kbd>NUMPAD</kbd>
-              <div><h3>Choose an aim zone</h3><p>Use the numpad to choose the body area you are aiming at: head, eyes, chest, groin, arms and hands, or legs and feet. Aim for a zombie’s head to kill it. Against PAVN, aim for the chest or head. Aim for the legs when slowing an advancing enemy matters more than killing it quickly.</p><p class="aim-zone-medical-note"><strong>Aim zone also controls medical treatment.</strong> Select the injured zone before bandaging yourself or someone else.</p></div>
+              <div><h3>Choose an aim zone</h3><p>Use the numpad to choose the body area you are aiming at: head, eyes, chest, groin, arms and hands, or legs and feet. Your selected aim zone applies to melee attacks too, not just shots. Aim for a zombie’s head to kill it. Against PAVN, aim for the chest or head. Aim for the legs when slowing an advancing enemy matters more than killing it quickly.</p><p class="aim-zone-medical-note"><strong>Aim zone also controls medical treatment.</strong> Select the injured zone before bandaging yourself or someone else.</p></div>
             </li>
             <li>
               <kbd>V</kbd>
@@ -36,7 +40,7 @@
             </li>
             <li>
               <kbd>SHIFT + R</kbd>
-              <div><h3>Get down</h3><p>Press Shift+R to go prone. When teammates are firing past you, rounds crossing your tile pass over you if you are prone. Standing in that tile puts you in the path of every friendly shot crossing it. Stay clear of muzzles and firing lanes.</p><p class="prone-callout"><strong>When bullets are flying, get down and stay down.</strong> Stay down until the shooting stops.</p></div>
+              <div><h3>Get down</h3><p>Press Shift+R to go prone. When teammates are firing past you, rounds crossing your tile pass over you if you are prone. Standing in that tile puts you in the path of every friendly shot crossing it. Stay clear of muzzles and firing lanes.</p><p class="important-control-note"><strong>When bullets are flying, get down and stay down.</strong> Stay down until the shooting stops.</p></div>
             </li>
             <li>
               <kbd>C</kbd>
@@ -172,8 +176,8 @@ const section = ref('first-steps');
 .control-list h3 { margin: 0 0 5px; font-size: 1.02rem; }
 .control-list p { margin: 0; color: var(--color-text-soft); line-height: 1.6; }
 .control-list .aim-zone-medical-note { margin-top: 10px; padding: 9px 11px; border: 1px solid #e4c45b; border-left-width: 3px; border-radius: 6px; background: #3d351a; color: #f5e7ad; }
-.control-list .prone-callout { margin-top: 10px; padding: 9px 11px; border: 1px solid #e4c45b; border-left-width: 3px; border-radius: 6px; background: #3d351a; color: #f5e7ad; }
-.aim-zone-medical-note strong, .prone-callout strong { color: #ffdf62; }
+.control-list .important-control-note { margin-top: 10px; padding: 9px 11px; border: 1px solid #e4c45b; border-left-width: 3px; border-radius: 6px; background: #3d351a; color: #f5e7ad; }
+.aim-zone-medical-note strong, .important-control-note strong { color: #ffdf62; }
 .aim-medical-callout { margin-top: 20px; padding: 18px 20px; border: 1px solid var(--color-positive-outline); border-left-width: 4px; border-radius: var(--radius-card); background: var(--color-surface-panel); }
 .callout-label { display: inline-block; margin-bottom: 7px; color: var(--color-positive-outline); font-size: .75rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
 .aim-medical-callout h3 { margin: 0 0 6px; font-size: 1.05rem; }
