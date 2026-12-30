@@ -27,6 +27,18 @@
               <div><h3>Switch your active hand</h3><p>Use this to choose which hand is active when you use, aim, or attack with something you are holding. Check which item is active before you use it.</p></div>
             </li>
             <li>
+              <kbd>E</kbd>
+              <div><h3>Quickly draw or stow your main gun</h3><p>Press E to take out your main gun or put it away. This is the fastest way to switch between carrying your gun and having it ready.</p></div>
+            </li>
+            <li>
+              <kbd>SHIFT + E</kbd>
+              <div><h3>Quickly draw or stow your second gun</h3><p>Press Shift+E to take out or put away your second gun when you have one.</p></div>
+            </li>
+            <li>
+              <kbd>CTRL + E</kbd>
+              <div><h3>Quickly draw or stow your boot knife</h3><p>Press Ctrl+E to take out or put away your boot knife.</p></div>
+            </li>
+            <li>
               <kbd>Z</kbd>
               <div><h3>Hold a weapon with both hands</h3><p>Press Z to hold your weapon with both hands before firing. This makes it steadier and much more accurate than firing one-handed.</p></div>
             </li>
@@ -45,6 +57,22 @@
             <li>
               <kbd>C</kbd>
               <div><h3>Climb</h3><p>Press C to climb. You can climb any rough-hewn wall, but not a man-made wall, when there is a floor tile to step onto in the direction you are moving. While prone, you can climb over half-height barriers such as sandbags and metal barriers. Stand up to climb a wall or get into a helicopter.</p></div>
+            </li>
+            <li>
+              <kbd>PAGE UP · PAGE DOWN</kbd>
+              <div><h3>Look between floors</h3><p>Use Page Up and Page Down to move your view up and down through the floors. Check the floor above for rooftops and the floor below for basements, caves, or teammates beneath you.</p></div>
+            </li>
+            <li>
+              <kbd>F1</kbd>
+              <div><h3>Open the Codex for what you are looking at</h3><p>Hover over a supported object and press F1 to open its Codex page. Use it to look up details about structures, vehicles, and other game objects.</p></div>
+            </li>
+            <li>
+              <kbd>F2</kbd>
+              <div><h3>Open the world map</h3><p>Press F2 to check the world map and get your bearings across the whole level.</p></div>
+            </li>
+            <li>
+              <kbd>F12</kbd>
+              <div><h3>Hide or restore the HUD</h3><p>Press F12 to hide the on-screen interface for a clearer view. Press it again to bring the HUD back.</p></div>
             </li>
             <li>
               <kbd>Q · R</kbd>
