@@ -40,7 +40,7 @@
             </li>
             <li>
               <kbd>C</kbd>
-              <div><h3>Climb</h3><p>Use C beside something climbable. It is used to climb into helicopters, and some rough pit walls can be climbed to reach the level above. Follow your team’s call before climbing out of a defended pit.</p></div>
+              <div><h3>Climb</h3><p>Use C beside something climbable. It is used to climb into helicopters, and some rough pit walls can be climbed to reach the level above.</p></div>
             </li>
           </ol>
         </section>
