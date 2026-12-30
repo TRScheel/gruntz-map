@@ -96,11 +96,12 @@
             <h3 id="aim-medical-title">Your aim zone matters for medical work too</h3>
             <p>Before applying a bandage, set your aim to the injured zone. Choose the correct side for an arm or leg. Bandages use the selected zone, so a wrong target leaves the injury untreated.</p>
             <a href="/medical">See body-zone targeting in Medical Reference</a>
-            <ul class="easy-to-miss-list">
-              <li><strong>Z also eats and drinks.</strong> Use it to consume food or drink held in your hands.</li>
-              <li><strong>Click the aim zones.</strong> You can select a body zone from the controls in the bottom-right of the screen as well as with the numpad.</li>
-              <li><strong>Move windows to another monitor.</strong> Drag chat, the health analyzer, the crew monitor, and other game windows to a second monitor. They lose the CRT effect there, which can make them easier to read, especially chat.</li>
-            </ul>
+            <h3>Z also eats and drinks</h3>
+            <p>Use Z to consume food or drink held in your hands.</p>
+            <h3>You can click the aim zones</h3>
+            <p>Select a body zone from the controls in the bottom-right of the screen as well as with the numpad.</p>
+            <h3>Move game windows to another monitor</h3>
+            <p>Drag chat, the health analyzer, the crew monitor, and other game windows to a second monitor. They lose the CRT effect there, which can make them easier to read, especially chat.</p>
           </aside>
         </section>
       </q-tab-panel>
@@ -232,8 +233,6 @@ const section = ref('first-steps');
 .aim-medical-callout h3 { margin: 0 0 6px; font-size: 1.05rem; }
 .aim-medical-callout p { margin: 0 0 9px; color: var(--color-text-soft); line-height: 1.6; }
 .aim-medical-callout a { color: var(--color-positive-outline); text-underline-offset: 3px; }
-.easy-to-miss-list { display: grid; gap: 8px; margin: 14px 0 0; padding-left: 20px; color: var(--color-text-soft); line-height: 1.6; }
-.easy-to-miss-list strong { color: var(--color-text); }
 .scratchpad { padding: 20px; border: 1px solid var(--color-border-divider); border-radius: var(--radius-card); background: var(--color-surface-panel); }
 .scratchpad-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 18px; }
 .scratchpad-heading .section-intro { max-width: 760px; margin-bottom: 20px; }
