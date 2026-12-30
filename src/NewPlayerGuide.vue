@@ -162,7 +162,7 @@ const section = ref('first-steps');
 .section-intro { margin: 0 0 20px; }
 .control-list { display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; counter-reset: controls; }
 .control-list li { display: grid; grid-template-columns: minmax(88px, auto) minmax(0, 1fr); align-items: start; gap: 14px; padding: 16px 18px; border: 1px solid var(--color-border-divider); border-radius: var(--radius-card); background: var(--color-surface-panel); }
-.control-list kbd { justify-self: start; min-width: 58px; padding: 6px 9px; border: 1px solid var(--color-border-divider); border-radius: 6px; background: var(--color-surface-app); color: var(--color-positive-outline); font-family: inherit; font-size: .85rem; font-weight: 700; line-height: 1.2; text-align: center; white-space: nowrap; }
+.control-list kbd { align-self: start; justify-self: start; min-width: 58px; margin-top: 12px; padding: 6px 9px; border: 1px solid var(--color-border-divider); border-radius: 6px; background: var(--color-surface-app); color: var(--color-positive-outline); font-family: inherit; font-size: .85rem; font-weight: 700; line-height: 1.2; text-align: center; white-space: nowrap; }
 .control-list h3 { margin: 0 0 5px; font-size: 1.02rem; }
 .control-list p { margin: 0; color: var(--color-text-soft); line-height: 1.6; }
 .scratchpad { padding: 20px; border: 1px solid var(--color-border-divider); border-radius: var(--radius-card); background: var(--color-surface-panel); }
@@ -176,6 +176,7 @@ const section = ref('first-steps');
 .scratchpad-list code { overflow-wrap: anywhere; }
 @media (max-width: 640px) {
   .control-list li { grid-template-columns: 1fr; gap: 9px; }
+  .control-list kbd { margin-top: 0; }
   .scratchpad { padding: 16px; }
   .scratchpad-heading { display: block; }
   .draft-label { display: inline-block; margin-bottom: 16px; }
