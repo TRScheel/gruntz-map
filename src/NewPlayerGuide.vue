@@ -121,7 +121,7 @@
               <p>Before leaving spawn, check your active hand, weapon, ammunition, role tools, food, and water. Open the <code>F2</code> map to find your FOB, or follow your CO to where the FOB will be; your CO has a crown over their head.</p>
               <p>Backpacks, rigs, helmets, boots, and other storage gear have a small square in the bottom-right corner. Click it to open or close that storage location while reviewing your equipment.</p>
               <p><strong class="inline-warning-text">Know where your emergency autoinjector, ammunition, MRE, and grenades are.</strong> Finding them quickly matters when you need them.</p>
-              <p>The tracker in your helmet lets medics find you on the crew monitor if you go down. <strong class="inline-warning-text">Keep your helmet; do not discard it.</strong></p>
+              <p>The tracker in your helmet lets medics find you on the crew monitor if you go down. <strong class="inline-warning-text">Keep your helmet for its tracker; do not discard it.</strong></p>
               <p><strong class="inline-warning-text">Keep your ammo pouches open during a firefight.</strong> That way, you can grab magazines and reload quickly. Pressing <code>F12</code> once to reduce UI clutter keeps your open ammo bags visible and available.</p>
               <p class="danger-control-note"><strong>Your emergency autoinjector is for emergencies only. Never take two or more at once.</strong></p>
             </section>
