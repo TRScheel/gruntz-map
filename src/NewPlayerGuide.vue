@@ -52,7 +52,7 @@
             </li>
             <li>
               <kbd>SHIFT + R</kbd>
-              <div><h3>Get down</h3><p>Press Shift+R to go prone. When teammates are firing past you, rounds crossing your tile pass over you if you are prone. Standing in that tile puts you in the path of every friendly shot crossing it. Stay clear of muzzles and firing lanes.</p><p class="important-control-note"><strong>When bullets are flying, get down and stay down.</strong> Stay down until the shooting stops.</p></div>
+              <div><h3>Get down</h3><p>Press Shift+R to go prone. When teammates are firing past you, rounds crossing your tile pass over you if you are prone. Standing in that tile puts you in the path of every friendly shot crossing it. Stay clear of muzzles and firing lanes. If you have to drop a level, go prone first: you will take much less fall damage and are less likely to break a bone. Landing in water also reduces fall damage.</p><p class="important-control-note"><strong>When bullets are flying, get down and stay down.</strong> Stay down until the shooting stops.</p></div>
             </li>
             <li>
               <kbd>C</kbd>
