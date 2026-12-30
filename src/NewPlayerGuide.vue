@@ -28,11 +28,11 @@
             </li>
             <li>
               <kbd>NUMPAD</kbd>
-              <div><h3>Choose an aim zone</h3><p>Use the numpad to choose the body area you are aiming at: head, eyes, chest, groin, arms and hands, or legs and feet. Aim for a zombie’s head to kill it. Against PAVN, aim for the chest or head. Aim for the legs when slowing an advancing enemy matters more than killing it quickly.</p></div>
+              <div><h3>Choose an aim zone</h3><p>Use the numpad to choose the body area you are aiming at: head, eyes, chest, groin, arms and hands, or legs and feet. Aim for a zombie’s head to kill it. Against PAVN, aim for the chest or head. Aim for the legs when slowing an advancing enemy matters more than killing it quickly.</p><p class="aim-zone-medical-note"><strong>Aim zone also controls medical treatment.</strong> Select the injured zone before bandaging yourself or someone else.</p></div>
             </li>
             <li>
               <kbd>V</kbd>
-              <div><h3>Switch to semi-automatic fire</h3><p>Press V until the weapon shows semi-auto. Automatic and burst fire can be extremely inaccurate, especially for a new shooter, and they use ammunition quickly. Some weapons do not offer a semi-auto mode.</p></div>
+              <div><h3>Switch to semi-automatic fire</h3><p>Press V to use semi-auto for nearly all fighting. Automatic fire is for the rare situation when several enemies are within a few tiles and volume matters more than precision. It burns ammunition quickly and is inaccurate. Against zombies, stay on semi-auto: their numbers make spraying a waste of ammunition. Burst fire is also hard to control and spends ammunition quickly.</p></div>
             </li>
             <li>
               <kbd>SHIFT + R</kbd>
@@ -46,7 +46,7 @@
           <aside class="aim-medical-callout" aria-labelledby="aim-medical-title">
             <span class="callout-label">Easy to miss</span>
             <h3 id="aim-medical-title">Your aim zone matters for medical work too</h3>
-            <p>When you bandage yourself or another player, select the injured body zone first. Choose the correct side for an arm or leg. The treatment uses your selected zone, so check it if a bandage seems to do nothing.</p>
+            <p>Before applying a bandage, set your aim to the injured zone. Choose the correct side for an arm or leg. Bandages use the selected zone, so a wrong target leaves the injury untreated.</p>
             <a href="/medical">See body-zone targeting in Medical Reference</a>
           </aside>
         </section>
@@ -171,6 +171,8 @@ const section = ref('first-steps');
 .control-list kbd { align-self: start; justify-self: start; min-width: 58px; margin-top: 12px; padding: 6px 9px; border: 1px solid var(--color-border-divider); border-radius: 6px; background: var(--color-surface-app); color: var(--color-positive-outline); font-family: inherit; font-size: .85rem; font-weight: 700; line-height: 1.2; text-align: center; white-space: nowrap; }
 .control-list h3 { margin: 0 0 5px; font-size: 1.02rem; }
 .control-list p { margin: 0; color: var(--color-text-soft); line-height: 1.6; }
+.control-list .aim-zone-medical-note { margin-top: 10px; padding: 9px 11px; border: 1px solid #e4c45b; border-left-width: 3px; border-radius: 6px; background: #3d351a; color: #f5e7ad; }
+.aim-zone-medical-note strong { color: #ffdf62; }
 .aim-medical-callout { margin-top: 20px; padding: 18px 20px; border: 1px solid var(--color-positive-outline); border-left-width: 4px; border-radius: var(--radius-card); background: var(--color-surface-panel); }
 .callout-label { display: inline-block; margin-bottom: 7px; color: var(--color-positive-outline); font-size: .75rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
 .aim-medical-callout h3 { margin: 0 0 6px; font-size: 1.05rem; }

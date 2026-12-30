@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- The New Player Guide’s first-steps tab explains aim zones for zombies, PAVN, slowing an approaching enemy, and medical treatment; future topics stay in a bulleted planning scratchpad.
+- The New Player Guide’s first-steps tab covers target zones, medical aim, and when to use semi-auto, burst, or automatic fire; future topics stay in a bulleted planning scratchpad.
 - Replay building now reads the round number from join packets, combines reconnect captures from the same map and round, and marks the missing time between those segments on the timeline.
 - Replay maps keep the replay player and followed player green, draw player markers above enemies, group dead markers into crowded-tile triangles, and place enemy death markers beneath other map details.
 - Replay tools now show saved replay limits and current usage in the main menu; the rebuilder prunes expired files before rebuilding, and Q/Escape requests clean shutdown or closes finished tool windows.
