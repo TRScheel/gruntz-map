@@ -32,7 +32,7 @@
             </li>
             <li>
               <kbd>V</kbd>
-              <div><h3>Switch to semi-automatic fire</h3><p>Press V to use semi-auto for nearly all fighting. Automatic fire is for the rare situation when several enemies are within a few tiles and volume matters more than precision. It burns ammunition quickly and is inaccurate. Against zombies, stay on semi-auto: their numbers make spraying a waste of ammunition. Burst fire is also hard to control and spends ammunition quickly.</p></div>
+              <div><h3>Switch to semi-automatic fire</h3><p>Press V to use semi-auto for nearly all fighting. Automatic fire is for the rare situation when several enemies are within a few tiles and volume matters more than precision. It burns ammunition quickly and is inaccurate. Against zombies, stay on semi-auto: their numbers make spraying a waste of ammunition.</p></div>
             </li>
             <li>
               <kbd>SHIFT + R</kbd>
