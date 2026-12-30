@@ -608,7 +608,16 @@ async function writeJsonGz(file, value) {
 async function buildRound(input, maps, itemNames, vehicleProfiles, vehicleSpriteProfiles, loadoutIndex, turfIndex, roundEndDefinitions, mapOverride = null) {
   const info = await stat(input);
   const id = path.basename(input).replace(/\.jsonl$/, '');
+  let lastProgress = -1;
+  const reportProgress = (percent, phase = 'Building replay', force = false) => {
+    const complete = Math.max(0, Math.min(100, Math.floor(percent)));
+    if (!force && complete < lastProgress + 5) return;
+    lastProgress = complete;
+    console.log(`LOGGER_STATUS: ${phase} · ${id} · ${complete}%`);
+  };
+  reportProgress(0, 'Preparing replay', true);
   const mapEvidence = await detectCaptureMap(input, maps, turfIndex, mapOverride);
+  reportProgress(5, 'Building replay', true);
   const outDir = path.join(captureDir, `${id}.replay`);
   const tempDir = `${outDir}.tmp`;
   await rm(tempDir, { recursive: true, force: true });
@@ -764,7 +773,12 @@ async function buildRound(input, maps, itemNames, vehicleProfiles, vehicleSprite
   }
   let lastTimestamp = null;
   let processedRows = 0;
+  let processedInputBytes = 0;
   let totalEvents = 0;
+  const updateBuildProgress = (line) => {
+    processedInputBytes += Buffer.byteLength(line, 'utf8') + 1;
+    reportProgress(5 + Math.min(1, processedInputBytes / Math.max(1, info.size)) * 85);
+  };
 
   async function flushFrames() {
     if (!frameBatch.length) return;
@@ -1229,12 +1243,12 @@ async function buildRound(input, maps, itemNames, vehicleProfiles, vehicleSprite
   const stream = createReadStream(input, { encoding: 'utf8' });
   const lines = readline.createInterface({ input: stream, crlfDelay: Infinity });
   for await (const line of lines) {
-    if (!line) continue;
+    if (!line) { updateBuildProgress(line); continue; }
     let row;
-    try { row = JSON.parse(line); } catch { parseErrors++; continue; }
+    try { row = JSON.parse(line); } catch { parseErrors++; updateBuildProgress(line); continue; }
     processedRows++;
     const timestamp = parseTime(row.time);
-    if (timestamp == null) continue;
+    if (timestamp == null) { updateBuildProgress(line); continue; }
     lastTimestamp = timestamp;
     if (start == null && (row.message === 'MapAssigned' || row.message === 'SpawnGrant')) {
       start = timestamp;
@@ -1344,7 +1358,7 @@ async function buildRound(input, maps, itemNames, vehicleProfiles, vehicleSprite
         unknownSamples.push({ at: timestamp, message: row.message, problem: `end-of-round summary parse failed: ${error.message}` });
       }
     }
-    if (start == null) continue;
+    if (start == null) { updateBuildProgress(line); continue; }
     const rel = Math.max(0, timestamp - start);
     await ensureActiveMap();
     if (row.direction === 'client>server' && row.message === 'Interact') lastOwnInteractAt = rel;
@@ -1541,13 +1555,16 @@ async function buildRound(input, maps, itemNames, vehicleProfiles, vehicleSprite
       const oldest = rel - Math.max(eventLifeMs, smokeMarkLifetimeMs, trailLifeMs);
       while (events.length && events[0].t < oldest) events.shift();
     }
+    updateBuildProgress(line);
   }
   if (start == null) throw new Error(`${path.basename(input)} has no captured world updates; no replay start could be established.`);
   if (!end) end = lastTimestamp || start;
+  reportProgress(92, 'Writing replay files', true);
   await flushFrames();
   await flushEvents();
   await flushItems();
   await flushCharacters();
+  reportProgress(96, 'Finalizing replay', true);
   const inferredMode = [...modeEvidence].sort((left, right) => right[1] - left[1])[0]?.[0] ?? null;
   const modeIndex = modeInfo?.modeIndex ?? inferredMode;
   const peopleByPlayerId = new Map([...rosterStats.values()].map((player) => [Number(player.playerId), player]));
@@ -1622,6 +1639,7 @@ async function buildRound(input, maps, itemNames, vehicleProfiles, vehicleSprite
     if (movedOld) await rename(backupDir, outDir).catch(() => {});
     throw error;
   }
+  reportProgress(100, 'Replay ready', true);
   return metadata;
 }
 

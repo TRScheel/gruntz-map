@@ -133,9 +133,16 @@ def read_watch_status(path):
         lines = path.read_text(errors="replace").splitlines()
     except OSError:
         return "Waiting for replay splitter"
-    for line in reversed(lines):
+    for index in range(len(lines) - 1, -1, -1):
+        line = lines[index]
         if line.startswith("LOGGER_STATUS:"):
-            return line.removeprefix("LOGGER_STATUS:").strip()[-110:]
+            status = line.removeprefix("LOGGER_STATUS:").strip()
+            if "failed" in status.lower():
+                reason = next((candidate.strip() for candidate in reversed(lines[:index])
+                               if candidate.strip().startswith(("Error:", "Could not ", "TypeError:", "RangeError:"))), None)
+                if reason:
+                    status = f"{status} · {reason}"
+            return status[-110:]
     for line in reversed(lines):
         if line.strip():
             return line.strip()[-110:]
@@ -258,7 +265,11 @@ def main():
             "Ctrl-C stops capture and finalizes completed rounds.",
         ]
         if sys.stdout.isatty():
-            sys.stdout.write("\033[?25l\033[2J\033[H" + "\n".join(lines) + "\n")
+            if os.name == "nt":
+                os.system("cls")
+            else:
+                sys.stdout.write("\033[?25l\033[2J\033[H")
+            sys.stdout.write("\n".join(lines) + "\n")
             sys.stdout.flush()
         else:
             print(" | ".join(lines[1:]), flush=True)
@@ -270,5 +281,6 @@ if __name__ == "__main__":
         main()
     except KeyboardInterrupt:
         if sys.stdout.isatty():
-            sys.stdout.write("\033[?25h\033[0m\n")
-            sys.stdout.flush()
+            if os.name != "nt":
+                sys.stdout.write("\033[?25h\033[0m\n")
+                sys.stdout.flush()

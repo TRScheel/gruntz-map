@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Live replay processing now reports an estimated percentage and clear writing, finalizing, and ready states; the Windows logger screen uses the native clear command, and failed builds include their reported error when available.
 - Added a Tools section with plain-language Windows and Linux Replay Logger setup guidance and direct release/download links.
 - Live capture now builds replay artifacts without rendering an MP4; replay videos remain available on request.
 - PAVN portraits now load their faction-specific loadouts, so the unit sprites include their actual uniforms, armor, and held gear.
