@@ -60,7 +60,7 @@
             </li>
             <li>
               <kbd>PGUP<br>PGDN</kbd>
-              <div><h3>Look between floors</h3><p>Use Page Up and Page Down to move your view up and down through the floors. Check the floor above for rooftops and the floor below for basements, caves, or teammates beneath you.</p><p class="important-control-note"><strong>Current behavior:</strong> Page Up lets you see through smoke and over adjacent walls. This is likely a bug and may be fixed.</p></div>
+              <div><h3>Look between floors</h3><p>Use Page Up and Page Down to move your view up and down through the floors. Check the floor above for rooftops and the floor below for basements, caves, or teammates beneath you.</p><p class="important-control-note"><strong>Visibility trick:</strong> Tap Page Up to peek through smoke and over nearby walls. It works for now; this is likely a bug and may be fixed.</p></div>
             </li>
             <li>
               <kbd>F1</kbd>
