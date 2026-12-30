@@ -141,6 +141,7 @@
               <p>Tell your team you are new and ask what needs doing. Follow team chat and the current hold or extraction call. If you spot an enemy approach, a broken barrier, a fire, or someone who needs medical help, call it out with the location and what help is needed.</p>
               <p><strong>Fill sandbags.</strong> Hold empty sandbags in one hand and a shovel or expanded entrenching tool in the other, then click a dirt tile with the tool. Filled sandbags are always useful.</p>
               <p><strong>Stage fire extinguishers around the FOB.</strong> Turn their safeties OFF and leave them where teammates can grab one quickly. With the safety off, an extinguisher is ready to use as soon as someone picks it up during an emergency.</p>
+              <p class="important-control-note"><strong>Store loose ammunition and fuel safely.</strong> Loose ammo, fuel, grenade boxes, and other explosive supplies can cook off, causing explosions that injure people and destroy gear. Put them in a supply closet or dedicated bunker, away from fires and the frontline. If you are unsure where they belong, ask someone before storing them.</p>
             </section>
             <section class="what-now-card">
               <h3>Stay with the team and fight safely</h3>
@@ -168,8 +169,6 @@
           <ul class="scratchpad-list">
             <li><strong>Fire, fuel, and explosives</strong>
               <ul>
-                <li>Extinguishers start with the safety on; keep one accessible and switch the safety off before use.</li>
-                <li>Keep fuel cells, ammunition, grenade boxes, and other cook-off hazards away from fires and frontline positions.</li>
                 <li>If a grenade lands outside a trench, stay down in cover; trench protection reduces some blast and fragment damage but does not make the blast harmless.</li>
                 <li>Report a dangerous pile or fire and let an engineer or experienced teammate handle it.</li>
               </ul>
