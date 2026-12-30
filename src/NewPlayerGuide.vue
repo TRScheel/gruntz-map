@@ -120,10 +120,7 @@
               <h3>Check your kit and get oriented</h3>
               <p>Before leaving spawn, check your active hand, weapon, ammunition, role tools, food, and water. Open the <code>F2</code> map to find your FOB, or follow your CO to where the FOB will be; your CO has a crown over their head.</p>
               <p>Backpacks, rigs, helmets, boots, and other storage gear have a small square in the bottom-right corner. Click it to open or close that storage location while reviewing your equipment.</p>
-            </section>
-            <section class="what-now-card">
-              <h3>Keep your ammo pouches open in a firefight</h3>
-              <p>Open your ammo pouches before fighting so you can grab magazines and reload quickly. When you press <code>F12</code> once to reduce UI clutter, your open ammo bags stay visible and available to use.</p>
+              <p class="important-control-note"><strong>Keep your ammo pouches open during a firefight.</strong> That way, you can grab magazines and reload quickly. Pressing <code>F12</code> once to reduce UI clutter keeps your open ammo bags visible and available.</p>
             </section>
             <section class="what-now-card">
               <h3>Get your food and drink from an MRE</h3>
