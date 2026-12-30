@@ -21,7 +21,7 @@
           <ol class="control-list">
             <li>
               <kbd>1 · 2 · 3 · 4</kbd>
-              <div><h3>Choose your interaction mode</h3><p>1 is Help, 2 is Disarm, 3 is Grab, and 4 is Harm. Leave Help selected for everyday movement and interactions. Switch to Harm when you are attacking with melee; use Disarm or Grab for those specific actions.</p><p class="important-control-note"><strong>Pushing friendlies around? Stuck against a small group of zombies?</strong> You are probably in Harm mode. Press 1 to return to Help and move through friendlies and past smaller zombie groups.</p></div>
+              <div><h3>Choose your interaction mode</h3><p><code>1</code> is Help, <code>2</code> is Disarm, <code>3</code> is Grab, and <code>4</code> is Harm. Leave Help selected for everyday movement and interactions. Switch to Harm when you are attacking with melee; use Disarm or Grab for those specific actions.</p><p class="important-control-note"><strong>Pushing friendlies around? Stuck against a small group of zombies?</strong> You are probably in Harm mode. Press <code>1</code> to return to Help and move through friendlies and past smaller zombie groups.</p></div>
             </li>
             <li>
               <kbd>X</kbd>
@@ -29,59 +29,59 @@
             </li>
             <li>
               <kbd>E</kbd>
-              <div><h3>Quickly draw or stow your main gun</h3><p>Press E to take out your main gun or put it away. This is the fastest way to switch between carrying your gun and having it ready.</p></div>
+              <div><h3>Quickly draw or stow your main gun</h3><p>Press <code>E</code> to take out your main gun or put it away. This is the fastest way to switch between carrying your gun and having it ready.</p></div>
             </li>
             <li>
               <kbd>SHIFT + E</kbd>
-              <div><h3>Quickly draw or stow your second gun</h3><p>Press Shift+E to take out or put away your second gun when you have one.</p></div>
+              <div><h3>Quickly draw or stow your second gun</h3><p>Press <code>Shift+E</code> to take out or put away your second gun when you have one.</p></div>
             </li>
             <li>
               <kbd>CTRL + E</kbd>
-              <div><h3>Quickly draw or stow your boot knife</h3><p>Press Ctrl+E to take out or put away your boot knife.</p></div>
+              <div><h3>Quickly draw or stow your boot knife</h3><p>Press <code>Ctrl+E</code> to take out or put away your boot knife.</p></div>
             </li>
             <li>
               <kbd>Z</kbd>
-              <div><h3>Hold a weapon with both hands</h3><p>Press Z to hold your weapon with both hands before firing. This makes it steadier and much more accurate than firing one-handed.</p></div>
+              <div><h3>Hold a weapon with both hands</h3><p>Press <code>Z</code> to hold your weapon with both hands before firing. This makes it steadier and much more accurate than firing one-handed.</p></div>
             </li>
             <li>
               <kbd>NUMPAD</kbd>
-              <div><h3>Choose an aim zone</h3><p>Use the numpad to choose the body area you are aiming at: head, eyes, chest, groin, arms and hands, or legs and feet. Your selected aim zone applies to melee attacks too, not just shots. Aim for a zombie’s head to kill it. Against PAVN, aim for the chest or head. Aim for the legs when slowing an advancing enemy matters more than killing it quickly.</p><p class="aim-zone-medical-note"><strong>Aim zone also controls medical treatment.</strong> Select the injured zone before bandaging yourself or someone else.</p></div>
+              <div><h3>Choose an aim zone</h3><p>Use the <code>numpad</code> to choose the body area you are aiming at: head, eyes, chest, groin, arms and hands, or legs and feet. Your selected aim zone applies to melee attacks too, not just shots. Aim for a zombie’s head to kill it. Against PAVN, aim for the chest or head. Aim for the legs when slowing an advancing enemy matters more than killing it quickly.</p><p class="aim-zone-medical-note"><strong>Aim zone also controls medical treatment.</strong> Select the injured zone before bandaging yourself or someone else.</p></div>
             </li>
             <li>
               <kbd>V</kbd>
-              <div><h3>Switch to semi-automatic fire</h3><p>Press V to use semi-auto for nearly all fighting. Automatic fire is for the rare situation when several enemies are within a few tiles and volume matters more than precision. It burns ammunition quickly and is inaccurate. Against zombies, stay on semi-auto: their numbers make spraying a waste of ammunition.</p></div>
+              <div><h3>Switch to semi-automatic fire</h3><p>Press <code>V</code> to use semi-auto for nearly all fighting. Automatic fire is for the rare situation when several enemies are within a few tiles and volume matters more than precision. It burns ammunition quickly and is inaccurate. Against zombies, stay on semi-auto: their numbers make spraying a waste of ammunition.</p></div>
             </li>
             <li>
               <kbd>SHIFT + R</kbd>
-              <div><h3>Get down</h3><p>Press Shift+R to go prone. When teammates are firing past you, rounds crossing your tile pass over you if you are prone. Standing in that tile puts you in the path of every friendly shot crossing it. Stay clear of muzzles and firing lanes. <strong>If you have to drop a level,</strong> go prone first: you will take much less fall damage and are less likely to break a bone. Landing in water also reduces fall damage.</p><p class="important-control-note"><strong>When bullets are flying, get down and stay down.</strong> Stay down until the shooting stops.</p></div>
+              <div><h3>Get down</h3><p>Press <code>Shift+R</code> to go prone. When teammates are firing past you, rounds crossing your tile pass over you if you are prone. Standing in that tile puts you in the path of every friendly shot crossing it. Stay clear of muzzles and firing lanes. <strong>If you have to drop a level,</strong> go prone first: you will take much less fall damage and are less likely to break a bone. Landing in water also reduces fall damage.</p><p class="important-control-note"><strong>When bullets are flying, get down and stay down.</strong> Stay down until the shooting stops.</p></div>
             </li>
             <li>
               <kbd>C</kbd>
-              <div><h3>Climb</h3><p>Press C to climb. You can climb any rough-hewn wall, but not a man-made wall, when there is a floor tile to step onto in the direction you are moving. While prone, you can climb over half-height barriers such as sandbags and metal barriers. Stand up to climb a wall or get into a helicopter.</p></div>
+              <div><h3>Climb</h3><p>Press <code>C</code> to climb. You can climb any rough-hewn wall, but not a man-made wall, when there is a floor tile to step onto in the direction you are moving. While prone, you can climb over half-height barriers such as sandbags and metal barriers. Stand up to climb a wall or get into a helicopter.</p></div>
             </li>
             <li>
               <kbd>SHIFT + C</kbd>
-              <div><h3>GRENADE! Immediately dive into or out of a trench</h3><p>Shift+C instantly takes you over a half-height wall and into or out of a trench. Use it to get behind cover fast or escape an incoming grenade.</p><p class="important-control-note"><strong>Danger:</strong> The dive hurts you and knocks you out for about a second.</p></div>
+              <div><h3>GRENADE! Immediately dive into or out of a trench</h3><p><code>Shift+C</code> instantly takes you over a half-height wall and into or out of a trench. Use it to get behind cover fast or escape an incoming grenade.</p><p class="important-control-note"><strong>Danger:</strong> The dive hurts you and knocks you out for about a second.</p></div>
             </li>
             <li>
               <kbd>PGUP<br>PGDN</kbd>
-              <div><h3>Look between floors</h3><p>Use Page Up and Page Down to move your view up and down through the floors. Check the floor above for rooftops and the floor below for basements, caves, or teammates beneath you.</p><p class="important-control-note"><strong>Visibility trick:</strong> Tap Page Up to peek through smoke and over nearby walls. It works for now; this is likely a bug and may be fixed.</p></div>
+              <div><h3>Look between floors</h3><p>Use <code>Page Up</code> and <code>Page Down</code> to move your view up and down through the floors. Check the floor above for rooftops and the floor below for basements, caves, or teammates beneath you.</p><p class="important-control-note"><strong>Visibility trick:</strong> Tap <code>Page Up</code> to peek through smoke and over nearby walls. It works for now; this is likely a bug and may be fixed.</p></div>
             </li>
             <li>
               <kbd>F1</kbd>
-              <div><h3>Open the Codex for what you are looking at</h3><p>Hover over a supported object and press F1 to open its Codex page. Use it to look up details about structures, vehicles, and other game objects.</p></div>
+              <div><h3>Open the Codex for what you are looking at</h3><p>Hover over a supported object and press <code>F1</code> to open its Codex page. Use it to look up details about structures, vehicles, and other game objects.</p></div>
             </li>
             <li>
               <kbd>F2</kbd>
-              <div><h3>Open the world map</h3><p>Press F2 to check the world map and get your bearings across the whole level.</p><p class="important-control-note"><strong>Lost?</strong> The map shows your FOB (forward operating base, your team’s base) and extraction points so you can find where to regroup or where to go for extraction.</p></div>
+              <div><h3>Open the world map</h3><p>Press <code>F2</code> to check the world map and get your bearings across the whole level.</p><p class="important-control-note"><strong>Lost?</strong> The map shows your FOB (forward operating base, your team’s base) and extraction points so you can find where to regroup or where to go for extraction.</p></div>
             </li>
             <li>
               <kbd>F12</kbd>
-              <div><h3>Cycle through UI layouts</h3><p>Each press of F12 moves to the next UI visibility level. Keep pressing it to move through the reduced-clutter views and eventually circle back to the default view.</p><p class="important-control-note"><strong>In a trench firefight:</strong> Press F12 at least once to clear UI clutter. If you are fighting north or south, press it again to clear even more, especially when facing south.</p></div>
+              <div><h3>Cycle through UI layouts</h3><p>Each press of <code>F12</code> moves to the next UI visibility level. Keep pressing it to move through the reduced-clutter views and eventually circle back to the default view.</p><p class="important-control-note"><strong>In a trench firefight:</strong> Press <code>F12</code> at least once to clear UI clutter. If you are fighting north or south, press it again to clear even more, especially when facing south.</p></div>
             </li>
             <li>
               <kbd>Q · R</kbd>
-              <div><h3>Drop with Q; throw with R</h3><p>Q drops the item you are holding or the item under your cursor. R throws the item in your active hand. Check which item is selected before pressing either key.</p></div>
+              <div><h3>Drop with Q; throw with R</h3><p><code>Q</code> drops the item you are holding or the item under your cursor. <code>R</code> throws the item in your active hand. Check which item is selected before pressing either key.</p></div>
             </li>
             <li>
               <kbd>LEFT<br>CLICK</kbd>
@@ -102,7 +102,7 @@
             <p>Before applying a bandage, set your aim to the injured zone. Choose the correct side for an arm or leg. Bandages use the selected zone, so a wrong target leaves the injury untreated.</p>
             <a href="/medical">See body-zone targeting in Medical Reference</a>
             <h3>Z also eats and drinks</h3>
-            <p>Use Z to consume food or drink held in your hands.</p>
+            <p>Use <code>Z</code> to consume food or drink held in your hands.</p>
             <h3>You can click the aim zones</h3>
             <p>Select a body zone from the controls in the bottom-right of the screen as well as with the numpad.</p>
             <h3>Move game windows to another monitor</h3>
@@ -118,12 +118,12 @@
           <div class="what-now-sections">
             <section class="what-now-card">
               <h3>Check your kit and get oriented</h3>
-              <p>Before leaving spawn, check your active hand, weapon, ammunition, role tools, food, and water. Open the F2 map to find your FOB, or follow your CO to where the FOB will be; your CO has a crown over their head.</p>
+              <p>Before leaving spawn, check your active hand, weapon, ammunition, role tools, food, and water. Open the <code>F2</code> map to find your FOB, or follow your CO to where the FOB will be; your CO has a crown over their head.</p>
               <p>Backpacks, rigs, helmets, boots, and other storage gear have a small square in the bottom-right corner. Click it to open or close that storage location while reviewing your equipment.</p>
             </section>
             <section class="what-now-card">
               <h3>Keep your ammo pouches open in a firefight</h3>
-              <p>Open your ammo pouches before fighting so you can grab magazines and reload quickly. When you press F12 once to reduce UI clutter, your open ammo bags stay visible and available to use.</p>
+              <p>Open your ammo pouches before fighting so you can grab magazines and reload quickly. When you press <code>F12</code> once to reduce UI clutter, your open ammo bags stay visible and available to use.</p>
             </section>
             <section class="what-now-card">
               <h3>Get your food and drink from an MRE</h3>
