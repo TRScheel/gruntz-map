@@ -158,9 +158,12 @@
               <h4>Common moodles</h4>
               <ul class="what-now-moodle-list">
                 <li><strong>Hungry / thirsty:</strong> These worsen through stages: peckish to hungry to starving, and thirsty to parched to dehydrated. Eat or drink before they become severe; dehydration can stun you.</li>
-                <li><strong>Cold / hypothermia:</strong> Your core temperature is dropping. Cold slows you and hurts your aim; severe hypothermia can make you pass out, drop what you are holding, or die. Get dry, get out of wind, put on warmer clothing, and stand near a fire or heater.</li>
+                <li><strong>Cold / hypothermia:</strong> Your core temperature is dropping. Cold slows you and hurts your aim. <strong class="inline-warning-text">Freezing comes before hypothermia. If you reach freezing, seek warmth immediately.</strong> Severe hypothermia can make you pass out, drop what you are holding, or die. Get dry, get out of wind, put on warmer clothing, and stand near a fire or heater.</li>
                 <li><strong>Wet / drenched:</strong> Your clothing is holding water and you are losing warmth faster. Get under cover, change into dry clothing, or warm up near a heat source.</li>
                 <li><strong>Bleeding / pain / fracture:</strong> Bleeding means an open wound is costing blood; pain reflects your injuries and severe pain can knock you out; a fracture means a bone is broken. Check the health analyzer, bandage bleeding, splint a fracture, and get a medic for serious injuries.</li>
+                <li><strong>Breathing trouble:</strong> Gasping can mean oxygen loss from lung injury, low blood, or a critical condition. Check the health analyzer and get a medic urgently.</li>
+                <li><strong>Coughing blood:</strong> This can be a sign of serious internal injury. Check the health analyzer and get a medic urgently, even if you do not see an open wound.</li>
+                <li><strong>Unconscious:</strong> Randomly passing out can be a sign of brain injury; severe pain or sedatives can also cause it. Get a medic and have them check the health analyzer.</li>
                 <li><strong>Suppressed:</strong> Rounds are passing close enough to shake your aim and blur your view. Get prone and into cover; it fades after the firing stops.</li>
                 <li><strong>LADEN:</strong> Your carried load is slowing you down. Check the LADEN list and put away or drop gear you do not need right now.</li>
               </ul>
@@ -261,6 +264,7 @@ const section = ref('first-steps');
 .what-now-task-list strong { color: var(--color-text-primary); }
 .what-now-moodle-list { display: grid; gap: 8px; margin: 0; padding-left: 20px; color: var(--color-text-soft); line-height: 1.6; }
 .what-now-moodle-list strong { color: var(--color-text-primary); }
+.inline-warning-text { color: #ffdf62 !important; }
 .what-now-card a { color: var(--color-positive-outline); text-underline-offset: 3px; }
 .control-list { display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; counter-reset: controls; }
 .control-list li { display: grid; grid-template-columns: minmax(88px, auto) minmax(0, 1fr); align-items: start; gap: 14px; padding: 16px 18px; border: 1px solid var(--color-border-divider); border-radius: var(--radius-card); background: var(--color-surface-panel); }
