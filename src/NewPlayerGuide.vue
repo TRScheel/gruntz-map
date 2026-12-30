@@ -83,11 +83,11 @@
               <div><h3>Drop with Q; throw with R</h3><p>Q drops the item you are holding or the item under your cursor. R throws the item in your active hand. Check which item is selected before pressing either key.</p></div>
             </li>
             <li>
-              <kbd>LEFT CLICK</kbd>
+              <kbd>LEFT<br>CLICK</kbd>
               <div><h3>Use the item in your active hand</h3><p>Left-click a tile or object to use the item in your active hand there. This is how you shoot, place C4, or use a health scanner on someone. Left-click the item in your hand to use it on yourself, such as applying a bandage or taking medicine.</p></div>
             </li>
             <li>
-              <kbd>RIGHT CLICK</kbd>
+              <kbd>RIGHT<br>CLICK</kbd>
               <div><h3>Inspect tiles and find item actions</h3><p>Right-click a tile to see the people and objects on it, then choose the one you want to inspect or interact with. Right-click an item in your inventory to see the actions available for that item.</p></div>
             </li>
             <li>
