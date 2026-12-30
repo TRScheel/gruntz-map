@@ -162,10 +162,6 @@
                 <li><strong>Unconscious:</strong> Randomly passing out is never normal. It can signal brain injury; severe pain or sedatives can also cause it. <strong class="inline-warning-text">Get immediate medical assistance.</strong></li>
               </ul>
             </section>
-            <section class="what-now-card">
-              <h3>Stay with the team and fight safely</h3>
-              <p>Keep out of friendly firing lanes and mounted weapon arcs. Save ammunition for the threat in front of you and keep spare ammunition behind the frontline. Check that teammates and nearby structures are clear before using explosives. If a fight turns bad, break line of sight and regroup instead of taking on a group alone.</p>
-            </section>
           </div>
         </section>
       </q-tab-panel>
