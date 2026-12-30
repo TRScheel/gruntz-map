@@ -24,7 +24,7 @@
             </li>
             <li>
               <kbd>Z</kbd>
-              <div><h3>Hold a weapon with both hands</h3><p>For a weapon that supports two-handed use, press Z before firing. A weapon held in both hands is steadier and much more accurate than the same weapon fired one-handed.</p></div>
+              <div><h3>Hold a weapon with both hands</h3><p>Press Z to hold your weapon with both hands before firing. This makes it steadier and much more accurate than firing one-handed.</p></div>
             </li>
             <li>
               <kbd>NUMPAD</kbd>
