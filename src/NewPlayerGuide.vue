@@ -118,7 +118,8 @@
           <div class="what-now-sections">
             <section class="what-now-card">
               <h3>Check your kit and get oriented</h3>
-              <p>Before leaving spawn, check your active hand, weapon, ammunition, role tools, food, and water. Use quick inventory actions such as Unload All for bags and pouches. Open the F2 map to find your FOB and extraction points. Ask where your team’s fallback, medical, and supply areas are.</p>
+              <p>Before leaving spawn, check your active hand, weapon, ammunition, role tools, food, and water. Open the F2 map to find your FOB, or follow your CO to where the FOB will be; your CO has a crown over their head.</p>
+              <p>Backpacks, rigs, helmets, boots, and other storage gear have a small square in the bottom-right corner. Click it to open or close that storage location while reviewing your equipment.</p>
             </section>
             <section class="what-now-card">
               <h3>Ask where you are needed</h3>
