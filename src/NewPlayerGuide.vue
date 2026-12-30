@@ -133,7 +133,7 @@
             </section>
             <section class="what-now-card">
               <h3>Learn from the people and tools around you</h3>
-              <p>Right-click a character and choose Examine to check their equipment and condition. Aircraft can be examined for their weapons and status too. The Examine window shows current health, temperature, and warmth for you and other people. Check these readings often, especially during winter operations.</p>
+              <p>Right-click a character and choose Examine to check their equipment and condition. The Examine window shows current health, temperature, and warmth for you and other people. Check these readings often, especially during winter operations.</p>
               <p class="important-control-note"><strong>Commend helpful players.</strong> Right-click a player to commend them; you can do it as a ghost too. Give commendations before the round ends, since the end-game lobby does not allow them. You can give three per round, one to each person.</p>
             </section>
             <section class="what-now-card">
