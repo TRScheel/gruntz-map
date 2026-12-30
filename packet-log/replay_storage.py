@@ -7,6 +7,8 @@ import shutil
 import sys
 from pathlib import Path
 
+from terminal_keys import ToolCancelled, input_or_cancel
+
 
 ROOT = Path(__file__).resolve().parents[1]
 CAPTURES = ROOT / "packet-log" / "captures"
@@ -66,6 +68,22 @@ def entries(captures=CAPTURES, protected=()):
     return raw, artifacts
 
 
+def storage_summary(captures=CAPTURES, protected=()):
+    raw, artifacts = entries(captures, protected)
+    total = sum(path.stat().st_size for path in raw if path.is_file()) + sum(
+        directory_size(path) for path in artifacts
+    )
+    sessions = captures / "sessions"
+    if sessions.is_dir():
+        total += sum(path.stat().st_size for path in sessions.iterdir() if path.is_file())
+    for path in captures.glob("gruntz-*.pcap"):
+        total += path.stat().st_size
+        session_jsonl = path.with_suffix(".jsonl")
+        if session_jsonl.is_file():
+            total += session_jsonl.stat().st_size
+    return len(raw), len(artifacts), total
+
+
 def prune(captures=CAPTURES, settings=None, quiet=False, protected=()):
     settings = settings or load_settings()
     try:
@@ -97,22 +115,7 @@ def prune(captures=CAPTURES, settings=None, quiet=False, protected=()):
     for path in artifacts[:-artifact_limit] if artifact_limit else artifacts:
         remove(path, f"artifact limit ({artifact_limit})")
 
-    def used_bytes():
-        current_raw, current_artifacts = entries(captures, protected)
-        total = sum(path.stat().st_size for path in current_raw if path.is_file()) + sum(
-            directory_size(path) for path in current_artifacts
-        )
-        sessions = captures / "sessions"
-        if sessions.is_dir():
-            total += sum(path.stat().st_size for path in sessions.iterdir() if path.is_file())
-        for path in captures.glob("gruntz-*.pcap"):
-            total += path.stat().st_size
-            session_jsonl = path.with_suffix(".jsonl")
-            if session_jsonl.is_file():
-                total += session_jsonl.stat().st_size
-        return total
-
-    current = used_bytes()
+    current = storage_summary(captures, protected)[2]
     if not quiet:
         print(f"Replay storage: {current / GB:.2f} GB / {max_bytes / GB:.0f} GB cap.")
     # A cap breach drops the oldest replay's raw and artifact together, then
@@ -141,7 +144,7 @@ def prune(captures=CAPTURES, settings=None, quiet=False, protected=()):
         for path in paths_to_remove:
             if path.exists():
                 remove(path, f"disk cap ({max_bytes / GB:.0f} GB)")
-        current = used_bytes()
+        current = storage_summary(captures, protected)[2]
     if current > max_bytes and not quiet:
         print("The remaining overage is in protected active capture data; it was left intact.", file=sys.stderr)
     return removed, current
@@ -149,7 +152,7 @@ def prune(captures=CAPTURES, settings=None, quiet=False, protected=()):
 
 def ask_integer(label, current, minimum=0, maximum=10000):
     while True:
-        answer = input(f"{label} [{current}]: ").strip()
+        answer = input_or_cancel(f"{label} [{current}]: ")
         if not answer:
             return current
         try:
@@ -212,8 +215,12 @@ def main():
     if args.apply:
         prune(protected=args.protect)
         return 0
-    options_menu()
-    return 0
+    try:
+        options_menu()
+        return 0
+    except ToolCancelled:
+        print("\nStorage settings cancelled; existing settings were kept.")
+        return 130
 
 
 if __name__ == "__main__":

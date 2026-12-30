@@ -54,6 +54,8 @@ open to start another tool while one is running.
    active network interface. You can enter another IP address or URL host.
    Linux asks for sudo permission before capture; Windows opens a UAC prompt
    before listing interfaces and starting Npcap capture.
+   Press Q or Escape in the status display to stop capture and finalize
+   completed replay logs.
    The status display reports when a match is complete and when its replay is
    processing, ready, or failed. If you disconnect before the server sends
    match results, the logger processes the round when it has seen evidence
@@ -61,9 +63,10 @@ open to start another tool while one is running.
    replay.
 
 2. Rebuild retained replay artifacts
-   Rebuilds older saved replays from retained raw round JSONL files. This is
-   useful after a replay-tool update. It lists what it can rebuild and skips a
-   replay if its raw file is no longer kept.
+   First applies saved retention limits, then rebuilds older saved replays from
+   retained raw round JSONL files. This avoids rebuilding artifacts due to be
+   pruned. It lists what it can rebuild and skips a replay if its raw file is
+   no longer kept.
 
 3. Create replay videos
    Choose the replay, floor, time range, zoom (maximum, fit map, or a tile
@@ -73,7 +76,7 @@ open to start another tool while one is running.
 
 4. Replay-only local site
    Open http://127.0.0.1:5174/replay in your browser. Stop the site with
-   Ctrl-C in its terminal window. This local site serves only the replay
+   Q or Escape in its terminal window. This local site serves only the replay
    viewer. Item-reference links and a player's loadout button open the matching
    page on https://gruntzmapper.com. A loadout link carries the class and
    captured inventory in its URL fragment; the hosted Loadout Builder imports
@@ -84,6 +87,7 @@ open to start another tool while one is running.
    Choose how many raw rounds and replay artifacts to retain, and set the
    maximum saved replay storage in GB. Defaults are 3 raw rounds, 10 artifacts,
    and a 15 GB cap. The cap removes the oldest saved replay data when needed.
+   The main menu shows the saved limits and current counts and disk usage.
    Active capture files count toward the cap but are protected from deletion;
    older saved replays are removed first. If one active capture alone goes
    over the cap, it is kept intact and the tool reports the overage.
@@ -95,6 +99,11 @@ open to start another tool while one is running.
    differ, so the cap is the final limit. The max size on disk cannot be set
    below 1 GB; smaller limits can be too small for one useful raw replay and
    its artifacts.
+
+   Press Q or Escape during rebuilding or video rendering to request a clean
+   stop; temporary files and child processes are cleaned up. When those tools
+   or storage settings finish normally, their window shows a Q/Escape prompt.
+   At a text prompt, enter Q and press Enter to cancel.
 
 REPLAY FILES AND PRIVACY
 ------------------------

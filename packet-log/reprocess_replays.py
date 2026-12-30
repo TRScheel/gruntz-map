@@ -9,6 +9,8 @@ import sys
 import tempfile
 from pathlib import Path
 
+from terminal_keys import run_until_exit_key
+
 
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_CAPTURES = ROOT / "packet-log" / "captures"
@@ -71,6 +73,15 @@ def main():
     if not builder.is_file():
         parser.error(f"replay builder does not exist: {builder}")
 
+    if args.dry_run:
+        print("Dry run: saved retention limits will not be changed.")
+    else:
+        print("Applying saved replay retention limits before rebuilding…", flush=True)
+        retention = subprocess.run([sys.executable, str(STORAGE_SCRIPT), "--apply"], cwd=ROOT, check=False)
+        if retention.returncode:
+            print(f"Could not apply replay retention limits (exit {retention.returncode}); no replays were rebuilt.", file=sys.stderr)
+            return retention.returncode
+
     entries, skipped = discover_replays(captures_dir, args.replay_ids)
     for replay_id, reason in skipped:
         print(f"Skip {replay_id}: {reason}")
@@ -100,7 +111,7 @@ def main():
             command.append("--prerender")
         command.extend(str(source) for _replay_id, _replay_dir, source in entries)
         try:
-            result = subprocess.run(command, cwd=ROOT, check=False)
+            result_code = run_until_exit_key(command, cwd=ROOT)
         except OSError as error:
             print(f"Could not start replay builder: {error}", file=sys.stderr)
             return 1
@@ -111,9 +122,9 @@ def main():
                 if backup and backup.is_file() and not video.exists():
                     shutil.copy2(backup, video)
 
-    if result.returncode:
-        print(f"Replay builder exited with status {result.returncode}.", file=sys.stderr)
-        return result.returncode
+    if result_code:
+        print(f"Replay builder exited with status {result_code}.", file=sys.stderr)
+        return result_code
     retention = subprocess.run([sys.executable, str(STORAGE_SCRIPT), "--apply"], cwd=ROOT, check=False)
     if retention.returncode:
         print(f"Replays were rebuilt, but storage cleanup exited with status {retention.returncode}.", file=sys.stderr)

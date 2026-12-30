@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { createReadStream } from 'node:fs';
+import { createReadStream, existsSync, renameSync, rmSync } from 'node:fs';
 import { mkdir, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import readline from 'node:readline';
@@ -11,6 +11,26 @@ import { getItemCatalog, getLoadoutIndex, getMapIndex, getReplayVehicleSprites, 
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const captureDir = path.join(root, 'packet-log/captures');
+const activeBuildTempDirs = new Set();
+const activeBuildBackups = new Map();
+function removeActiveBuildTemps() {
+  for (const directory of activeBuildTempDirs) {
+    try { rmSync(directory, { recursive: true, force: true }); } catch { /* Best-effort shutdown cleanup. */ }
+  }
+  activeBuildTempDirs.clear();
+  for (const [backup, original] of activeBuildBackups) {
+    try {
+      if (existsSync(backup)) {
+        if (existsSync(original)) rmSync(backup, { recursive: true, force: true });
+        else renameSync(backup, original);
+      }
+    } catch { /* Best-effort recovery of the previous replay directory. */ }
+  }
+  activeBuildBackups.clear();
+}
+process.on('SIGINT', () => { removeActiveBuildTemps(); process.exit(130); });
+process.on('SIGTERM', () => { removeActiveBuildTemps(); process.exit(143); });
+if (process.platform === 'win32') process.on('SIGBREAK', () => { removeActiveBuildTemps(); process.exit(130); });
 const actorPattern = /^(?:Character\.|Mob\.|Enemy\.|Creature\.|Zombie\.|Xeno\.|Pavn\.|PAVN\.|Anomaly\.)/i;
 const enemyPattern = /(?:\.East(?:\.|$)|Zombie|Xeno|Anomaly|Pavn|PAVN|Enemy\.)/i;
 const zombiePattern = /Zombie/i;
@@ -620,6 +640,7 @@ async function buildRound(input, maps, itemNames, vehicleProfiles, vehicleSprite
   reportProgress(5, 'Building replay', true);
   const outDir = path.join(captureDir, `${id}.replay`);
   const tempDir = `${outDir}.tmp`;
+  activeBuildTempDirs.add(tempDir);
   await rm(tempDir, { recursive: true, force: true });
   await mkdir(path.join(tempDir, 'frames'), { recursive: true });
   await mkdir(path.join(tempDir, 'events'), { recursive: true });
@@ -1629,14 +1650,18 @@ async function buildRound(input, maps, itemNames, vehicleProfiles, vehicleSprite
   await writeFile(path.join(tempDir, 'meta.json'), JSON.stringify(metadata, null, 2) + '\n');
   const backupDir = `${outDir}.previous`;
   await rm(backupDir, { recursive: true, force: true });
+  activeBuildBackups.set(backupDir, outDir);
   let movedOld = false;
   try { await rename(outDir, backupDir); movedOld = true; }
   catch (error) { if (error.code !== 'ENOENT') throw error; }
   try {
     await rename(tempDir, outDir);
+    activeBuildTempDirs.delete(tempDir);
     await rm(backupDir, { recursive: true, force: true });
+    activeBuildBackups.delete(backupDir);
   } catch (error) {
     if (movedOld) await rename(backupDir, outDir).catch(() => {});
+    activeBuildBackups.delete(backupDir);
     throw error;
   }
   reportProgress(100, 'Replay ready', true);
@@ -1711,4 +1736,7 @@ async function main() {
   }
 }
 
-main().catch((error) => fail(error.stack || error.message));
+main().catch((error) => {
+  removeActiveBuildTemps();
+  fail(error.stack || error.message);
+});

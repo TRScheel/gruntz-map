@@ -1,6 +1,6 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { access, mkdir, mkdtemp, readFile, rm, stat } from 'node:fs/promises';
+import { access, mkdir, mkdtemp, readFile, rename, rm, stat } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -25,6 +25,7 @@ const tilesHighOption = opts.has('tiles-high') ? Number(opts.get('tiles-high')) 
 const cameraOption = opts.get('camera') || 'follow';
 const centerOption = opts.has('center') ? opts.get('center').split(',').map(Number) : null;
 const output = opts.get('output') ? path.resolve(opts.get('output')) : path.join(captures, `${id}.replay/video.mp4`);
+const tempOutput = `${output}.gruntz-${process.pid}.tmp.mp4`;
 if (!id || !/^[\w-]+$/.test(id) || !Number.isFinite(fps) || fps <= 0 || fps > 20) {
   throw new Error('Usage: node scripts/prerender-replay.mjs ROUND_ID [--base-url=http://127.0.0.1:5174] [--fps=5] [--start-seconds=N] [--end-seconds=N | --seconds=N] [--floor=1-4] [--bounds=x,y,width,height] [--output=/tmp/test.mp4]');
 }
@@ -71,6 +72,21 @@ const temporaryProfile = await mkdtemp(path.join(os.tmpdir(), 'gruntz-replay-ren
 let chrome;
 let encoder;
 let socket;
+let interruptedSignal = null;
+function requestStop(signalName) {
+  if (interruptedSignal) return;
+  interruptedSignal = signalName;
+  process.exitCode = signalName === 'SIGINT' || signalName === 'SIGBREAK' ? 130 : 143;
+  socket?.close();
+  if (chrome && chrome.exitCode == null) chrome.kill('SIGTERM');
+  if (encoder && encoder.exitCode == null) {
+    encoder.stdin.destroy();
+    encoder.kill('SIGTERM');
+  }
+}
+process.on('SIGINT', () => requestStop('SIGINT'));
+process.on('SIGTERM', () => requestStop('SIGTERM'));
+if (process.platform === 'win32') process.on('SIGBREAK', () => requestStop('SIGBREAK'));
 let nextCommand = 0;
 const pending = new Map();
 const messages = [];
@@ -136,6 +152,7 @@ function writeWithBackpressure(stream, chunk) {
 try {
   let serverReady = false;
   for (let attempts = 0; attempts < 200; attempts++) {
+    if (interruptedSignal) throw new Error('Replay render cancelled.');
     try {
       const response = await fetch(new URL('/api/health.json', baseUrl));
       if (response.ok) { serverReady = true; break; }
@@ -149,6 +166,7 @@ try {
   const activePortFile = path.join(temporaryProfile, 'DevToolsActivePort');
   let activePort;
   for (let attempts = 0; attempts < 200; attempts++) {
+    if (interruptedSignal) throw new Error('Replay render cancelled.');
     if (chrome.exitCode != null) throw new Error(`Chrome exited with code ${chrome.exitCode}.`);
     if (await exists(activePortFile)) {
       activePort = Number((await readFile(activePortFile, 'utf8')).split('\n')[0]);
@@ -160,7 +178,11 @@ try {
   const response = await fetch(`http://127.0.0.1:${activePort}/json/new?about:blank`, { method: 'PUT' });
   const target = await response.json();
   socket = new WebSocket(target.webSocketDebuggerUrl);
-  await new Promise((resolve, reject) => { socket.once('open', resolve); socket.once('error', reject); });
+  await new Promise((resolve, reject) => {
+    socket.once('open', resolve);
+    socket.once('error', reject);
+    socket.once('close', () => reject(new Error('Replay render cancelled.')));
+  });
   socket.on('message', (payload) => {
     const message = JSON.parse(payload.toString());
     if (message.id) {
@@ -170,6 +192,12 @@ try {
       if (message.error) waiter.reject(new Error(message.error.message));
       else waiter.resolve(message.result || {});
     } else messages.push(message);
+  });
+  socket.on('close', () => {
+    if (interruptedSignal) {
+      for (const waiter of pending.values()) waiter.reject(new Error('Replay render cancelled.'));
+      pending.clear();
+    }
   });
   await send('Page.enable');
   await send('Runtime.enable');
@@ -192,15 +220,17 @@ try {
     if (attempts === 299) throw new Error(`Replay preview page did not finish loading (at ${state?.status || 'unknown'}).`);
   }
   await mkdir(path.dirname(output), { recursive: true });
+  if (interruptedSignal) throw new Error('Replay render cancelled.');
   encoder = spawn(ffmpegCommand, ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'image2pipe', '-framerate', String(fps),
     '-vcodec', 'mjpeg', '-i', 'pipe:0', '-an', '-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p',
-    '-movflags', '+faststart', output],
+    '-movflags', '+faststart', tempOutput],
   { stdio: ['pipe', 'ignore', 'inherit'] });
   let encoderError = null;
   encoder.on('error', (error) => { encoderError = error; });
   encoder.stdin.on('error', (error) => { encoderError ||= error; });
   const totalFrames = Math.ceil(durationMs / (1000 / fps));
   for (let index = 0; index < totalFrames; index++) {
+    if (interruptedSignal) throw new Error('Replay render cancelled.');
     const at = Math.min(endAtMs, startMs + index * 1000 / fps);
     await evaluate(`window.renderAt(${at})`, true);
     // The embedded map canvas can acknowledge a camera update before the
@@ -219,9 +249,11 @@ try {
   const exitCode = await new Promise((resolve) => encoder.once('close', resolve));
   if (encoderError) throw new Error(`FFmpeg failed while rendering: ${encoderError.message}`);
   if (exitCode !== 0) throw new Error(`FFmpeg exited with code ${exitCode}.`);
+  await rename(tempOutput, output);
   const fileInfo = await stat(output);
   process.stdout.write(`\nWrote additive replay MP4: ${output} (${fileInfo.size} bytes, ${totalFrames} frames).\n`);
 } finally {
+  await rm(tempOutput, { force: true });
   socket?.close();
   if (chrome && chrome.exitCode == null) chrome.kill('SIGTERM');
   if (encoder && encoder.exitCode == null) { encoder.stdin.destroy(); encoder.kill('SIGTERM'); }

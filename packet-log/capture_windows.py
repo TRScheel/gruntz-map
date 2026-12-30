@@ -5,11 +5,13 @@ import atexit
 import ctypes
 import json
 import os
+import queue
 import re
 import shutil
 import signal
 import subprocess
 import sys
+import threading
 import time
 from datetime import datetime, timezone
 from pathlib import Path
@@ -142,6 +144,8 @@ def main():
     pcap_path = CAPTURES / f"{capture_id}.pcap"
     log_path = CAPTURES / f"{capture_id}.jsonl"
     status_path = CAPTURES / f"{capture_id}.status.log"
+    stop_path = CAPTURES / f"{capture_id}.stop"
+    stop_path.unlink(missing_ok=True)
     capture_filter = f"udp and host {server}" + (f" and port {port}" if port else "")
     decoder_command = [
         sys.executable, str(PACKET_LOG / "decode.py"), "--pcap", "-", "--server", server, "--include-raw",
@@ -153,7 +157,9 @@ def main():
     status_file = status_path.open("w", encoding="utf-8")
     print(f"Capturing UDP traffic to/from {server}{':' + str(port) if port else ''}.")
     print(f"Interface: {interface}. Capture: {pcap_path}")
-    print("Press Ctrl-C to stop and finalize replay rounds.\n", flush=True)
+    print("Press Q or Escape in the status panel to stop and finalize replay rounds.\n", flush=True)
+    packet_queue = queue.Queue()
+    reader_thread = None
     try:
         with pcap_path.open("wb") as pcap_file, log_path.open("wb") as jsonl_file:
             watcher = subprocess.Popen(
@@ -163,7 +169,8 @@ def main():
                 creationflags=subprocess.CREATE_NEW_PROCESS_GROUP if os.name == "nt" else 0,
             )
             ui = subprocess.Popen(
-                [sys.executable, str(PACKET_LOG / "logger_ui.py"), str(log_path), str(pcap_path), str(CAPTURES), str(status_path)],
+                [sys.executable, str(PACKET_LOG / "logger_ui.py"), str(log_path), str(pcap_path), str(CAPTURES), str(status_path),
+                 "--stop-file", str(stop_path)],
                 cwd=ROOT,
             )
             decoder = subprocess.Popen(decoder_command, cwd=ROOT, stdin=subprocess.PIPE, stdout=jsonl_file)
@@ -172,8 +179,30 @@ def main():
                 cwd=ROOT, stdout=subprocess.PIPE,
                 creationflags=subprocess.CREATE_NEW_PROCESS_GROUP if os.name == "nt" else 0,
             )
+            def read_dump():
+                try:
+                    while True:
+                        data = dump.stdout.read(65536)
+                        packet_queue.put(data)
+                        if not data:
+                            return
+                except OSError as error:
+                    packet_queue.put(error)
+
+            reader_thread = threading.Thread(target=read_dump, daemon=True)
+            reader_thread.start()
+            stop_requested = False
             while True:
-                packet_bytes = dump.stdout.read(65536)
+                if stop_path.exists() and not stop_requested:
+                    stop_requested = True
+                    print("\nStopping capture and finalizing completed replays…", flush=True)
+                    stop_process(dump)
+                try:
+                    packet_bytes = packet_queue.get(timeout=0.2)
+                except queue.Empty:
+                    continue
+                if isinstance(packet_bytes, OSError):
+                    raise packet_bytes
                 if not packet_bytes:
                     break
                 pcap_file.write(packet_bytes)
@@ -188,6 +217,8 @@ def main():
         stop_process(dump)
         if dump and dump.stdout:
             dump.stdout.close()
+        if reader_thread:
+            reader_thread.join(timeout=2)
         if decoder and decoder.stdin:
             try:
                 decoder.stdin.close()
@@ -198,6 +229,7 @@ def main():
         stop_process(watcher)
         stop_process(ui)
         status_file.close()
+        stop_path.unlink(missing_ok=True)
 
     if dump and dump.returncode not in (0, 1, 130, -signal.SIGINT, -signal.SIGTERM):
         print(f"dumpcap exited with status {dump.returncode}.", file=sys.stderr)

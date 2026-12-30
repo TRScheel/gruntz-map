@@ -2,15 +2,19 @@
 """Compact live status display for capture.sh."""
 
 import argparse
+import atexit
 import base64
 import json
 import os
+import signal
 import struct
 import sys
 import time
 from collections import deque
 from datetime import datetime
 from pathlib import Path
+
+from terminal_keys import TerminalKeys, is_exit_key
 
 
 MAP_NAMES = {
@@ -155,7 +159,11 @@ def main():
     parser.add_argument("pcap", type=Path)
     parser.add_argument("captures", type=Path)
     parser.add_argument("watch_log", type=Path)
+    parser.add_argument("--stop-file", type=Path)
     args = parser.parse_args()
+    keys = TerminalKeys()
+    keys.__enter__()
+    atexit.register(keys.__exit__, None, None, None)
 
     start_time = time.time()
     initial_replays = {path.name for path in args.captures.glob("*.replay")}
@@ -262,7 +270,7 @@ def main():
             f"Latest replay: {max(new_replays, default='—')}",
             f"Round boundary: {last_boundary}",
             f"Replay processing: {status}",
-            "Ctrl-C stops capture and finalizes completed rounds.",
+            "Q or Escape stops capture and finalizes completed rounds.",
         ]
         if sys.stdout.isatty():
             if os.name == "nt":
@@ -273,6 +281,15 @@ def main():
             sys.stdout.flush()
         else:
             print(" | ".join(lines[1:]), flush=True)
+        if is_exit_key(keys.read()):
+            if os.name == "nt":
+                if args.stop_file:
+                    args.stop_file.parent.mkdir(parents=True, exist_ok=True)
+                    args.stop_file.touch()
+                print("\nStopping capture and finalizing completed replays…", flush=True)
+                return
+            print("\nStopping capture and finalizing completed replays…", flush=True)
+            os.killpg(os.getpgrp(), signal.SIGINT)
         time.sleep(1)
 
 

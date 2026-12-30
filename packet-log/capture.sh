@@ -35,7 +35,7 @@ fi
 echo "Capturing only UDP traffic to/from $server_ip${server_port:+:$server_port}."
 echo "Pcap: $pcap_path"
 echo "Event log: $log_path"
-echo "Press Ctrl-C to stop. No packets are sent or modified."
+echo "Press Q or Escape in the status panel to stop and finalize replay rounds."
 
 # Publish completed rounds while capture stays active. The watcher uses snapshots,
 # so it never moves the live JSONL/pcap files; finalization below archives them.
@@ -52,7 +52,7 @@ stop_children() {
   if [[ -t 1 ]]; then printf '\033[?25h\033[0m\n'; fi
 }
 trap 'stop_children; rm -f "$active_marker"' EXIT
-trap 'exit 130' INT
+trap ':' INT
 trap 'exit 143' TERM
 
 set +e
