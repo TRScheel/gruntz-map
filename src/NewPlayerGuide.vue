@@ -142,6 +142,7 @@
               <p><strong>Fill sandbags.</strong> Hold empty sandbags in one hand and a shovel or expanded entrenching tool in the other, then click a dirt tile with the tool. Filled sandbags are always useful.</p>
               <p><strong>Stage fire extinguishers around the FOB.</strong> Turn their safeties OFF and leave them where teammates can grab one quickly. With the safety off, an extinguisher is ready to use as soon as someone picks it up during an emergency.</p>
               <p class="important-control-note"><strong>Store loose ammunition and fuel safely.</strong> Loose ammo, fuel, grenade boxes, and other explosive supplies can cook off, causing explosions that injure people and destroy gear. Put them in a supply closet or dedicated bunker, away from fires and the frontline. If you are unsure where they belong, ask someone before storing them.</p>
+              <p class="danger-control-note"><strong>Never bring loose ammunition or explosives to the frontline, and never leave full magazines, loaded belts or holsters, grenades, or other explosives lying around.</strong></p>
             </section>
             <section class="what-now-card">
               <h3>Stay with the team and fight safely</h3>
@@ -251,6 +252,8 @@ const section = ref('first-steps');
 .control-list p { margin: 0; color: var(--color-text-soft); line-height: 1.6; }
 .control-list .aim-zone-medical-note { margin-top: 10px; padding: 9px 11px; border: 1px solid #e4c45b; border-left-width: 3px; border-radius: 6px; background: #3d351a; color: #f5e7ad; }
 .control-list .important-control-note { margin-top: 10px; padding: 9px 11px; border: 1px solid #e4c45b; border-left-width: 3px; border-radius: 6px; background: #3d351a; color: #f5e7ad; }
+.danger-control-note { margin: 10px 0 0; padding: 9px 11px; border: 1px solid #ed625e; border-left-width: 3px; border-radius: 6px; background: #3a1e1d; color: #ffd3cc; line-height: 1.6; }
+.danger-control-note strong { color: #ff8f88; }
 .aim-zone-medical-note strong, .important-control-note strong { color: #ffdf62; }
 .aim-medical-callout { margin-top: 20px; padding: 18px 20px; border: 1px solid var(--color-positive-outline); border-left-width: 4px; border-radius: var(--radius-card); background: var(--color-surface-panel); }
 .callout-label { display: inline-block; margin-bottom: 7px; color: var(--color-positive-outline); font-size: .75rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
