@@ -56,7 +56,7 @@
             </li>
             <li>
               <kbd>DRAG</kbd>
-              <div><h3>Drag items to reload and store them</h3><p>Drag ammunition onto a gun to reload it. Drag an item into a bag or supply closet to put it away.</p><p class="important-control-note"><strong>Putting C4 away?</strong> Drag it into the supply closet. Clicking with C4 in hand can place it on the closet instead of storing it.</p></div>
+              <div><h3>Drag items to reload and store them</h3><p>Drag ammunition onto a gun to reload it. Drag an item into a bag or supply closet to put it away.</p><p class="important-control-note"><strong>Putting C4 or a gun away?</strong> Drag it into the supply closet. Clicking with C4 in hand can place it on the closet; clicking with a gun in hand can fire it instead of storing it.</p></div>
             </li>
           </ol>
           <aside class="aim-medical-callout" aria-labelledby="aim-medical-title">
