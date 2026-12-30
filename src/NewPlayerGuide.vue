@@ -28,7 +28,7 @@
             </li>
             <li>
               <kbd>NUMPAD</kbd>
-              <div><h3>Choose an aim zone</h3><p>Use the numpad to choose the body area you are aiming at: head, eyes, chest, groin, arms and hands, or legs and feet. Check the selected zone before shooting. It tells the game where you are trying to aim; it does not guarantee a hit.</p></div>
+              <div><h3>Choose an aim zone</h3><p>Use the numpad to choose the body area you are aiming at: head, eyes, chest, groin, arms and hands, or legs and feet. Aim for a zombie’s head to kill it. Against PAVN, aim for the chest or head. Aim for the legs when slowing an advancing enemy matters more than killing it quickly.</p></div>
             </li>
             <li>
               <kbd>V</kbd>
@@ -43,6 +43,12 @@
               <div><h3>Climb</h3><p>Use C beside something climbable. It is used to climb into helicopters, and some rough pit walls can be climbed to reach the level above.</p></div>
             </li>
           </ol>
+          <aside class="aim-medical-callout" aria-labelledby="aim-medical-title">
+            <span class="callout-label">Easy to miss</span>
+            <h3 id="aim-medical-title">Your aim zone matters for medical work too</h3>
+            <p>When you bandage yourself or another player, select the injured body zone first. Choose the correct side for an arm or leg. The treatment uses your selected zone, so check it if a bandage seems to do nothing.</p>
+            <a href="/medical">See body-zone targeting in Medical Reference</a>
+          </aside>
         </section>
       </q-tab-panel>
 
@@ -124,7 +130,7 @@
                 <li>Incursion: PAVN mortar warnings, moving during barrages, finding pits, and how trenches, tents, pillboxes, and bunkers handle shells.</li>
                 <li>Helicopters: rotor wash, goggles, crosswind, drift, and safe movement around aircraft.</li>
                 <li>Different enemy abilities and routes in Zombie, Xeno, Anomaly, and Incursion modes.</li>
-                <li>Specialist topics to verify or link elsewhere: hold selection and fallback lines; barrier repair, fireproofing, and wire; zombie climbs and breaches; Xeno vents and acid; Anomaly emitters and Geiger counters; class webbing; cook-off thresholds; enemy armor and aim zones; weapon and melee comparisons.</li>
+                <li>Specialist topics to verify or link elsewhere: hold selection and fallback lines; barrier repair, fireproofing, and wire; zombie climbs and breaches; Xeno vents and acid; Anomaly emitters and Geiger counters; class webbing; cook-off thresholds; enemy armor; weapon and melee comparisons.</li>
                 <li>Check code or reproduce in game before turning uncertain details into rules.</li>
               </ul>
             </li>
@@ -165,6 +171,11 @@ const section = ref('first-steps');
 .control-list kbd { align-self: start; justify-self: start; min-width: 58px; margin-top: 12px; padding: 6px 9px; border: 1px solid var(--color-border-divider); border-radius: 6px; background: var(--color-surface-app); color: var(--color-positive-outline); font-family: inherit; font-size: .85rem; font-weight: 700; line-height: 1.2; text-align: center; white-space: nowrap; }
 .control-list h3 { margin: 0 0 5px; font-size: 1.02rem; }
 .control-list p { margin: 0; color: var(--color-text-soft); line-height: 1.6; }
+.aim-medical-callout { margin-top: 20px; padding: 18px 20px; border: 1px solid var(--color-positive-outline); border-left-width: 4px; border-radius: var(--radius-card); background: var(--color-surface-panel); }
+.callout-label { display: inline-block; margin-bottom: 7px; color: var(--color-positive-outline); font-size: .75rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+.aim-medical-callout h3 { margin: 0 0 6px; font-size: 1.05rem; }
+.aim-medical-callout p { margin: 0 0 9px; color: var(--color-text-soft); line-height: 1.6; }
+.aim-medical-callout a { color: var(--color-positive-outline); text-underline-offset: 3px; }
 .scratchpad { padding: 20px; border: 1px solid var(--color-border-divider); border-radius: var(--radius-card); background: var(--color-surface-panel); }
 .scratchpad-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 18px; }
 .scratchpad-heading .section-intro { max-width: 760px; margin-bottom: 20px; }
