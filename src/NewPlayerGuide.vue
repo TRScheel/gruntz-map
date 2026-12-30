@@ -236,6 +236,7 @@ const section = ref('first-steps');
 .guide-panel { padding: 14px 0 0; }
 .guide-panel h2 { margin: 0 0 7px; font-size: clamp(1.35rem, 3vw, 1.8rem); }
 .section-intro { margin: 0 0 20px; }
+.control-list code, .aim-medical-callout code, .what-now-card code { display: inline-block; padding: 1px 5px; border: 1px solid var(--color-border-divider); border-radius: 4px; background: var(--color-surface-app); color: var(--color-positive-outline); font-family: inherit; font-size: .9em; font-weight: 700; line-height: 1.35; white-space: nowrap; }
 .what-now-sections { display: grid; gap: 12px; }
 .what-now-card { padding: 16px 18px; border: 1px solid var(--color-border-divider); border-radius: var(--radius-card); background: var(--color-surface-panel); }
 .what-now-card h3 { margin: 0 0 6px; font-size: 1.05rem; }
