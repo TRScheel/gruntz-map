@@ -40,7 +40,7 @@
             </li>
             <li>
               <kbd>C</kbd>
-              <div><h3>Climb</h3><p>Use C beside something climbable. It is used to climb into helicopters, and some rough pit walls can be climbed to reach the level above.</p></div>
+              <div><h3>Climb</h3><p>Press C to climb. You can climb any rough-hewn wall, but not a man-made wall, when there is a floor tile to step onto in the direction you are moving. While prone, you can climb over half-height barriers such as sandbags and metal barriers. Stand up to climb a wall or get into a helicopter.</p></div>
             </li>
           </ol>
           <aside class="aim-medical-callout" aria-labelledby="aim-medical-title">
