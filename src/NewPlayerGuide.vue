@@ -132,6 +132,12 @@
               <p class="important-control-note"><strong>Do not drink the MRE water bottle empty.</strong> You can refill it from a water cooler, water tank, river, or other water source, but once you drink it completely empty, it can no longer be refilled.</p>
             </section>
             <section class="what-now-card">
+              <h3>Learn from the people and tools around you</h3>
+              <p>Right-click a character and choose Examine to check their equipment and condition. Aircraft can be examined for their weapons and status too. The Examine window shows current health, temperature, and warmth for you and other people. Check these readings often, especially during winter operations.</p>
+              <p class="important-control-note"><strong>Commend helpful players.</strong> You can give three commendations per round, one to each person.</p>
+              <p>For role gear and other basics, see <a href="/classes">Classes</a>, <a href="/loadout">Loadout Builder</a>, <a href="/medical">Medical Reference</a>, <a href="/triage">Triage Training</a>, and the <a href="/chemistry/food">Food Guide</a>.</p>
+            </section>
+            <section class="what-now-card">
               <h3>Ask where you are needed</h3>
               <p>Tell your team you are new and ask what needs doing. Follow team chat and the current hold or extraction call. If you spot an enemy approach, a broken barrier, a fire, or someone who needs medical help, call it out with the location and what help is needed.</p>
             </section>
@@ -143,11 +149,6 @@
               <h3>Look after your condition</h3>
               <p>Drink before severe dehydration sets in. Use a health analyzer and get a medic for serious findings; internal bleeding and oxygen damage may not be obvious. Examine yourself or a body and check the DAMAGE, WARMTH, and TEMPERATURE tabs for injuries and exposure.</p>
               <p>If you feel unusually slow, check your movement chips and the LADEN list. Movement penalties add together, and crawling is affected less by them.</p>
-            </section>
-            <section class="what-now-card">
-              <h3>Learn from the people and tools around you</h3>
-              <p>Right-click a character and choose Examine to check their equipment and condition. Aircraft can be examined for their weapons and status too. Commend helpful players: you can give three commendations per round, one to each person.</p>
-              <p>For role gear and other basics, see <a href="/classes">Classes</a>, <a href="/loadout">Loadout Builder</a>, <a href="/medical">Medical Reference</a>, <a href="/triage">Triage Training</a>, and the <a href="/chemistry/food">Food Guide</a>.</p>
             </section>
           </div>
         </section>
