@@ -59,6 +59,10 @@
               <div><h3>Climb</h3><p>Press C to climb. You can climb any rough-hewn wall, but not a man-made wall, when there is a floor tile to step onto in the direction you are moving. While prone, you can climb over half-height barriers such as sandbags and metal barriers. Stand up to climb a wall or get into a helicopter.</p></div>
             </li>
             <li>
+              <kbd>SHIFT + C</kbd>
+              <div><h3>Dive out of immediate danger</h3><p>Press Shift+C to dive. Diving can hurt you, but it is far better than taking a grenade blast. Save it for an emergency when a dive could keep you alive.</p></div>
+            </li>
+            <li>
               <kbd>PGUP<br>PGDN</kbd>
               <div><h3>Look between floors</h3><p>Use Page Up and Page Down to move your view up and down through the floors. Check the floor above for rooftops and the floor below for basements, caves, or teammates beneath you.</p><p class="important-control-note"><strong>Visibility trick:</strong> Tap Page Up to peek through smoke and over nearby walls. It works for now; this is likely a bug and may be fixed.</p></div>
             </li>
@@ -68,7 +72,7 @@
             </li>
             <li>
               <kbd>F2</kbd>
-              <div><h3>Open the world map</h3><p>Press F2 to check the world map and get your bearings across the whole level.</p></div>
+              <div><h3>Open the world map</h3><p>Press F2 to check the world map and get your bearings across the whole level.</p><p class="important-control-note"><strong>Lost?</strong> The map shows your FOB (forward operating base, your team’s base) and extraction points so you can find where to regroup or where to go for extraction.</p></div>
             </li>
             <li>
               <kbd>F12</kbd>
