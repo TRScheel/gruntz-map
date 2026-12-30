@@ -36,7 +36,7 @@
             </li>
             <li>
               <kbd>SHIFT + R</kbd>
-              <div><h3>Get down</h3><p>Press Shift+R to go prone.</p><p class="prone-callout"><strong>When bullets are flying, get down and stay down.</strong> Prone lowers your profile against enemy fire and friendly rounds crossing the lane. Stay down until the shooting stops.</p></div>
+              <div><h3>Get down</h3><p>Press Shift+R to go prone. Going prone lowers your profile and makes you less likely to be hit by shots crossing a standing firing lane, whether they came from an enemy or a teammate. Stay clear of the muzzle and firing lane; prone does not make you bulletproof.</p><p class="prone-callout"><strong>When bullets are flying, get down and stay down.</strong> Stay down until the shooting stops.</p></div>
             </li>
             <li>
               <kbd>C</kbd>
