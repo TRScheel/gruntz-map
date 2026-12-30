@@ -16,7 +16,7 @@
       <q-tab-panel name="first-steps" class="guide-panel">
         <section aria-labelledby="first-steps-title">
           <h2 id="first-steps-title">Learn these before heading out</h2>
-          <p class="section-intro">Try each control somewhere safe. These are the default keys; you can check or change them in the game’s Controls settings.</p>
+          <p class="section-intro">These six controls cover the basics you will use right away: switching hands, steadying a weapon, choosing where to aim, controlling fire, getting low, and climbing.</p>
           <ol class="control-list">
             <li>
               <kbd>X</kbd>
