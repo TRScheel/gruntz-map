@@ -8,6 +8,7 @@ export const homeLinks = [
   { href: '/traits', icon: 'badge', label: 'Trait Reference' },
   { href: '/defense-guide', icon: 'security', label: 'Defense Guide' },
   { href: '/new-player-guide', icon: 'school', label: 'New Player Guide' },
+  { href: '/tools/replay-logger', icon: 'videocam', label: 'Replay Logger' },
   { href: '/enemies/incursion', icon: 'military_tech', label: 'Incursion' },
   { href: '/enemies/zombies', icon: 'coronavirus', label: 'Zombies' },
   { href: '/enemies/anomalies', icon: 'psychology_alt', label: 'Anomalies' },

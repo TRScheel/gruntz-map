@@ -55,6 +55,10 @@ export const pageMetadata = new Map([
     title: 'New Player Guide',
     description: 'Learn practical Gruntz survival basics, from staying hydrated and using an extinguisher to handling ammunition hazards and getting help.',
   }],
+  ['/tools/replay-logger', {
+    title: 'Replay Logger',
+    description: 'Capture Gruntz rounds on your computer, open replay files locally, and create replay videos when you request them.',
+  }],
   ['/flight-school', {
     title: 'Ground School',
     description: 'Learn Gruntz helicopter startup, instruments, landing, fuel, payload, and engine warnings.',

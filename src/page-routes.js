@@ -27,6 +27,7 @@ export const pageRoutes = new Map([
   ['/traits', sitePage({ traitsPage: true })],
   ['/defense-guide', sitePage({ defenseGuidePage: true })],
   ['/new-player-guide', sitePage({ newPlayerGuidePage: true })],
+  ['/tools/replay-logger', sitePage({ replayLoggerPage: true })],
   ['/flight-school', sitePage({ flightSchoolPage: true })],
   ['/enemies/incursion', sitePage({ enemyGuideGroup: 'incursion' })],
   ['/enemies/zombies', sitePage({ enemyGuideGroup: 'zombies' })],

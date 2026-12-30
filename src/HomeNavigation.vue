@@ -39,6 +39,10 @@ const groups = [
   { label: 'Enemies', links: linksFor('/enemies/incursion', '/enemies/zombies', '/enemies/anomalies', '/enemies/xenos') },
   { label: 'Flight Training', links: linksFor('/flight-school', '/flight-simulator') },
   { label: 'Guides', links: linksFor('/fortifications', '/traits', '/defense-guide', '/new-player-guide') },
+  { label: 'Tools', links: [
+    ...linksFor('/tools/replay-logger'),
+    { href: 'https://github.com/TRScheel/gruntz-map/releases', icon: 'download', label: 'Replay Logger Releases' },
+  ] },
 ];
 </script>
 

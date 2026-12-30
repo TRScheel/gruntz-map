@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Added a Tools section with Replay Logger setup guidance and a direct link to the logger releases.
 - Live capture now builds replay artifacts without rendering an MP4; replay videos remain available on request.
 - PAVN portraits now load their faction-specific loadouts, so the unit sprites include their actual uniforms, armor, and held gear.
 - Map planning now shows placed invisible walls as unbreakable wall tiles with a pink diagonal mark, and identifies them in the wall-strength legend.
