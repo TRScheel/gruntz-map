@@ -122,6 +122,16 @@
               <p>Backpacks, rigs, helmets, boots, and other storage gear have a small square in the bottom-right corner. Click it to open or close that storage location while reviewing your equipment.</p>
             </section>
             <section class="what-now-card">
+              <h3>Keep your ammo pouches open in a firefight</h3>
+              <p>Open your ammo pouches before fighting so you can grab magazines and reload quickly.</p>
+            </section>
+            <section class="what-now-card">
+              <h3>Get your food and drink from an MRE</h3>
+              <p>Depending on your class, you may be issued an MRE. Take it in your hand and open it to remove the items. Put the drink mix in your water bottle if you want to drink it. To add a spread such as peanut butter or cheese, open both the spread packet and the food, hold the spread packet, then left-click the food. The food can stay in your bag while you do this.</p>
+              <p class="important-control-note"><strong>You cannot put items back into an MRE.</strong> Take out only what you need; once an item is removed, it cannot go back in.</p>
+              <p class="important-control-note"><strong>Do not drink the MRE water bottle empty.</strong> You can refill it from a water cooler, water tank, river, or other water source, but once you drink it completely empty, it can no longer be refilled.</p>
+            </section>
+            <section class="what-now-card">
               <h3>Ask where you are needed</h3>
               <p>Tell your team you are new and ask what needs doing. Follow team chat and the current hold or extraction call. If you spot an enemy approach, a broken barrier, a fire, or someone who needs medical help, call it out with the location and what help is needed.</p>
             </section>
