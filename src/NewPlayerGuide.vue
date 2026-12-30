@@ -120,7 +120,10 @@
               <h3>Check your kit and get oriented</h3>
               <p>Before leaving spawn, check your active hand, weapon, ammunition, role tools, food, and water. Open the <code>F2</code> map to find your FOB, or follow your CO to where the FOB will be; your CO has a crown over their head.</p>
               <p>Backpacks, rigs, helmets, boots, and other storage gear have a small square in the bottom-right corner. Click it to open or close that storage location while reviewing your equipment.</p>
+              <p class="important-control-note"><strong>Know where your emergency autoinjector, ammunition, MRE, and grenades are.</strong> Finding them quickly matters when you need them.</p>
+              <p>The tracker in your helmet lets medics find you on the crew monitor if you go down. Keep your helmet; do not discard it.</p>
               <p class="important-control-note"><strong>Keep your ammo pouches open during a firefight.</strong> That way, you can grab magazines and reload quickly. Pressing <code>F12</code> once to reduce UI clutter keeps your open ammo bags visible and available.</p>
+              <p class="danger-control-note"><strong>Your emergency autoinjector is for emergencies only. Never take two or more at once.</strong></p>
             </section>
             <section class="what-now-card">
               <h3>Get your food and drink from an MRE</h3>
@@ -267,7 +270,7 @@ const section = ref('first-steps');
 .control-list h3 { margin: 0 0 5px; font-size: 1.02rem; }
 .control-list p { margin: 0; color: var(--color-text-soft); line-height: 1.6; }
 .control-list .aim-zone-medical-note { margin-top: 10px; padding: 9px 11px; border: 1px solid #e4c45b; border-left-width: 3px; border-radius: 6px; background: #3d351a; color: #f5e7ad; }
-.control-list .important-control-note { margin-top: 10px; padding: 9px 11px; border: 1px solid #e4c45b; border-left-width: 3px; border-radius: 6px; background: #3d351a; color: #f5e7ad; }
+.control-list .important-control-note, .what-now-card .important-control-note { margin-top: 10px; padding: 9px 11px; border: 1px solid #e4c45b; border-left-width: 3px; border-radius: 6px; background: #3d351a; color: #f5e7ad; }
 .danger-control-note { margin: 10px 0 0; padding: 9px 11px; border: 1px solid #ed625e; border-left-width: 3px; border-radius: 6px; background: #3a1e1d; color: #ffd3cc; line-height: 1.6; }
 .danger-control-note strong { color: #ff8f88; }
 .aim-zone-medical-note strong, .important-control-note strong { color: #ffdf62; }
