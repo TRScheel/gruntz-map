@@ -11,7 +11,6 @@
       <q-tab name="first-steps" label="First steps" />
       <q-tab name="what-now" label="What now?" />
       <q-tab name="game-modes" label="Game modes" />
-      <q-tab name="scratchpad" label="Scratchpad" />
     </q-tabs>
 
     <q-tab-panels v-model="section" class="guide-panels">
@@ -177,7 +176,7 @@
               <ul class="what-now-task-list">
                 <li>Save ammunition: aim for zombie heads and use controlled shots. Running and gunfire carry farther than crawling, so avoid making noise you do not need to make.</li>
                 <li>Keep the base flag planted. A closed base with its flag planted prevents zombie spawns within 24 tiles, and timed supply income also requires a planted flag.</li>
-                <li>When extraction starts, follow the team’s destination and move together. There are no respawns.</li>
+                <li>When extraction starts, follow the team’s destination and move together.</li>
               </ul>
               <a href="/enemies/zombies">Zombie guide</a>
             </section>
@@ -186,7 +185,7 @@
               <ul class="what-now-task-list">
                 <li>Use preparation to get ready before the hive becomes active. Drones hunt at night and return toward the nest at dawn; watch caves and vent routes.</li>
                 <li>If a facehugger catches you, tell a medic immediately. An embryo needs to be removed before it reaches its final stage.</li>
-                <li>Stay with your team during extraction and follow the called route. There are no respawns.</li>
+                <li>Stay with your team during extraction and follow the called route.</li>
               </ul>
               <a href="/enemies/xenos">Xeno guide</a>
             </section>
@@ -203,8 +202,9 @@
               <h3>Incursion</h3>
               <ul class="what-now-task-list">
                 <li>PAVN use sight and sound to find people. Stay behind cover, move quietly when you can, and get prone when shots are passing nearby.</li>
+                <li>If a grenade lands outside a trench, stay down in cover; trench protection reduces some blast and fragment damage but does not make the blast harmless.</li>
                 <li>Listen to Division’s mortar warnings. Once they start giving a bearing or location, leave that area and keep moving until the shelling ends.</li>
-                <li>Follow the team’s calls through the assault and extraction. There are no respawns.</li>
+                <li>Follow the team’s calls through the assault and extraction.</li>
               </ul>
               <a href="/enemies/incursion">Incursion guide</a>
             </section>
@@ -212,65 +212,6 @@
         </section>
       </q-tab-panel>
 
-      <q-tab-panel name="scratchpad" class="guide-panel">
-        <section class="scratchpad" aria-labelledby="scratchpad-title">
-          <div class="scratchpad-heading">
-            <div>
-              <h2 id="scratchpad-title">Scratchpad of topics to cover</h2>
-              <p class="section-intro">Working outline only. These are ideas and details to sort into the guide or link to other pages; this is not finished player-facing copy. Remove a topic here once it is covered elsewhere.</p>
-            </div>
-            <span class="draft-label">Planning notes</span>
-          </div>
-
-          <ul class="scratchpad-list">
-            <li><strong>Fire, fuel, and explosives</strong>
-              <ul>
-                <li>If a grenade lands outside a trench, stay down in cover; trench protection reduces some blast and fragment damage but does not make the blast harmless.</li>
-                <li>Report a dangerous pile or fire and let an engineer or experienced teammate handle it.</li>
-              </ul>
-            </li>
-            <li><strong>Weapons and firing lines</strong>
-              <ul>
-                <li>Use controlled fire and the fire mode that suits the weapon; scope and accuracy effects vary by weapon and traits.</li>
-                <li>Consider close-range options carefully: melee damage depends on weapon and traits; a bayoneted gun in Harm intent can hit a teammate on the clicked tile.</li>
-                <li>Shotgun shots can be heard at long range; the sound range does not mean AI hears them from the same distance.</li>
-              </ul>
-            </li>
-            <li><strong>Cold-weather survival on LV759</strong>
-              <ul>
-                <li>LV759 starts in winter about two rounds in five; Anomaly on LV759 is always winter.</li>
-                <li>Blizzards reduce movement, accuracy, and vision; eye protection helps with storm exposure and roofs block it.</li>
-                <li>Wet clothing, wind, and water increase cooling. Damp, wet, and soaked clothing retain progressively less warmth.</li>
-                <li>Cold, freezing, and hypothermia reduce movement and accuracy; severe hypothermia can cause unconsciousness, dropped items, or cardiac arrest.</li>
-                <li>Frostnip can heal after warming. Frostbite needs treatment while warm; untreated frozen tissue can progress to necrosis, which needs surgery.</li>
-                <li>Know nearby heat sources: fireplaces, fire barrels, radiators, and vehicle heaters. Reachable heat doubles drying speed (+100%) unless rain is reaching you or you are standing in water.</li>
-                <li>Clear snow from a tile before digging; use Help intent with a shovel, spade, or open entrenching tool.</li>
-                <li>Snow clothing is ordered from the supply console; parkas and snow suits close their pockets while worn.</li>
-              </ul>
-            </li>
-            <li><strong>End of round and service</strong>
-              <ul>
-                <li>Explain citation voting requirements and the end-of-round board.</li>
-                <li>Describe service ribbons and the hours or actions counted toward their milestones.</li>
-              </ul>
-            </li>
-            <li><strong>Mode and role-specific callouts</strong>
-              <ul>
-                <li>Incursion: PAVN mortar warnings, moving during barrages, finding pits, and how trenches, tents, pillboxes, and bunkers handle shells.</li>
-                <li>Helicopters: rotor wash, goggles, crosswind, drift, and safe movement around aircraft.</li>
-                <li>Different enemy abilities and routes in Zombie, Xeno, Anomaly, and Incursion modes.</li>
-                <li>Specialist topics to verify or link elsewhere: hold selection and fallback lines; barrier repair, fireproofing, and wire; zombie climbs and breaches; Xeno vents and acid; Anomaly emitters and Geiger counters; class webbing; cook-off thresholds; enemy armor; weapon and melee comparisons.</li>
-                <li>Check code or reproduce in game before turning uncertain details into rules.</li>
-              </ul>
-            </li>
-            <li><strong>Research and verification</strong>
-              <ul>
-                <li>Research note: <code>docs/discord-new-player-research.md</code> records the claim-by-claim review and items needing in-game reproduction.</li>
-              </ul>
-            </li>
-          </ul>
-        </section>
-      </q-tab-panel>
     </q-tab-panels>
   </main>
 </template>
@@ -321,20 +262,8 @@ const section = ref('first-steps');
 .aim-medical-callout h3 { margin: 0 0 6px; font-size: 1.05rem; }
 .aim-medical-callout p { margin: 0 0 9px; color: var(--color-text-soft); line-height: 1.6; }
 .aim-medical-callout a { color: var(--color-positive-outline); text-underline-offset: 3px; }
-.scratchpad { padding: 20px; border: 1px solid var(--color-border-divider); border-radius: var(--radius-card); background: var(--color-surface-panel); }
-.scratchpad-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 18px; }
-.scratchpad-heading .section-intro { max-width: 760px; margin-bottom: 20px; }
-.draft-label { flex: 0 0 auto; padding: 5px 9px; border: 1px solid var(--color-positive-outline); border-radius: 999px; color: var(--color-positive-outline); font-size: .75rem; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
-.scratchpad-list, .scratchpad-list ul { display: grid; gap: 10px; margin: 0; padding-left: 1.25rem; color: var(--color-text-soft); line-height: 1.55; }
-.scratchpad-list > li { padding-left: 3px; }
-.scratchpad-list strong { color: var(--color-text-primary); }
-.scratchpad-list ul { gap: 5px; margin-top: 5px; }
-.scratchpad-list code { overflow-wrap: anywhere; }
 @media (max-width: 640px) {
   .control-list li { grid-template-columns: 1fr; gap: 9px; }
   .control-list kbd { margin-top: 0; }
-  .scratchpad { padding: 16px; }
-  .scratchpad-heading { display: block; }
-  .draft-label { display: inline-block; margin-bottom: 16px; }
 }
 </style>
