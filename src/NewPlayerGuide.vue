@@ -185,7 +185,7 @@
             <section class="what-now-card">
               <h3>Zombie Survival</h3>
               <ul class="what-now-task-list">
-                <li><strong>Head targeting is a must against zombies.</strong> Melee is extremely effective because it avoids loud shots that attract more zombies and stray rounds that can hit friendlies in a crowd.</li>
+                <li><strong class="inline-warning-text">Head targeting is a must against zombies.</strong> Melee is extremely effective because it avoids loud shots that attract more zombies and stray rounds that can hit friendlies in a crowd.</li>
                 <li>Loud gunfire can attract more zombies, and shots into a crowd can hit friendlies among them. Avoid unnecessary shooting and watch your line of fire.</li>
                 <li>Keep the base flag planted. A closed base with its flag planted prevents zombie spawns within 24 tiles, and timed supply income also requires a planted flag.</li>
                 <li>When extraction starts, follow the team’s destination and move together.</li>
