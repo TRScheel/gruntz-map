@@ -21,7 +21,7 @@
           <ol class="control-list">
             <li>
               <kbd>1 · 2 · 3 · 4</kbd>
-              <div><h3>Choose your interaction mode</h3><p><code>1</code> is Help, <code>2</code> is Disarm, <code>3</code> is Grab, and <code>4</code> is Harm. Leave Help selected for everyday movement and interactions. Switch to Harm when you are attacking with melee. Grab is rarely needed; <code>Ctrl-click</code> and drag a person or item instead. Disarm is not useful in normal play.</p><p class="important-control-note"><strong>Pushing friendlies around? Stuck against a small group of zombies?</strong> You are probably in Harm mode. Press <code>1</code> to return to Help and move through friendlies and past smaller zombie groups.</p></div>
+              <div><h3>Choose your interaction mode</h3><p><code>1</code> is Help, <code>2</code> is Disarm, <code>3</code> is Grab, and <code>4</code> is Harm. Leave Help selected for everyday movement and interactions. Switch to Harm when you are attacking with melee. Grab is rarely needed; <code>Ctrl-click</code> to drag a person or item instead. Disarm is not useful in normal play.</p><p class="important-control-note"><strong>Pushing friendlies around? Stuck against a small group of zombies?</strong> You are probably in Harm mode. Press <code>1</code> to return to Help and move through friendlies and past smaller zombie groups.</p></div>
             </li>
             <li>
               <kbd>X</kbd>
