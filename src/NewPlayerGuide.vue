@@ -176,6 +176,7 @@
               <ul class="what-now-task-list">
                 <li>PAVN use sight and sound to find people. Stay behind cover, move quietly when you can, and get prone when shots are passing nearby.</li>
                 <li>If a grenade lands outside a sandbagged trench or stronger cover, get down inside and stay there. The blast will do almost nothing to you. <strong class="inline-warning-text">If a grenade lands outside the trench, do not feel you need to grab it.</strong> Stay sheltered; reaching for it puts you and everyone in the trench at greater risk.</li>
+                <li>If a live grenade lands in your trench, click it to pick it up; this automatically enables throw mode. <strong class="inline-warning-text">Do not press <code>R</code> to enable throw mode: it turns throw mode back off, leaving the grenade in your hand.</strong> With throw mode already on, click an enemy or tile to throw it back.</li>
                 <li>Watch for incoming mortar rounds and avoid their landing spots. Stay down, and get into a trench or bunker if you are not already in one.</li>
                 <li>A whistle blows before a banzai charge: the PAVN commander sends three squads rushing toward a nearby position. Stay in cover and stop them before they reach your line.</li>
                 <li>Stay out of PAVN smoke grenades and keep 5–10 tiles of clear sight around you; stay back from corners where they can appear at close range. <strong class="inline-warning-text">PAVN are extremely dangerous at melee range. Do not let them close in.</strong></li>
