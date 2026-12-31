@@ -185,7 +185,7 @@
             <section class="what-now-card">
               <h3>Zombie Survival</h3>
               <ul class="what-now-task-list">
-                <li><strong class="inline-warning-text">Head targeting is a must against zombies.</strong> Melee is extremely effective. In Harm mode (<code>4</code>), one standing player can body-block a doorway and keep the horde from reaching teammates behind them. Up to three players can melee the zombies in the opening, turning a horde into a manageable three-on-five fight.</li>
+                <li><strong class="inline-warning-text">Head targeting is a must against zombies.</strong><br>Melee is extremely effective in Harm mode (<code>4</code>).<br><strong class="inline-warning-text">One standing player can stop an entire horde by body-blocking a one-tile gap</strong>, such as a cave entrance or doorway. Up to three players can melee zombies in the opening, keeping the horde away from teammates behind them and turning it into a manageable three-on-five fight.</li>
                 <li>Loud gunfire can attract more zombies, and shots into a crowd can hit friendlies among them. Avoid unnecessary shooting and watch your line of fire.</li>
                 <li>Keep the base flag planted. A closed base with its flag planted prevents zombie spawns within 24 tiles, and timed supply income also requires a planted flag.</li>
                 <li>When extraction starts, follow the team’s destination and move together.</li>
