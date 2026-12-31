@@ -177,7 +177,8 @@
                 <li>PAVN use sight and sound to find people. Stay behind cover, move quietly when you can, and get prone when shots are passing nearby.</li>
                 <li>If a grenade lands outside a sandbagged trench or stronger cover, get down inside and stay there. The blast will do almost nothing to you; do not risk reaching for the grenade.</li>
                 <li>Watch for incoming mortar rounds and avoid their landing spots. Stay down, and get into a trench or bunker if you are not already in one.</li>
-                <li>Follow the team’s calls through the assault and extraction.</li>
+                <li>After a 45-second lull, the PAVN commander can order a banzai charge, sending three squads rushing toward a nearby position. Stay in cover and stop them before they reach your line.</li>
+                <li><strong class="inline-warning-text">PAVN are extremely dangerous at melee range. Do not let them close in.</strong></li>
               </ul>
               <a href="/enemies/incursion">Incursion guide</a>
             </section>
