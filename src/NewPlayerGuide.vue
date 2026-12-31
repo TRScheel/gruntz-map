@@ -208,7 +208,7 @@
             <section class="what-now-card">
               <h3>Anomaly</h3>
               <ul class="what-now-task-list">
-                <li>You cannot kill the Old One. Attacking it or setting its tile on fire starts a hunt, so do not treat it like an ordinary enemy.</li>
+                <li>Watch for the DREAD moodlet: its hint says “Something is near,” and it grows as the Old One approaches. You may hear its whispers or breathing and see nearby lights flicker, doors slam, or loose objects move. Do not attack it or set its tile on fire; that starts a hunt. <strong class="inline-warning-text">The Old One cannot be killed. If it kills you, you are permadead and cannot be revived.</strong></li>
                 <li>Follow command’s plan for containment emitters. Turning one on speeds up the Old One’s hunt cycle.</li>
                 <li>Keep an eye on your team and the extraction call; the round moves from the anomaly event into containment, then extraction.</li>
               </ul>
