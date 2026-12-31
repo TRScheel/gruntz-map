@@ -33,6 +33,8 @@ npm run deploy:cloudflare
 
 The first deployment creates a Worker named `gruntzmapper`. Wrangler serves the files from `dist/` and applies `public/_headers` copied into that directory. Cloudflare's remote build environment does not have the local game installation needed by the exporter, so build and deploy from a machine that has the game installed.
 
+The short guide address `npg.gruntzmapper.com` is a separate redirect Worker. Deploy it with `npx wrangler deploy --config wrangler.npg-redirect.jsonc`; Wrangler creates the custom domain and its DNS and certificate setup. It redirects every request on that hostname to `/new-player-guide` on the main site.
+
 ## Publish a development preview
 
 Run `npm run deploy:cloudflare:dev` to build the current checkout and publish it to the `gruntzmapper-dev` Worker's `workers.dev` URL. Wrangler prints the preview URL. This deployment uses its own config and has no custom domain routes.

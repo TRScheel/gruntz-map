@@ -1,0 +1,14 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "gruntzmapper-npg-redirect",
+  "main": "./cloudflare/npg-redirect-worker.js",
+  "compatibility_date": "2026-12-31",
+  "workers_dev": false,
+  "routes": [
+    {
+      "pattern": "npg.gruntzmapper.com",
+      "custom_domain": true,
+      "zone_name": "gruntzmapper.com"
+    }
+  ]
+}
