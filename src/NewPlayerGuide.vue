@@ -212,7 +212,7 @@
                 <li>Containment emitters project laser beams that the team uses to form a powered field around the Old One. Powering an emitter speeds up its hunt cycle, and trapping it inside an active field forces it to hunt. <strong class="inline-warning-text">Stay out of the lasers: crossing a beam sets you on fire. If it happens, do not panic-run through the FOB; you could set off other hazards.</strong></li>
                 <li>Skitterers have very little health; a single hit from almost anything kills them. One or two layers of barbed or razor wire outside the FOB often kill them before they get inside. If they find a gap, ask engineers to wire it up. <strong class="inline-warning-text">The panic reaction to a skitterer inside the FOB is often worse than the skitterer itself.</strong></li>
                 <li>Similar to Xenos, Anomaly creatures avoid fire but can take a huge amount of bullets, so do not travel alone. On the way to extraction, stay with someone carrying a flamethrower so they can keep the larger creatures at bay. <strong class="inline-warning-text">Do not expect to handle the larger Anomaly creatures alone without fire. Run and regroup instead.</strong></li>
-                <li>Keep an eye on your team and the extraction call; the round moves from the anomaly event into containment, then extraction.</li>
+                <li>In Anomaly, a FOB is often lost to a cook-off after someone catches fire from an emitter and sets off stored supplies. Keep the FOB tidy: put away loose ammunition, fuel, and explosives.</li>
               </ul>
               <a href="/enemies/anomalies">Anomaly guide</a>
             </section>
