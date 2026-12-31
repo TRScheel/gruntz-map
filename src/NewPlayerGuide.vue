@@ -3,7 +3,7 @@
     <header class="guide-hero">
       <p class="eyebrow">Guides</p>
       <h1>New Player Guide</h1>
-      <p>Start with a few controls that make a big difference in your first round.</p>
+      <p>Learn the essential controls, how to help your team, and what to expect in each game mode.</p>
     </header>
 
     <q-tabs v-model="section" align="left" no-caps active-color="positive" indicator-color="positive"
