@@ -197,9 +197,7 @@
             <section class="what-now-card">
               <h3>Xeno Survival</h3>
               <ul class="what-now-task-list">
-                <li>Use preparation to get ready before the hive becomes active. Drones hunt at night and return toward the nest at dawn; watch caves and vent routes.</li>
-                <li>If a facehugger catches you, tell a medic immediately. An embryo needs to be removed before it reaches its final stage.</li>
-                <li>Stay with your team during extraction and follow the called route.</li>
+                <li>Facehuggers leap onto people, usually knock them unconscious, and implant an embryo. The embryo grows inside you and eventually bursts out.<br><strong class="inline-warning-text">Being facehugged is a life-or-death emergency. You need immediate medical intervention to remove the embryo or you will be permakilled and cannot be revived.</strong></li>
               </ul>
               <a href="/enemies/xenos">Xeno guide</a>
             </section>
