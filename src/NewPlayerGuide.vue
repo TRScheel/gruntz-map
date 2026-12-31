@@ -267,11 +267,16 @@
                 <li><strong>Parse Local Text:</strong> Leave it on to turn typed callouts into voiced emotes. Typing “medic” calls “Medic!” and “np” calls “No problem.”</li>
                 <li><strong>Emote Voices:</strong> Mute individual voices you do not want to hear. The Moan emote is often spammed and has no useful callout, so it is a good one to mute; choose the rest to your taste.</li>
               </ul>
-              <p>Set Master, SFX, and Music volume to levels that work for you.</p>
             </section>
             <section class="what-now-card">
               <h3>Interface</h3>
-              <p>Adjust the interface, HUD, chat, and moodle scales until text and status information are easy to read. Increase window opacity if text over the map is hard to see.</p>
+              <ul class="what-now-task-list">
+                <li><strong>Frame Statistics:</strong> Turn it on to keep your frame stats visible. Once it is on, remove its key binding if you do not need to toggle it again.</li>
+                <li><strong>Tile Coordinates:</strong> Keep them on. Exact tile positions make it easier to give teammates useful callouts.</li>
+                <li><strong>Interface and HUD Scale:</strong> Adjust both so the layout fits your screen and the controls remain easy to click. Making them too small can make the interface difficult to use.</li>
+                <li><strong>Other interface sizes:</strong> Adjust gauge, moodle, and chat scales, plus HUD and window transparency, to keep the information you use easy to read.</li>
+                <li><strong>Scope Crosshair Width:</strong> The default 1 px crosshair can be hard to see in a fight. Increase it until it stands out clearly.</li>
+              </ul>
             </section>
           </div>
         </section>
