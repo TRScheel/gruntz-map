@@ -81,7 +81,7 @@
             </li>
             <li>
               <kbd>Q · R</kbd>
-              <div><h3>Drop with Q; throw with R</h3><p><code>Q</code> drops the item you are holding or the item under your cursor. <code>R</code> throws the item in your active hand. Check which item is selected before pressing either key.</p></div>
+              <div><h3>Drop with Q; throw with R</h3><p><code>Q</code> drops the item you are holding or the item under your cursor. <code>R</code> throws the item in your active hand. Check which item is selected before pressing either key.</p><p class="important-control-note"><strong>Moving a downed teammate?</strong> If someone is ready to help on the other side, throwing them up a Z level or across a trench line is the fastest way to get them over the barrier.</p></div>
             </li>
             <li>
               <kbd>LEFT<br>CLICK</kbd>
