@@ -234,7 +234,13 @@
           <div class="what-now-sections">
             <section class="what-now-card">
               <h3>Controls</h3>
-              <p>Rebind aim-zone keys if the numpad is awkward to use. Put important actions on keys you can reach quickly while moving. Shortcuts for common emotes let you send a quick callout without stopping to type; group related calls on nearby keys and leave rarely used emotes for the emote menu. Check for duplicate bindings and conflicts with gameplay keys: one press can trigger more than one action.</p>
+              <p>Rebind aim-zone keys if the numpad is awkward to use. Put important actions on keys you can reach quickly while moving.</p>
+              <ul class="what-now-task-list">
+                <li><strong>Use your mouse thumb buttons for attachments.</strong> Bind Toggle Rail and Toggle Underbarrel to <code>Mouse 5</code> and <code>Mouse 4</code> if your mouse has side buttons. You can switch a weapon attachment without moving your fingers off movement and aim.</li>
+                <li><strong>Build a small emote shortcut cluster.</strong> Put frequent calls on easy-to-reach keys and pair related calls with Shift: for example, <code>F4</code> Medic and <code>Shift+F4</code> War Cry, or <code>F6</code> Sorry and <code>Shift+F6</code> Fall Back. Use other nearby keys for calls like Thanks, Panic, Okay, and No Problem; leave rare emotes in the emote menu. Medic and CPR bindings send emotes, not medical treatment.</li>
+                <li><strong>Make quick answers easy.</strong> The number-row <code>5</code> and <code>6</code> can be Roger and Negative, with <code>Shift+5</code> and <code>Shift+6</code> for Yes and No. This keeps short responses together so you can answer without typing.</li>
+                <li><strong>Check for key conflicts before applying.</strong> By default, <code>F4</code> toggles projectile spread and <code>F5</code> toggles frame statistics, so move those bindings if you assign emotes there. Give each emote its own key too: pressing a key bound to multiple emotes sends all of them.</li>
+              </ul>
             </section>
             <section class="what-now-card">
               <h3>Gameplay</h3>
