@@ -258,7 +258,7 @@
             </section>
             <section class="what-now-card">
               <h3>Graphics</h3>
-              <p>Set an FPS limit your computer can sustain. Turn on VSYNC if screen tearing bothers you, then adjust graphics quality options if performance needs a boost.</p>
+              <p>Turn off Bloom if fog or clusters of parachute flares make the screen hard to see. Raising Tonemap Gamma can improve visibility in low light, but the darkest areas still need a light source.</p>
             </section>
           </div>
         </section>

@@ -3,7 +3,7 @@
 ## Unreleased
 
 - Settings guidance now gives examples for quick attachment and emote bindings, including paired function-key callouts, and explains when to remove an unused FPS toggle binding.
-- The New Player Guide’s Settings tab explains useful control, gameplay, interface, and graphics options, including vehicle view, movement prediction, and armed-grenade pickup behavior.
+- The New Player Guide’s Settings tab explains useful control, gameplay, and interface options, recommends turning off Bloom when fog or parachute flares obscure the view, and describes how Tonemap Gamma helps in low light.
 - PAVN grenade guidance now explains that the active hand must be empty to pick up a grenade and reminds players to plan how to free it before a firefight.
 - Added `npg.gruntzmapper.com` as a short redirect to the New Player Guide.
 - The home page Guides list now puts New Player Guide first, followed by Defense Guide, Fortifications, and Trait Reference.
