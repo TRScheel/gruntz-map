@@ -253,12 +253,15 @@
               </ul>
             </section>
             <section class="what-now-card">
-              <h3>Interface</h3>
-              <p>Adjust the interface, HUD, chat, and moodle scales until text and status information are easy to read. Increase window opacity if text over the map is hard to see.</p>
+              <h3>Graphics</h3>
+              <ul class="what-now-task-list">
+                <li><strong>Bloom:</strong> Turn it off if fog or clusters of parachute flares make the screen hard to see.</li>
+                <li><strong>Tonemap Gamma:</strong> Raise it to improve visibility in low light. The darkest areas still need a light source.</li>
+              </ul>
             </section>
             <section class="what-now-card">
-              <h3>Graphics</h3>
-              <p>Turn off Bloom if fog or clusters of parachute flares make the screen hard to see. Raising Tonemap Gamma can improve visibility in low light, but the darkest areas still need a light source.</p>
+              <h3>Interface</h3>
+              <p>Adjust the interface, HUD, chat, and moodle scales until text and status information are easy to read. Increase window opacity if text over the map is hard to see.</p>
             </section>
           </div>
         </section>
