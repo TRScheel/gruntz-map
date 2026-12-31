@@ -3,7 +3,7 @@
     <header class="guide-hero">
       <p class="eyebrow">Guides</p>
       <h1>New Player Guide</h1>
-      <p>Learn the essential controls, how to help your team, and what to expect in each game mode.</p>
+      <p>Learn the controls, tune your settings, help your team, and handle each game mode.</p>
     </header>
 
     <q-tabs v-model="section" align="left" no-caps active-color="positive" indicator-color="positive"
@@ -11,6 +11,7 @@
       <q-tab name="first-steps" label="First steps" />
       <q-tab name="what-now" label="What now?" />
       <q-tab name="game-modes" label="Game modes" />
+      <q-tab name="settings" label="Settings" />
     </q-tabs>
 
     <q-tab-panels v-model="section" class="guide-panels">
@@ -221,6 +222,31 @@
                 <li>In Anomaly, a FOB is often lost to a cook-off after someone catches fire from an emitter and sets off stored supplies. <strong class="inline-warning-text">Keep the FOB tidy:</strong> put away loose ammunition, fuel, and explosives. Spread fire extinguishers around the FOB, and carry one yourself so you can quickly help a teammate or put out a nearby fire.</li>
               </ul>
               <a href="/enemies/anomalies">Anomaly guide</a>
+            </section>
+          </div>
+        </section>
+      </q-tab-panel>
+
+      <q-tab-panel name="settings" class="guide-panel">
+        <section aria-labelledby="settings-title">
+          <h2 id="settings-title">Settings worth checking</h2>
+          <p class="section-intro">Open Options to make controls easy to reach, keep important information readable, and tune graphics for your computer.</p>
+          <div class="what-now-sections">
+            <section class="what-now-card">
+              <h3>Controls</h3>
+              <p>Rebind aim-zone keys if the numpad is awkward to use. Put important actions on keys you can reach quickly while moving.</p>
+            </section>
+            <section class="what-now-card">
+              <h3>Gameplay</h3>
+              <p>Keep <strong>AUTO-THROW GRENADE PICKUP</strong> enabled if you want picking up an armed grenade to turn on throw mode automatically, as described in the Incursion tips.</p>
+            </section>
+            <section class="what-now-card">
+              <h3>Interface</h3>
+              <p>Adjust the interface, HUD, chat, and moodle scales until text and status information are easy to read. Increase window opacity if text over the map is hard to see.</p>
+            </section>
+            <section class="what-now-card">
+              <h3>Graphics</h3>
+              <p>Set an FPS limit your computer can sustain. Turn on VSYNC if screen tearing bothers you, then adjust graphics quality options if performance needs a boost.</p>
             </section>
           </div>
         </section>
