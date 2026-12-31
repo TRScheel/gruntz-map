@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- PAVN grenade guidance now explains that the active hand must be empty to pick up a grenade and reminds players to plan how to free it before a firefight.
 - Added `npg.gruntzmapper.com` as a short redirect to the New Player Guide.
 - The home page Guides list now puts New Player Guide first, followed by Defense Guide, Fortifications, and Trait Reference.
 - The New Player Guide adds a Game modes tab with starter tips for Incursion, Zombie Survival, Xeno Survival, and Anomaly. Its “What now?” tab gives mode-neutral advice for checking your kit, locating emergency gear, retaining your helmet tracker, keeping ammo pouches ready, using MREs, preparing the FOB, storing explosive supplies safely, finding work, communicating team needs, and recognizing important health and exposure moodles. First steps covers quick equipment keys, emergency diving, floor viewing (including the current Page Up smoke and wall visibility bug), F12 UI states and trench fighting, map markers for the FOB and extraction points, clickable aim zones, moving game windows to another monitor, the Codex, separate left- and right-click actions, interaction modes, dropping and throwing items, drag-and-drop, and fire modes.
