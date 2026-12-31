@@ -175,7 +175,7 @@
               <h3>Incursion</h3>
               <ul class="what-now-task-list">
                 <li>PAVN use sight and sound to find people. Stay behind cover, move quietly when you can, and get prone when shots are passing nearby.</li>
-                <li>If a grenade lands outside a trench, stay down in cover; trench protection reduces some blast and fragment damage but does not make the blast harmless.</li>
+                <li>If a grenade lands outside a sandbagged trench or stronger cover, get down inside and stay there. The blast will do almost nothing to you; do not risk reaching for the grenade.</li>
                 <li>Listen to Division’s mortar warnings. Once they start giving a bearing or location, leave that area and keep moving until the shelling ends.</li>
                 <li>Follow the team’s calls through the assault and extraction.</li>
               </ul>
