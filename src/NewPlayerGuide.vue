@@ -188,8 +188,7 @@
                 <li><strong class="inline-warning-text">Head targeting is a must against zombies.</strong></li>
                 <li>Melee is extremely effective in Harm mode (<code>4</code>). <strong class="inline-warning-text">One standing player can stop an entire horde by body-blocking a one-tile gap</strong>, such as a cave entrance or doorway. Up to three players can melee zombies in the opening, keeping the horde away from teammates behind them and turning it into a manageable three-on-five fight.</li>
                 <li>Loud gunfire can attract more zombies, and shots into a crowd can hit friendlies among them. Avoid unnecessary shooting and watch your line of fire. <strong class="inline-warning-text">Keep unsuppressed gunfire as a last resort: there is no zombie problem loud gunfire cannot make worse.</strong></li>
-                <li>Keep the base flag planted. A closed base with its flag planted prevents zombie spawns within 24 tiles, and timed supply income also requires a planted flag.</li>
-                <li>When extraction starts, follow the team’s destination and move together.</li>
+                <li><strong>Keep pain and brute damage under control.</strong> Try to find tramadol for pain and Bicaridine (“Bica”) for brute damage; having your own pill bottle of each is ideal. If you cannot get your own supply, stick with a medic so they can keep you topped up regularly.</li>
               </ul>
               <a href="/enemies/zombies">Zombie guide</a>
             </section>
