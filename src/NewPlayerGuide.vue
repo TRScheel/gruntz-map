@@ -10,6 +10,7 @@
       aria-label="New Player Guide sections" class="guide-tabs">
       <q-tab name="first-steps" label="First steps" />
       <q-tab name="what-now" label="What now?" />
+      <q-tab name="game-modes" label="Game modes" />
       <q-tab name="scratchpad" label="Scratchpad" />
     </q-tabs>
 
@@ -161,6 +162,51 @@
                 <li><strong>Coughing blood:</strong> This is likely a sign of damaged internal organs, which need medical intervention. Treat it as urgent: <strong class="inline-warning-text">get immediate medical evaluation.</strong></li>
                 <li><strong>Unconscious:</strong> Randomly passing out is never normal. It can signal brain injury; severe pain or sedatives can also cause it. <strong class="inline-warning-text">Get immediate medical assistance.</strong></li>
               </ul>
+            </section>
+          </div>
+        </section>
+      </q-tab-panel>
+
+      <q-tab-panel name="game-modes" class="guide-panel">
+        <section aria-labelledby="game-modes-title">
+          <h2 id="game-modes-title">Tips by game mode</h2>
+          <p class="section-intro">The threats and round phases change by mode. Check the mode at the start, then keep these priorities in mind.</p>
+          <div class="what-now-sections">
+            <section class="what-now-card">
+              <h3>Zombie Survival</h3>
+              <ul class="what-now-task-list">
+                <li>Save ammunition: aim for zombie heads and use controlled shots. Running and gunfire carry farther than crawling, so avoid making noise you do not need to make.</li>
+                <li>Keep the base flag planted. A closed base with its flag planted prevents zombie spawns within 24 tiles, and timed supply income also requires a planted flag.</li>
+                <li>When extraction starts, follow the team’s destination and move together. There are no respawns.</li>
+              </ul>
+              <a href="/enemies/zombies">Zombie guide</a>
+            </section>
+            <section class="what-now-card">
+              <h3>Xeno Survival</h3>
+              <ul class="what-now-task-list">
+                <li>Use preparation to get ready before the hive becomes active. Drones hunt at night and return toward the nest at dawn; watch caves and vent routes.</li>
+                <li>If a facehugger catches you, tell a medic immediately. An embryo needs to be removed before it reaches its final stage.</li>
+                <li>Stay with your team during extraction and follow the called route. There are no respawns.</li>
+              </ul>
+              <a href="/enemies/xenos">Xeno guide</a>
+            </section>
+            <section class="what-now-card">
+              <h3>Anomaly</h3>
+              <ul class="what-now-task-list">
+                <li>You cannot kill the Old One. Attacking it or setting its tile on fire starts a hunt, so do not treat it like an ordinary enemy.</li>
+                <li>Follow command’s plan for containment emitters. Turning one on speeds up the Old One’s hunt cycle.</li>
+                <li>Keep an eye on your team and the extraction call; the round moves from the anomaly event into containment, then extraction.</li>
+              </ul>
+              <a href="/enemies/anomalies">Anomaly guide</a>
+            </section>
+            <section class="what-now-card">
+              <h3>Incursion</h3>
+              <ul class="what-now-task-list">
+                <li>PAVN use sight and sound to find people. Stay behind cover, move quietly when you can, and get prone when shots are passing nearby.</li>
+                <li>Listen to Division’s mortar warnings. Once they start giving a bearing or location, leave that area and keep moving until the shelling ends.</li>
+                <li>Follow the team’s calls through the assault and extraction. There are no respawns.</li>
+              </ul>
+              <a href="/enemies/incursion">Incursion guide</a>
             </section>
           </div>
         </section>
