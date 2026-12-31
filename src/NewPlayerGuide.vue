@@ -85,15 +85,15 @@
             </li>
             <li>
               <kbd>LEFT<br>CLICK</kbd>
-              <div><h3>Use the item in your active hand</h3><p>Left-click a tile or object to use the item in your active hand there. This is how you shoot, place C4, or use a health scanner on someone. Left-click the item in your hand to use it on yourself, such as applying a bandage or taking medicine.</p></div>
+              <div><h3>Use the item in your active hand</h3><p><code>Left-click</code> a tile or object to use the item in your active hand there. This is how you shoot, place C4, or use a health scanner on someone. <code>Left-click</code> the item in your hand to use it on yourself, such as applying a bandage or taking medicine.</p></div>
             </li>
             <li>
               <kbd>RIGHT<br>CLICK</kbd>
-              <div><h3>Inspect tiles and find item actions</h3><p>Right-click a tile to see the people and objects on it, then choose the one you want to inspect or interact with. Right-click an item in your inventory to see the actions available for that item.</p></div>
+              <div><h3>Inspect tiles and find item actions</h3><p><code>Right-click</code> a tile to see the people and objects on it, then choose the one you want to inspect or interact with. <code>Right-click</code> an item in your inventory to see the actions available for that item.</p></div>
             </li>
             <li>
               <kbd>DRAG</kbd>
-              <div><h3>Drag items to reload and store them</h3><p>Drag ammunition onto a gun to reload it. Drag an item into a bag or supply closet to put it away.</p><p class="danger-control-note"><strong>Putting C4 or a gun away?</strong> Drag it into the supply closet. Clicking with C4 in hand can place it on the closet; clicking with a gun in hand can fire it instead of storing it.</p></div>
+              <div><h3>Drag items to reload and store them</h3><p><code>Drag</code> ammunition onto a gun to reload it. <code>Drag</code> an item into a bag or supply closet to put it away.</p><p class="danger-control-note"><strong>Putting C4 or a gun away?</strong> <code>Drag</code> it into the supply closet. <code>Left-clicking</code> with C4 in hand can place it on the closet; <code>Left-clicking</code> with a gun in hand can fire it instead of storing it.</p></div>
             </li>
           </ol>
           <aside class="aim-medical-callout" aria-labelledby="aim-medical-title">
@@ -104,7 +104,7 @@
             <a href="/medical">See body-zone targeting in Medical Reference</a>
             <h3>Z also eats and drinks</h3>
             <p>Use <code>Z</code> to consume food or drink held in your hands.</p>
-            <h3>You can click the aim zones</h3>
+            <h3>You can <code>click</code> the aim zones</h3>
             <p>Select a body zone from the controls in the bottom-right of the screen as well as with the numpad.</p>
             <h3>Move game windows to another monitor</h3>
             <p>Drag chat, the health analyzer, the crew monitor, and other game windows to a second monitor. They lose the CRT effect there, which can make them easier to read, especially chat.</p>
@@ -120,7 +120,7 @@
             <section class="what-now-card">
               <h3>Check your kit and get oriented</h3>
               <p>Before leaving spawn, check your active hand, weapon, ammunition, role tools, food, and water. Open the <code>F2</code> map to find your FOB, or follow your CO to where the FOB will be; your CO has a crown over their head.</p>
-              <p>Backpacks, rigs, helmets, boots, and other storage gear have a small square in the bottom-right corner. Click it to open or close that storage location while reviewing your equipment.</p>
+              <p>Backpacks, rigs, helmets, boots, and other storage gear have a small square in the bottom-right corner. <code>Click</code> it to open or close that storage location while reviewing your equipment.</p>
               <p><strong class="inline-warning-text">Know where your emergency autoinjector, ammunition, MRE, and grenades are.</strong> Finding them quickly matters when you need them.</p>
               <p>The tracker in your helmet lets medics find you on the crew monitor if you go down. <strong class="inline-warning-text">Keep the tracker; do not discard it.</strong></p>
               <p><strong class="inline-warning-text">Keep your ammo pouches open during a firefight.</strong> That way, you can grab magazines and reload quickly. Pressing <code>F12</code> once to reduce UI clutter keeps your open ammo bags visible and available.</p>
@@ -128,21 +128,22 @@
             </section>
             <section class="what-now-card">
               <h3>Get your food and drink from an MRE</h3>
-              <p>Depending on your class, you may be issued an MRE. Take it in your hand and open it to remove the items. Put the drink mix in your water bottle if you want to drink it. To add a spread such as peanut butter or cheese, open both the spread packet and the food, hold the spread packet, then left-click the food. The food can stay in your bag while you do this.</p>
+              <p>Depending on your class, you may be issued an MRE. Take it in your hand and open it to remove the items. Put the drink mix in your water bottle if you want to drink it. To add a spread such as peanut butter or cheese, open both the spread packet and the food, hold the spread packet, then <code>left-click</code> the food. The food can stay in your bag while you do this.</p>
               <p class="important-control-note"><strong>You cannot put items back into an MRE.</strong> Take out only what you need; once an item is removed, it cannot go back in.</p>
               <p class="important-control-note"><strong>Do not drink the MRE water bottle empty.</strong> You can refill it from a water cooler, water tank, river, or other water source, but once you drink it completely empty, it can no longer be refilled.</p>
             </section>
             <section class="what-now-card">
               <h3>Learn from the people and tools around you</h3>
-              <p>Right-click a character and choose Examine to check their equipment and condition. The Examine window shows current health, temperature, and warmth for you and other people. Check these readings often, especially during winter operations.</p>
-              <p class="important-control-note"><strong>Commend helpful players.</strong> Right-click a player to commend them; you can do it as a ghost too. Give commendations before the round ends, since the end-game lobby does not allow them. You can give three per round, one to each person.</p>
+              <p><code>Right-click</code> a character and choose Examine to check their equipment and condition. The Examine window shows current health, temperature, and warmth for you and other people. Check these readings often, especially during winter operations.</p>
+              <p><code>Right-click</code> a player and choose Battle Buddy to mark them with a yellow heart above their head. You can only have one battle buddy at a time; it can help you stick with someone who can mentor you.</p>
+              <p class="important-control-note"><strong>Commend helpful players.</strong> <code>Right-click</code> a player to commend them; you can do it as a ghost too. Give commendations before the round ends, since the end-game lobby does not allow them. You can give three per round, one to each person.</p>
             </section>
             <section class="what-now-card">
               <h3>Ask where you are needed</h3>
               <p>Tell your team you are new and ask what needs doing. Follow team chat and the current hold or extraction call. If you spot an enemy approach, a broken barrier, a fire, or someone who needs medical help, call it out with the location and what help is needed.</p>
               <p>At the FOB and not sure what to do? These jobs are always useful:</p>
               <ul class="what-now-task-list">
-                <li><strong>Fill sandbags.</strong> Hold empty sandbags in one hand and a shovel or expanded entrenching tool in the other, then click a dirt tile with the tool.</li>
+                <li><strong>Fill sandbags.</strong> Hold empty sandbags in one hand and a shovel or expanded entrenching tool in the other, then <code>left-click</code> a dirt tile with the tool.</li>
                 <li><strong>Stage fire extinguishers around the FOB.</strong> Turn their safeties OFF and leave them where teammates can grab one quickly. With the safety off, an extinguisher is ready to use as soon as someone picks it up during an emergency.</li>
                 <li><strong>Store loose ammunition and fuel safely.</strong> Loose ammo, fuel, grenade boxes, and other explosive supplies can cook off, causing explosions that injure people and destroy gear. Put them in a supply closet or dedicated bunker, away from fires and the frontline. If you are unsure where they belong, ask someone before storing them.</li>
               </ul>
@@ -177,7 +178,7 @@
               <ul class="what-now-task-list">
                 <li>PAVN use sight and sound to find people. Stay behind cover, move quietly when you can, and get prone when shots are passing nearby.</li>
                 <li>If a grenade lands outside a sandbagged trench or stronger cover, get down inside and stay there. The blast will do almost nothing to you. <strong class="inline-warning-text">If a grenade lands outside the trench, do not feel you need to grab it.</strong> Stay sheltered; reaching for it puts you and everyone in the trench at greater risk.</li>
-                <li>If a live grenade lands in your trench, click it to pick it up; this automatically enables throw mode. <strong class="inline-warning-text">Do not press <code>R</code> to enable throw mode: it turns throw mode back off, leaving the grenade in your hand.</strong> With throw mode already on, click an enemy or tile to throw it back.</li>
+                <li>If a live grenade lands in your trench, <code>left-click</code> it to pick it up; this automatically enables throw mode. <strong class="inline-warning-text">Do not press <code>R</code> to enable throw mode: it turns throw mode back off, leaving the grenade in your hand.</strong> With throw mode already on, <code>left-click</code> an enemy or tile to throw it back.</li>
                 <li>Watch for incoming mortar rounds and avoid their landing spots. Stay down, and get into a trench or bunker if you are not already in one.</li>
                 <li>A whistle blows before a banzai charge: the PAVN commander sends three squads rushing toward a nearby position. Stay in cover and stop them before they reach your line.</li>
                 <li>Stay out of PAVN smoke grenades and keep 5–10 tiles of clear sight around you; stay back from corners where they can appear at close range. <strong class="inline-warning-text">PAVN are extremely dangerous at melee range. Do not let them close in.</strong></li>
