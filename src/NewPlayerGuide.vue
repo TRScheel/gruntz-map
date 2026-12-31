@@ -172,6 +172,16 @@
           <p class="section-intro">The threats and round phases change by mode. Check the mode at the start, then keep these priorities in mind.</p>
           <div class="what-now-sections">
             <section class="what-now-card">
+              <h3>Incursion</h3>
+              <ul class="what-now-task-list">
+                <li>PAVN use sight and sound to find people. Stay behind cover, move quietly when you can, and get prone when shots are passing nearby.</li>
+                <li>If a grenade lands outside a trench, stay down in cover; trench protection reduces some blast and fragment damage but does not make the blast harmless.</li>
+                <li>Listen to Division’s mortar warnings. Once they start giving a bearing or location, leave that area and keep moving until the shelling ends.</li>
+                <li>Follow the team’s calls through the assault and extraction.</li>
+              </ul>
+              <a href="/enemies/incursion">Incursion guide</a>
+            </section>
+            <section class="what-now-card">
               <h3>Zombie Survival</h3>
               <ul class="what-now-task-list">
                 <li>Save ammunition: aim for zombie heads and use controlled shots. Running and gunfire carry farther than crawling, so avoid making noise you do not need to make.</li>
@@ -197,16 +207,6 @@
                 <li>Keep an eye on your team and the extraction call; the round moves from the anomaly event into containment, then extraction.</li>
               </ul>
               <a href="/enemies/anomalies">Anomaly guide</a>
-            </section>
-            <section class="what-now-card">
-              <h3>Incursion</h3>
-              <ul class="what-now-task-list">
-                <li>PAVN use sight and sound to find people. Stay behind cover, move quietly when you can, and get prone when shots are passing nearby.</li>
-                <li>If a grenade lands outside a trench, stay down in cover; trench protection reduces some blast and fragment damage but does not make the blast harmless.</li>
-                <li>Listen to Division’s mortar warnings. Once they start giving a bearing or location, leave that area and keep moving until the shelling ends.</li>
-                <li>Follow the team’s calls through the assault and extraction.</li>
-              </ul>
-              <a href="/enemies/incursion">Incursion guide</a>
             </section>
           </div>
         </section>
