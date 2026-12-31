@@ -201,14 +201,14 @@
                 <li>Facehuggers leap onto people, usually knock them unconscious, and implant an embryo. The embryo grows inside you and eventually bursts out. A helmet blocks a facehugger: its first leap knocks the helmet off, and the next can attach to your face. If you quickly put the helmet back on between leaps, it can fend them off essentially indefinitely. <strong class="inline-warning-text">Being facehugged is a life-or-death emergency. You need immediate medical intervention to remove the embryo or you will be permakilled and cannot be revived.</strong></li>
                 <li>Xenos fear and avoid fire, but they can absorb a huge amount of bullets. Unless you have a flamethrower, <strong class="inline-warning-text">roaming alone is tantamount to suicide</strong>; stay with your team.</li>
                 <li>Xeno drones hunt at night and return toward the hive at dawn. <strong class="inline-warning-text">When night falls, stay with your team or inside the base.</strong></li>
-                <li>Half-height walls like sandbags and concrete barriers can hold Xenos back, but if you stand right against one, they can still melee you through it. <strong class="inline-warning-text">A Xeno can shred your limbs and incapacitate you extremely fast. Under no circumstances let one reach melee range.</strong></li>
+                <li>Half-height walls like sandbags and concrete barriers can hold Xenos back, but if you stand right against one, they can still melee you through it. <strong class="inline-warning-text">A Xeno can amputate your limbs and incapacitate you extremely fast. Under no circumstances let one reach melee range.</strong></li>
               </ul>
               <a href="/enemies/xenos">Xeno guide</a>
             </section>
             <section class="what-now-card">
               <h3>Anomaly</h3>
               <ul class="what-now-task-list">
-                <li>Watch for the DREAD moodlet: its hint says “Something is near,” and it grows as the Old One approaches. You may hear its whispers or breathing and see nearby lights flicker, doors slam, or loose objects move. Do not attack it or set its tile on fire; that starts a hunt. <strong class="inline-warning-text">The Old One cannot be killed. If it kills you, you are permadead and cannot be revived.</strong></li>
+                <li>Watch for the DREAD moodlet: its hint says “Something is near,” and it grows as the Old One approaches. The whole game viewport distorts more as it gets closer; when it is very close, the distortion can make it almost impossible to see. You may also hear its whispers or breathing and see nearby lights flicker, doors slam, or loose objects move. Do not attack it or set its tile on fire; that starts a hunt. <strong class="inline-warning-text">The Old One cannot be killed. If it kills you, you are permadead and cannot be revived.</strong></li>
                 <li>Follow command’s plan for containment emitters. Turning one on speeds up the Old One’s hunt cycle.</li>
                 <li>Keep an eye on your team and the extraction call; the round moves from the anomaly event into containment, then extraction.</li>
               </ul>
