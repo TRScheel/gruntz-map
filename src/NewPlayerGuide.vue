@@ -185,7 +185,7 @@
             <section class="what-now-card">
               <h3>Zombie Survival</h3>
               <ul class="what-now-task-list">
-                <li><strong>Head-targeted melee is highly effective against zombies.</strong> Aim for the head when using a melee weapon to conserve ammunition.</li>
+                <li><strong>Head targeting is a must against zombies.</strong> Melee is extremely effective when you strike the head; attacks to other body parts can leave a zombie alive.</li>
                 <li>Loud gunfire can attract more zombies, and shots into a crowd can hit friendlies among them. Avoid unnecessary shooting and watch your line of fire.</li>
                 <li>Keep the base flag planted. A closed base with its flag planted prevents zombie spawns within 24 tiles, and timed supply income also requires a planted flag.</li>
                 <li>When extraction starts, follow the team’s destination and move together.</li>
