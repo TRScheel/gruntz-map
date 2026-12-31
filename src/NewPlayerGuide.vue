@@ -260,6 +260,16 @@
               </ul>
             </section>
             <section class="what-now-card">
+              <h3>Audio</h3>
+              <ul class="what-now-task-list">
+                <li><strong>Tinnitus Mode:</strong> Turn it on. After a grenade, it mutes the audio instead of playing the high-pitched ringing.</li>
+                <li><strong>Emote on Throw:</strong> Leave it on. It is on by default and makes your character yell “Grenade!” when you throw one.</li>
+                <li><strong>Parse Local Text:</strong> Leave it on to turn typed callouts into voiced emotes. Typing “medic” calls “Medic!” and “np” calls “No problem.”</li>
+                <li><strong>Emote Voices:</strong> Mute individual voices you do not want to hear. The Moan emote is often spammed and has no useful callout, so it is a good one to mute; choose the rest to your taste.</li>
+              </ul>
+              <p>Set Master, SFX, and Music volume to levels that work for you.</p>
+            </section>
+            <section class="what-now-card">
               <h3>Interface</h3>
               <p>Adjust the interface, HUD, chat, and moodle scales until text and status information are easy to read. Increase window opacity if text over the map is hard to see.</p>
             </section>
