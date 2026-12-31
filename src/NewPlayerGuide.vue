@@ -120,7 +120,7 @@
             <section class="what-now-card">
               <h3>Check your kit and get oriented</h3>
               <p>Before leaving spawn, check your active hand, weapon, ammunition, role tools, food, and water. Open the <code>F2</code> map to find your FOB, or follow your CO to where the FOB will be; your CO has a crown over their head.</p>
-              <p>Backpacks, rigs, helmets, boots, and other storage gear have a small square in the bottom-right corner. <code>Click</code> it to open or close that storage location while reviewing your equipment.</p>
+              <p>Backpacks, rigs, helmets, boots, and other storage gear have a small square in the bottom-right corner. <code>Left-click</code> it to open or close that storage location while reviewing your equipment.</p>
               <p><strong class="inline-warning-text">Know where your emergency autoinjector, ammunition, MRE, and grenades are.</strong> Finding them quickly matters when you need them.</p>
               <p>The tracker in your helmet lets medics find you on the crew monitor if you go down. <strong class="inline-warning-text">Keep the tracker; do not discard it.</strong></p>
               <p><strong class="inline-warning-text">Keep your ammo pouches open during a firefight.</strong> That way, you can grab magazines and reload quickly. Pressing <code>F12</code> once to reduce UI clutter keeps your open ammo bags visible and available.</p>
@@ -244,7 +244,7 @@ const section = ref('first-steps');
 .guide-panel { padding: 14px 0 0; }
 .guide-panel h2 { margin: 0 0 7px; font-size: clamp(1.35rem, 3vw, 1.8rem); }
 .section-intro { margin: 0 0 20px; }
-.control-list code, .aim-medical-callout code, .what-now-card code { display: inline-block; padding: 1px 5px; border: 1px solid var(--color-border-divider); border-radius: 4px; background: var(--color-surface-app); color: var(--color-positive-outline); font-family: inherit; font-size: .9em; font-weight: 700; line-height: 1.35; white-space: nowrap; }
+.control-list code, .aim-medical-callout code, .what-now-card code { display: inline-block; padding: 1px 5px; border: 1px solid var(--color-border-divider); border-radius: 4px; background: var(--color-surface-app); color: var(--color-positive-outline); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: .9em; font-weight: 700; line-height: 1.35; text-transform: uppercase; white-space: nowrap; }
 .what-now-sections { display: grid; gap: 12px; }
 .what-now-card { padding: 16px 18px; border: 1px solid var(--color-border-divider); border-radius: var(--radius-card); background: var(--color-surface-panel); }
 .what-now-card h3 { margin: 0 0 6px; font-size: 1.05rem; }
