@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Settings guidance now explains why players may rebind aim zones and common emotes, and reminds them to check for duplicate or conflicting shortcuts.
 - The New Player Guide now has a Settings tab covering useful control, gameplay, interface, and graphics options.
 - PAVN grenade guidance now explains that the active hand must be empty to pick up a grenade and reminds players to plan how to free it before a firefight.
 - Added `npg.gruntzmapper.com` as a short redirect to the New Player Guide.

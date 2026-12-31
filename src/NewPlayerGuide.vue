@@ -234,7 +234,7 @@
           <div class="what-now-sections">
             <section class="what-now-card">
               <h3>Controls</h3>
-              <p>Rebind aim-zone keys if the numpad is awkward to use. Put important actions on keys you can reach quickly while moving.</p>
+              <p>Rebind aim-zone keys if the numpad is awkward to use. Put important actions on keys you can reach quickly while moving. Shortcuts for common emotes let you send a quick callout without stopping to type; group related calls on nearby keys and leave rarely used emotes for the emote menu. Check for duplicate bindings and conflicts with gameplay keys: one press can trigger more than one action.</p>
             </section>
             <section class="what-now-card">
               <h3>Gameplay</h3>
