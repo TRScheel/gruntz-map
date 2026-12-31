@@ -201,6 +201,7 @@
                 <li>Facehuggers leap onto people, usually knock them unconscious, and implant an embryo. The embryo grows inside you and eventually bursts out. A helmet blocks a facehugger: its first leap knocks the helmet off, and the next can attach to your face. If you quickly put the helmet back on between leaps, it can fend them off essentially indefinitely. <strong class="inline-warning-text">Being facehugged is a life-or-death emergency. You need immediate medical intervention to remove the embryo or you will be permakilled and cannot be revived.</strong></li>
                 <li>Xenos fear and avoid fire, but they can absorb a huge amount of bullets. Unless you have a flamethrower, <strong class="inline-warning-text">roaming alone is tantamount to suicide</strong>; stay with your team.</li>
                 <li>Xeno drones hunt at night and return toward the hive at dawn. <strong class="inline-warning-text">When night falls, stay with your team or inside the base.</strong></li>
+                <li>Half-height walls like sandbags and concrete barriers can hold Xenos back, but if you stand right against one, they can still melee you through it. <strong class="inline-warning-text">A Xeno can shred your limbs and incapacitate you extremely fast. Under no circumstances let one reach melee range.</strong></li>
               </ul>
               <a href="/enemies/xenos">Xeno guide</a>
             </section>
