@@ -244,7 +244,13 @@
             </section>
             <section class="what-now-card">
               <h3>Gameplay</h3>
-              <p>Keep <strong>AUTO-THROW GRENADE PICKUP</strong> enabled if you want picking up an armed grenade to turn on throw mode automatically, as described in the Incursion tips.</p>
+              <ul class="what-now-task-list">
+                <li><strong>Vehicle Look-Ahead:</strong> Leave it on. Helicopter pilots prefer it because the vehicle view looks ahead with the aircraft’s motion.</li>
+                <li><strong>Predict Own Movement:</strong> Leave it off unless you have high ping. It can help at high ping, but on a struggling server it can make your movement rubberband, especially on busy zombie maps.</li>
+                <li><strong>Always X-Ray Vehicle Roof:</strong> Leave it on; there is little reason to disable the vehicle-roof X-ray view.</li>
+                <li><strong>Tile Pick Armed Grenades:</strong> With this on, in Help mode and with your active hand empty, click an empty spot in a tile to pick up an armed grenade there. Click an empty part of the tile, not a person, gun, or other object.</li>
+                <li><strong>Auto-Throw Grenade Pickup:</strong> Keep it on unless you are deliberately practicing with automatic throw mode disabled. Picking up an armed grenade then automatically enables throw mode.</li>
+              </ul>
             </section>
             <section class="what-now-card">
               <h3>Interface</h3>
