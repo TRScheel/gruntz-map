@@ -185,7 +185,8 @@
             <section class="what-now-card">
               <h3>Zombie Survival</h3>
               <ul class="what-now-task-list">
-                <li>Save ammunition: aim for zombie heads and use controlled shots. Running and gunfire carry farther than crawling, so avoid making noise you do not need to make.</li>
+                <li><strong>Head-targeted melee is highly effective against zombies.</strong> Aim for the head when using a melee weapon to conserve ammunition.</li>
+                <li>Loud gunfire can attract more zombies, and shots into a crowd can hit friendlies among them. Avoid unnecessary shooting and watch your line of fire.</li>
                 <li>Keep the base flag planted. A closed base with its flag planted prevents zombie spawns within 24 tiles, and timed supply income also requires a planted flag.</li>
                 <li>When extraction starts, follow the team’s destination and move together.</li>
               </ul>
