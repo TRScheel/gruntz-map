@@ -100,6 +100,7 @@
             <span class="callout-label">Easy to miss</span>
             <h3 id="aim-medical-title">Your aim zone matters for medical work too</h3>
             <p>Before applying a bandage, set your aim to the injured zone. Choose the correct side for an arm or leg. Bandages use the selected zone, so a wrong target leaves the injury untreated.</p>
+            <p>The character representation is mirrored: its right arm targets your left side, and its left arm targets your right side. If that is confusing, you can rebind the aim-zone keys in Options.</p>
             <a href="/medical">See body-zone targeting in Medical Reference</a>
             <h3>Z also eats and drinks</h3>
             <p>Use <code>Z</code> to consume food or drink held in your hands.</p>
