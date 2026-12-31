@@ -93,7 +93,7 @@
             </li>
             <li>
               <kbd>CTRL +<br>CLICK</kbd>
-              <div><h3>Drag a person or item</h3><p>Hold <code>Ctrl</code> and click-drag a person or item to move it without switching to Grab mode.</p></div>
+              <div><h3>Drag a person or item</h3><p>Hold <code>Ctrl</code> and click to drag a person or item to move it without switching to Grab mode.</p></div>
             </li>
             <li>
               <kbd>DRAG</kbd>
