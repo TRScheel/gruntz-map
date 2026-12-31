@@ -263,7 +263,7 @@ const section = ref('first-steps');
 .control-list p { margin: 0; color: var(--color-text-soft); line-height: 1.6; }
 .control-list .aim-zone-medical-note { margin-top: 10px; padding: 9px 11px; border: 1px solid #e4c45b; border-left-width: 3px; border-radius: 6px; background: #3d351a; color: #f5e7ad; }
 .control-list .important-control-note { margin-top: 10px; padding: 9px 11px; border: 1px solid #e4c45b; border-left-width: 3px; border-radius: 6px; background: #3d351a; color: #f5e7ad; }
-.danger-control-note { margin: 10px 0 0; padding: 9px 11px; border: 1px solid #ed625e; border-left-width: 3px; border-radius: 6px; background: #3a1e1d; color: #ffd3cc; line-height: 1.6; }
+.control-list .danger-control-note, .what-now-card .danger-control-note { margin-top: 10px; padding: 9px 11px; border: 1px solid #ed625e; border-left-width: 3px; border-radius: 6px; background: #3a1e1d; color: #ffd3cc; line-height: 1.6; }
 .danger-control-note strong { color: #ff8f88; }
 .aim-zone-medical-note strong, .important-control-note strong { color: #ffdf62; }
 .aim-medical-callout { margin-top: 20px; padding: 18px 20px; border: 1px solid var(--color-positive-outline); border-left-width: 4px; border-radius: var(--radius-card); background: var(--color-surface-panel); }
