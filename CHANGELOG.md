@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- The New Player Guide now explains that self-treatment targets your character on screen, adds the PAVN night-vision exception, and no longer specifies a squad count for banzai charges.
 - Settings guidance now gives examples for quick attachment and emote bindings, including paired function-key callouts, and explains when to remove an unused FPS toggle binding.
 - The New Player Guide’s Settings tab explains useful control, gameplay, graphics, audio, and interface options, including tinnitus mode, voiced emotes, frame statistics, tile coordinates, and scope crosshair visibility.
 - PAVN grenade guidance now explains that the active hand must be empty to pick up a grenade and reminds players to plan how to free it before a firefight.
