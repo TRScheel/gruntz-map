@@ -53,7 +53,7 @@ export const pageMetadata = new Map([
   }],
   ['/new-player-guide', {
     title: 'New Player Guide',
-    description: 'Learn essential Gruntz controls for hands, two-handed weapons, aim zones, fire modes, going prone, and climbing.',
+    description: 'Learn essential Gruntz controls, useful gameplay and graphics settings, ways to help your team, and tips for each game mode.',
   }],
   ['/tools/replay-logger', {
     title: 'Replay Logger',

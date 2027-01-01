@@ -3,7 +3,7 @@
     <header class="guide-hero">
       <p class="eyebrow">Guides</p>
       <h1>New Player Guide</h1>
-      <p>Learn the essential controls, how to help your team, and what to expect in each game mode.</p>
+      <p>Learn the controls, tune your settings, help your team, and handle each game mode.</p>
     </header>
 
     <q-tabs v-model="section" align="left" no-caps active-color="positive" indicator-color="positive"
@@ -11,6 +11,7 @@
       <q-tab name="first-steps" label="First steps" />
       <q-tab name="what-now" label="What now?" />
       <q-tab name="game-modes" label="Game modes" />
+      <q-tab name="settings" label="Settings" />
     </q-tabs>
 
     <q-tab-panels v-model="section" class="guide-panels">
@@ -45,7 +46,7 @@
             </li>
             <li>
               <kbd>NUMPAD</kbd>
-              <div><h3>Choose an aim zone</h3><p>Use the <code>numpad</code> to choose the body area you are aiming at: head, eyes, chest, groin, arms and hands, or legs and feet. Your selected aim zone applies to melee attacks too, not just shots. Aim for a zombie’s head to kill it. Against PAVN, aim for the chest or head. Aim for the legs when slowing an advancing enemy matters more than killing it quickly.</p><p class="aim-zone-medical-note"><strong>Aim zone also controls medical treatment.</strong> Select the injured zone before bandaging yourself or someone else.</p></div>
+              <div><h3>Choose an aim zone</h3><p>Use the <code>numpad</code> to choose the body area you are aiming at: head, eyes, chest, groin, arms and hands, or legs and feet. Your selected aim zone applies to melee attacks too, not just shots. Aim for a zombie’s head to kill it. Against PAVN, aim for the chest or head. Aim for the legs when slowing an advancing enemy matters more than killing it quickly.</p><p class="aim-zone-medical-note"><strong>Aim zone also controls medical treatment.</strong> Select the injured zone, then left-click the person in the game to bandage or splint them. To treat yourself, left-click your own character.</p></div>
             </li>
             <li>
               <kbd>V</kbd>
@@ -85,7 +86,7 @@
             </li>
             <li>
               <kbd>LEFT<br>CLICK</kbd>
-              <div><h3>Use the item in your active hand</h3><p><code>Left-click</code> a tile or object to use the item in your active hand there. This is how you shoot, place C4, or use a health scanner on someone. <code>Left-click</code> the item in your hand to use it on yourself, such as applying a bandage or taking medicine.</p></div>
+              <div><h3>Use the item in your active hand</h3><p><code>Left-click</code> a tile or object to use the item in your active hand there. This is how you shoot, place C4, or use a health scanner on someone. To apply a bandage, splint, or trauma kit to yourself, select the injured zone and <code>left-click</code> your character in the game. Click food, drink, or medicine in your hand to consume it.</p></div>
             </li>
             <li>
               <kbd>RIGHT<br>CLICK</kbd>
@@ -103,7 +104,7 @@
           <aside class="aim-medical-callout" aria-labelledby="aim-medical-title">
             <span class="callout-label">Easy to miss</span>
             <h3 id="aim-medical-title">Your aim zone matters for medical work too</h3>
-            <p>Before applying a bandage, set your aim to the injured zone. Choose the correct side for an arm or leg. Bandages use the selected zone, so a wrong target leaves the injury untreated.</p>
+            <p>Before applying a bandage or splint, set your aim to the injured zone and choose the correct side for an arm or leg. Then <code>left-click</code> the person in the game; to treat yourself, click your own character. The item uses the selected zone, so a wrong target leaves the injury untreated.</p>
             <p>The character representation is mirrored: its right arm targets your left side, and its left arm targets your right side. If that is confusing, you can rebind the aim-zone keys in Options.</p>
             <a href="/medical">See body-zone targeting in Medical Reference</a>
             <h3>Z also eats and drinks</h3>
@@ -180,11 +181,11 @@
             <section class="what-now-card">
               <h3>Incursion</h3>
               <ul class="what-now-task-list">
-                <li>PAVN use sight and sound to find people. Stay behind cover, move quietly when you can, and get prone when shots are passing nearby.</li>
+                <li>PAVN use sight and sound to find people. Stay behind cover, move quietly when you can, and get prone when shots are passing nearby. At night, keep your lights off unless you are dealing with commandos; their night vision means darkness does not hide you from them.</li>
                 <li>If a grenade lands outside a sandbagged trench or stronger cover, get down inside and stay there. The blast will do almost nothing to you. <strong class="inline-warning-text">If a grenade lands outside the trench, do not feel you need to grab it.</strong> Stay sheltered; reaching for it puts you and everyone in the trench at greater risk.</li>
-                <li>If a live grenade lands in your trench, <code>left-click</code> it to pick it up; this automatically enables throw mode. <strong class="inline-warning-text">Do not press <code>R</code> to enable throw mode: it turns throw mode back off, leaving the grenade in your hand.</strong> With throw mode already on, <code>left-click</code> an enemy or tile to throw it back.</li>
+                <li>If a live grenade lands in your trench, your active hand must be empty to pick it up. Think ahead about how you will free that hand—such as pressing <code>E</code> to stow your gun or <code>Q</code> to drop a held item—so you are not scrambling to remember under fire. Then <code>left-click</code> the grenade to pick it up; this automatically enables throw mode. <strong class="inline-warning-text">Do not press <code>R</code> to enable throw mode: it turns throw mode back off, leaving the grenade in your hand.</strong> With throw mode already on, <code>left-click</code> an enemy or tile to throw it back.</li>
                 <li>Watch for incoming mortar rounds and avoid their landing spots. Stay down, and get into a trench or bunker if you are not already in one.</li>
-                <li>A whistle blows before a banzai charge: the PAVN commander sends three squads rushing toward a nearby position. Stay in cover and stop them before they reach your line.</li>
+                <li>A whistle blows before a banzai charge: the PAVN commander sends squads rushing toward a nearby position. Stay in cover and stop them before they reach your line.</li>
                 <li>Stay out of PAVN smoke grenades and keep 5–10 tiles of clear sight around you; stay back from corners where they can appear at close range. <strong class="inline-warning-text">PAVN are extremely dangerous at melee range. Do not let them close in.</strong></li>
               </ul>
               <a href="/enemies/incursion">Incursion guide</a>
@@ -195,7 +196,7 @@
                 <li><strong class="inline-warning-text">Head targeting is a must against zombies.</strong></li>
                 <li>Melee is extremely effective in Harm mode (<code>4</code>). <strong class="inline-warning-text">One standing player can stop an entire horde by body-blocking a one-tile gap</strong>, such as a cave entrance or doorway. Up to three players can melee zombies in the opening, keeping the horde away from teammates behind them and turning it into a manageable three-on-five fight.</li>
                 <li>Loud gunfire can attract more zombies, and shots into a crowd can hit friendlies among them. Avoid unnecessary shooting and watch your line of fire. <strong class="inline-warning-text">Keep unsuppressed gunfire as a last resort: there is no zombie problem loud gunfire cannot make worse.</strong></li>
-                <li><strong class="inline-warning-text">Keep pain and brute damage under control.</strong> Try to find Tramadol (“Tram”) for pain and Bicaridine (“Bica”) for brute damage; having your own pill bottle of each is ideal. If you cannot get your own supply, stick with a medic so they can keep you topped up regularly. In a last-ditch emergency, trauma kits can treat severe brute damage. Select each injured body part and use a kit on it individually; one kit does not treat your whole body. Try to carry at least 10 on you since they stack to 10 in one inventory tile.</li>
+                <li><strong class="inline-warning-text">Keep pain and brute damage under control.</strong> Try to find Tramadol (“Tram”) for pain and Bicaridine (“Bica”) for brute damage; having your own pill bottle of each is ideal. If you cannot get your own supply, stick with a medic so they can keep you topped up regularly. In a last-ditch emergency, trauma kits can treat severe brute damage. Select each injured body part, then left-click your character with a kit in hand to treat that part; one kit does not treat your whole body. Try to carry at least 10 on you since they stack to 10 in one inventory tile.</li>
                 <li><strong class="inline-warning-text">Staying mobile is often more valuable than extra protection.</strong> Armor that does not slow you down can be a better choice than heavier gear with more protection.</li>
                 <li><strong>Surrounded by zombies?</strong> If you are alone, switch to Help mode (<code>1</code>), not Harm mode (<code>4</code>), aim at the heads in one direction, and fire. Immediately move through the opening before other zombies fill it. With a friend, both go prone and leapfrog: one player throws the other one tile ahead, then you swap roles. Fire is especially powerful here, but without proper protection it will kill you. Explosives can also clear space, but they may detonate too close and incapacitate you.</li>
               </ul>
@@ -221,6 +222,61 @@
                 <li>In Anomaly, a FOB is often lost to a cook-off after someone catches fire from an emitter and sets off stored supplies. <strong class="inline-warning-text">Keep the FOB tidy:</strong> put away loose ammunition, fuel, and explosives. Spread fire extinguishers around the FOB, and carry one yourself so you can quickly help a teammate or put out a nearby fire.</li>
               </ul>
               <a href="/enemies/anomalies">Anomaly guide</a>
+            </section>
+          </div>
+        </section>
+      </q-tab-panel>
+
+      <q-tab-panel name="settings" class="guide-panel">
+        <section aria-labelledby="settings-title">
+          <h2 id="settings-title">Settings worth checking</h2>
+          <p class="section-intro">Open Options to make controls easy to reach, keep important information readable, and tune graphics for your computer.</p>
+          <div class="what-now-sections">
+            <section class="what-now-card">
+              <h3>Controls</h3>
+              <p>Rebind aim-zone keys if the numpad is awkward to use. Put important actions on keys you can reach quickly while moving.</p>
+              <ul class="what-now-task-list">
+                <li><strong>Use your mouse thumb buttons for attachments.</strong> Bind Toggle Rail and Toggle Underbarrel to <code>Mouse 5</code> and <code>Mouse 4</code> if your mouse has side buttons. You can switch a weapon attachment without moving your fingers off movement and aim.</li>
+                <li><strong>Build a small emote shortcut cluster.</strong> Put frequent calls on easy-to-reach keys and pair related calls with Shift: for example, <code>F4</code> Medic / <code>Shift+F4</code> War Cry, <code>F5</code> Thanks / <code>Shift+F5</code> Panic, <code>F6</code> Sorry / <code>Shift+F6</code> Fall Back, and <code>F7</code> You Good / <code>Shift+F7</code> No Problem. Put Good to Go on <code>F8</code>, CPR on <code>Shift+F8</code>, and Over Here on <code>F</code>. This keeps quick team calls on nearby keys; leave rare emotes in the emote menu. Medic and CPR bindings send emotes, not medical treatment.</li>
+                <li><strong>Make quick answers easy.</strong> The number-row <code>5</code> and <code>6</code> can be Roger and Negative, with <code>Shift+5</code> and <code>Shift+6</code> for Yes and No. This keeps short responses together so you can answer without typing.</li>
+                <li><strong>Clear one-time toggles you no longer need.</strong> Turn on the FPS counter, then remove its key binding if you plan to leave it on. That keeps <code>F6</code> available for Sorry. Give each emote its own key too: pressing a key bound to multiple emotes sends all of them.</li>
+              </ul>
+            </section>
+            <section class="what-now-card">
+              <h3>Gameplay</h3>
+              <ul class="what-now-task-list">
+                <li><strong>Vehicle Look-Ahead:</strong> Leave it on. Helicopter pilots prefer it because the vehicle view looks ahead with the aircraft’s motion.</li>
+                <li><strong>Predict Own Movement:</strong> Leave it off unless you have high ping. It can help at high ping, but on a struggling server it can make your movement rubberband, especially on busy zombie maps.</li>
+                <li><strong>Always X-Ray Vehicle Roof:</strong> Leave it on; there is little reason to disable the vehicle-roof X-ray view.</li>
+                <li><strong>Tile Pick Armed Grenades:</strong> With this on, in Help mode and with your active hand empty, click an empty spot in a tile to pick up an armed grenade there. Click an empty part of the tile, not a person, gun, or other object.</li>
+                <li><strong>Auto-Throw Grenade Pickup:</strong> Keep it on unless you are deliberately practicing with automatic throw mode disabled. Picking up an armed grenade then automatically enables throw mode.</li>
+              </ul>
+            </section>
+            <section class="what-now-card">
+              <h3>Graphics</h3>
+              <ul class="what-now-task-list">
+                <li><strong>Bloom:</strong> Turn it off if fog or clusters of parachute flares make the screen hard to see.</li>
+                <li><strong>Tonemap Gamma:</strong> Raise it to improve visibility in low light. The darkest areas still need a light source.</li>
+              </ul>
+            </section>
+            <section class="what-now-card">
+              <h3>Audio</h3>
+              <ul class="what-now-task-list">
+                <li><strong>Tinnitus Mode:</strong> Turn it on. After a grenade, it mutes the audio instead of playing the high-pitched ringing.</li>
+                <li><strong>Emote on Throw:</strong> Leave it on. It is on by default and makes your character yell “Grenade!” when you throw one.</li>
+                <li><strong>Parse Local Text:</strong> Leave it on to turn typed callouts into voiced emotes. Typing “medic” calls “Medic!” and “np” calls “No problem.”</li>
+                <li><strong>Emote Voices:</strong> Mute individual voices you do not want to hear. The Moan emote is often spammed and has no useful callout, so it is a good one to mute; choose the rest to your taste.</li>
+              </ul>
+            </section>
+            <section class="what-now-card">
+              <h3>Interface</h3>
+              <ul class="what-now-task-list">
+                <li><strong>Frame Statistics:</strong> Turn it on to keep your frame stats visible. Once it is on, remove its key binding if you do not need to toggle it again.</li>
+                <li><strong>Tile Coordinates:</strong> Keep them on. Exact tile positions make it easier to give teammates useful callouts.</li>
+                <li><strong>Interface and HUD Scale:</strong> Adjust both so the layout fits your screen and the controls remain easy to click. Making them too small can make the interface difficult to use.</li>
+                <li><strong>Other interface sizes:</strong> Adjust gauge, moodle, and chat scales, plus HUD and window transparency, to keep the information you use easy to read.</li>
+                <li><strong>Scope Crosshair Width:</strong> The default 1 px crosshair can be hard to see in a fight. Increase it until it stands out clearly.</li>
+              </ul>
             </section>
           </div>
         </section>
